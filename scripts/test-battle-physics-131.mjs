@@ -39,6 +39,7 @@ try {
  await page.locator('#playBtn').click();
  const roster=await page.evaluate(()=>game.bots.map(b=>b.name));
  assert.equal(roster.length,75);assert.equal(new Set(roster).size,75);assert(roster.every(n=>!/^bot\s*\d+$/i.test(n)&&n.length>1));
+ assert(roster.every((n,i)=>n.endsWith(' '+(i+1))&&!/^bot\b/i.test(n)));
  const physics=await page.evaluate(()=>{
   const p=game.player;p.phase='playing';
   const s=BattleAssets.scans.find(x=>x.id==='city');

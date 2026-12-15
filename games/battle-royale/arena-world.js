@@ -1,7 +1,7 @@
 // Original low-poly settlements around the provided scans. Shared instance
 // batches keep trees/buildings inexpensive even with 75 independently moving bots.
 function buildArenaWorld(scene){
- const colliders=[],harvestables=[],chestSpots=[],lootSpots=[],houses=[],batches=new Map(),roads=[],details={grass:0,shrubs:0,pebbles:0,cars:0};
+ const colliders=[],harvestables=[],chestSpots=[],lootSpots=[],houses=[],lightSpots=[],batches=new Map(),roads=[],details={grass:0,shrubs:0,pebbles:0,cars:0};
  const lambert=options=>{const material=new THREE.MeshLambertMaterial(options);material.color.convertSRGBToLinear();return material;};
  const batch=(shape,color)=>{const key=shape+':'+color;if(!batches.has(key))batches.set(key,{shape,color,items:[],mesh:null});return batches.get(key);};
  const piece=(shape,color,x,y,z,w,h,d,rotation=0)=>{const b=batch(shape,color),i=b.items.length;const matrix=new THREE.Matrix4().compose(new THREE.Vector3(x,y,z),new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),rotation),new THREE.Vector3(w,h,d));b.items.push(matrix);return {batch:b,index:i};};
@@ -80,7 +80,7 @@ function buildArenaWorld(scene){
   houses.push({x,z,y,width:w,depth:d,height:h,variant,door:{x,z:z+d/2}});
   harvestables.push({kind:'building',aabb:{minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,top:y+h},meshes:[],hp:600,material:'stone',yield:10,cx:x,cz:z,cy:y+h/2,onDestroy(){removePieces(parts);for(const a of walls){const at=colliders.indexOf(a);if(at>=0)colliders.splice(at,1);}}});
   // The doorway is open, the interior is traversable and contains actual loot.
-  chestSpots.push({x,z:z-1.5});lootSpots.push({x:x+1.5,z:z+1.5});
+  chestSpots.push({x,z:z-1.5,y:y+.03});lootSpots.push({x:x+1.5,z:z+1.5,y:y+.03,lootType:'weapon'},{x:x-1.5,z:z+1.5,y:y+.03,lootType:'heal'});lightSpots.push({x,y:y+h-.24,z});
  }
  function sign(text,x,z){const cv=document.createElement('canvas');cv.width=512;cv.height=96;const ctx=cv.getContext('2d');ctx.fillStyle='#081b25dd';ctx.fillRect(0,0,512,96);ctx.fillStyle='#d5e9db';ctx.font='bold 34px sans-serif';ctx.textAlign='center';ctx.fillText(text,256,60);const t=new THREE.CanvasTexture(cv),s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true}));s.position.set(x,terrainHeight(x,z)+12,z);s.scale.set(20,3.75,1);scene.add(s);}
  for(const [index,c]of CITIES.entries()){
@@ -149,7 +149,7 @@ function buildArenaWorld(scene){
   const mesh=new THREE.InstancedMesh(geometry,lambert({color:b.color,side:b.shape==='grass'?THREE.DoubleSide:THREE.FrontSide}),b.items.length);b.items.forEach((m,i)=>mesh.setMatrixAt(i,m));mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere?.();mesh.frustumCulled=false;b.mesh=mesh;scene.add(mesh);
  }
  if(activeMapId==='serra'){
-  for(const scan of BattleAssets.scans){const copy=scan.root.clone(true);copy.userData.sceneryCenter={x:scan.x,z:scan.z};copy.traverse(o=>{if(o.isMesh){o.userData.sharedBattleGeometry=true;o.userData.sharedBattleMaterial=true;}});scene.add(copy);sign(scan.id,scan.x,scan.z);if(!scan.decorative){const sites=(scan.lootSites||[]).filter(p=>arenaGroundBase(p.x,p.z)<=p.y+.25&&!BattleAssets.blockedAt(p.x,p.z,p.y,.28,1.65));for(const [i,p]of sites.entries()){if(i===0&&sites.length>=2)chestSpots.push(p);else lootSpots.push({...p,lootType:['weapon','heal','bag'][((i-1)%3+3)%3]});}}}
+  for(const scan of BattleAssets.scans){const copy=scan.root.clone(true);copy.userData.sceneryCenter={x:scan.x,z:scan.z};copy.traverse(o=>{if(o.isMesh){o.userData.sharedBattleGeometry=true;o.userData.sharedBattleMaterial=true;}});scene.add(copy);sign(scan.id,scan.x,scan.z);if(!scan.decorative){const safe=p=>arenaGroundBase(p.x,p.z)<=p.y+.25&&!BattleAssets.blockedAt(p.x,p.z,p.y,.28,1.65);const indoors=(scan.interiorSites||[]).filter(safe);const sites=(scan.lootSites||[]).filter(p=>safe(p)&&!indoors.some(q=>Math.hypot(q.x-p.x,q.z-p.z)<2.5));for(const [i,p]of sites.entries()){if(i===0&&sites.length>=2)chestSpots.push(p);else lootSpots.push({...p,lootType:['weapon','heal','bag'][((i-1)%3+3)%3]});}for(const p of indoors){lootSpots.push(p);if(!p.extra){lightSpots.push({x:p.x,y:p.ceiling-.22,z:p.z,scan:scan.id});}}}}
   for(const asset of BattleAssets.foliage||[]){
    const spots=[];for(let tries=0;spots.length<asset.count&&tries<asset.count*10;tries++){const x=-80-Math.random()*HALF_WORLD*.75,z=(Math.random()-.5)*WORLD_SIZE*.8;if(terrainHeight(x,z)<3||isInCity(x,z)||onRoad(x,z)||BattleAssets.scans.some(s=>Math.abs(x-s.x)<s.width/2+8&&Math.abs(z-s.z)<s.depth/2+8))continue;spots.push({x,z,y:terrainHeight(x,z),rotation:Math.random()*Math.PI*2});}
    const refs=spots.map(()=>[]);asset.root.traverse(o=>{if(!o.isMesh)return;const mesh=new THREE.InstancedMesh(o.geometry,o.material,spots.length);mesh.userData.sharedBattleGeometry=true;mesh.userData.sharedBattleMaterial=true;mesh.frustumCulled=false;
@@ -158,5 +158,8 @@ function buildArenaWorld(scene){
    if(asset.file==='tree.glb')spots.forEach((s,i)=>harvestables.push({kind:'tree',x:s.x,z:s.z,r:1.2,meshes:[],hp:150,material:'wood',yield:10,cy:s.y+3,onDestroy(){removePieces(refs[i]);}}));
   }
  }
- return {colliders,harvestables,chestSpots,lootSpots,houses,roads,details};
+ // Visible fixtures are batched: the game activates only the four closest lights.
+ if(lightSpots.length){const lamps=new THREE.InstancedMesh(new THREE.BoxGeometry(.65,.10,.22),new THREE.MeshBasicMaterial({color:0xffe6a3}),lightSpots.length);
+ lightSpots.forEach((p,i)=>lamps.setMatrixAt(i,new THREE.Matrix4().makeTranslation(p.x,p.y+.10,p.z)));scene.add(lamps);}
+ return {colliders,harvestables,chestSpots,lootSpots,houses,roads,details,lightSpots};
 }

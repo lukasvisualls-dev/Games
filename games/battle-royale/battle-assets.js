@@ -35,7 +35,12 @@ BattleAssets.cell=(s,x,z)=>{const u=(x-s.x)/s.width+.5,v=(z-s.z)/s.depth+.5;if(u
 // surface, not below roofs or the bridge deck. The same surface feeds the
 // rendered terrain and physics. Decorations are deliberately non-solid.
 BattleAssets.supportAt=(s,x,z)=>{
- if(!s.terrainScan)return null;
+ if(!s.terrainScan&&s.id!=='bridge')return null;
+ // The bridge ends include scanned terrain; preserve the open central span.
+ if(s.id==='bridge'){
+  const along=s.width>=s.depth?Math.abs(x-s.x)/s.width:Math.abs(z-s.z)/s.depth;
+  if(along<.32)return null;
+ }
  const at=BattleAssets.cell(s,x,z);
  if(at<0||!s.floors[at].length)return null;
  return Math.max(s.groundBase,s.base+s.floors[at][0]-.18);

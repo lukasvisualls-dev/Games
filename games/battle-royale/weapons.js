@@ -44,10 +44,14 @@ function rollRarity(luck = 0) {
   return r;
 }
 
+const BATTLE_MAGAZINES=Object.freeze({pistola:12,revolver:6,smg:25,fuzil:30,sniper:5,escopeta:6,lmg:50});
+function magazineSize(w){const n=BATTLE_MAGAZINES[w.typeId]||12;return w.attachments&2?Math.ceil(n*1.5):n;}
+function makeAttachment(id){if(!['optic','magazine','grip'].includes(id))throw Error('invalid attachment');return {kind:'attachment',id,name:{optic:'Mira de precisão',magazine:'Carregador ampliado',grip:'Empunhadura estável'}[id],icon:'⚙',color:'#69cbe0',colorHex:0x69cbe0,usesLeft:1};}
+function attachmentBit(id){return {optic:1,magazine:2,grip:4}[id]||0;}
 function makeWeapon(typeId, rarity) {
   const t = WEAPON_TYPES.find((w) => w.id === typeId);
   return {
-    kind: 'weapon',
+    kind: 'weapon',attachments:0,ammo:BATTLE_MAGAZINES[t.id],reload:0,
     typeId: t.id,
     name: t.name,
     icon: t.icon,
@@ -107,6 +111,7 @@ function buildArmorMesh(item){
  return g;
 }
 function randomLootItem(luck = 0) {
+  if(Math.random()<.055)return makeAttachment(['optic','magazine','grip'][Math.floor(Math.random()*3)]);
   if(Math.random()<.18){const r=Math.random();return makeArmor(Math.random()<.5?'helmet':'vest',r<.12?3:r<.45?2:1);}
   if(Math.random()<.09)return makeBackpack(Math.random()<.12?3:Math.random()<.35?2:1);
   if (Math.random() < 0.45) return randomConsumable();
@@ -187,6 +192,9 @@ function buildGunMesh(weapon) {
   if (weapon.typeId !== 'pistola' && weapon.typeId !== 'revolver') {
     box(0.06, 0.14, 0.08, metal, 0, -0.12, 0.06); // gatilho/cabo comum
   }
+  if(weapon.attachments&1)box(.085,.075,.15,metal2,0,.15,L*.4);
+  if(weapon.attachments&2)box(.07,.27,.10,metal2,0,-.20,L*.33);
+  if(weapon.attachments&4)box(.06,.13,.07,metal2,0,-.11,L*.7);
   // detalhe brilhante na cor da raridade
   box(0.1, 0.045, 0.16, accent, 0, 0.085, L * 0.5);
   return g;
@@ -234,6 +242,7 @@ function buildHealMesh(heal) {
 }
 
 function buildItemMesh(item) {
+  if(item.kind==='attachment'){const g=new THREE.Group(),m=new THREE.MeshLambertMaterial({color:item.colorHex});const part=new THREE.Mesh(new THREE.BoxGeometry(.18,.12,.26),m);g.add(part);return g;}
   return ['helmet','vest'].includes(item.kind)?buildArmorMesh(item):item.kind==='backpack'?buildBackpackMesh(item.level):item.kind === 'weapon' ? buildGunMesh(item) : buildHealMesh(item);
 }
 

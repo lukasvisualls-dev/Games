@@ -131,6 +131,7 @@ window.addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
   if (!game || matchPreparing) return;
   if(game.victory||!game.player.alive){if(e.code==='KeyR'&&!e.repeat&&!friendBattle)startMatch();return;}
+  if(['Digit0','Numpad0','Digit9','Numpad9'].includes(e.code)){if(!e.repeat&&!bigMapOpen)useQuickHeal(e.code.endsWith('0')?'hp':'shield');return;}
   if(e.code===binds.map&&e.code!=='KeyF'&&e.code!=='KeyE'){e.preventDefault();if(!e.repeat)toggleBigMap();return;}
   if(bigMapOpen){if(e.code==='Escape'&&!e.repeat)toggleBigMap();return;}
   input.keys[e.code] = true;
@@ -759,7 +760,7 @@ function updateInteraction() {
 // ---------- inventário (TAB) ----------
 function toggleInventory() {
   if (!game) return;
-  invOpen = !invOpen;
+  invOpen = !invOpen;document.getElementById('invItemMenu').hidden=true;
   el.inventory.classList.toggle('hidden', !invOpen);
   if (invOpen) {
     releaseSniper();input.mouseDown = false;
@@ -776,6 +777,23 @@ function applyInventoryAction(action){
  if(friendBattle?.role==='guest'){friendBattle.sendInventory(action);return;}
  if(game.player.inventoryAction(action))renderInventory();
 }
+function useQuickHeal(stat){const p=game?.player;if(!p?.alive||p.phase!=='playing')return;const i=p.slots.findIndex(w=>w?.kind==='heal'&&w.stat===stat&&w.usesLeft>0&&(stat==='hp'?p.hp:p.shield)<w.cap);if(i>=0)applyInventoryAction({kind:'useHeal',from:i});}
+function itemArt(it){
+ if(!it)return '—';
+ const id=it.typeId||it.id||it.kind,c=it.color||'#a0b5c1';
+ const guns={fuzil:'M5 18H25V10H82V14H125V19H83V26H66L60 38H49L54 26H28L15 34H5Z',sniper:'M4 18H26V10H75V15H150V20H77V27H63L58 38H46L50 27H27L13 34H4Z M34 2H70V8H34Z',smg:'M9 17H30V10H80V15H108V22H68L62 38H49L54 25H30L17 33H9Z',pistola:'M35 7H112V20H84L70 42H52L58 21H35Z',revolver:'M25 12H48V7H78V12H113V19H76L65 39H47L51 21H25Z',escopeta:'M5 15H29V10H77V13H146V19H78V25H31L15 34H5Z',lmg:'M4 15H28V8H84V13H137V19H85V26H65L59 39H47L51 26H29L15 34H4Z M31 27H43V40H31Z'};
+ let art='';
+ if(guns[id])art='<path d="'+guns[id]+'" fill="#9baeb9" stroke="#293944" stroke-width="1.5"/><path d="M39 16H70" stroke="'+c+'" stroke-width="4"/>';
+ else if(id==='bandagem')art='<g transform="rotate(-12 80 24)"><rect x="35" y="9" width="90" height="30" rx="9" fill="#c9aa8b" stroke="#f1dbc0"/><rect x="65" y="10" width="30" height="28" rx="4" fill="#ead6be"/><path d="M43 17H58M43 30H58M102 17H117M102 30H117" stroke="#94765f" stroke-dasharray="3 3"/></g>';
+ else if(id==='medkit')art='<rect x="66" y="2" width="28" height="12" rx="4" fill="none" stroke="#c8d9df" stroke-width="4"/><rect x="40" y="10" width="80" height="35" rx="6" fill="#bb454d" stroke="#e5e8e8"/><path d="M75 16H85V23H94V32H85V40H75V32H66V23H75Z" fill="white"/>';
+ else if(id==='mini'||id==='escudo')art='<path d="M70 9H90V18L'+(id==='mini'?98:108)+' 27V43Q80 49 '+(id==='mini'?62:52)+' 43V27L70 18Z" fill="#258bb8" stroke="#a0ebff" stroke-width="2"/><rect x="67" y="3" width="26" height="9" rx="3" fill="#a7c0ce"/><path d="M72 23V34" stroke="#b1f5ff" stroke-width="4"/>';
+ else if(id==='helmet')art='<path d="M48 31V20Q48 3 80 3Q112 3 112 20V31L101 37 96 45H86L83 33H67L63 45H54L53 36Z" fill="'+c+'" stroke="#b7c9d2"/>';
+ else if(id==='vest')art='<path d="M48 7L64 3 73 13H87L96 3 112 7V40L101 46H59L48 40Z" fill="'+c+'" stroke="#b7c9d2"/><path d="M65 22H95M65 30H95M65 38H95" stroke="#344652" stroke-width="5"/>';
+ else art='<rect x="57" y="7" width="46" height="38" rx="7" fill="#687b63" stroke="#a7baa3"/><rect x="65" y="27" width="30" height="12" rx="3" fill="#354a39"/>';
+ return '<svg viewBox="0 0 160 48" aria-hidden="true">'+art+'</svg>';
+}
+function showItemMenu(e,i,it){const m=document.getElementById('invItemMenu');m.replaceChildren();const add=(label,action)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{m.hidden=true;if(game.player.slots[i]===it||friendBattle?.role==='guest')applyInventoryAction(action);};m.append(b);};if(it.kind==='heal')add('Usar',{kind:'useHeal',from:i});if(it.kind==='weapon'&&i>=2){add('Equipar no 1',{kind:'swap',from:i,to:0});add('Equipar no 2',{kind:'swap',from:i,to:1});}add('Descartar',{kind:'drop',from:i});m.hidden=false;m.style.left=Math.max(0,Math.min(e.clientX,innerWidth-m.offsetWidth-8))+'px';m.style.top=Math.max(0,Math.min(e.clientY,innerHeight-m.offsetHeight-8))+'px';}
+document.addEventListener('pointerdown',e=>{const m=document.getElementById('invItemMenu');if(!m.contains(e.target))m.hidden=true;});
 function renderInventory(){
  const p=game.player;_invSignature=inventorySignature(p);el.invSlots.replaceChildren();const quick=document.getElementById('invEquipped');quick.replaceChildren();
  const count=p.slots.filter(Boolean).length,bag=document.getElementById('bagInfo');
@@ -786,19 +804,19 @@ function renderInventory(){
   const it=p.slots[i],cell=document.createElement('div');
   cell.className='invCell'+(i===p.activeSlot?' active':'');cell.dataset.idx=i;cell.dataset.quick=String(i<2);cell.draggable=!!it;
   const tag=document.createElement('span');tag.textContent=i<2?'Arma '+(i+1):'Mochila '+(i-1);cell.append(tag);
-  const icon=document.createElement('span');icon.className='invIcon';icon.textContent=it?.icon||'—';cell.append(icon);
+  const icon=document.createElement('span');icon.className='invIcon';icon.innerHTML=itemArt(it);cell.append(icon);
   const label=document.createElement('b');label.textContent=it?.name||'Vazio';cell.append(label);
   if(it){cell.style.borderColor=it.color;cell.title=it.name+(it.kind==='heal'?' ×'+it.usesLeft:'');}
   cell.addEventListener('dragstart',()=>{_dragFrom=i;});
   cell.addEventListener('dragend',()=>{_dragFrom=-1;});
   cell.addEventListener('dragover',e=>e.preventDefault());
   cell.addEventListener('drop',e=>{e.preventDefault();if(_dragFrom>=0&&_dragFrom!==i)applyInventoryAction({kind:'swap',from:_dragFrom,to:i});_dragFrom=-1;});
-  cell.addEventListener('contextmenu',e=>{e.preventDefault();if(it)applyInventoryAction({kind:'drop',from:i});});
+  cell.addEventListener('contextmenu',e=>{e.preventDefault();if(it)showItemMenu(e,i,it);});
   cell.addEventListener('dblclick',()=>{if(!it)return;if(['helmet','vest'].includes(it.kind))applyInventoryAction({kind:'equipArmor',from:i});else if(it.kind==='heal')applyInventoryAction({kind:'useHeal',from:i});else if(i>=2){const empty=p.slots.slice(0,2).findIndex(s=>!s);applyInventoryAction({kind:'swap',from:i,to:empty>=0?empty:Math.max(0,p.activeSlot)});}});
   (i<2?quick:el.invSlots).appendChild(cell);
  }
  for(const kind of ['helmet','vest']){
- const target=document.getElementById('inv-'+kind),a=p.armor[kind];target.textContent=(kind==='helmet'?'⛑ Capacete':'🛡 Colete')+(a?' '+a.level+' · '+Math.ceil(a.durability)+'%':' · vazio');
+ const target=document.getElementById('inv-'+kind),a=p.armor[kind];target.innerHTML=itemArt(a||{kind,color:'#465c66'})+'<div><b>'+(kind==='helmet'?'Capacete':'Colete')+(a?' '+a.level:' · vazio')+'</b><small>Durabilidade '+Math.ceil(a?.durability||0)+'%</small><progress max="100" value="'+(a?.durability||0)+'"></progress></div>';
  target.ondragover=e=>e.preventDefault();target.ondrop=e=>{e.preventDefault();if(_dragFrom>=0&&p.slots[_dragFrom]?.kind===kind)applyInventoryAction({kind:'equipArmor',from:_dragFrom});_dragFrom=-1;};
  }
  document.getElementById('invCharacter').dataset.helmet=p.armor.helmet?.durability>0?p.armor.helmet.level:0;
@@ -959,7 +977,7 @@ function setOverlay(title, sub, cls) {
 }
 
 document.getElementById('hudBag').onclick=()=>{if(game?.player?.alive&&!matchPreparing&&!bigMapOpen)toggleInventory();};
-for(const [id,stat] of [['hudMed','hp'],['hudShield','shield']])document.getElementById(id).onclick=()=>{if(!game?.player?.alive||invOpen||bigMapOpen)return;const i=game.player.slots.findIndex(w=>w?.kind==='heal'&&w.stat===stat);if(i>=0)applyInventoryAction({kind:'useHeal',from:i});};
+for(const [id,stat] of [['hudMed','hp'],['hudShield','shield']])document.getElementById(id).onclick=()=>{if(!game?.player?.alive||invOpen||bigMapOpen)return;useQuickHeal(stat);};
 const combatDock=document.getElementById('combatDock');
 function positionPickupPrompt(){const hud=document.getElementById('hud');el.interactPrompt.style.bottom=Math.ceil(hud.getBoundingClientRect().bottom-combatDock.getBoundingClientRect().top+24)+'px';}
 new ResizeObserver(positionPickupPrompt).observe(combatDock);window.addEventListener('resize',positionPickupPrompt);
@@ -1030,7 +1048,7 @@ function updateHUD() {
       const slot = el.slots[i];
       slot.classList.toggle('active', i === p.activeSlot);
       if (w) {
-        slot.innerHTML = `<span class="slotNumber">${i+1}</span><span class="slotIcon">${w.icon||''}</span><span class="slotName">${w.name}</span><span class="rar" style="color:${w.color}">${
+        slot.innerHTML = `<span class="slotNumber">${i+1}</span><span class="slotIcon">${itemArt(w)}</span><span class="slotName">${w.name}</span><span class="rar" style="color:${w.color}">${
           w.kind === 'weapon' ? w.rarity.name : '×' + w.usesLeft
         }</span>`;
         slot.style.borderColor = w.color;

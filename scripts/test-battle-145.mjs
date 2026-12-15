@@ -264,9 +264,10 @@ try {
   results.push(result);
  }
  console.log('PASS: mapas, veículos, inventário, câmera e moedas',JSON.stringify(results));
- await page.evaluate(()=>{const p=game.player;p.phase='playing';p.alive=true;p.hp=40;p.slots[2]=makeHeal('bandagem');p.slots[3]=makeHeal('mini');p.shield=0;p.healing=null;if(!invOpen)toggleInventory();renderInventory();});
+ await page.evaluate(()=>{const p=game.player;p.phase='playing';p.alive=true;p.hp=40;p.slots[2]=makeHeal('bandagem');p.slots[3]=makeHeal('mini');p.shield=0;p.healing=null;if(!invOpen)toggleInventory();document.exitPointerLock();renderInventory();});
  const row=page.locator('#invSlots [data-idx="2"]'), actions=row.locator('.invHoverActions');
  await page.mouse.move(0,0);await actions.waitFor({state:'hidden'});
+ await page.waitForFunction(()=>!document.pointerLockElement);
  await row.hover();await actions.waitFor({state:'visible'});
  assert.equal(await actions.locator('button').count(),2);
  await page.mouse.move(0,0);await actions.waitFor({state:'hidden'});

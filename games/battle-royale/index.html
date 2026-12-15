@@ -20,7 +20,7 @@
 
     <div id="sniperScope" class="hidden" aria-hidden="true"><svg class="sniperReticle" viewBox="0 0 400 400"><circle cx="200" cy="200" r="194" fill="none" stroke="#283238" stroke-width="10"/><circle cx="200" cy="200" r="187" fill="none" stroke="#77848a" stroke-width="1"/><g stroke="#101719" stroke-width="1.5" fill="none"><path d="M17 200H194M206 200H383M200 17V194M200 206V383"/><path d="M120 195V205M140 195V205M160 195V205M180 195V205M220 195V205M240 195V205M260 195V205M280 195V205M195 240H205M195 260H205M195 280H205M195 300H205"/></g><circle cx="200" cy="200" r="2" fill="#ec5656"/></svg><span class="sniperCaption">MIRA TELESCÓPICA</span></div>
     <div id="zoneStatus"></div>
-    <div id="playersBox">👥 <span id="playersCount">4</span> vivos</div>
+    <div id="killsBox">◎ <span id="killsCount">0</span> Kills</div><div id="playersBox">👥 <span id="playersCount">4</span> vivos</div>
     <canvas id="minimap" width="150" height="150"></canvas>
     <div id="killfeed"></div>
 
@@ -46,10 +46,7 @@
     <div id="hotbar">
       <div class="slot" id="slot0"></div>
       <div class="slot" id="slot1"></div>
-      <div class="slot" id="slot2"></div>
-      <div class="slot" id="slot3"></div>
-      <div class="slot" id="slot4"></div>
-    </div>
+          </div>
 
     <button id="hudBag" type="button" title="Abrir mochila (TAB)" aria-label="Abrir mochila">🎒<small>TAB</small></button><button id="hudMed" type="button" title="Selecionar cura">✚<small id="hudMedCount">0</small></button><button id="hudShield" type="button" title="Selecionar escudo">⬡<small id="hudShieldCount">0</small></button></div>
     <div id="healBar" class="hidden"><div id="healFill"></div></div>
@@ -68,7 +65,7 @@
 
     <div id="controls">
       WASD mover · Shift correr · Ctrl agachar · clique esquerdo atirar/picaretar · F pegar · E abrir/interagir · V câmera · Espaço freio no veículo ·
-      TAB inventário · 1-5 slots · R reiniciar
+      TAB inventário · 1-2 armas · R reiniciar
     </div>
 
     <div id="vignette"></div>
@@ -87,7 +84,7 @@
     <div id="inventory" class="hidden">
       <h2>🎒 INVENTÁRIO <button id="invClose" class="invClose" aria-label="Fechar inventário">×</button></h2>
       <div id="bagInfo" class="bagInfo"><span aria-hidden="true">🎒</span><div><strong>Sem mochila</strong><br><small>0 / 5 espaços utilizados</small><progress max="5" value="0"></progress></div></div>
-      <div id="invSlots"></div>
+      <div class="inventoryColumns"><section><h3>MOCHILA</h3><div id="invSlots"></div></section><section><h3>PERSONAGEM</h3><div id="inv-helmet" class="armorTarget"></div><svg id="invCharacter" viewBox="0 0 120 200"><ellipse cx="60" cy="190" rx="40" ry="7" fill="#0006"/><rect x="37" y="116" width="20" height="65" rx="9" fill="#677b85"/><rect x="63" y="116" width="20" height="65" rx="9" fill="#677b85"/><rect x="31" y="65" width="58" height="63" rx="14" fill="#52aed3"/><path d="M30 78L18 123M90 78L102 123" stroke="#52aed3" stroke-width="15" stroke-linecap="round"/><ellipse cx="60" cy="42" rx="25" ry="28" fill="#dcc4a4"/><path d="M35 37Q35 10 60 14Q85 10 85 37Z" fill="#81715e"/><path class="helmetVisual" d="M31 40V28Q31 8 60 8Q89 8 89 28V40Z"/><path class="vestVisual" d="M32 65H46L52 78H68L74 65H88V119H32Z"/></svg><div id="inv-vest" class="armorTarget"></div></section><section><h3>ARMAS EQUIPADAS</h3><div id="invEquipped"></div></section></div>
       <div class="volRow">🔊 Volume <input type="range" id="volInv" min="0" max="100" value="70"></div>
       <p class="tip">Arraste para mover · duplo clique para equipar · botão direito para descartar · TAB fechar</p>
     </div>
@@ -95,7 +92,7 @@
 
   <!-- MENU INICIAL -->
   <div id="menu">
-    <header class="lobbyHeader"><div class="lobbyBrand"><span>JARVIS GAMES</span><small>ARENA DE SOBREVIVÊNCIA</small></div><span class="lobbyVersion">BATTLE ROYALE · 1.4.2</span></header>
+    <header class="lobbyHeader"><div class="lobbyBrand"><span>JARVIS GAMES</span><small>ARENA DE SOBREVIVÊNCIA</small></div><span class="lobbyVersion">BATTLE ROYALE · 1.4.3</span></header>
     <nav class="lobbyNav" aria-label="Menu do jogo">
       <button type="button" data-lobby-tab="home" aria-pressed="true">⌂ Lobby</button>
       <button type="button" data-lobby-tab="maps" aria-pressed="false">▧ Mapas</button>
@@ -125,7 +122,7 @@
         <div id="bindList"></div>
         <p class="fixed">
           Fixos: <b>WASD</b> mover · <b>Clique esquerdo</b> atirar/picaretar ·
-          <b>F</b> pegar itens · <b>E</b> interagir · <b>TAB</b> inventário · <b>1-5</b> acesso rápido · <b>V</b> câmera
+          <b>F</b> pegar itens · <b>E</b> interagir · <b>TAB</b> inventário · <b>1-2</b> acesso rápido · <b>V</b> câmera
         </p>
       </div>
       <div class="panel">

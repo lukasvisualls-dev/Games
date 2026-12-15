@@ -59,7 +59,7 @@ const BattleTacticalMap=(()=>{
  byId('tacClear').onclick=()=>{waypoint=null;draw(true);};byId('tacClose').onclick=()=>{if(bigMapOpen)toggleBigMap();};
  for(const id of ['tacVehicles','tacCoins','tacChests'])byId(id).onchange=()=>draw(true);
  cv.onwheel=e=>{e.preventDefault();const p=point(e);magnify(zoom*(e.deltaY<0?1.15:1/1.15),p.x,p.y);};
- cv.onpointerdown=e=>{if(e.button!==0)return;const p=point(e);drag={...p,tx,ty,moved:false};cv.setPointerCapture(e.pointerId);};
+ cv.onpointerdown=e=>{if(e.button!==0)return;const p=point(e);drag={...p,tx,ty,moved:false};try{cv.setPointerCapture(e.pointerId);}catch(err){if(err.name!=='NotFoundError')throw err;}};
  cv.onpointermove=e=>{if(!drag)return;const p=point(e),dx=p.x-drag.x,dy=p.y-drag.y;if(Math.hypot(dx,dy)>5)drag.moved=true;if(drag.moved){tx=drag.tx+dx;ty=drag.ty+dy;limit();draw(true);}};
  cv.onpointerup=e=>{if(!drag)return;const p=point(e);if(!drag.moved){waypoint=unproject(clamp((p.x-tx)/zoom,0,S),clamp((p.y-ty)/zoom,0,S));draw(true);}drag=null;};
  cv.onpointercancel=()=>drag=null;

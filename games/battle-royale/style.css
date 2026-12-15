@@ -412,43 +412,33 @@ html, body {
 #inventory .volRow { justify-content: center; }
 #inventory .volRow input { max-width: 200px; }
 
-/* ---------- OVERLAY VITÓRIA/DERROTA ---------- */
-#overlay {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  background: rgba(5, 10, 20, 0.55);
-  backdrop-filter: blur(2px);
-  text-align: center;
-}
-#overlay.hidden { display: none; }
-#overlayTitle {
-  font-size: 52px;
-  font-weight: 900;
-  letter-spacing: 2px;
-  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.8);
-}
-#overlay.win #overlayTitle { color: #ffd94a; }
-#overlay.lose #overlayTitle { color: #ff5a6e; }
-#overlaySub { font-size: 18px; opacity: 0.9; }
-#menuBtn {
-  pointer-events: auto;
-  margin-top: 10px;
-  padding: 10px 24px;
-  font-size: 15px;
-  font-weight: 700;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
-  cursor: pointer;
-}
-#menuBtn:hover { background: rgba(255, 255, 255, 0.22); }
 
+/* Resultado Black Neon */
+#overlay{position:absolute;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:8px;padding:20px;overflow:auto;background:radial-gradient(ellipse at 50% 10%,#283124d9,#05090df5 65%);backdrop-filter:blur(4px);text-align:center;pointer-events:auto;--result-accent:#ffda73}
+#overlay.lose{--result-accent:#ff6e81;background:radial-gradient(ellipse at 50% 10%,#382229df,#05090df5 65%)}
+#overlay.hidden,#overlay [hidden]{display:none!important}
+#overlayTitle{font-size:clamp(25px,4vw,44px);font-weight:900;letter-spacing:2px;color:var(--result-accent);margin:0}
+#overlaySub{font-size:13px;color:#9dc4ce;margin:0 0 4px}
+#resultDetails{width:min(680px,100%);color:#e6f2f5}
+#resultMedal{font-size:44px;line-height:1.2;text-shadow:0 0 28px var(--result-accent);color:var(--result-accent)}
+#resultRank{display:block;font-size:32px;margin:4px 0}
+#resultContext,#resultDuoHint{color:#90a8b1;font-size:12px;margin:6px 0 12px}
+#resultTabs{display:flex;gap:4px;padding:4px;border:1px solid #263b43;border-radius:8px;background:#071016}
+#resultTabs button{flex:1;border:0;background:transparent;color:#9db6bd;padding:10px;cursor:pointer;border-radius:5px}
+#resultTabs button[aria-pressed=true]{background:#17333d;color:#6de9ef}
+#resultContent{margin:10px 0;min-height:190px}
+.resultGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.resultMetric,.resultPanel{background:#0d181f;border:1px solid #263b43;border-radius:9px;padding:12px}
+.resultMetric{display:grid;gap:5px}.resultMetric strong{font-size:23px}.resultMetric small,.resultMuted{color:#94abb4;font-size:12px}
+.resultIcon{color:#53d7e4;font-size:20px}.resultPanel{text-align:left}.resultPanel h3{color:#66dce8;font-size:13px;letter-spacing:1px;margin:0 0 10px}
+.resultLine{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #22343e;font-size:13px}.resultLine strong{color:#e9c570;text-align:right}
+.resultBar{height:7px;background:#22313b;border-radius:5px;overflow:hidden;margin:5px 0 10px}.resultBar>div{height:100%;background:#36cfdf;border-radius:5px}
+.resultReward{text-align:center}.resultCoin{margin:8px auto;width:65px;height:65px;display:grid;place-items:center;border-radius:50%;border:3px solid #f5d781;background:#b68a36;color:#fff0a9;font-size:36px;font-weight:bold}
+.resultAmount{font-size:28px;color:var(--result-accent)}.resultReward p{font-size:12px;color:#90a8b1}.resultReward .resultBar>div{background:#e8bc55}
+#resultReplay,#menuBtn{pointer-events:auto;padding:11px 24px;border-radius:7px;font-size:14px;font-weight:700;cursor:pointer}
+#resultReplay{width:100%;border:1px solid #5ef5f6;background:#53dcea;color:#002a30}
+#menuBtn{border:1px solid #45606a;background:#10232b;color:#e5f2f5;width:min(680px,100%)}
+@media(max-width:480px){#overlay{padding:10px}.resultGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.resultMetric{padding:8px}}
 /* Lobby: clear map choice, genuine 3D character preview, scroll at small sizes. */
 
 /* Lobby Black Neon — uma página por seção, sem duplicar o canvas 3D. */

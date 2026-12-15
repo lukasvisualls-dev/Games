@@ -94,6 +94,7 @@ const input = {
   pickupQueued: false,
   slotQueued: -1,
   jumpQueued: false,
+  cutGliderQueued: false,
   pickaxeQueued: false,
 };
 let invOpen = false;
@@ -122,7 +123,7 @@ function toggleBigMap(recapture=true) {
   if (!game||game.victory||!game.player.alive||invOpen) return;
   bigMapOpen = !bigMapOpen;
   el.bigMap.classList.toggle('hidden', !bigMapOpen);
-  releaseSniper();input.keys={};input.mouseDown=false;input.pickupQueued=input.interactQueued=input.jumpQueued=input.pickaxeQueued=false;input.buildQueued=null;input.slotQueued=-1;
+  releaseSniper();input.keys={};input.mouseDown=false;input.pickupQueued=input.interactQueued=input.jumpQueued=input.pickaxeQueued=input.cutGliderQueued=false;input.buildQueued=null;input.slotQueued=-1;
   if(bigMapOpen){document.exitPointerLock();document.getElementById('lockHint').classList.add('hidden');BattleTacticalMap.draw(true);}
   else if(recapture&&document.pointerLockElement!==canvas){try{canvas.requestPointerLock()?.catch(()=>{});}catch{}}
 
@@ -134,6 +135,7 @@ window.addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
   if (!game || matchPreparing) return;
   if(game.victory||!game.player.alive){if(e.code==='KeyR'&&!e.repeat&&!friendBattle)startMatch();return;}
+  if(game.player.phase==='glider'&&e.code==='KeyF'&&!bigMapOpen&&!invOpen){e.preventDefault();if(!e.repeat)input.cutGliderQueued=true;return;}
   if(bindMatches('heal',e.code)||bindMatches('shield',e.code)){e.preventDefault();if(!e.repeat&&!bigMapOpen)useQuickHeal(bindMatches('heal',e.code)?'hp':'shield');return;}
   if(bindMatches('map',e.code)){e.preventDefault();if(!e.repeat)toggleBigMap();return;}
   if(bigMapOpen){if(e.code==='Escape'&&!e.repeat)toggleBigMap();return;}
@@ -161,7 +163,7 @@ window.addEventListener('keyup', (e) => {
   input.keys[e.code] = false;
 });
 window.addEventListener('blur', () => {
-  input.pickupQueued=input.interactQueued=false;
+  input.pickupQueued=input.interactQueued=input.cutGliderQueued=false;
   releaseSniper();input.keys = {};
   input.mouseDown = false;
 });
@@ -1058,10 +1060,11 @@ function updateHUD() {
     el.airPrompt.textContent = `[${keyName(binds.jump)}] Pular do avião!`;
   } else if (p.phase === 'freefall') {
     el.airPrompt.classList.remove('hidden');
-    el.airPrompt.textContent = `[W] Olhe à frente para ir longe · Olhe para baixo para mergulhar · [${keyName(binds.jump)}] Paraquedas`;
+    el.airPrompt.textContent = p.gliderCut?'Paraquedas solto · Pousando…':`[W] Olhe à frente para ir longe · Olhe para baixo para mergulhar · [${keyName(binds.jump)}] Paraquedas`;
   } else if (p.phase === 'glider') {
     el.airPrompt.classList.remove('hidden');
-    el.airPrompt.textContent = 'Paraquedas aberto · WASD para planar até o destino';
+    const near=p.pos.y-groundAt(p.pos.x,p.pos.z,p.pos.y)<=24;
+    el.airPrompt.textContent = near?'Paraquedas aberto · WASD para planar · [F] Soltar paraquedas':'Paraquedas aberto · WASD para planar · F disponível perto do chão';
   } else {
     el.airPrompt.classList.add('hidden');
   }

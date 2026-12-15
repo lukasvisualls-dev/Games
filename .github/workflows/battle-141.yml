@@ -39,7 +39,7 @@ jobs:
                   assert target.is_relative_to(root) and not stat.S_ISLNK(i.external_attr>>16)
               assert sum(i.file_size for i in z.infolist())<2_000_000_000
               z.extractall(root)
-          names=['battle-assets.js','arena-content.js','arena-world.js','weapons.js','player.js','game.js','friend-multiplayer.js','multiplayer.json','index.html']
+          names=['world.js','battle-assets.js','arena-content.js','arena-world.js','weapons.js','player.js','game.js','friend-multiplayer.js','multiplayer.json','index.html']
           for name in names:
               shutil.copyfile(pathlib.Path('games/battle-royale')/name,root/name)
           meta=json.loads((root/'vehicle-assets-133.json').read_text())
@@ -60,7 +60,7 @@ jobs:
           old=json.loads(pathlib.Path('catalog-out/catalog-v3.json').read_text())['games']['battle-royale']
           assert old['version']=='1.4.0' and old['sha256']=='f1af8edf500bd31a44f3df4b653a4f5ce67ee34f707a7e6d3b74f8b17d1ee829'
           PY
-      - name: Testar fundações, ligações viárias, loot, miras e regressões nos quatro mapas
+      - name: Testar fundações, acessos, loot interno, iluminação, miras e regressões nos quatro mapas
         run: |
           set -euo pipefail
           for file in battle-package/*.js; do node --check "$file"; done

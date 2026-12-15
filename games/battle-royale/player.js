@@ -302,7 +302,7 @@ class Player {
       if(item.level<=this.backpackLevel)return false;
       const previous=this.backpackLevel;this.backpackLevel=item.level;
       while(this.slots.length<BATTLE_BAG_CAPACITY[item.level])this.slots.push(null);
-      if(previous)spawnPickup(game,this.pos.x+1,this.pos.z+1,makeBackpack(previous));
+      if(previous)spawnPickup(game,this.pos.x+1,this.pos.z+1,makeBackpack(previous),groundAt(this.pos.x+1,this.pos.z+1,this.pos.y));
       return true;
     }
     const idx=this.slots.findIndex(s=>!s);
@@ -319,7 +319,7 @@ class Player {
       [this.slots[from],this.slots[to]]=[this.slots[to],this.slots[from]];
     }else if(action.kind==='drop'){
       if(!this.slots[from])return false;
-      spawnPickup(game,this.pos.x+Math.sin(game.camYaw)*1.6,this.pos.z+Math.cos(game.camYaw)*1.6,this.slots[from]);this.slots[from]=null;
+      spawnPickup(game,this.pos.x+Math.sin(game.camYaw)*1.6,this.pos.z+Math.cos(game.camYaw)*1.6,this.slots[from],groundAt(this.pos.x+Math.sin(game.camYaw)*1.6,this.pos.z+Math.cos(game.camYaw)*1.6,this.pos.y));this.slots[from]=null;
     }else return false;
     this.healing=null;this.refreshHeld();return true;
   }

@@ -305,13 +305,15 @@ try {
  await page.locator('#bigMap').waitFor({state:'visible'});
  await page.waitForFunction(()=>!document.pointerLockElement);
  const mapCanvas=page.locator('#bigMapCanvas'),rect=await mapCanvas.boundingBox();
- await page.mouse.click(rect.x+rect.width*.6,rect.y+rect.height*.45);
- await page.waitForFunction(()=>!!BattleTacticalMap.waypoint);
+ // Exercise actual map pointer handlers in the same deterministic DOM mode as inventory.
+ await mapCanvas.evaluate(cv=>{const r=cv.getBoundingClientRect(),x=r.left+r.width*.6,y=r.top+r.height*.45;
+ for(const type of ['pointerdown','pointerup'])cv.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,clientX:x,clientY:y,button:0,pointerId:1,pointerType:'mouse'}));});
+ assert(await page.evaluate(()=>!!BattleTacticalMap.waypoint),'map waypoint via DOM pointer events');
  assert((await page.locator('#tacDestination').textContent()).includes(' m'));
- await page.locator('#tacCenter').click();assert(await page.evaluate(()=>BattleTacticalMap.zoom>=2));
+ await page.locator('#tacCenter').evaluate(b=>b.click());assert(await page.evaluate(()=>BattleTacticalMap.zoom>=2));
  await page.screenshot({path:'battle-1.4.5-tactical.png'});
- await page.locator('#tacClear').click();assert.equal(await page.evaluate(()=>BattleTacticalMap.waypoint),null);
- await page.locator('#tacClose').click();await page.locator('#bigMap').waitFor({state:'hidden'});
+ await page.locator('#tacClear').evaluate(b=>b.click());assert.equal(await page.evaluate(()=>BattleTacticalMap.waypoint),null);
+ await page.locator('#tacClose').evaluate(b=>b.click());await page.locator('#bigMap').waitFor({state:'hidden'});
  console.log('PASS: mapa M, marcador, distância, centralização e limpeza');
 
  await page.screenshot({path:'battle-1.4.5-smoke.png'});

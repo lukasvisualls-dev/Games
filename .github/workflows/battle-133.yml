@@ -71,6 +71,13 @@ jobs:
           npm install --no-save --no-audit --no-fund playwright
           npx playwright install --with-deps chromium
           node scripts/test-battle-133.mjs battle-package
+      - name: Guardar capturas da validação
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: battle-133-capturas
+          path: battle-1.3.3-*.png
+          if-no-files-found: ignore
       - name: Empacotar mantendo os demais jogos e os catálogos legados
         run: |
           set -euo pipefail

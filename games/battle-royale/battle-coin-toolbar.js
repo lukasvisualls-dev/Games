@@ -5,7 +5,7 @@
  function removeDock(){dock?.remove();dock=null;}
  function fallback(el){
   removeDock();
-  Object.assign(el.style,{visibility:'visible',bottom:'auto',left:'auto',top:'8px',right:'150px',maxWidth:'min(240px, 45vw)',whiteSpace:'normal'});
+  Object.assign(el.style,{visibility:'visible',bottom:'auto',left:'auto',top:'8px',right:'8px',maxWidth:'min(240px, 45vw)',whiteSpace:'normal'});
  }
  function cleanup(){
   clearInterval(timer);observer?.disconnect();removeDock();
@@ -34,8 +34,8 @@
   if(!dock||!dock.isConnected){
    dock=hostDoc.createElement('span');dock.dataset.battleCoinDock='';
    dock.setAttribute('role','status');dock.setAttribute('aria-label','Moedas N coletadas nesta partida');
-   dock.style.cssText='position:fixed;z-index:10000;box-sizing:border-box;pointer-events:none;white-space:nowrap;border:1px solid #edc64b70;border-radius:9px;background:#070b12;color:#ffda68;padding:7px 11px;font:600 12px system-ui;visibility:hidden';
-   hostDoc.body.append(dock);
+   dock.style.cssText='position:fixed;z-index:3;box-sizing:border-box;pointer-events:none;white-space:nowrap;border:1px solid #edc64b70;border-radius:9px;background:#070b12;color:#ffda68;padding:7px 11px;font:600 12px system-ui;visibility:hidden';
+   host.frame.parentElement.append(dock);
   }
   const text=source.textContent.trim();if(dock.textContent!==text)dock.textContent=text;
   const buttonRect=host.button.getBoundingClientRect(),barRect=host.toolbar.getBoundingClientRect(),size=dock.getBoundingClientRect();

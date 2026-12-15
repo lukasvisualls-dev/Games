@@ -20,6 +20,10 @@ BattleAssets.prepareScenery=async()=>{
   scan.groundBase=data.base;
   scan.base=data.base-anchor;
   scan.floorAnchor=anchor;
+  // Keep the generated terrain below the actual low floors of urban models.
+  // The mesh and baked collision coordinates remain on the same transform.
+  scan.urban=['city','abandoned','alley','factory','complex','complex-73','office','store','classroom'].includes(id);
+  if(scan.urban){const usable=levels.filter(v=>v>=anchor-3&&v<=anchor+4);scan.urbanTerrainY=scan.base+Math.min(anchor,...usable)-.35;}
   const scale=data.scale;root.scale.multiplyScalar(scale);root.position.set(data.x-data.center[0]*scale,scan.base-data.minY*scale,data.z-data.center[1]*scale);root.updateMatrixWorld(true);
   scans.push(scan);
  }BattleAssets.foliage=[];for(const [file,span,count]of [['tree.glb',8,160],['grass-pack.glb',3,90]]){const gltf=await new BattleGLTF.GLTFLoader().loadAsync('assets/'+file),root=flattenBattleScenery(gltf.scene),box=new THREE.Box3().setFromObject(root),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3()),scale=span/(file==='tree.glb'?size.y:Math.max(size.x,size.z));root.scale.setScalar(scale);root.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);root.updateMatrixWorld(true);BattleAssets.foliage.push({file,root,count});}return scans;}).then(scans=>{BattleAssets.scans=scans;return scans;}).catch(e=>{BattleAssets.sceneryReady=null;throw e;});

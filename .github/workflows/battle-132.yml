@@ -1,0 +1,106 @@
+name: Battle Royale 1.3.2 - validar e publicar
+on:
+  push:
+    branches: [correcao-battle-1.3.2]
+    paths: ['.github/workflows/battle-132.yml']
+permissions:
+  contents: write
+concurrency:
+  group: battle-132-release
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.repository == 'lukasvisualls-dev/Games' && github.ref == 'refs/heads/correcao-battle-1.3.2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Recuperar o pacote original e os catálogos públicos atuais
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          mkdir original catalog-out battle-package
+          gh release download battle-royale-1.3.1 --repo "$repo" --pattern battle-royale.zip --dir original
+          echo '011f6e20d003e10e11b8e100eccf02fa02314f6c285229bf6be25c7aeff742e2  original/battle-royale.zip' | sha256sum -c -
+          base=$(gh api "repos/$repo/releases/latest" --jq .tag_name)
+          test "$base" = "battle-royale-1.3.1"
+          gh release download "$base" --repo "$repo" --pattern 'catalog*.json' --dir catalog-out
+          python - <<'PY'
+          import zipfile,pathlib,json,hashlib,shutil,stat
+          root=pathlib.Path('battle-package').resolve()
+          with zipfile.ZipFile('original/battle-royale.zip') as z:
+              for i in z.infolist():
+                  target=(root/i.filename).resolve()
+                  assert target.is_relative_to(root) and not stat.S_ISLNK(i.external_attr>>16)
+              assert sum(i.file_size for i in z.infolist())<2_000_000_000
+              z.extractall(root)
+          names=['bots.js','multiplayer.json']
+          for name in names:
+              assert (root/name).is_file()
+              shutil.copyfile(pathlib.Path('games/battle-royale')/name,root/name)
+          credits=json.loads((root/'assets/credits.json').read_text())
+          assert len(credits)==22
+          for c in credits:
+              f=root/'assets'/c['file']
+              assert f.stat().st_size==c['bytes']
+              with f.open('rb') as stream:
+                  assert hashlib.file_digest(stream,'sha256').hexdigest()==c['sha256']
+          for c in ['catalog.json','catalog-v2.json','catalog-v3.json']:
+              assert (pathlib.Path('catalog-out')/c).is_file()
+          old=json.loads(pathlib.Path('catalog-out/catalog-v3.json').read_text())['games']['battle-royale']
+          assert old['version']=='1.3.1' and old['sha256']=='011f6e20d003e10e11b8e100eccf02fa02314f6c285229bf6be25c7aeff742e2'
+          PY
+      - name: Testar modelos reais, colisões e nomes
+        run: |
+          set -euo pipefail
+          for file in battle-package/*.js; do node --check "$file"; done
+          npm install --no-save --no-audit --no-fund playwright
+          npx playwright install --with-deps chromium
+          node scripts/test-battle-physics-131.mjs battle-package
+      - name: Empacotar mantendo os demais jogos e os catálogos legados
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import pathlib,zipfile,hashlib,json
+          root=pathlib.Path('battle-package')
+          out=pathlib.Path('catalog-out/battle-royale.zip')
+          with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED,compresslevel=5) as z:
+              for p in sorted(root.rglob('*')):
+                  if p.is_file(): z.write(p,p.relative_to(root).as_posix())
+          assert out.stat().st_size<400_000_000
+          with out.open('rb') as f: sha=hashlib.file_digest(f,'sha256').hexdigest()
+          p=pathlib.Path('catalog-out/catalog-v3.json')
+          catalog=json.loads(p.read_text())
+          item=catalog['games']['battle-royale']
+          item.update(version='1.3.2',url='https://github.com/lukasvisualls-dev/Games/releases/download/battle-royale-1.3.2/battle-royale.zip',sha256=sha,size=out.stat().st_size)
+          p.write_text(json.dumps(catalog,ensure_ascii=False,indent=2)+'\n')
+          print('Battle Royale 1.3.2:',sha,out.stat().st_size)
+          PY
+      - name: Publicar pacote conferido no canal oficial
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "battle-royale-1.3.1"
+          gh release create battle-royale-1.3.2 --repo "$repo" --target "$GITHUB_SHA" --draft --title "Battle Royale 1.3.2" --notes "75 adversários com nome individual e número original de 1 a 75 nas etiquetas e no histórico de eliminações. Correções físicas da 1.3.1, modelos, créditos, progresso e demais jogos preservados. Para visualizar os mesmos nomes em dupla, atualize os dois aparelhos." catalog-out/battle-royale.zip catalog-out/catalog-v3.json catalog-out/catalog-v2.json catalog-out/catalog.json
+          id=$(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[] | select(.tag_name=="battle-royale-1.3.2" and .draft) | .id')
+          test -n "$id"
+          gh api "repos/$repo/releases/$id" > uploaded.json
+          python - <<'PY'
+          import json,pathlib,hashlib
+          r=json.load(open('uploaded.json'))
+          assert r['draft'] and len(r['assets'])==4
+          assert {a['name'] for a in r['assets']}=={'battle-royale.zip','catalog-v3.json','catalog-v2.json','catalog.json'}
+          for a in r['assets']:
+              p=pathlib.Path('catalog-out')/a['name']
+              with p.open('rb') as f: sha=hashlib.file_digest(f,'sha256').hexdigest()
+              assert a['size']==p.stat().st_size and a['digest']=='sha256:'+sha
+          PY
+          gh api --method PATCH "repos/$repo/releases/$id" -F draft=false -F prerelease=false -f make_latest=true --jq .html_url
+          test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "battle-royale-1.3.2"

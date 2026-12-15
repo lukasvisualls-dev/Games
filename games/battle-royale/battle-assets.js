@@ -139,25 +139,26 @@ function buildImportedCharacter(id){
   const elbow=s.clone().addScaledVector(dir,along).addScaledVector(bend,Math.sqrt(Math.max(0,l1*l1-along*along)));
   orient(a.upper,a.fore,elbow);orient(a.fore,a.hand,t);
  };
- const dummy=()=>new THREE.Group();let time=0;
- const result={group,model,rig,bones,mats,gunMount,legL:dummy(),legR:dummy(),armL:dummy(),armR:dummy(),characterId:id,animate({moving=false,dt=0,phase='playing',pitch=0,crouch=false,swing=0,weapon=false,seated=false,steer=0}={}){
-  time+=Math.min(dt,.1)*(moving?9:2);for(const [b,r]of rest)b.quaternion.copy(r.q);
-  if(seated){
+ const dummy=()=>new THREE.Group();const motion={},baseModelY=model.position.y;
+ const result={group,model,rig,bones,mats,gunMount,legL:dummy(),legR:dummy(),armL:dummy(),armR:dummy(),characterId:id,animate({moving=false,dt=0,phase='playing',pitch=0,crouch=false,swing=0,weapon=false,seated=false,steer=0,running=false,grounded=true,vy=0}={}){
+  const prior=new Map(bones.map(b=>[b,b.quaternion.clone()]));for(const [b,r]of rest)b.quaternion.copy(r.q);
+  if(seated){model.position.y=baseModelY;
    for(const side of ['L','R']){turn(rig[side].thigh,'x',-1.34);turn(rig[side].calf,'x',1.55);turn(rig[side].foot,'x',-.20);}
    turn(rig.spine,'x',.10);group.updateMatrixWorld(true);
    const angle=steer*.45,center=new THREE.Vector3(0,1.32,.63);
    for(const [side,sign] of [['L',1],['R',-1]])armIK(rig[side],center.clone().add(new THREE.Vector3(sign*.29*Math.cos(angle),sign*.29*Math.sin(angle),0)));
    result.animationState='seated';return;
   }
-  const walk=moving&&phase==='playing',stride=walk?Math.sin(time)*.48:0;
-  turn(rig.L.thigh,'x',stride+(crouch?-.4:0));turn(rig.R.thigh,'x',-stride+(crouch?-.4:0));turn(rig.L.calf,'x',Math.max(0,-stride)*.9+(crouch?.7:0));turn(rig.R.calf,'x',Math.max(0,stride)*.9+(crouch?.7:0));
-  turn(rig.head,'x',-pitch*.35);turn(rig.spine,'x',-pitch*.22+(crouch?.15:0));
+  const p=BattleMotion.pose(motion,{moving,dt,phase,pitch,crouch,swing,weapon,running,grounded,vy});
+  model.position.y=baseModelY-p.drop+p.bob;
+  for(const side of ['L','R']){turn(rig[side].thigh,'x',p[side].hip);turn(rig[side].calf,'x',p[side].knee);turn(rig[side].foot,'x',p[side].foot);}
+  turn(rig.head,'x',p.head);turn(rig.spine,'x',p.spine);
   group.updateMatrixWorld(true);
-  const strike=swing>0?Math.sin((1-swing/.4)*Math.PI)*.5:0;
-  armIK(rig.R,new THREE.Vector3(-.32,1.35+pitch*.3+strike,.57-strike*.2));
-  if(weapon)armIK(rig.L,new THREE.Vector3(.06,1.34+pitch*.3,.87));else turn(rig.L.upper,'x',-stride*.45);
+  armIK(rig.R,new THREE.Vector3(-.32,1.35-p.drop+pitch*.3+p.strike,.57-p.strike*.2));
+  if(weapon)armIK(rig.L,new THREE.Vector3(.06,1.34-p.drop+pitch*.3,.87));else turn(rig.L.upper,'x',-p.stride*.7);
+  const alpha=dt>0?1-Math.exp(-Math.min(dt,.1)*20):1;for(const b of bones)b.quaternion.copy(prior.get(b).slerp(b.quaternion,alpha));
   group.updateMatrixWorld(true);if(rig.R.hand)gunMount.position.copy(group.worldToLocal(rig.R.hand.getWorldPosition(new THREE.Vector3())));else gunMount.position.set(.35,1.35,.55);
-  gunMount.rotation.x=-pitch;result.animationState=phase==='playing'?(walk?'walk':weapon?'aim':'idle'):'air';
+  gunMount.rotation.x=-pitch;result.animationState=p.state;
  }};
  result.animate();return result;
 }
@@ -177,5 +178,5 @@ function buildSegmentedSWAT(){
   for(const [key,data]of Object.entries(buckets)){const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(data.p,3));if(data.n.length)geo.setAttribute('normal',new THREE.Float32BufferAttribute(data.n,3));else geo.computeVertexNormals();if(data.uv.length)geo.setAttribute('uv',new THREE.Float32BufferAttribute(data.uv,2));const mat=mesh.material.clone();mats.push(mat);parts[key].add(new THREE.Mesh(geo,mat));}
  });
  const gunMount=new THREE.Group();gunMount.position.set(.4,1.4,.5);group.add(gunMount);
- return {group,...parts,gunMount,mats,characterId:'swat-bl',animate({pitch=0}={}){parts.head.rotation.x=-pitch*.3;},seatPose(steer=0){for(const side of ['L','R']){parts['leg'+side].rotation.x=-1.3;parts['calf'+side].rotation.x=1.5;parts['arm'+side].rotation.x=-1.05;parts['fore'+side].rotation.x=-.45;parts['arm'+side].rotation.z=steer*.18;}},resetSeatPose(){for(const side of ['L','R']){parts['calf'+side].rotation.x=0;parts['fore'+side].rotation.x=0;parts['arm'+side].rotation.z=0;}}};
+ return BattleMotion.wrap({group,...parts,gunMount,mats,characterId:'swat-bl',animate({pitch=0}={}){parts.head.rotation.x=-pitch*.3;},seatPose(steer=0){for(const side of ['L','R']){parts['leg'+side].rotation.x=-1.3;parts['calf'+side].rotation.x=1.5;parts['arm'+side].rotation.x=-1.05;parts['fore'+side].rotation.x=-.45;parts['arm'+side].rotation.z=steer*.18;}},resetSeatPose(){for(const side of ['L','R']){parts['calf'+side].rotation.x=0;parts['fore'+side].rotation.x=0;parts['arm'+side].rotation.z=0;}}});
 }

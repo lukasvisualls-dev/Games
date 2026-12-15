@@ -960,6 +960,9 @@ function setOverlay(title, sub, cls) {
 
 document.getElementById('hudBag').onclick=()=>{if(game?.player?.alive&&!matchPreparing&&!bigMapOpen)toggleInventory();};
 for(const [id,stat] of [['hudMed','hp'],['hudShield','shield']])document.getElementById(id).onclick=()=>{if(!game?.player?.alive||invOpen||bigMapOpen)return;const i=game.player.slots.findIndex(w=>w?.kind==='heal'&&w.stat===stat);if(i>=0)applyInventoryAction({kind:'useHeal',from:i});};
+const combatDock=document.getElementById('combatDock');
+function positionPickupPrompt(){const hud=document.getElementById('hud');el.interactPrompt.style.bottom=Math.ceil(hud.getBoundingClientRect().bottom-combatDock.getBoundingClientRect().top+24)+'px';}
+new ResizeObserver(positionPickupPrompt).observe(combatDock);window.addEventListener('resize',positionPickupPrompt);
 let _lastHotbarKey = '';
 function updateHUD() {
   const p = game.player;
@@ -1021,6 +1024,7 @@ function updateHUD() {
   if (key !== _lastHotbarKey) {
     for(const [id,stat]of [['hudMedCount','hp'],['hudShieldCount','shield']])document.getElementById(id).textContent=p.slots.filter(w=>w?.kind==='heal'&&w.stat===stat).reduce((n,w)=>n+(w.usesLeft||0),0);
     _lastHotbarKey = key;
+    requestAnimationFrame(positionPickupPrompt);
     for (let i = 0; i < 2; i++) {
       const w = p.slots[i];
       const slot = el.slots[i];

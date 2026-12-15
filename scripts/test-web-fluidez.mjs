@@ -1,0 +1,17 @@
+import fs from 'node:fs';import assert from 'node:assert/strict';import vm from 'node:vm';
+const nitro=fs.readFileSync('stage/nitro-rush/src/jarvis-multiplayer.js','utf8');
+const start=nitro.indexOf(' const streams='),end=nitro.indexOf(' const progress=',start);
+assert(start>=0&&end>start);
+let pending=[],sent=[],stopped=false;
+const link={send:(kind,body)=>{sent.push([kind,body]);return new Promise(resolve=>pending.push(resolve));}};
+const context=vm.createContext({link,stopped,stop:e=>{throw Error(e)},Promise});
+vm.runInContext(nitro.slice(start,end)+';globalThis.emit=send;',context);
+for(let i=1;i<=100;i++)context.emit('input',{type:'drive',seq:i});
+await new Promise(r=>setImmediate(r));assert.equal(sent.length,1);assert.equal(sent[0][1].seq,1);
+pending.shift()();await new Promise(r=>setImmediate(r));assert.equal(sent.length,2);assert.equal(sent[1][1].seq,100);
+context.emit('progress',{type:'loaded'});await new Promise(r=>setImmediate(r));assert.equal(sent[2][1].type,'loaded');
+for(const resolve of pending)resolve();
+const agar=fs.readFileSync('stage/agario/index.html','utf8');
+assert(agar.includes('inheritVisual')&&agar.includes('drawRemote'));
+assert(agar.includes('now-lastLeaderboardDraw<125'));
+console.log('PASS: coalescing 100 inputs, reliable progress and Agar visual smoothing hooks');

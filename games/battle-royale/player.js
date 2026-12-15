@@ -1,5 +1,5 @@
 // player.js — boneco arredondado (cápsulas/esferas, rosto e mochila),
-// jogador em 3ª pessoa com paraquedas, 5 slots, picareta, curas e agachar
+// jogador em 3ª pessoa com paraquedas, dois acessos de arma, mochila e proteção
 
 // textura de tecido (leve ruído + sombreamento) por cor
 const _clothCache = {};
@@ -237,7 +237,7 @@ class Player {
     this.phase = 'bus'; // 'bus' | 'freefall' | 'glider' | 'playing'
     this.glider = null;
 
-    // 5 slots (armas e curas); slot vazio = picareta
+    // dois acessos de arma; demais espaços são armazenamento
     this.backpackLevel=0;this.armor={helmet:null,vest:null};this.armorVisual=null;this.armorKey='';
     this.slots = Array(BATTLE_BAG_CAPACITY[0]).fill(null);
     this.firstPerson=localStorage.getItem('br3d_camera')==='first';
@@ -482,7 +482,7 @@ class Player {
     this.fireCooldown -= dt;
     if (this.swingT > 0) this.swingT -= dt;
 
-    if (input.mouseDown && !invOpen) {
+    if (input.mouseDown && !invOpen && !this.healing) {
       const it = this.item;
       if (!it) {
         // picareta

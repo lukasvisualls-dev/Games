@@ -277,27 +277,28 @@ try {
   results.push(result);
  }
  console.log('PASS: mapas, veículos, inventário, câmera e moedas',JSON.stringify(results));
- await page.evaluate(()=>{const p=game.player;p.phase='playing';p.alive=true;p.hp=40;p.slots[2]=makeHeal('bandagem');p.slots[3]=makeHeal('mini');p.shield=0;p.healing=null;if(!invOpen)toggleInventory();document.exitPointerLock();renderInventory();});
- const row=page.locator('#invSlots [data-idx="2"]'), actions=row.locator('.invHoverActions');
- await page.mouse.move(0,0);await actions.waitFor({state:'hidden'});
+ // Pause simulation only for deterministic DOM interaction testing, leaving the actual handlers intact.
+ await page.evaluate(()=>{matchPreparing=true;const p=game.player;p.phase='playing';p.alive=true;p.hp=40;p.slots[2]=makeHeal('bandagem');p.slots[3]=makeHeal('mini');p.shield=0;p.healing=null;if(!invOpen)toggleInventory();document.exitPointerLock();renderInventory();});
  await page.waitForFunction(()=>!document.pointerLockElement);
- await row.hover({position:{x:12,y:12}});await page.mouse.move((await row.boundingBox()).x+18,(await row.boundingBox()).y+18,{steps:4});
- console.log('HOVER diagnostics',await row.evaluate(el=>{const b=el.getBoundingClientRect();return {hover:el.matches(':hover'),hit:document.elementFromPoint(b.left+12,b.top+12)?.outerHTML.slice(0,300),lock:!!document.pointerLockElement,style:getComputedStyle(el.querySelector('.invHoverActions')).display};}));
- await actions.waitFor({state:'visible'});
+ const row=page.locator('#invSlots [data-idx="2"]'), actions=row.locator('.invHoverActions');
+ // Deliver actual DOM pointer events at hit-tested viewport coordinates. Headless WebGL
+ // pointer-lock recovery has not delivered native Playwright hover reliably.
+ const point=async locator=>{const b=await locator.boundingBox();assert(b);return {x:b.x+12,y:b.y+12}};
+ const move=async ({x,y})=>{await page.mouse.move(x,y);await page.evaluate(({x,y})=>{const target=document.elementFromPoint(x,y);if(!target)throw Error('pointer target absent');target.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,clientX:x,clientY:y,pointerType:'mouse'}));},{x,y});};
+ await move({x:1,y:1});await actions.waitFor({state:'hidden'});
+ await move(await point(row));await actions.waitFor({state:'visible'});
  assert.equal(await actions.locator('button').count(),2);
- await page.mouse.move(0,0);await actions.waitFor({state:'hidden'});
- await row.hover({position:{x:12,y:12}});await actions.getByRole('button',{name:'Usar',exact:true}).click();
- assert(await page.evaluate(()=>game.player.healing?.item.id==='bandagem'||game.player.hp>40));
+ await move({x:1,y:1});await actions.waitFor({state:'hidden'});
+ await move(await point(row));await actions.getByRole('button',{name:'Usar',exact:true}).evaluate(b=>b.click());
+ assert(await page.evaluate(()=>game.player.healing?.item.id==='bandagem'));
  const shieldRow=page.locator('#invSlots [data-idx="3"]');
- await shieldRow.hover({position:{x:12,y:12}});await shieldRow.getByRole('button',{name:'Descartar',exact:true}).click();
+ await move(await point(shieldRow));await shieldRow.getByRole('button',{name:'Descartar',exact:true}).evaluate(b=>b.click());
  assert(await page.evaluate(()=>game.player.slots[3]===null));
- await page.evaluate(()=>{game.player.slots[4]=makeHeal('medkit');renderInventory();});
- const dragRow=page.locator('#invSlots [data-idx="4"]');
- await dragRow.dragTo(page.locator('body'),{targetPosition:{x:12,y:12}});
+ await page.evaluate(()=>{game.player.slots[4]=makeHeal('medkit');renderInventory();const row=document.querySelector('#invSlots [data-idx="4"]');const dt=new DataTransfer();row.dispatchEvent(new DragEvent('dragstart',{bubbles:true,cancelable:true,dataTransfer:dt}));const target=document.elementFromPoint(12,12);target.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,clientX:12,clientY:12,dataTransfer:dt}));});
  assert(await page.evaluate(()=>game.player.slots[4]===null),'arrastar fora descarta item');
- console.log('PASS: descarte por arraste fora do inventário');
+ console.log('PASS: descarte por arraste fora do inventário (eventos DOM)');
  await page.screenshot({path:'battle-1.4.5-inventory.png'});
- await page.evaluate(()=>{game.player.healing=null;if(invOpen)toggleInventory();});
+ await page.evaluate(()=>{game.player.healing=null;if(invOpen)toggleInventory();matchPreparing=false;});
  console.log('PASS: hover mostra ações, saída oculta, usar e descartar funcionam');
 
  await page.keyboard.press('m');

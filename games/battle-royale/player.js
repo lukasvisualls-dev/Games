@@ -417,7 +417,9 @@ class Player {
     }
 
     // ---------- JOGANDO ----------
-    this.crouching = heldBind('crouch');
+    const wantsCrouch=heldBind('crouch');
+    this.crouching=wantsCrouch||(this.crouching&&(BattleAssets.blockedAt(this.pos.x,this.pos.z,this.pos.y,this.radius,2)||game.frameColliders.some(a=>!a.supportOnly&&a.bottom>this.pos.y+1.45&&a.bottom<this.pos.y+2&&circleRectOverlapXZ(this.pos.x,this.pos.z,this.radius,a))));
+    this.height=this.crouching?1.45:2;
     this.running = !this.crouching&&heldBind('sprint')&&!!hasMove&&!invOpen;
     const targetSpeed=this.crouching?this.speed*.5:this.running?this.speed*1.55:this.speed;
     this.moveBlend+=(targetSpeed-this.moveBlend)*(1-Math.exp(-dt*12));
@@ -532,6 +534,7 @@ class Player {
   }
 
   syncMesh(walking, dt = 0.016) {
+    this.walking=!!walking;
     const vehicle=BattleVehicles.current(this);if(vehicle){BattleVehicles.sync(this,vehicle);return;}
     this.char.gunMount.visible=true;this.shadow.visible=this.alive&&this.phase==='playing';
     this.mesh.position.copy(this.pos);

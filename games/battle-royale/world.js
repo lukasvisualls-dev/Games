@@ -145,8 +145,9 @@ function buildWorld(scene) {
       const d = 10 + Math.random() * (city.r * 0.82 - 10);
       const bx = city.x + Math.cos(a) * d;
       const bz = city.z + Math.sin(a) * d;
-      const w = 6 + Math.random() * 7;
-      const dep = 6 + Math.random() * 7;
+      const openHouse=i%3===0;
+      const w = (openHouse?10:6) + Math.random() * (openHouse?3:7);
+      const dep = (openHouse?11:6) + Math.random() * (openHouse?3:7);
       let h = 8 + Math.random() * 16;
       if (Math.random() < 0.15) h *= 1.7;
 
@@ -160,6 +161,21 @@ function buildWorld(scene) {
       )) continue;
 
       const baseY = terrainHeight(bx, bz);
+      if(openHouse){
+        const group=new THREE.Group(),walls=[],height=4.25,paint=new THREE.MeshLambertMaterial({color:palettes[i%palettes.length]}),roof=new THREE.MeshLambertMaterial({color:0x555553}),floor=new THREE.MeshLambertMaterial({color:0x92816e});
+        const box=(x,y,z,ww,hh,dd,mat)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(ww,hh,dd),mat);m.position.set(x,y,z);group.add(m);};
+        const solid=(x,z,ww,dd,low,high,supportOnly=false)=>{const a={minX:x-ww/2,maxX:x+ww/2,minZ:z-dd/2,maxZ:z+dd/2,bottom:low,top:high,supportOnly};walls.push(a);colliders.push(a);};
+        const wall=(x,z,ww,dd)=>{box(x,baseY+height/2,z,ww,height,dd,paint);solid(x,z,ww,dd,baseY,baseY+height);};
+        wall(bx-w/2,bz,.32,dep);wall(bx+w/2,bz,.32,dep);wall(bx,bz-dep/2,w,.32);
+        const gap=2.8,seg=(w-gap)/2;
+        for(const side of [-1,1])wall(bx+side*(gap/2+seg/2),bz+dep/2,seg,.32);
+        box(bx,baseY+height-.55,bz+dep/2,gap,1.1,.32,paint);solid(bx,bz+dep/2,gap,.32,baseY+height-1.1,baseY+height);
+        box(bx,baseY+height+.16,bz,w+.7,.3,dep+.7,roof);solid(bx,bz,w+.7,dep+.7,baseY+height,baseY+height+.31,true);
+        box(bx,baseY-.04,bz,w-.32,.14,dep-.32,floor);solid(bx,bz,w-.32,dep-.32,baseY-.11,baseY+.03,true);
+        scene.add(group);chestSpots.push({x:bx,z:bz-1.5});lootSpots.push({x:bx+1.5,z:bz+1});
+        harvestables.push({kind:'building',aabb:{minX:bx-w/2,maxX:bx+w/2,minZ:bz-dep/2,maxZ:bz+dep/2,top:baseY+height},meshes:[group],hp:600,material:'stone',yield:10,cx:bx,cz:bz,cy:baseY+height/2,onDestroy(){for(const a of walls){const j=colliders.indexOf(a);if(j>=0)colliders.splice(j,1);}}});
+        continue;
+      }
       const winMat = new THREE.MeshLambertMaterial({
         map: makeWindowTexture(palettes[Math.floor(Math.random() * palettes.length)]),
       });

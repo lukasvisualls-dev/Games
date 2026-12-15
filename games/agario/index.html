@@ -693,8 +693,8 @@ function render() {
     for (const f of food) f.draw();
     for (const rs of redSpikes) rs.draw();
     for (const v of viruses) v.draw();
-    bots.slice().sort((a,b) => a.r-b.r).forEach(b => b.draw());
-    if(friendAgar)for(const p of friendAgar.pieces)p.draw(true);
+    if(friendAgar?.role==='guest')friendAgar.drawRemote();
+    else{bots.slice().sort((a,b) => a.r-b.r).forEach(b => b.draw());if(friendAgar)for(const p of friendAgar.pieces)p.draw(true);}
     // Draw player pieces smallest first, then show name only on largest
     const sorted = playerPieces.slice().sort((a,b) => a.r-b.r);
     const largest = playerPieces.reduce((mx, p) => p.r > mx.r ? p : mx, playerPieces[0]);
@@ -814,7 +814,9 @@ function drawMinimap() {
     ctx.restore();
 }
 
+let lastLeaderboardDraw=-Infinity;
 function updateLeaderboard(totalMass) {
+    const now=performance.now();if(now-lastLeaderboardDraw<125)return;lastLeaderboardDraw=now;
     const entries = [
         { name: playerNameStr, mass: totalMass, me: true },
         ...(friendAgar?.pieces.length?[{name:friendAgar.pieces[0].name,mass:friendAgar.pieces.reduce((s,p)=>s+p.mass,0),me:false}]:[]),
@@ -888,7 +890,22 @@ window.JarvisFriendMultiplayer={connect({role,room,name,remoteName,send}){
  const pack=cell=>[Math.round(cell.x*10)/10,Math.round(cell.y*10)/10,Math.round((cell.mass||0)*10)/10,cell.color||'#33aa33',cell.name||'',cell.r,cell.pulse||0];
  const unpack=(values,prototype)=>Object.assign(Object.create(prototype),{x:values[0],y:values[1],mass:values[2],color:values[3],name:values[4],r:values[5],pulse:values[6],flashFrames:0});
  const validList=(list,max)=>Array.isArray(list)&&list.length<=max&&list.every(v=>Array.isArray(v)&&v.length===7&&v.slice(0,3).every(Number.isFinite)&&v[0]>=0&&v[0]<=WORLD_W&&v[1]>=0&&v[1]<=WORLD_H&&v[2]>=0&&v[2]<1e9&&typeof v[3]==='string'&&/^#[0-9a-f]{3,8}$/i.test(v[3])&&typeof v[4]==='string'&&v[4].length<=24&&Number.isFinite(v[5])&&v[5]>0&&v[5]<50000&&Number.isFinite(v[6]));
- let closed=false;
+ let closed=false,lastDraw=0;
+ const inheritVisual=(next,previous)=>{
+  const used=new Set();
+  for(const p of next){let best=null,d=180*180;for(const old of previous){if(used.has(old)||old.name!==p.name||old.color!==p.color)continue;const dist=dist2(old,p);if(dist<d){d=dist;best=old;}}
+   if(best){used.add(best);p.visualX=best.visualX??best.x;p.visualY=best.visualY??best.y;}else{p.visualX=p.x;p.visualY=p.y;}}
+  return next;
+ };
+ net.drawRemote=()=>{
+  const now=performance.now(),dt=lastDraw?Math.min(100,now-lastDraw):16;lastDraw=now;
+  const alpha=1-Math.exp(-dt/55);
+  for(const p of [...bots.slice().sort((a,b)=>a.r-b.r),...net.pieces]){
+   p.visualX=(p.visualX??p.x)+(p.x-(p.visualX??p.x))*alpha;p.visualY=(p.visualY??p.y)+(p.y-(p.visualY??p.y))*alpha;
+   const x=p.x,y=p.y;p.x=p.visualX;p.y=p.visualY;
+   try{p.draw(true);}finally{p.x=x;p.y=y;}
+  }
+ };
  const receive=packet=>{
   if(closed||packet.room!==room)return;const body=packet.body;if(!body||typeof body!=='object')return;
   if(role==='host'&&packet.kind==='input'){
@@ -906,7 +923,7 @@ window.JarvisFriendMultiplayer={connect({role,room,name,remoteName,send}){
     if(Math.hypot(old.x-p.x,old.y-p.y)<30){p.x=p.x*.35+old.x*.65;p.y=p.y*.35+old.y*.65;}
     p.x=clamp(p.x,p.r,WORLD_W-p.r);p.y=clamp(p.y,p.r,WORLD_H-p.r);
    }
-   net.pieces=body.other.map(v=>unpack(v,PlayerPiece.prototype));bots=body.bots.map(v=>unpack(v,Cell.prototype));if(body.food!==undefined)food=body.food.map(v=>unpack(v,Food.prototype));viruses=body.viruses.map(v=>unpack(v,Virus.prototype));redSpikes=body.spikes.map(v=>unpack(v,RedSpike.prototype));net.lastState=performance.now();
+   net.pieces=inheritVisual(body.other.map(v=>unpack(v,PlayerPiece.prototype)),net.pieces);bots=inheritVisual(body.bots.map(v=>unpack(v,Cell.prototype)),bots);if(body.food!==undefined)food=body.food.map(v=>unpack(v,Food.prototype));viruses=body.viruses.map(v=>unpack(v,Virus.prototype));redSpikes=body.spikes.map(v=>unpack(v,RedSpike.prototype));net.lastState=performance.now();
   }
  };
  let foodTick=0;
@@ -915,7 +932,7 @@ window.JarvisFriendMultiplayer={connect({role,room,name,remoteName,send}){
   if(role==='host'){
    const center=net.pieces[0];
    // Motion at 30 Hz; food is not resent in every movement snapshot.
-   const foodState=foodTick++%5===0?food.filter(f=>Math.hypot(f.x-center.x,f.y-center.y)<1800).sort((a,b)=>dist2(a,center)-dist2(b,center)).slice(0,600).map(pack):undefined;
+   const foodState=foodTick++%5===0?food.filter(f=>dist2(f,center)<3240000).sort((a,b)=>dist2(a,center)-dist2(b,center)).slice(0,600).map(pack):undefined;
    send('state',{type:'frame',ack:net.ack||0,own:net.pieces.map(pack),other:playerPieces.map(pack),bots:bots.map(pack),food:foodState,viruses:viruses.map(pack),spikes:redSpikes.map(pack)});
   }else {const target=mouseWorld();send('input',{type:'frame',seq:inputSeq,x:target.x,y:target.y,w:wKeyHeld});}
  },33);

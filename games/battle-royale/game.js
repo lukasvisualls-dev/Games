@@ -767,7 +767,7 @@ function toggleInventory() {
     document.exitPointerLock();
     renderInventory();
   } else {
-    canvas.requestPointerLock();
+    try{canvas.requestPointerLock()?.catch(()=>{});}catch{}
   }
 }
 
@@ -1041,10 +1041,10 @@ function updateHUD() {
     el.airPrompt.textContent = `[${keyName(binds.jump)}] Pular do avião!`;
   } else if (p.phase === 'freefall') {
     el.airPrompt.classList.remove('hidden');
-    el.airPrompt.textContent = `Caindo... [${keyName(binds.jump)}] abre o paraquedas`;
+    el.airPrompt.textContent = `[W] Olhe à frente para ir longe · Olhe para baixo para mergulhar · [${keyName(binds.jump)}] Paraquedas`;
   } else if (p.phase === 'glider') {
     el.airPrompt.classList.remove('hidden');
-    el.airPrompt.textContent = '🪂 Planando... WASD para se mover';
+    el.airPrompt.textContent = 'Paraquedas aberto · WASD para planar até o destino';
   } else {
     el.airPrompt.classList.add('hidden');
   }

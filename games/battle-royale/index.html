@@ -97,7 +97,7 @@
       <button type="button" data-lobby-tab="home" aria-pressed="true">⌂ Lobby</button>
       <button type="button" data-lobby-tab="maps" aria-pressed="false">▧ Mapas</button>
       <button type="button" data-lobby-tab="characters" aria-pressed="false">♙ Personagens</button>
-      <button type="button" data-lobby-tab="settings" aria-pressed="false">⚙ Configurações</button>
+      <button type="button" class="lobbySettingsGear" data-lobby-tab="settings" aria-pressed="false" aria-label="Configurações" title="Configurações">⚙</button>
     </nav>
     <div class="lobbyContent" data-lobby-panel="home">
       <div class="lobbyIntro"><h1>BATTLE ROYALE <span>3D</span></h1><p class="subtitle">75 adversários · 4 mapas · Solo ou dupla</p><p class="subtitle" id="jarvisBattleStats">0 partidas · 0 vitórias</p></div>
@@ -120,10 +120,19 @@
       <div class="panel">
         <h3>⌨️ Controles configuráveis</h3>
         <div id="bindList"></div>
-        <p class="fixed">
-          Fixos: <b>WASD</b> mover · <b>Clique esquerdo</b> atirar/picaretar ·
-          <b>F</b> pegar itens · <b>E</b> interagir · <b>TAB</b> inventário · <b>1-2</b> acesso rápido · <b>V</b> câmera
-        </p>
+        <h3 class="fixedControlsTitle">Controles fixos</h3>
+        <div class="fixedControlsList">
+          <div><span>Movimentação</span><kbd>W A S D</kbd></div>
+          <div><span>Atirar / picaretar</span><kbd>Mouse esquerdo</kbd></div>
+          <div><span>Mirar</span><kbd>Mouse direito</kbd></div>
+          <div><span>Coletar itens</span><kbd>F</kbd></div>
+          <div><span>Interagir / baús / veículos</span><kbd>E</kbd></div>
+          <div><span>Abrir / fechar inventário</span><kbd>TAB</kbd></div>
+          <div><span>Arma 1 / Arma 2</span><kbd>1 / 2</kbd></div>
+          <div><span>Usar bandagem / kit médico</span><kbd>0</kbd></div>
+          <div><span>Usar escudo</span><kbd>9</kbd></div>
+          <div><span>Alternar câmera</span><kbd>V</kbd></div>
+        </div>
       </div>
       <div class="panel">
         <h3>🔊 Som</h3>
@@ -132,9 +141,15 @@
         <h3 style="margin-top:14px">◉ Câmera</h3><label class="lobbyCamera">Perspectiva inicial <select id="lobbyCamera"><option value="third">Terceira pessoa</option><option value="first">Primeira pessoa</option></select></label><label class="volRow">Sensibilidade <input id="lobbySensitivity" type="range" min="25" max="200" value="100"><output id="lobbySensitivityValue">100%</output></label><p class="fixed">V alterna a câmera durante a partida.</p>
         <h3 style="margin-top:14px">🎮 Como jogar</h3>
         <p class="fixed">
-          Pule do avião, plane até a ilha, quebre árvores/pedras/carros com a picareta
-          para ganhar materiais, abra baús, monte seu arsenal e sobreviva à tempestade!
+          Pule do avião e use WASD para alcançar o destino. Olhe à frente para estender o voo ou para baixo para mergulhar. Use a tecla de pulo para abrir o paraquedas e planar mais longe.
         </p>
+        <h3 class="fixedControlsTitle">Inventário e equipamentos</h3>
+        <div class="fixedControlsList">
+          <div><span>Usar / descartar consumível</span><kbd>Passar o mouse</kbd></div>
+          <div><span>Mover / equipar item</span><kbd>Arrastar e soltar</kbd></div>
+          <div><span>Descartar no chão</span><kbd>Soltar fora da mochila</kbd></div>
+          <div><span>Capacete / colete / mochila</span><kbd>F · automático</kbd></div>
+        </div>
       </div>
     </div>
       <details id="assetCredits"><summary>Créditos dos modelos 3D</summary><div id="assetCreditsText"></div><p>Modelos fornecidos pelo usuário; movimentos adaptados para o jogo.</p><p>Veículos: Kenney Car Kit 3.1, CC0 1.0. Licença incluída em assets/vehicles/LICENSE_Kenney.txt.</p></details>

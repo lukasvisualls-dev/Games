@@ -3,9 +3,11 @@
 
 const BOT_COLORS = [0xff5e5e, 0xffa93d, 0xc66bff, 0x4dd0a6, 0xf06292, 0x7986cb, 0xa1887f, 0x4db6e2];
 
+// Stable fictional names by slot: both peers use the same roster.
+const BATTLE_BOT_NAMES=Object.freeze(["Lucas","Rafael","Gabriel","Matheus","Bruno","Gustavo","Felipe","Thiago","Pedro","Vinícius","Daniel","Leonardo","André","Eduardo","Marcelo","Diego","Rodrigo","Henrique","Samuel","Arthur","Miguel","Bernardo","Davi","Enzo","Caio","Vitor","Igor","Nicolas","João","Guilherme","Renan","Leandro","Otávio","Alex","Hugo","Murilo","Heitor","Fábio","Ricardo","César","Alice","Laura","Helena","Sofia","Isabela","Manuela","Júlia","Beatriz","Mariana","Camila","Larissa","Luana","Ana","Clara","Lívia","Valentina","Vitória","Letícia","Gabriela","Amanda","Natália","Fernanda","Carolina","Bianca","Renata","Paula","Aline","Bruna","Nicole","Melissa","Yasmin","Lara","Elisa","Cecília","Estela"]);
 class Bot {
   constructor(scene, index, dropT) {
-    this.name = `Bot ${index + 1}`;
+    this.name = BATTLE_BOT_NAMES[index % BATTLE_BOT_NAMES.length];
     this.colorHex = BOT_COLORS[index % BOT_COLORS.length];
     this.pos = new THREE.Vector3(0, 120, 0);
     this.radius = 0.5;

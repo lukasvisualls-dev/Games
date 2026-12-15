@@ -268,13 +268,15 @@ try {
  const row=page.locator('#invSlots [data-idx="2"]'), actions=row.locator('.invHoverActions');
  await page.mouse.move(0,0);await actions.waitFor({state:'hidden'});
  await page.waitForFunction(()=>!document.pointerLockElement);
- await row.hover();await actions.waitFor({state:'visible'});
+ await row.hover({position:{x:12,y:12}});
+ console.log('HOVER diagnostics',await row.evaluate(el=>{const b=el.getBoundingClientRect();return {hover:el.matches(':hover'),hit:document.elementFromPoint(b.left+12,b.top+12)?.outerHTML.slice(0,300),lock:!!document.pointerLockElement,style:getComputedStyle(el.querySelector('.invHoverActions')).display};}));
+ await actions.waitFor({state:'visible'});
  assert.equal(await actions.locator('button').count(),2);
  await page.mouse.move(0,0);await actions.waitFor({state:'hidden'});
- await row.hover();await actions.getByRole('button',{name:'Usar',exact:true}).click();
+ await row.hover({position:{x:12,y:12}});await actions.getByRole('button',{name:'Usar',exact:true}).click();
  assert(await page.evaluate(()=>game.player.healing?.item.id==='bandagem'||game.player.hp>40));
  const shieldRow=page.locator('#invSlots [data-idx="3"]');
- await shieldRow.hover();await shieldRow.getByRole('button',{name:'Descartar',exact:true}).click();
+ await shieldRow.hover({position:{x:12,y:12}});await shieldRow.getByRole('button',{name:'Descartar',exact:true}).click();
  assert(await page.evaluate(()=>game.player.slots[3]===null));
  await page.evaluate(()=>{game.player.slots[4]=makeHeal('medkit');renderInventory();});
  const dragRow=page.locator('#invSlots [data-idx="4"]');

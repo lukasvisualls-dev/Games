@@ -760,7 +760,7 @@ function updateInteraction() {
 // ---------- inventário (TAB) ----------
 function toggleInventory() {
   if (!game) return;
-  invOpen = !invOpen;document.getElementById('invItemMenu').hidden=true;
+  invOpen = !invOpen;clearInventoryDrag();document.getElementById('invItemMenu').hidden=true;
   el.inventory.classList.toggle('hidden', !invOpen);
   if (invOpen) {
     releaseSniper();input.mouseDown = false;
@@ -771,7 +771,11 @@ function toggleInventory() {
   }
 }
 
-let _dragFrom=-1,_invSignature='';
+let _dragFrom=-1,_dragItem=null,_dragPlayer=null,_invSignature='';
+function clearInventoryDrag(){_dragFrom=-1;_dragItem=null;_dragPlayer=null;el.inventory.classList.remove('dragging-item');}
+function outsideInventory(e){const b=el.inventory.getBoundingClientRect();return e.clientX>=0&&e.clientY>=0&&e.clientX<innerWidth&&e.clientY<innerHeight&&(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom);}
+document.addEventListener('dragover',e=>{if(invOpen&&_dragFrom>=0){e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect='move';}});
+document.addEventListener('drop',e=>{if(!invOpen||_dragFrom<0)return;e.preventDefault();const from=_dragFrom,valid=game?.player===_dragPlayer&&game.player.slots[from]===_dragItem&&outsideInventory(e);clearInventoryDrag();if(valid)applyInventoryAction({kind:'drop',from});});
 function inventorySignature(p){return JSON.stringify([p.backpackLevel,p.activeSlot,p.armor,p.slots.map(i=>i?[i.kind,i.name,i.usesLeft,i.durability]:null)]);}
 function applyInventoryAction(action){
  if(friendBattle?.role==='guest'){friendBattle.sendInventory(action);return;}
@@ -807,10 +811,10 @@ function renderInventory(){
   const icon=document.createElement('span');icon.className='invIcon';icon.innerHTML=itemArt(it);cell.append(icon);
   const label=document.createElement('b');label.textContent=it?.name||'Vazio';cell.append(label);
   if(it){cell.style.borderColor=it.color;cell.title=it.name+(it.kind==='heal'?' ×'+it.usesLeft:'');}
-  cell.addEventListener('dragstart',()=>{_dragFrom=i;});
-  cell.addEventListener('dragend',()=>{_dragFrom=-1;});
+  cell.addEventListener('dragstart',e=>{if(!it||!invOpen){e.preventDefault();return;} _dragFrom=i;_dragItem=it;_dragPlayer=p;el.inventory.classList.add('dragging-item');document.getElementById('invItemMenu').hidden=true;if(e.dataTransfer){e.dataTransfer.setData('text/plain',String(i));e.dataTransfer.effectAllowed='move';}});
+  cell.addEventListener('dragend',clearInventoryDrag);
   cell.addEventListener('dragover',e=>e.preventDefault());
-  cell.addEventListener('drop',e=>{e.preventDefault();if(_dragFrom>=0&&_dragFrom!==i)applyInventoryAction({kind:'swap',from:_dragFrom,to:i});_dragFrom=-1;});
+  cell.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();const from=_dragFrom,valid=from>=0&&from!==i&&game?.player===_dragPlayer&&p.slots[from]===_dragItem;clearInventoryDrag();if(valid)applyInventoryAction({kind:'swap',from,to:i});});
   if(it?.kind==='heal'){
     const actions=document.createElement('div');actions.className='invHoverActions';
     for(const [label,kind] of [['Usar','useHeal'],['Descartar','drop']]){
@@ -829,7 +833,7 @@ function renderInventory(){
  }
  for(const kind of ['helmet','vest']){
  const target=document.getElementById('inv-'+kind),a=p.armor[kind];target.innerHTML=itemArt(a||{kind,color:'#465c66'})+'<div><b>'+(kind==='helmet'?'Capacete':'Colete')+(a?' '+a.level:' · vazio')+'</b><small>Durabilidade '+Math.ceil(a?.durability||0)+'%</small><progress max="100" value="'+(a?.durability||0)+'"></progress></div>';
- target.ondragover=e=>e.preventDefault();target.ondrop=e=>{e.preventDefault();if(_dragFrom>=0&&p.slots[_dragFrom]?.kind===kind)applyInventoryAction({kind:'equipArmor',from:_dragFrom});_dragFrom=-1;};
+ target.ondragover=e=>e.preventDefault();target.ondrop=e=>{e.preventDefault();e.stopPropagation();const from=_dragFrom,valid=from>=0&&game?.player===_dragPlayer&&p.slots[from]===_dragItem&&_dragItem?.kind===kind;clearInventoryDrag();if(valid)applyInventoryAction({kind:'equipArmor',from});};
  }
  document.getElementById('invCharacter').dataset.helmet=p.armor.helmet?.durability>0?p.armor.helmet.level:0;
  document.getElementById('invCharacter').dataset.vest=p.armor.vest?.durability>0?p.armor.vest.level:0;

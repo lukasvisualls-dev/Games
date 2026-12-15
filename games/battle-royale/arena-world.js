@@ -78,9 +78,9 @@ function buildArenaWorld(scene){
   for(const side of [-1,1])parts.push(box(0x45626a,x+side*(w/2+.18),y+1.7,z, .06,1.25,1.6));
   if(variant%2)parts.push(box(0x765d43,x+w*.3,y+h+.9,z-d*.2,.9,1.5,.9));
   houses.push({x,z,y,width:w,depth:d,height:h,variant,door:{x,z:z+d/2}});
-  harvestables.push({kind:'building',aabb:{minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,top:y+h},meshes:[],hp:600,material:'stone',yield:10,cx:x,cz:z,cy:y+h/2,onDestroy(){removePieces(parts);for(const a of walls){const at=colliders.indexOf(a);if(at>=0)colliders.splice(at,1);}}});
+  harvestables.push({kind:'building',aabb:{minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,top:y+h},meshes:[],hp:600,material:'stone',yield:10,cx:x,cz:z,cy:y+h/2,onDestroy(){lightSpot.disabled=true;if(lightSpot.fixture){lightSpot.fixture.setMatrixAt(lightSpot.index,new THREE.Matrix4().makeScale(0,0,0));lightSpot.fixture.instanceMatrix.needsUpdate=true;}removePieces(parts);for(const a of walls){const at=colliders.indexOf(a);if(at>=0)colliders.splice(at,1);}}});
   // The doorway is open, the interior is traversable and contains actual loot.
-  chestSpots.push({x,z:z-1.5,y:y+.03});lootSpots.push({x:x+1.5,z:z+1.5,y:y+.03,lootType:'weapon'},{x:x-1.5,z:z+1.5,y:y+.03,lootType:'heal'});lightSpots.push({x,y:y+h-.24,z});
+  chestSpots.push({x,z:z-1.5,y:y+.03});lootSpots.push({x:x+1.5,z:z+1.5,y:y+.03,lootType:'weapon'},{x:x-1.5,z:z+1.5,y:y+.03,lootType:'heal'});const lightSpot={x,y:y+h-.24,z};lightSpots.push(lightSpot);
  }
  function sign(text,x,z){const cv=document.createElement('canvas');cv.width=512;cv.height=96;const ctx=cv.getContext('2d');ctx.fillStyle='#081b25dd';ctx.fillRect(0,0,512,96);ctx.fillStyle='#d5e9db';ctx.font='bold 34px sans-serif';ctx.textAlign='center';ctx.fillText(text,256,60);const t=new THREE.CanvasTexture(cv),s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true}));s.position.set(x,terrainHeight(x,z)+12,z);s.scale.set(20,3.75,1);scene.add(s);}
  for(const [index,c]of CITIES.entries()){
@@ -160,6 +160,6 @@ function buildArenaWorld(scene){
  }
  // Visible fixtures are batched: the game activates only the four closest lights.
  if(lightSpots.length){const lamps=new THREE.InstancedMesh(new THREE.BoxGeometry(.65,.10,.22),new THREE.MeshBasicMaterial({color:0xffe6a3}),lightSpots.length);
- lightSpots.forEach((p,i)=>lamps.setMatrixAt(i,new THREE.Matrix4().makeTranslation(p.x,p.y+.10,p.z)));scene.add(lamps);}
+ lightSpots.forEach((p,i)=>{p.fixture=lamps;p.index=i;lamps.setMatrixAt(i,new THREE.Matrix4().makeTranslation(p.x,p.y+.10,p.z));});scene.add(lamps);}
  return {colliders,harvestables,chestSpots,lootSpots,houses,roads,details,lightSpots};
 }

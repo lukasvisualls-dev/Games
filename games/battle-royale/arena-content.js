@@ -54,7 +54,7 @@ function arenaBaseHeight(x,z){
  for(const c of CITIES){const d=Math.hypot(x-c.x,z-c.z),t=smooth01(clamp01((d-c.r)/32));if(t<1)y=y*t+(c.type==='observatory'?38:5)*(1-t);}
  // Real scans get a flat blend around their border; their baked heightfields
  // supply walkable surfaces inside, instead of a giant invisible bounding box.
- if(activeMapId==='serra')for(const s of BattleAssets.scans){const d=Math.max(Math.abs(x-s.x)/(s.width/2+15),Math.abs(z-s.z)/(s.depth/2+15));if(d<1.25){const t=smooth01(clamp01((d-1)/.25));y=y*t+s.base*(1-t);}}
+ if(activeMapId==='serra')for(const s of BattleAssets.scans){const d=Math.max(Math.abs(x-s.x)/(s.width/2+15),Math.abs(z-s.z)/(s.depth/2+15));if(d<1.25){const t=smooth01(clamp01((d-1)/.25));const support=BattleAssets.supportAt(s,x,z);y=y*t+(support??s.groundBase??s.base)*(1-t);}}
  return y;
 }
 function arenaMeshHeight(x,z){
@@ -62,7 +62,7 @@ function arenaMeshHeight(x,z){
  const a=arenaBaseHeight(x0,z0),b=arenaBaseHeight(x0+step,z0),c=arenaBaseHeight(x0,z0+step),d=arenaBaseHeight(x0+step,z0+step);
  return fx+fz<=1?a+(b-a)*fx+(c-a)*fz:d+(c-d)*(1-fx)+(b-d)*(1-fz);
 }
-function arenaGroundBase(x,z){const y=arenaBaseHeight(x,z);for(const {a,b}of MAP_ROADS){const dx=b.x-a.x,dz=b.z-a.z,t=clamp01(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz));if(Math.hypot(x-a.x-t*dx,z-a.z-t*dz)<5)return Math.max(y,arenaMeshHeight(x,z),1.4)+.35;}return y;}
+function arenaGroundBase(x,z){const y=arenaMeshHeight(x,z);for(const {a,b}of MAP_ROADS){const dx=b.x-a.x,dz=b.z-a.z,t=clamp01(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz));if(Math.hypot(x-a.x-t*dx,z-a.z-t*dz)<5)return Math.max(y,arenaMeshHeight(x,z),1.4)+.35;}return y;}
 function arenaHeight(x,z){let y=arenaGroundBase(x,z);if(activeMapId==='serra')for(const s of BattleAssets.scans){const v=BattleAssets.heightAt(s,x,z);if(v!==null)y=Math.max(y,v);}return y;}
 function arenaRoadHeight(x,z){return Math.max(arenaBaseHeight(x,z)+.14,1.4);}
 

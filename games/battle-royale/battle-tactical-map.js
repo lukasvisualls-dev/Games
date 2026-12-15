@@ -57,12 +57,12 @@ const BattleTacticalMap=(()=>{
  function magnify(value,x=S/2,y=S/2){const next=clamp(value,1,4);tx=x-(x-tx)*next/zoom;ty=y-(y-ty)*next/zoom;zoom=next;limit();draw(true);}
  byId('tacPlus').onclick=()=>magnify(zoom*1.35);byId('tacMinus').onclick=()=>magnify(zoom/1.35);
  byId('tacCenter').onclick=()=>{if(!game)return;const p=project(game.player.pos.x,game.player.pos.z);zoom=Math.max(zoom,2);tx=S/2-p.x*zoom;ty=S/2-p.y*zoom;limit();draw(true);};
- byId('tacClear').onclick=()=>{waypoint=null;BattleEvents.request({kind:'ping',clear:true});draw(true);};byId('tacClose').onclick=()=>{if(bigMapOpen)toggleBigMap();};
+ byId('tacClear').onclick=()=>{waypoint=null;if(game?.player?.phase==='playing')BattleEvents.request({kind:'ping',clear:true});draw(true);};byId('tacClose').onclick=()=>{if(bigMapOpen)toggleBigMap();};
  for(const id of ['tacVehicles','tacCoins','tacChests'])byId(id).onchange=()=>draw(true);
  cv.onwheel=e=>{e.preventDefault();const p=point(e);magnify(zoom*(e.deltaY<0?1.15:1/1.15),p.x,p.y);};
  cv.onpointerdown=e=>{if(e.button!==0)return;const p=point(e);drag={...p,tx,ty,moved:false};try{cv.setPointerCapture(e.pointerId);}catch(err){if(err.name!=='NotFoundError')throw err;}};
  cv.onpointermove=e=>{if(!drag)return;const p=point(e),dx=p.x-drag.x,dy=p.y-drag.y;if(Math.hypot(dx,dy)>5)drag.moved=true;if(drag.moved){tx=drag.tx+dx;ty=drag.ty+dy;limit();draw(true);}};
- cv.onpointerup=e=>{if(!drag)return;const p=point(e);if(!drag.moved){waypoint=unproject(clamp((p.x-tx)/zoom,0,S),clamp((p.y-ty)/zoom,0,S));BattleEvents.request({kind:'ping',type:['destino','inimigo','loot','veiculo'][Number(byId('eventPingType').value)||0],...waypoint});draw(true);}drag=null;};
+ cv.onpointerup=e=>{if(!drag)return;const p=point(e);if(!drag.moved){waypoint=unproject(clamp((p.x-tx)/zoom,0,S),clamp((p.y-ty)/zoom,0,S));if(game?.player?.phase==='playing')BattleEvents.request({kind:'ping',type:['destino','inimigo','loot','veiculo'][Number(byId('eventPingType').value)||0],...waypoint});draw(true);}drag=null;};
  cv.onpointercancel=()=>drag=null;
  return {draw,reset,get waypoint(){return waypoint;},get zoom(){return zoom;}};
 })();

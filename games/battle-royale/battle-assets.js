@@ -40,9 +40,9 @@ BattleAssets.prepareAccess=s=>{
   if(!s.walls[k].some(([a,b])=>b>y+.45&&a<y+2.1)&&!f.some(v=>v>y+.6&&v<y+2.1))clear[k]=1;
  }
  // Fill only under terrain scans, never below a bridge or ship.
- if(s.terrainScan){
+ if(s.id!=='bridge'&&s.id!=='wreck'){
   const grid=new Float32Array(len).fill(NaN);
-  for(let k=0;k<len;k++)if(Number.isFinite(floor[k]))grid[k]=Math.max(s.groundBase-.1,floor[k]-.12);
+  for(let k=0;k<len;k++)if(Number.isFinite(floor[k])&&(s.terrainScan||s.base+s.floors[k][0]<=s.groundBase+8))grid[k]=Math.max(s.groundBase-.1,s.base+s.floors[k][0]-.12);
   for(let pass=0;pass<4;pass++){const next=grid.slice();for(let k=0;k<len;k++)if(!Number.isFinite(grid[k])){const v=adjacent(k).map(i=>grid[i]).filter(Number.isFinite);if(v.length)next[k]=Math.min(...v);}grid.set(next);}
   for(let k=0;k<len;k++){
    const i=k%n,j=Math.floor(k/n),edge=Math.min(i,j,n-1-i,n-1-j);
@@ -71,6 +71,7 @@ BattleAssets.prepareAccess=s=>{
  const max=Math.min(22,Math.max(3,Math.ceil(s.width*s.depth/1800)));
  for(const k of candidates.sort((a,b)=>((a*7919)%len)-((b*7919)%len))){
   const p=xy(k);if(sites.some(v=>Math.hypot(v.x-p.x,v.z-p.z)<spacing))continue;
+  if(BattleAssets.visitCells(s,p.x,p.z,.28,i=>s.walls[i].some(([a,b])=>b+s.base>floor[k]+.45&&a+s.base<floor[k]+1.65)||s.floors[i].some(v=>v+s.base>floor[k]+.6&&v+s.base<floor[k]+1.65)))continue;
   sites.push({...p,y:floor[k],scan:s.id});if(sites.length>=max)break;
  }
  s.lootSites=sites;s.accessCells=entries.length;s.reachableCells=walk.length;
@@ -115,7 +116,7 @@ BattleAssets.patchHeight=(s,x,z)=>{
 BattleAssets.addGroundPatches=scene=>{
  for(const s of BattleAssets.scans){
   s.groundPatch=null;if(!s.foundation&&!s.accessRamps?.length)continue;
-  const margin=s.foundation?2:Math.max(16,...s.accessRamps.map(r=>r.length))+3;
+  const margin=Math.max(2,...(s.accessRamps||[]).map(r=>r.length+3));
   const w=s.width+margin*2,d=s.depth+margin*2,nx=Math.max(2,Math.ceil(w/1.6)),nz=Math.max(2,Math.ceil(d/1.6)),left=s.x-w/2,back=s.z-d/2,h=new Float32Array((nx+1)*(nz+1));
   const vertices=[],indices=[],changed=new Uint8Array(h.length);
   for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){

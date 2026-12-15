@@ -151,7 +151,7 @@
     try { canvas.requestPointerLock()?.catch(() => {}); } catch {}
   });
 
-  document.getElementById('eventTraining').addEventListener('click',async()=>{if(matchPreparing||friendBattle||playBtn.disabled&&document.getElementById('assetStatus').textContent.includes('Preparando'))return;try{AudioSys.init();AudioSys.stopLobbyMusic();menuEl.classList.add('preparing');await window.startMatchResponsive({...battlePreferences(),training:true},stage=>document.getElementById('assetStatus').textContent=stage);if(!game?.training)throw Error('Treino não iniciado');menuEl.classList.add('hidden');canvas.focus();try{canvas.requestPointerLock()?.catch(()=>{});}catch{}}catch(e){console.error(e);if(game)window.quitToMenu();}finally{menuEl.classList.remove('preparing');}});
+  document.getElementById('eventTraining').addEventListener('click',async()=>{if(matchPreparing||friendBattle||playBtn.disabled&&document.getElementById('assetStatus').textContent.includes('Preparando'))return;try{AudioSys.init();AudioSys.stopLobbyMusic();menuEl.classList.add('preparing');await window.startMatchResponsive({...battlePreferences(),mapId:'classic',training:true},stage=>document.getElementById('assetStatus').textContent=stage);if(!game?.training)throw Error('Treino não iniciado');menuEl.classList.add('hidden');canvas.focus();try{canvas.requestPointerLock()?.catch(()=>{});}catch{}}catch(e){console.error(e);if(game)window.quitToMenu();}finally{menuEl.classList.remove('preparing');}});
   // voltar ao menu (na tela de vitória/derrota)
   if (menuBtn) {
     menuBtn.addEventListener('click', () => window.quitToMenu());

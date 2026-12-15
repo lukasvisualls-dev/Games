@@ -57,7 +57,7 @@ function buildArenaWorld(scene){
  }
  for(const {a,b}of MAP_ROADS){roadStrip(a,b);roads.push({a:{x:a.x,z:a.z},b:{x:b.x,z:b.z}});}
  function house(x,z,variant){
-  const w=10+(variant%5)*.95,d=11+(Math.floor(variant/5)%5)*.9,h=4.0+(variant%3)*.4,y=arenaHeight(x,z),color=[0xc8b5a0,0xb38b74,0x9caeac,0xe0cda5,0x9ba6b4][variant%5],parts=[],walls=[];
+  const w=10+(variant%5)*.95,d=11+(Math.floor(variant/5)%5)*.9,h=4.0+(variant%3)*.4,y=battleFoundationTop(x,z,w,d,arenaGroundBase),color=[0xc8b5a0,0xb38b74,0x9caeac,0xe0cda5,0x9ba6b4][variant%5],parts=[],walls=[];
   const bottom=battleFoundationBottom(x,z,w,d,y,arenaMeshHeight);
   if(y-bottom>.12)parts.push(box(0x82776a,x,(y+bottom)/2,z,w,y-bottom,d));
   const wall=(cx,cz,ww,dd)=>{parts.push(box(color,cx,y+h/2,cz,ww,h,dd));walls.push(collider(cx,cz,ww,dd,y,y+h));};

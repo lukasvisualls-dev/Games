@@ -2,7 +2,7 @@
 (() => {
   const id = document.currentScript.dataset.game;
   const configs = {
-    'battle-royale': ['br3d_binds', 'br3d_vol', 'br3d_stats', 'br3d_setup'],
+    'battle-royale': ['br3d_binds', 'br3d_vol', 'br3d_stats', 'br3d_setup', 'br3d_camera', 'br3d_sensitivity'],
     tetris: ['tetris_bestScores', 'tetris_musicEnabled', 'tetris_sfxEnabled', 'tetris_volume'],
     'flappy-bird': ['fb_coins', 'fb_owned', 'fb_skin', 'fb_best'],
     agario: ['agario_best', 'agario_best_date'],

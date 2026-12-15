@@ -40,6 +40,7 @@ function selectBattleMap(id){
    const c={name:'Vila '+(++number),x,z,r:82,type:'hamlet'};CITIES.push(c);MAP_ROADS.push({a:c,b:nearest});
   }
  }
+ if(activeMapId==='serra')BattleAssets.alignTerrainPatches();
 }
 function arenaBaseHeight(x,z){
  const h=HALF_WORLD,nx=x/h,nz=z/h;

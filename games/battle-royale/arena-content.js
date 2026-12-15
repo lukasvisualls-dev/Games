@@ -15,9 +15,10 @@ const BATTLE_CHARACTERS={
  night:{name:'Sentinela · noturno',tint:0x8b9fb4,description:'Variação de uniforme azul-acinzentado do Sentinela original'}
 };
 function battlePreferences(){let p;try{p=JSON.parse(localStorage.getItem('br3d_setup')||'{}');}catch{}return {mapId:Object.hasOwn(BATTLE_MAPS,p?.mapId)?p.mapId:'classic',characterId:Object.hasOwn(BATTLE_CHARACTERS,p?.characterId)?p.characterId:'swat'};}
-let ACTIVE_MAP=BATTLE_MAPS.classic,activeMapId='classic',MAP_ROADS=[];
+let ACTIVE_MAP=BATTLE_MAPS.classic,activeMapId='classic',MAP_ROADS=[],arenaHeightCache=null;
 const POI_LAYOUT=[['Pico',-.57,-.60,'observatory'],['Porto',.63,-.44,'harbor'],['Moinho',-.57,.14,'mill'],['Fábrica',.33,-.17,'factory'],['Posto militar',-.15,-.53,'military'],['Vila do rio',-.24,.36,'village'],['Estaleiro',.65,.38,'shipyard'],['Centro',.12,.10,'town'],['Baía',-.47,.64,'resort'],['Docas',.33,.65,'dockyard']];
 function selectBattleMap(id){
+ arenaHeightCache=null;
  activeMapId=Object.hasOwn(BATTLE_MAPS,id)?id:'classic';ACTIVE_MAP=BATTLE_MAPS[activeMapId];WORLD_SIZE=ACTIVE_MAP.size;HALF_WORLD=WORLD_SIZE/2;
  if(activeMapId==='classic'){MOUNTAINS.splice(0,MOUNTAINS.length,...CLASSIC_MOUNTAINS.map(x=>({...x})));CITIES.splice(0,CITIES.length,...CLASSIC_CITIES.map(x=>({...x})));MAP_ROADS=[];return;}
  const h=HALF_WORLD;
@@ -59,7 +60,9 @@ function arenaBaseHeight(x,z){
 }
 function arenaMeshHeight(x,z){
  const step=WORLD_SIZE/400,gx=(x+HALF_WORLD)/step,gz=(z+HALF_WORLD)/step,ix=Math.floor(gx),iz=Math.floor(gz),fx=gx-ix,fz=gz-iz,x0=ix*step-HALF_WORLD,z0=iz*step-HALF_WORLD;
- const a=arenaBaseHeight(x0,z0),b=arenaBaseHeight(x0+step,z0),c=arenaBaseHeight(x0,z0+step),d=arenaBaseHeight(x0+step,z0+step);
+ if(!arenaHeightCache)arenaHeightCache=new Float64Array(401*401).fill(NaN);
+ const sample=(i,j)=>{if(i<0||j<0||i>400||j>400)return arenaBaseHeight(i*step-HALF_WORLD,j*step-HALF_WORLD);const k=j*401+i;let v=arenaHeightCache[k];if(!Number.isFinite(v)){v=arenaBaseHeight(i*step-HALF_WORLD,j*step-HALF_WORLD);arenaHeightCache[k]=v;}return v;};
+ const a=sample(ix,iz),b=sample(ix+1,iz),c=sample(ix,iz+1),d=sample(ix+1,iz+1);
  return fx+fz<=1?a+(b-a)*fx+(c-a)*fz:d+(c-d)*(1-fx)+(b-d)*(1-fz);
 }
 function arenaGroundBase(x,z){const y=arenaMeshHeight(x,z);for(const {a,b}of MAP_ROADS){const dx=b.x-a.x,dz=b.z-a.z,t=clamp01(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz));if(Math.hypot(x-a.x-t*dx,z-a.z-t*dz)<5)return Math.max(y,arenaMeshHeight(x,z),1.4)+.35;}return y;}

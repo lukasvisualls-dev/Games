@@ -62,7 +62,7 @@
     <div id="lockHint" class="hidden">🖱️ Clique para capturar o mouse e jogar</div>
 
     <div id="controls">
-      WASD mover · clique esquerdo atirar/picaretar · E pegar/abrir · V câmera · Espaço freio no veículo ·
+      WASD mover · Shift correr · Ctrl agachar · clique esquerdo atirar/picaretar · E pegar/abrir · V câmera · Espaço freio no veículo ·
       TAB inventário · 1-5 slots · R reiniciar
     </div>
 
@@ -71,7 +71,11 @@
     <div id="overlay" class="hidden">
       <h1 id="overlayTitle"></h1>
       <p id="overlaySub"></p>
-      <button id="menuBtn">🏠 Voltar ao menu</button>
+      <div id="resultDetails" hidden>
+        <div id="resultMedal" aria-hidden="true">🏆</div><strong id="resultRank"></strong><p id="resultContext"></p>
+        <nav id="resultTabs" aria-label="Estatísticas da partida"><button data-result-tab="summary" aria-pressed="true">Resumo</button><button data-result-tab="combat" aria-pressed="false">Combate</button><button data-result-tab="rewards" aria-pressed="false">Recompensas</button></nav>
+        <div id="resultContent"></div><button id="resultReplay" type="button">↻ Jogar novamente</button><p id="resultDuoHint" hidden>Use a central JARVIS Games para sair ou convidar novamente.</p>
+      </div><button id="menuBtn">⌂ Voltar ao lobby</button>
     </div>
 
     <!-- inventário (TAB): arraste para reordenar -->
@@ -86,7 +90,7 @@
 
   <!-- MENU INICIAL -->
   <div id="menu">
-    <header class="lobbyHeader"><div class="lobbyBrand"><span>JARVIS GAMES</span><small>ARENA DE SOBREVIVÊNCIA</small></div><span class="lobbyVersion">BATTLE ROYALE · 1.3.4</span></header>
+    <header class="lobbyHeader"><div class="lobbyBrand"><span>JARVIS GAMES</span><small>ARENA DE SOBREVIVÊNCIA</small></div><span class="lobbyVersion">BATTLE ROYALE · 1.3.5</span></header>
     <nav class="lobbyNav" aria-label="Menu do jogo">
       <button type="button" data-lobby-tab="home" aria-pressed="true">⌂ Lobby</button>
       <button type="button" data-lobby-tab="maps" aria-pressed="false">▧ Mapas</button>
@@ -141,7 +145,7 @@
 
   <!-- Ordem importa: game.js integra tudo; menu.js liga os botões -->
   <script type="module">
-    await JarvisGameProgress.load(['engine/three.min.js','engine/battle-gltf.js','battle-assets.js','arena-content.js','audio.js','world.js','arena-world.js','zone.js','weapons.js','build.js','battle-vehicles.js','battle-coins.js','player.js','bots.js','game.js','menu.js','battle-lobby.js','friend-multiplayer.js']);
+    await JarvisGameProgress.load(['engine/three.min.js','engine/battle-gltf.js','battle-assets.js','arena-content.js','audio.js','world.js','arena-world.js','zone.js','weapons.js','build.js','battle-vehicles.js','battle-coins.js','battle-motion.js','battle-results.js','player.js','bots.js','game.js','menu.js','battle-lobby.js','friend-multiplayer.js']);
   </script>
 </body>
 </html>

@@ -505,3 +505,5 @@ button:focus-visible,summary:focus-visible{outline:2px solid #c4ffee;outline-off
 #inventory .invHoverActions button{font-family:inherit;font-weight:600;font-size:11px;line-height:1.3;padding:6px 8px;border-radius:4px;cursor:pointer;background:#11382e;color:#a2f2c9;border:1px solid #387c68;white-space:nowrap}
 #inventory .invHoverActions button[data-action="drop"]{background:#361d28;color:#ffb8bf;border-color:#814551}
 #inventory .invHoverActions button:hover{filter:brightness(1.25)}
+
+#inventory{z-index:60;pointer-events:auto}#inventory .invCell,#inventory .invHoverActions button{pointer-events:auto}

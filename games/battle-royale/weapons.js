@@ -92,7 +92,11 @@ function randomConsumable() {
 }
 
 // loot geral: 55% arma, 45% consumível
+const BATTLE_BAG_CAPACITY=Object.freeze([5,15,30,40]);
+function makeBackpack(level){if(!Number.isInteger(level)||level<1||level>3)throw Error('invalid backpack');const colors=[0x73ad78,0x589ed9,0xcda84a];return {kind:'backpack',level,name:'Mochila nível '+level,icon:'🎒',colorHex:colors[level-1],color:'#'+colors[level-1].toString(16),usesLeft:1};}
+function buildBackpackMesh(level){const group=new THREE.Group(),fabric=new THREE.MeshLambertMaterial({color:[0x4b6551,0x415f7b,0x685b39][level-1]}),trim=new THREE.MeshLambertMaterial({color:0xd9b24c});for(const [w,h,d,x,y,z,mat] of [[.48,.62,.29,0,0,0,fabric],[.34,.23,.11,0,-.11,.19,fabric],[.08,.58,.06,-.15,0,.17,trim],[.08,.58,.06,.15,0,.17,trim]]){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);group.add(m);}return group;}
 function randomLootItem(luck = 0) {
+  if(Math.random()<.09)return makeBackpack(Math.random()<.12?3:Math.random()<.35?2:1);
   if (Math.random() < 0.45) return randomConsumable();
   return randomWeapon(luck);
 }
@@ -218,7 +222,7 @@ function buildHealMesh(heal) {
 }
 
 function buildItemMesh(item) {
-  return item.kind === 'weapon' ? buildGunMesh(item) : buildHealMesh(item);
+  return item.kind==='backpack'?buildBackpackMesh(item.level):item.kind === 'weapon' ? buildGunMesh(item) : buildHealMesh(item);
 }
 
 // ---------- item dropado no chão ----------

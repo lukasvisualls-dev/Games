@@ -3,7 +3,7 @@ const BattleEvents=(()=>{
  const colors={destino:0x58ddff,inimigo:0xff6575,loot:0xffd367,veiculo:0x8ff0a5};
  const types=Object.keys(colors),grenades=['fumaça','luz','distração'];
  const ui=id=>document.getElementById(id);
- const playerState=p=>p.events??={contract:0,key:0,grenades:0,grenade:0,ping:null,optic:0};
+ const playerState=p=>p.events??={contract:0,key:0,grenades:0,grenade:0,ping:null};
  const validPoint=(x,z)=>Number.isFinite(x)&&Number.isFinite(z)&&Math.abs(x)<=HALF_WORLD&&Math.abs(z)<=HALF_WORLD;
  const state=()=>game?.events;
  function init(g){
@@ -84,9 +84,9 @@ const BattleEvents=(()=>{
   else return false;return true;
  }
  function wirePlayer(p){return playerState(p);}
- function readPlayer(p,v){if(!v||![v.contract,v.key,v.grenades,v.grenade,v.optic].every(Number.isInteger)||v.contract<0||v.contract>4||v.key<0||v.key>3||v.grenades<0||v.grenades>6||v.grenade<0||v.grenade>2||v.optic<0||v.optic>2)return false;
+ function readPlayer(p,v){if(!v||![v.contract,v.key,v.grenades,v.grenade].every(Number.isInteger)||v.contract<0||v.contract>4||v.key<0||v.key>3||v.grenades<0||v.grenades>6||v.grenade<0||v.grenade>2)return false;
   if(v.ping!==null&&(!v.ping||!types.includes(v.ping.type)||!validPoint(v.ping.x,v.ping.z)))return false;
-  p.events={contract:v.contract,key:v.key,grenades:v.grenades,grenade:v.grenade,optic:v.optic,ping:v.ping?{...v.ping}:null};return true;}
+  p.events={contract:v.contract,key:v.key,grenades:v.grenades,grenade:v.grenade,ping:v.ping?{...v.ping}:null};return true;}
  function wire(){const e=state();return {time:e.time,effects:e.effects};}
  function receive(v){if(!v||!Number.isFinite(v.time)||v.time<0||v.time>36000||!Array.isArray(v.effects)||v.effects.length>12||!v.effects.every(f=>f&&Number.isSafeInteger(f.id)&&[0,1,2].includes(f.kind)&&validPoint(f.x,f.z)&&Number.isFinite(f.y)&&Math.abs(f.y)<10000&&Number.isFinite(f.left)&&f.left>0&&f.left<=10))return false;state().time=v.time;state().effects=v.effects;return true;}
  function botEffect(b){const e=state();if(!e)return null;return e.effects.find(f=>Math.hypot(f.x-b.pos.x,f.z-b.pos.z)<(f.kind===2?18:7));}

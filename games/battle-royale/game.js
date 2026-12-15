@@ -206,6 +206,7 @@ document.addEventListener('mousemove', (e) => {
 });
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === canvas;
+  if(locked&&(invOpen||bigMapOpen)){document.exitPointerLock();return;}
   if(!locked)releaseSniper();
   document.getElementById('lockHint').classList.toggle('hidden', locked || !game || invOpen || bigMapOpen || game.victory || !game.player.alive);
 });
@@ -762,7 +763,7 @@ function updateInteraction() {
 }
 
 // ---------- inventário (TAB) ----------
-function toggleInventory() {
+function toggleInventory(recapture=true) {
   if (!game) return;
   invOpen = !invOpen;invPointer=null;clearInventoryDrag();document.getElementById('invItemMenu').hidden=true;
   el.inventory.classList.toggle('hidden', !invOpen);
@@ -770,7 +771,7 @@ function toggleInventory() {
     releaseSniper();input.mouseDown = false;input.keys={};
     document.exitPointerLock();
     renderInventory();
-  } else {
+  } else if(recapture) {
     try{canvas.requestPointerLock()?.catch(()=>{});}catch{}
   }
 }

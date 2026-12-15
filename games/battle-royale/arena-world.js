@@ -8,6 +8,7 @@ function buildArenaWorld(scene){
  const box=(color,x,y,z,w,h,d,rotation=0)=>piece('box',color,x,y,z,w,h,d,rotation);
  const removePieces=parts=>{const zero=new THREE.Matrix4().makeScale(0,0,0);for(const p of parts)if(p.batch.mesh){p.batch.mesh.setMatrixAt(p.index,zero);p.batch.mesh.instanceMatrix.needsUpdate=true;}};
  const collider=(x,z,w,d,bottom,top)=>{const a={minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,bottom,top};colliders.push(a);return a;};
+ if(activeMapId==='serra')BattleAssets.addGroundPatches(scene);
  const geo=new THREE.PlaneGeometry(WORLD_SIZE,WORLD_SIZE,400,400);geo.rotateX(-Math.PI/2);const pos=geo.attributes.position,colors=[];
  for(let i=0;i<pos.count;i++){
   const x=pos.getX(i),z=pos.getZ(i),h=arenaBaseHeight(x,z);pos.setY(i,h);
@@ -148,7 +149,7 @@ function buildArenaWorld(scene){
   const mesh=new THREE.InstancedMesh(geometry,lambert({color:b.color,side:b.shape==='grass'?THREE.DoubleSide:THREE.FrontSide}),b.items.length);b.items.forEach((m,i)=>mesh.setMatrixAt(i,m));mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere?.();mesh.frustumCulled=false;b.mesh=mesh;scene.add(mesh);
  }
  if(activeMapId==='serra'){
-  for(const scan of BattleAssets.scans){const copy=scan.root.clone(true);copy.userData.sceneryCenter={x:scan.x,z:scan.z};copy.traverse(o=>{if(o.isMesh){o.userData.sharedBattleGeometry=true;o.userData.sharedBattleMaterial=true;}});scene.add(copy);sign(scan.id,scan.x,scan.z);lootSpots.push({x:scan.x+scan.width/2+4,z:scan.z});}
+  for(const scan of BattleAssets.scans){const copy=scan.root.clone(true);copy.userData.sceneryCenter={x:scan.x,z:scan.z};copy.traverse(o=>{if(o.isMesh){o.userData.sharedBattleGeometry=true;o.userData.sharedBattleMaterial=true;}});scene.add(copy);sign(scan.id,scan.x,scan.z);if(!scan.decorative){const sites=(scan.lootSites||[]).filter(p=>arenaGroundBase(p.x,p.z)<=p.y+.25&&!BattleAssets.blockedAt(p.x,p.z,p.y,.28,1.65));for(const [i,p]of sites.entries()){if(i===0&&sites.length>=2)chestSpots.push(p);else lootSpots.push({...p,lootType:['weapon','heal','bag'][((i-1)%3+3)%3]});}}}
   for(const asset of BattleAssets.foliage||[]){
    const spots=[];for(let tries=0;spots.length<asset.count&&tries<asset.count*10;tries++){const x=-80-Math.random()*HALF_WORLD*.75,z=(Math.random()-.5)*WORLD_SIZE*.8;if(terrainHeight(x,z)<3||isInCity(x,z)||onRoad(x,z)||BattleAssets.scans.some(s=>Math.abs(x-s.x)<s.width/2+8&&Math.abs(z-s.z)<s.depth/2+8))continue;spots.push({x,z,y:terrainHeight(x,z),rotation:Math.random()*Math.PI*2});}
    const refs=spots.map(()=>[]);asset.root.traverse(o=>{if(!o.isMesh)return;const mesh=new THREE.InstancedMesh(o.geometry,o.material,spots.length);mesh.userData.sharedBattleGeometry=true;mesh.userData.sharedBattleMaterial=true;mesh.frustumCulled=false;

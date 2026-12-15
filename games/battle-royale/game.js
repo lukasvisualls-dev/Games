@@ -1154,7 +1154,7 @@ function updateInteriorLighting(now){
  if(!game?.interiorLights?.length||now<game.nextInteriorLightUpdate)return;
  game.nextInteriorLightUpdate=now+200;
  const p=game.player.pos,near=[];
- for(const s of game.world.lightSpots){const d=(s.x-p.x)**2+(s.y-p.y)**2+(s.z-p.z)**2;if(d<26*26)near.push({s,d});}
+ for(const s of game.world.lightSpots){if(s.disabled)continue;const d=(s.x-p.x)**2+(s.y-p.y)**2+(s.z-p.z)**2;if(d<26*26)near.push({s,d});}
  near.sort((a,b)=>a.d-b.d);
  game.interiorLights.forEach((l,i)=>{const s=near[i]?.s;if(!s){l.intensity=0;return;}l.position.set(s.x,s.y,s.z);l.intensity=1.6;});
 }

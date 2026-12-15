@@ -27,7 +27,7 @@ const BattleEvents=(()=>{
     else e.vaults.push(c);
    });
   }
-  ui('eventSpectate').hidden=true;ui('eventTrainingExit').hidden=!g.training;ui('eventSpectateBar').hidden=true;
+  ui('eventCompass').hidden=false;ui('eventInfo').hidden=false;ui('eventSpectate').hidden=true;ui('eventTrainingExit').hidden=!g.training;ui('eventSpectateBar').hidden=true;
  }
  function active(c){return c.eventKind!=='drop'||(state()?.time??0)>=c.eventAt+12;}
  function visible(c){return c.eventKind!=='drop'||(state()?.time??0)>=c.eventAt;}
@@ -37,7 +37,7 @@ const BattleEvents=(()=>{
   const dark=game.training?0:(1-Math.cos(e.time/480*Math.PI*2))*.5;
   if(e.hemi)e.hemi.intensity=.85-dark*.40;if(e.sun)e.sun.intensity=.9-dark*.72;
   e.sky??=new THREE.Color();e.sky.copy(e.day).lerp(e.night,dark);renderer.setClearColor(e.sky);if(game.scene.fog)game.scene.fog.color.copy(e.sky);
-  for(const c of e.drops){const t=e.time-c.eventAt;c.group.visible=t>=0;c.group.position.y=c.baseY+Math.max(0,12-t)*6;if(c.canopy)c.canopy.visible=t>=0&&t<12&&!c.opened;}
+  for(const c of e.drops){const t=e.time-c.eventAt;c.group.visible=t>=0;c.group.position.y=c.baseY+(t>=0?Math.max(0,12-t)*6:0);if(c.canopy)c.canopy.visible=t>=0&&t<12&&!c.opened;}
   // Bounded effects, no per-frame allocation of geometry.
   e.visuals??=new Map();
   for(const f of e.effects){
@@ -95,12 +95,12 @@ const BattleEvents=(()=>{
  function hud(){const e=state();if(!e)return;const p=game.player,s=playerState(p);
   const deg=(Math.round(180-game.camYaw*180/Math.PI)%360+360)%360,dir=['N','NE','L','SE','S','SO','O','NO'][Math.round(deg/45)%8];
   ui('eventCompass').textContent=dir+' '+String(deg).padStart(3,'0')+'° · X '+Math.round(p.pos.x)+' / Z '+Math.round(p.pos.z);
-  ui('eventInfo').textContent=(game.training?'TREINAMENTO · sem recompensas':s.contract===0?'['+keyName(binds.contract)+'] Contrato: abra 3 baús':s.contract===4?'Contrato concluído · chaves '+s.key:'Contrato '+(s.contract-1)+'/3')+' · '+(grenades[s.grenade])+' ×'+s.grenades+' ['+keyName(binds.grenade)+'] · Acessório '+s.optic;
+  ui('eventInfo').textContent=(game.training?'TREINAMENTO · sem recompensas':s.contract===0?'['+keyName(binds.contract)+'] Contrato: abra 3 baús':s.contract===4?'Contrato concluído · chaves '+s.key:'Contrato '+(s.contract-1)+'/3')+' · '+(grenades[s.grenade])+' ×'+s.grenades+' ['+keyName(binds.grenade)+'] · Kit precisão '+s.optic;
   ui('eventSpectate').hidden=p.alive||game.victory||game.training||!livingEntities().some(a=>a!==p);
-  ui('eventSpectateBar').hidden=!e.spectator;ui('eventTrainingExit').hidden=!game.training;
+  if(e.spectator&&!livingEntities().some(a=>a!==p&&a.phase!=='bus'))e.spectator=false;ui('eventSpectateBar').hidden=!e.spectator||game.victory;ui('eventTrainingExit').hidden=!game.training;
  }
  function spectatorNext(){const e=state();if(!e||game.player.alive||game.victory)return;const list=livingEntities().filter(p=>p!==game.player&&p.phase!=='bus');if(!list.length){e.spectator=false;return;}const i=list.indexOf(e.target);e.target=list[(i+1)%list.length];e.spectator=true;ui('eventSpectateName').textContent='Assistindo: '+e.target.name;}
- function spectatorCamera(){const e=state();if(!e?.spectator||game.player.alive||game.victory)return false;if(!e.target?.alive)spectatorNext();if(!e.target?.alive)return false;const p=e.target,yaw=p.yaw??game.camYaw;camera.position.set(p.pos.x-Math.sin(yaw)*7,p.pos.y+4,p.pos.z-Math.cos(yaw)*7);camera.lookAt(p.pos.x,p.pos.y+1,p.pos.z);return true;}
+ function spectatorCamera(){const e=state();if(!e?.spectator||game.player.friendRemote||game.player.alive||game.victory)return false;if(!e.target?.alive)spectatorNext();if(!e.target?.alive)return false;const p=e.target,yaw=p.yaw??game.camYaw;camera.position.set(p.pos.x-Math.sin(yaw)*7,p.pos.y+4,p.pos.z-Math.cos(yaw)*7);camera.lookAt(p.pos.x,p.pos.y+1,p.pos.z);return true;}
  function rank(){try{return Math.max(0,Number(JSON.parse(localStorage.getItem('br3d_stats')||'{}').rankPoints)||0);}catch{return 0;}}
  function rankName(n){return n>=4000?'Diamante':n>=2500?'Platina':n>=1500?'Ouro':n>=700?'Prata':'Bronze';}
  function training(g){const p=g.player,site=g.chests.find(c=>c.baseY>=0)||{x:0,z:0,baseY:terrainHeight(0,0)};p.pos.set(site.x+3,groundAt(site.x+3,site.z,site.baseY+3),site.z);p.land();p.onGround=true;g.bus.done=true;g.bus.group.visible=false;g.materials={wood:300,stone:300,metal:300};p.pickupItem(makeBackpack(3));p.pickupItem(makeWeapon('fuzil',RARITIES[2]));p.pickupItem(makeWeapon('sniper',RARITIES[2]));playerState(p).grenades=6;playerState(p).optic=2;

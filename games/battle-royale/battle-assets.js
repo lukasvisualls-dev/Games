@@ -63,21 +63,21 @@ BattleAssets.approachAt=(s,x,z)=>{
  const n=s.resolution,w=s.width/n,d=s.depth/n;
  const dx=x-s.x,dz=z-s.z,ex=Math.abs(dx)-s.width/2,ez=Math.abs(dz)-s.depth/2;
  const outside=Math.hypot(Math.max(0,ex),Math.max(0,ez));
- if(outside>20||Math.max(ex,ez)<-Math.max(w,d)*3)return null;
+ if(outside>32||Math.max(ex,ez)<-12)return null;
  const ix=Math.max(0,Math.min(n-1,Math.floor(dx/w+n/2))),iz=Math.max(0,Math.min(n-1,Math.floor(dz/d+n/2)));
  const levels=[];
  for(let j=Math.max(0,iz-2);j<=Math.min(n-1,iz+2);j++)for(let i=Math.max(0,ix-2);i<=Math.min(n-1,ix+2);i++){
   const f=s.floors[j*n+i];if(!f?.length)continue;
   const low=f[0]+s.base;
-  if(low<s.groundBase-1||low>s.groundBase+2.5)continue;
+  if(low<s.groundBase-1||low>s.groundBase+4)continue;
   // Slab thickness (including curb) may be represented by two horizontal layers.
-  const floor=Math.max(...f.filter(h=>h+s.base<=Math.min(low+1.25,s.groundBase+2.5)))+s.base;
+  const floor=Math.max(...f.filter(h=>h+s.base<=Math.min(low+1.8,s.groundBase+4)))+s.base;
   levels.push(floor);
  }
  if(!levels.length)return null;
  levels.sort((a,b)=>a-b);
  const floor=levels[Math.floor((levels.length-1)*.4)];
- const t=Math.max(0,Math.min(1,outside/20)),blend=1-t*t*(3-2*t);
+ const t=Math.max(0,Math.min(1,(outside-6)/26)),blend=1-t*t*(3-2*t);
  return {floor,blend};
 };
 BattleAssets.walkSurface=(s,x,z,curY)=>{

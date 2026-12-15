@@ -19,13 +19,14 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
  const initialHarvest=[...game.harvestables];
  initialHarvest.forEach((h,i)=>h.netId=i);
  const finite=(v,n,limit=100000)=>Array.isArray(v)&&v.length===n&&v.every(x=>Number.isFinite(x)&&Math.abs(x)<limit);
- const itemOut=i=>!i?null:i.kind==='weapon'?['w',i.typeId,i.rarity.idx]:i.kind==='backpack'?['b',i.level,0]:['helmet','vest'].includes(i.kind)?[i.kind,i.level,i.durability]:['h',i.id,i.usesLeft];
+ const itemOut=i=>!i?null:i.kind==='weapon'?['w',i.typeId,i.rarity.idx,i.attachments||0,i.ammo??magazineSize(i),Math.round((i.reload||0)*100)/100]:i.kind==='attachment'?['a',i.id,0]:i.kind==='backpack'?['b',i.level,0]:['helmet','vest'].includes(i.kind)?[i.kind,i.level,i.durability]:['h',i.id,i.usesLeft];
  const itemIn=i=>{
   if(i===null)return null;
-  if(!Array.isArray(i)||i.length!==3)return null;
+  if(!Array.isArray(i)||![3,6].includes(i.length))return null;
+  if(i[0]==='a'&&i.length===3&&['optic','magazine','grip'].includes(i[1]))return makeAttachment(i[1]);
   if(['helmet','vest'].includes(i[0])&&[1,2,3].includes(i[1])&&Number.isFinite(i[2])&&i[2]>=0&&i[2]<=100)return makeArmor(i[0],i[1],i[2]);
   if(i[0]==='b'&&Number.isInteger(i[1])&&i[1]>=1&&i[1]<=3)return makeBackpack(i[1]);
-  if(i[0]==='w'&&WEAPON_TYPES.some(w=>w.id===i[1])&&Number.isInteger(i[2])&&RARITIES[i[2]])return makeWeapon(i[1],RARITIES[i[2]]);
+  if(i[0]==='w'&&i.length===6&&WEAPON_TYPES.some(w=>w.id===i[1])&&Number.isInteger(i[2])&&RARITIES[i[2]]&&Number.isInteger(i[3])&&i[3]>=0&&i[3]<=7&&Number.isInteger(i[4])&&Number.isFinite(i[5])&&i[5]>=0&&i[5]<=1.3){const w=makeWeapon(i[1],RARITIES[i[2]]);w.attachments=i[3];if(i[4]<0||i[4]>magazineSize(w))return null;w.ammo=i[4];w.reload=i[5];return w;}
   if(i[0]==='h'&&HEAL_TYPES.some(h=>h.id===i[1])&&Number.isInteger(i[2])&&i[2]>=0&&i[2]<=3)return {...makeHeal(i[1]),usesLeft:i[2]};
   return null;
  };
@@ -42,7 +43,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
   if(p instanceof Player){
    if(p.glider&&p.phase!=='glider'){p.mesh.remove(p.glider);p.glider=null;}
    if(!p.glider&&p.phase==='glider'){p.glider=makeGlider(0x3fa7ff);p.mesh.add(p.glider);}
-   if(Number.isInteger(v.bag)&&v.bag>=0&&v.bag<=3&&Array.isArray(v.slots)&&v.slots.length===BATTLE_BAG_CAPACITY[v.bag]&&v.slots.every(i=>i===null||itemIn(i))){p.backpackLevel=v.bag;const before=JSON.stringify(p.slots.map(itemOut));p.slots=v.slots.map(itemIn);p.activeSlot=Number.isInteger(v.slot)?clamp(v.slot,-1,1):-1;if(before!==JSON.stringify(v.slots)||p.netSlot!==p.activeSlot){p.refreshHeld();p.netSlot=p.activeSlot;}}
+   if(Number.isInteger(v.bag)&&v.bag>=0&&v.bag<=3&&Array.isArray(v.slots)&&v.slots.length===BATTLE_BAG_CAPACITY[v.bag]&&v.slots.every(i=>i===null||itemIn(i))){p.backpackLevel=v.bag;const appearance=slots=>JSON.stringify(slots.map(i=>i?.[0]==='w'?i.slice(0,4):i));const before=appearance(p.slots.map(itemOut));p.slots=v.slots.map(itemIn);p.activeSlot=Number.isInteger(v.slot)?clamp(v.slot,-1,1):-1;if(before!==appearance(v.slots)||p.netSlot!==p.activeSlot){p.refreshHeld();p.netSlot=p.activeSlot;}}
    if(Array.isArray(v.armor)&&v.armor.length===2){const h=itemIn(v.armor[0]),a=itemIn(v.armor[1]);p.armor={helmet:h?.kind==='helmet'?h:null,vest:a?.kind==='vest'?a:null};p.refreshArmor();}
    BattleVehicles.assign(p,v.vehicle,v.seat);
    const yaw=game.camYaw,pitch=game.camPitch;if(p!==local){game.camYaw=v.yaw;game.camPitch=0;}p.syncMesh(p.walking,.05);game.camYaw=yaw;game.camPitch=pitch;
@@ -187,10 +188,10 @@ window.JarvisFriendMultiplayer={connect(options){
   if(closed||packet.room!==room)return;const body=packet.body;
   if(role==='host'&&packet.kind==='input'&&body?.type==='hello'){
    settings.guestCharacter=Object.hasOwn(BATTLE_CHARACTERS,body.characterId)?body.characterId:'classic';engine.setRemoteCharacter(settings.guestCharacter);
-   send('state',{type:'setup',content:8,...settings});engine.receive(packet);return;
+   send('state',{type:'setup',content:9,...settings});engine.receive(packet);return;
   }
   if(role==='guest'&&packet.kind==='state'&&body?.type==='setup'){
-   if(engine||pending||body.content!==8||!Object.hasOwn(BATTLE_MAPS,body.mapId)||!Object.hasOwn(BATTLE_CHARACTERS,body.hostCharacter)||!Object.hasOwn(BATTLE_CHARACTERS,body.guestCharacter))return;
+   if(engine||pending||body.content!==9||!Object.hasOwn(BATTLE_MAPS,body.mapId)||!Object.hasOwn(BATTLE_CHARACTERS,body.hostCharacter)||!Object.hasOwn(BATTLE_CHARACTERS,body.guestCharacter))return;
    pending=true;Promise.resolve(body.mapId==='serra'?BattleAssets.prepareScenery():null).then(()=>{if(!closed)engine=connectBattleSession({...options,send,settings:body});}).catch(e=>{console.warn(e);options.onEnd?.('Não foi possível carregar o cenário da sala.');}).finally(()=>pending=false);return;
   }
   engine?.receive(packet);

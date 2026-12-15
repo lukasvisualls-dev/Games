@@ -58,7 +58,7 @@ const BattleResults=(()=>{
    root.append(panel);
   }else{
    const panel=node('div','resultPanel resultReward');panel.append(node('div','resultCoin','N'),node('strong','resultAmount','+'+(p.nCoinCollected||0)+' N'),node('p','','Moedas coletadas nesta partida (já contabilizadas pelo jogo)'));
-   const bar=node('div','resultBar'),fill=node('div');fill.style.width=(p.nCoinCollected||0)*10+'%';bar.append(fill);panel.append(bar,line('Moedas encontradas',(p.nCoinCollected||0)+'/10'),line('Resultado',won?'Vitória':'Eliminação'));root.append(panel);
+   const bar=node('div','resultBar'),fill=node('div');fill.style.width=(p.nCoinCollected||0)*10+'%';bar.append(fill);panel.append(bar,line('Moedas encontradas',(p.nCoinCollected||0)+'/10'),line('Resultado',won?'Vitória':'Eliminação'),line('Patente pessoal',BattleEvents.rankName(BattleEvents.rank())+' · '+BattleEvents.rank()+' RP'));root.append(panel);
   }
  }
  function show(g){

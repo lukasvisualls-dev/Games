@@ -45,7 +45,23 @@ BattleAssets.supportAt=(s,x,z)=>{
  if(at<0||!s.floors[at].length)return null;
  return Math.max(s.groundBase,s.base+s.floors[at][0]-.18);
 };
-BattleAssets.groundAt=(x,z,curY)=>{let y=arenaGroundBase(x,z);if(activeMapId!=='serra')return y;for(const s of BattleAssets.scans){if(s.decorative)continue;const at=BattleAssets.cell(s,x,z);if(at<0)continue;for(const h of s.floors[at])if(h+s.base<=curY+.6)y=Math.max(y,h+s.base);}return y;};
+// Interpolate connected terrain layers rather than treating every baked cell
+// as a rectangular stair. Do not interpolate across missing cells or roofs.
+BattleAssets.walkSurface=(s,x,z,curY)=>{
+ const at=BattleAssets.cell(s,x,z);if(at<0)return -Infinity;
+ let floor=-Infinity;for(const h of s.floors[at])if(h+s.base<=curY+.6)floor=Math.max(floor,h+s.base);
+ if(!s.terrainScan||!Number.isFinite(curY))return floor;
+ const n=s.resolution,w=s.width/n,d=s.depth/n,gx=(x-s.x)/w+n/2-.5,gz=(z-s.z)/d+n/2-.5,ix=Math.floor(gx),iz=Math.floor(gz),fx=gx-ix,fz=gz-iz;
+ if(ix<0||iz<0||ix+1>=n||iz+1>=n)return floor;
+ const maxSlope=Math.hypot(w,d)*.85+.15,ref=Number.isFinite(floor)?floor:curY;
+ const levels=[iz*n+ix,iz*n+ix+1,(iz+1)*n+ix,(iz+1)*n+ix+1].map(i=>{
+  let best=NaN;for(const raw of s.floors[i]){const h=raw+s.base;if(!Number.isFinite(best)||Math.abs(h-ref)<Math.abs(best-ref))best=h;}return best;
+ });
+ if(levels.some(h=>!Number.isFinite(h)||Math.abs(h-ref)>maxSlope+.6)||Math.max(...levels)-Math.min(...levels)>maxSlope)return floor;
+ const [a,b,c,e]=levels,smooth=fx+fz<=1?a+(b-a)*fx+(c-a)*fz:e+(c-e)*(1-fx)+(b-e)*(1-fz);
+ return smooth<=curY+.6?smooth:floor;
+};
+BattleAssets.groundAt=(x,z,curY)=>{let y=arenaGroundBase(x,z);if(activeMapId!=='serra')return y;for(const s of BattleAssets.scans){if(s.decorative)continue;y=Math.max(y,BattleAssets.walkSurface(s,x,z,curY));}return y;};
 BattleAssets.visitCells=(s,x,z,r,visit)=>{
  const n=s.resolution,w=s.width/n,d=s.depth/n,left=s.x-s.width/2,back=s.z-s.depth/2;
  if(x+r<left||x-r>left+s.width||z+r<back||z-r>back+s.depth)return false;
@@ -56,6 +72,37 @@ BattleAssets.visitCells=(s,x,z,r,visit)=>{
  }return false;
 };
 BattleAssets.blockedAt=(x,z,y,r,h)=>{if(activeMapId!=='serra')return false;for(const s of BattleAssets.scans){if(s.decorative)continue;if(BattleAssets.visitCells(s,x,z,r,at=>s.walls[at].some(([lo,hi])=>hi+s.base>y+.45&&lo+s.base<y+h-.08)||s.floors[at].some(v=>v+s.base>y+.6&&v+s.base<y+h-.08)))return true;}return false;};
+// A coarse cell may overlap a character already standing on the model.
+ // Permit movement out of an existing overlap, never into a new obstruction.
+BattleAssets.walkContacts=(x,z,y,r,h)=>{
+ const contacts=new Map();if(activeMapId!=='serra')return contacts;
+ for(const s of BattleAssets.scans){if(s.decorative)continue;
+  const n=s.resolution,w=s.width/n,d=s.depth/n,left=s.x-s.width/2,back=s.z-s.depth/2;
+  BattleAssets.visitCells(s,x,z,r,at=>{
+   const loX=left+(at%n)*w,loZ=back+Math.floor(at/n)*d,hiX=loX+w,hiZ=loZ+d;
+   const nx=Math.max(loX,Math.min(x,hiX)),nz=Math.max(loZ,Math.min(z,hiZ));
+   const inside=x>=loX&&x<=hiX&&z>=loZ&&z<=hiZ;
+   const depth=inside?r+Math.min(x-loX,hiX-x,z-loZ,hiZ-z):r-Math.hypot(x-nx,z-nz);
+   if(depth<=1e-6)return false;
+   const localFloor=s.terrainScan?BattleAssets.walkSurface(s,x,z,y):-Infinity;
+   for(const [i,[lo,hi]] of s.walls[at].entries()){
+    const bottom=lo+s.base,top=hi+s.base;
+    if(top>y+.45&&bottom<y+h-.08)contacts.set(s.id+':'+at+':w'+i,depth);
+   }
+   for(const [i,v]of s.floors[at].entries()){
+    const floor=v+s.base;
+    // Adjacent samples of the same gentle surface are not vertical walls.
+    if(s.terrainScan&&Number.isFinite(localFloor)&&Math.abs(floor-localFloor)<=Math.hypot(w,d)*.85+.15&&floor<=y+.6+Math.hypot(w,d)*.85)continue;
+    if(floor>y+.6&&floor<y+h-.08)contacts.set(s.id+':'+at+':f'+i,depth);
+   }
+   return false;
+  });
+ }
+ return contacts;
+};
+BattleAssets.canWalk=(from,to)=>{
+ for(const [key,depth]of to){const prior=from.get(key);if(prior===undefined||depth>prior+1e-5)return false;}return true;
+};
 BattleAssets.solidAt=(x,z,y,r=.08)=>{if(activeMapId!=='serra')return false;for(const s of BattleAssets.scans){if(s.decorative)continue;if(BattleAssets.visitCells(s,x,z,r,at=>s.floors[at].some(h=>Math.abs(h+s.base-y)<r+.12)||s.walls[at].some(([lo,hi])=>lo+s.base-r<y&&hi+s.base+r>y)))return true;}return false;};
 BattleAssets.ceilingAt=(x,z,feet,head,nextHead,r)=>{
  let ceiling=Infinity;if(activeMapId!=='serra')return ceiling;

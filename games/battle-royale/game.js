@@ -1063,8 +1063,7 @@ function updateHUD() {
     el.airPrompt.textContent = p.gliderCut?'Paraquedas solto · Pousando…':`[W] Olhe à frente para ir longe · Olhe para baixo para mergulhar · [${keyName(binds.jump)}] Paraquedas`;
   } else if (p.phase === 'glider') {
     el.airPrompt.classList.remove('hidden');
-    const near=p.pos.y-groundAt(p.pos.x,p.pos.z,p.pos.y)<=24;
-    el.airPrompt.textContent = near?'Paraquedas aberto · WASD para planar · [F] Soltar paraquedas':'Paraquedas aberto · WASD para planar · F disponível perto do chão';
+    el.airPrompt.textContent = 'Paraquedas aberto · WASD para planar · [F] Soltar paraquedas';
   } else {
     el.airPrompt.classList.add('hidden');
   }

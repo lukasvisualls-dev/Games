@@ -1,0 +1,39 @@
+// Shared procedural locomotion for skinned and segmented characters.
+const BattleMotion=(()=>{
+ const mix=(a,b,t)=>a+(b-a)*t;
+ function pose(state,opt={}){
+  const {dt=.016,moving=false,running=false,crouch=false,grounded=true,vy=0,phase='playing',pitch=0,weapon=false,swing=0}=opt;
+  const step=Math.max(0,Math.min(dt,.1)),alpha=1-Math.exp(-step*13);
+  const blend=(k,v)=>state[k]=mix(state[k]??0,v,alpha);
+  const walk=blend('walk',moving&&phase==='playing'&&grounded?1:0),run=blend('run',running&&!crouch?1:0),duck=blend('duck',crouch&&phase==='playing'?1:0),air=blend('air',phase==='playing'&&!grounded?1:0);
+  state.t=(state.t||0)+step*(7+run*5-duck*2);
+  const stride=Math.sin(state.t)*walk*(.46+run*.33)*(1-duck*.4),lift=Math.cos(state.t),rise=vy>0?.24:.05;
+  const leg=(sign)=>({hip:sign*stride-.65*duck-air*(.30+sign*rise),knee:Math.max(0,-sign*lift)*walk*(.65+run*.4)+duck*1.05+air*.55,foot:-duck*.32-sign*stride*.2});
+  const strike=swing>0?Math.sin(Math.max(0,1-swing/.4)*Math.PI)*.45:0;
+  return {L:leg(1),R:leg(-1),duck,run,walk,air,spine:.12*run+.23*duck-.07*pitch,head:-pitch*.35-.08*run,bob:Math.abs(lift)*walk*(.035+run*.045),drop:.34*duck,stride,strike,weapon,pitch,state:phase!=='playing'?phase:!grounded?(vy>0?'jump':'fall'):crouch?(moving?'crouch-walk':'crouch'):running&&moving?'run':moving?'walk':weapon?'aim':'idle'};
+ }
+ function rigid(char,options){
+  const {group,legL,legR,armL,armR,gunMount}=char;
+  const p=pose(char.motion??={},options),alpha=1-Math.exp(-Math.max(.016,Math.min(options.dt??.016,.1))*18);
+  const smooth=(obj,axis,v)=>{if(obj)obj.rotation[axis]=mix(obj.rotation[axis],v,alpha);};
+  for(const [side,leg,arm] of [['L',legL,armL],['R',legR,armR]]){
+   const v=p[side],sign=side==='L'?1:-1,knee=leg.userData.knee||char['calf'+side],elbow=arm.userData.elbow||char['fore'+side];
+   smooth(leg,'x',v.hip);smooth(knee,'x',v.knee);
+   smooth(arm,'x',p.weapon?-1.12-p.pitch*.5:(side==='R'?-1.12-p.strike:sign*p.stride*.7));smooth(elbow,'x',p.weapon?-.50:side==='R'?-.4:-.16);
+   smooth(arm,'z',0);
+  }
+  if(char.visual){char.visual.position.y=-p.drop+p.bob;smooth(char.visual,'x',p.spine*.35);}
+  if(char.head?.isObject3D)smooth(char.head,'x',p.head);
+  if(char.torso?.isObject3D)smooth(char.torso,'x',p.spine);
+  const fore=armR.userData.elbow||char.foreR;
+  if(fore){group.updateMatrixWorld(true);const hand=fore.localToWorld(new THREE.Vector3(0,-.29,0));gunMount.position.copy(group.worldToLocal(hand));}
+  gunMount.rotation.x=-p.pitch-p.strike;char.animationState=p.state;
+ }
+ function wrap(char){
+  const visual=new THREE.Group();for(const child of [...char.group.children])if(child!==char.gunMount)visual.add(child);char.group.add(visual);char.visual=visual;
+  char.animate=options=>rigid(char,options||{});
+  const oldSeat=char.seatPose;char.seatPose=steer=>{visual.position.y=0;visual.rotation.x=0;oldSeat?.(steer);};
+  return char;
+ }
+ return {pose,wrap};
+})();

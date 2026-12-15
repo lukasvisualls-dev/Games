@@ -158,7 +158,7 @@ window.addEventListener('keydown', (e) => {
   if (bindMatches('pickup',e.code) && !e.repeat) input.pickupQueued = true;
   if (bindMatches('slot1',e.code)) input.slotQueued = 0;
   if (bindMatches('slot2',e.code)) input.slotQueued = 1;
-  if (e.code === 'KeyR' && !e.repeat && !invOpen) startMatch();
+  if (e.code === 'KeyR' && !e.repeat && !invOpen && !friendBattle) startMatch(game.training?{mapId:'classic',training:true}:{});
 });
 window.addEventListener('keyup', (e) => {
   input.keys[e.code] = false;
@@ -385,7 +385,7 @@ function* buildMatchSteps(options={}) {
     game.bots.push(new Bot(scene, i, 0.10 + i/BATTLE_BOTS*.78 + Math.random()*.01));
   }
   game.botLOD=new THREE.InstancedMesh(new THREE.CapsuleGeometry(.35,1.4,3,5),new THREE.MeshLambertMaterial({color:0xffffff}),BATTLE_BOTS);game.botLOD.frustumCulled=false;
-  const empty=new THREE.Matrix4().makeScale(0,0,0);game.bots.forEach((b,i)=>{game.botLOD.setColorAt(i,new THREE.Color(b.colorHex));game.botLOD.setMatrixAt(i,empty);});scene.add(game.botLOD);
+  const empty=new THREE.Matrix4().makeScale(0,0,0);game.bots.forEach((b,i)=>{game.botLOD.setColorAt(i,new THREE.Color(b.colorHex));game.botLOD.setMatrixAt(i,empty);});game.botLOD.count=game.bots.length;scene.add(game.botLOD);
 
   yield 'Distribuindo itens';
   let count=0;
@@ -1021,7 +1021,7 @@ new ResizeObserver(positionPickupPrompt).observe(combatDock);window.addEventList
 let _lastHotbarKey = '';
 function updateHUD() {
   const p = game.player;
-  BattleResults.updateNotice(p);BattleEvents.hud();
+  BattleResults.updateNotice(p);BattleEvents.hud();if(friendBattle?.role==='guest'&&(game.victory||!p.alive)){game.playerPlacement=p.matchStats?.placement||game.playerPlacement||1;jarvisRecordBattle(game.victory);}
   if(bigMapOpen&&(game.victory||!p.alive)){bigMapOpen=false;el.bigMap.classList.add('hidden');}
   if(invOpen&&_dragFrom<0&&_invSignature!==inventorySignature(p))renderInventory();
   if(invOpen)syncInventoryHover();
@@ -1042,7 +1042,7 @@ function updateHUD() {
   el.matMetal.textContent = game.materials.metal;
 
   el.zoneStatus.textContent =
-    p.phase === 'playing' || !p.alive ? game.zone.statusText() : '✈ A caminho da ilha...';
+    game.training?'Campo de treinamento':p.phase === 'playing' || !p.alive ? game.zone.statusText() : '✈ A caminho da ilha...';
   el.zoneStatus.classList.toggle('warn', game.zone.state === 'shrinking');
 
   el.vignette.classList.toggle(

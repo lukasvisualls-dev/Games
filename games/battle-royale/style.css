@@ -359,22 +359,14 @@ html, body {
 }
 #vignette.active { opacity: 1; }
 
-/* ---------- MAPA GRANDE (M) ---------- */
-#bigMap {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  background: rgba(8, 14, 24, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  border-radius: 14px;
-  padding: 14px;
-  text-align: center;
-}
-#bigMap.hidden { display: none; }
-#bigMap canvas { border-radius: 8px; display: block; }
-#bigMap p { font-size: 12px; opacity: 0.7; margin-top: 8px; }
-
+/* Tactical map Black Neon */
+#bigMap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:30;background:#080f17f7;border:1px solid #38515c;border-radius:12px;width:min(760px,94%,calc(100vh - 110px));max-height:96%;display:flex;flex-direction:column;overflow:auto;pointer-events:auto;color:#dce8ed;box-shadow:0 18px 70px #000a;text-align:left}
+#bigMap.hidden{display:none}
+#bigMap button{background:#10232e;color:#dbeef4;border:1px solid #365462;border-radius:6px;padding:7px 10px;cursor:pointer;font:inherit}#bigMap button:hover,#bigMap button:focus-visible{border-color:#6cebf6;background:#1a3842}
+.tacHeader,.tacFooter{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 13px;border-bottom:1px solid #283d48}.tacHeader small{display:block;color:#66d8e4;font-size:9px;letter-spacing:1.5px;font-weight:800}.tacHeader strong{display:block;font-size:19px;letter-spacing:1px}.tacHeader kbd{padding:2px 5px;border:1px solid #4a626d;border-radius:4px}
+.tacInfo,.tacLegend{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:8px 13px;background:#101b24;font-size:11px}.tacInfo #tacZone,.tacStorm{color:#c6a2ff}.tacSelf{color:#82f0ff}.tacFriend{color:#93f5b3}.tacLegend label{display:flex;align-items:center;gap:3px;cursor:pointer}.tacLegend input{accent-color:#43d5e8}
+.tacArea{position:relative;align-self:center;width:min(100%,calc(100vh - 245px));aspect-ratio:1;min-width:0;overflow:hidden;background:#132b38}.tacArea canvas{display:block;width:100%;height:100%;cursor:crosshair;touch-action:none}.tacZoom{position:absolute;right:9px;top:9px;display:grid;gap:5px}.tacZoom button{font-size:19px!important;width:34px;height:34px;padding:0!important}.tacNorth,#tacScale{position:absolute;background:#071722db;padding:5px 8px;border-radius:5px;color:#e5eef1;font-size:11px;pointer-events:none}.tacNorth{top:9px;left:9px}#tacScale{bottom:9px;left:9px}.tacFooter{border-top:1px solid #283d48;border-bottom:0;font-size:11px}.tacFooter b{color:#78e6f4}.tacFooter small{display:block;color:#93a9b5;margin-top:4px}
+@media(max-height:500px){#bigMap{width:min(94%,520px);max-height:98%}.tacArea{width:min(100%,280px)}} 
 /* ---------- INVENTÁRIO ---------- */
 #inventory {
   position: absolute;

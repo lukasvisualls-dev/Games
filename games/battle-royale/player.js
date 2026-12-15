@@ -120,10 +120,10 @@ function buildCharacter({ shirt, pants, skin = 0xf0c8a0, hair = 0x4a3220 }) {
   gunMount.position.set(0.42, 1.44, 0.52);
   group.add(gunMount);
 
-  return {group,legL,legR,armL,armR,gunMount,mats,
+  return BattleMotion.wrap({group,legL,legR,armL,armR,gunMount,mats,head,torso,
    seatPose(steer=0){for(const leg of [legL,legR]){leg.rotation.x=-1.35;leg.userData.knee.rotation.x=1.55;}for(const arm of [armL,armR]){arm.rotation.x=-1.1;arm.userData.elbow.rotation.x=-.45;}armL.rotation.z=steer*.18;armR.rotation.z=steer*.18;},
    resetSeatPose(){for(const leg of [legL,legR])leg.userData.knee.rotation.x=0;for(const arm of [armL,armR]){arm.userData.elbow.rotation.x=0;arm.rotation.z=0;}}
-  };
+  });
 }
 
 // picareta
@@ -232,6 +232,7 @@ class Player {
     this.flash = 0;
     this.animT = 0;
     this.crouching = false;
+    this.running=false;this.moveBlend=0;this.matchStats=BattleResults.fresh();
 
     this.phase = 'bus'; // 'bus' | 'freefall' | 'glider' | 'playing'
     this.glider = null;
@@ -416,8 +417,11 @@ class Player {
     }
 
     // ---------- JOGANDO ----------
-    this.crouching = !!input.keys[binds.crouch];
-    const speed = this.crouching ? this.speed * 0.5 : this.speed;
+    this.crouching = heldBind('crouch');
+    this.running = !this.crouching&&heldBind('sprint')&&!!hasMove&&!invOpen;
+    const targetSpeed=this.crouching?this.speed*.5:this.running?this.speed*1.55:this.speed;
+    this.moveBlend+=(targetSpeed-this.moveBlend)*(1-Math.exp(-dt*12));
+    const speed=this.moveBlend;
 
     if (hasMove && !invOpen) {
       resolveMovement3D(this, mx * speed * dt, mz * speed * dt, game.frameColliders);
@@ -492,7 +496,7 @@ class Player {
           } else {
             this.hp = Math.min(h.item.cap, this.hp + h.item.heal);
           }
-          h.item.usesLeft--;
+          h.item.usesLeft--;this.matchStats.heals++;
           AudioSys.play('heal');
           if (h.item.usesLeft <= 0) {
             this.slots[this.activeSlot] = null;
@@ -529,29 +533,15 @@ class Player {
 
   syncMesh(walking, dt = 0.016) {
     const vehicle=BattleVehicles.current(this);if(vehicle){BattleVehicles.sync(this,vehicle);return;}
-    this.char.resetSeatPose?.();this.char.gunMount.visible=true;this.shadow.visible=this.alive&&this.phase==='playing';
+    this.char.gunMount.visible=true;this.shadow.visible=this.alive&&this.phase==='playing';
     this.mesh.position.copy(this.pos);
     this.mesh.rotation.y = game.camYaw;
 
-    // agachar: encolhe o boneco
-    const targetScale = this.crouching && this.phase === 'playing' ? 0.75 : 1;
-    this.mesh.scale.y += (targetScale - this.mesh.scale.y) * 0.25;
-    this.height = 2.0 * this.mesh.scale.y;
+    // Physical crouch height, separate from articulated mesh pose.
+    this.mesh.scale.y=1;
+    this.height=this.crouching&&this.phase==='playing'?1.45:2;
 
-    // arma/picareta acompanha a mira; balanço da picareta
-    let swingRot = 0;
-    if (this.swingT > 0) swingRot = -Math.sin((this.swingT / 0.4) * Math.PI) * 1.6;
-    this.char.gunMount.rotation.x = (this.phase === 'playing' ? -game.camPitch : 0) + swingRot;
-
-    if (walking) this.animT += dt * 9;
-    const swing = walking ? Math.sin(this.animT) * 0.55 : 0;
-    this.char.legL.rotation.x = swing;
-    this.char.legR.rotation.x = -swing;
-    this.char.armL.rotation.x = -swing * 0.7;
-    // braço direito segura a arma/picareta erguida (acompanha a mira)
-    this.char.armR.rotation.x =
-      this.phase === 'playing' ? -1.3 - game.camPitch * 0.4 + swingRot * 0.5 : swing * 0.7;
-    this.char.animate?.({moving:walking,dt,phase:this.phase,pitch:game.camPitch,crouch:this.crouching,swing:this.swingT,weapon:!!this.weapon});
+    this.char.animate?.({moving:walking,running:this.running,grounded:this.onGround,vy:this.vy,dt,phase:this.phase,pitch:game.camPitch,crouch:this.crouching,swing:this.swingT,weapon:!!this.weapon});
 
     const ground = this.phase === 'playing'
       ? groundAt(this.pos.x, this.pos.z, this.pos.y)

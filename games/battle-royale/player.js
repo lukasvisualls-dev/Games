@@ -44,13 +44,11 @@ function buildCharacter({ shirt, pants, skin = 0xf0c8a0, hair = 0x4a3220 }) {
   const mkLeg = (sx) => {
     const g = new THREE.Group();
     g.position.set(sx, 0.9, 0);
-    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.55, 4, 8), clothMat(pants));
-    leg.position.y = -0.42;
-    g.add(leg);
-    const shoe = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), plainMat(0x2a2d33));
-    shoe.position.set(0, -0.82, 0.05);
-    shoe.scale.set(1, 0.6, 1.4);
-    g.add(shoe);
+    const fabric=clothMat(pants);
+    const thigh=new THREE.Mesh(new THREE.CapsuleGeometry(.13,.20,4,8),fabric);thigh.position.y=-.20;g.add(thigh);
+    const knee=new THREE.Group();knee.position.y=-.43;g.add(knee);g.userData.knee=knee;
+    const calf=new THREE.Mesh(new THREE.CapsuleGeometry(.125,.18,4,8),fabric);calf.position.y=-.17;knee.add(calf);
+    const shoe=new THREE.Mesh(new THREE.SphereGeometry(.14,8,6),plainMat(0x2a2d33));shoe.position.set(0,-.39,.05);shoe.scale.set(1,.6,1.4);knee.add(shoe);
     return g;
   };
   const legL = mkLeg(-0.17);
@@ -79,12 +77,10 @@ function buildCharacter({ shirt, pants, skin = 0xf0c8a0, hair = 0x4a3220 }) {
   const mkArm = (sx) => {
     const g = new THREE.Group();
     g.position.set(sx, 1.62, 0);
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.42, 4, 8), clothMat(shirt));
-    arm.position.y = -0.28;
-    g.add(arm);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), plainMat(skin));
-    hand.position.y = -0.58;
-    g.add(hand);
+    const fabric=clothMat(shirt),upper=new THREE.Mesh(new THREE.CapsuleGeometry(.09,.16,4,8),fabric);upper.position.y=-.14;g.add(upper);
+    const elbow=new THREE.Group();elbow.position.y=-.29;g.add(elbow);g.userData.elbow=elbow;
+    const fore=new THREE.Mesh(new THREE.CapsuleGeometry(.085,.13,4,8),fabric);fore.position.y=-.13;elbow.add(fore);
+    const hand=new THREE.Mesh(new THREE.SphereGeometry(.09,8,6),plainMat(skin));hand.position.y=-.29;elbow.add(hand);
     return g;
   };
   const armL = mkArm(-0.42);
@@ -124,7 +120,10 @@ function buildCharacter({ shirt, pants, skin = 0xf0c8a0, hair = 0x4a3220 }) {
   gunMount.position.set(0.42, 1.44, 0.52);
   group.add(gunMount);
 
-  return { group, legL, legR, armL, armR, gunMount, mats };
+  return {group,legL,legR,armL,armR,gunMount,mats,
+   seatPose(steer=0){for(const leg of [legL,legR]){leg.rotation.x=-1.35;leg.userData.knee.rotation.x=1.55;}for(const arm of [armL,armR]){arm.rotation.x=-1.1;arm.userData.elbow.rotation.x=-.45;}armL.rotation.z=steer*.18;armR.rotation.z=steer*.18;},
+   resetSeatPose(){for(const leg of [legL,legR])leg.userData.knee.rotation.x=0;for(const arm of [armL,armR]){arm.userData.elbow.rotation.x=0;arm.rotation.z=0;}}
+  };
 }
 
 // picareta
@@ -530,7 +529,7 @@ class Player {
 
   syncMesh(walking, dt = 0.016) {
     const vehicle=BattleVehicles.current(this);if(vehicle){BattleVehicles.sync(this,vehicle);return;}
-    this.char.gunMount.visible=true;this.shadow.visible=this.alive&&this.phase==='playing';
+    this.char.resetSeatPose?.();this.char.gunMount.visible=true;this.shadow.visible=this.alive&&this.phase==='playing';
     this.mesh.position.copy(this.pos);
     this.mesh.rotation.y = game.camYaw;
 

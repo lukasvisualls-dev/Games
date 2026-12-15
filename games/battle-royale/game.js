@@ -347,6 +347,7 @@ function startMatch(options={}) {
 window.startMatch = startMatch;
 window.quitToMenu = function () {
   if (game) {
+    window.dispatchEvent(new Event('jarvis-battle-coins-change'));
     disposeScene(game.scene);
     game = null;
   }
@@ -746,6 +747,24 @@ function renderInventory(){
 document.getElementById('invClose').addEventListener('click',()=>{if(invOpen)toggleInventory();});
 
 // ---------- câmera em 3ª pessoa ----------
+function updateFirstPersonView(){
+ const p=game.player,visible=p.alive&&p.phase==='playing'&&!p.mesh.visible&&!BattleVehicles.current(p);
+ if(!visible){if(game.fpView)game.fpView.group.visible=false;return;}
+ const it=p.item,key=it?it.kind+':'+it.name+':'+(it.rarity?.idx??''):'pickaxe';
+ if(!game.fpView||game.fpView.key!==key){
+  if(game.fpView){game.scene.remove(game.fpView.group);disposeScene(game.fpView.group);}
+  const group=new THREE.Group(),held=it?buildItemMesh(it):buildPickaxeMesh();
+  held.rotation.y=Math.PI;held.scale.setScalar(.65);held.position.set(.26,-.29,-.58);group.add(held);
+  const cloth=new THREE.MeshLambertMaterial({color:0x415141}),glove=new THREE.MeshLambertMaterial({color:0x242e29});
+  for(const side of [-1,1]){
+   const arm=new THREE.Mesh(new THREE.CapsuleGeometry(.077,.24,3,6),cloth);arm.rotation.x=-1.03;arm.position.set(.26+side*.085,-.38,-.42);group.add(arm);
+   const hand=new THREE.Mesh(new THREE.BoxGeometry(.12,.12,.13),glove);hand.position.set(.26+side*.085,-.29,-.57);group.add(hand);
+  }
+  group.traverse(o=>{if(o.isMesh){o.renderOrder=1000;for(const m of Array.isArray(o.material)?o.material:[o.material]){m.depthTest=false;m.depthWrite=false;}}});
+  game.scene.add(group);game.fpView={group,key};
+ }
+ const g=game.fpView.group;g.visible=true;g.position.copy(camera.position);g.quaternion.copy(camera.quaternion);
+}
 function updateCamera() {
   const p = game.player;
   const vehicle=BattleVehicles.current(p),localView=!p.friendRemote;
@@ -760,7 +779,7 @@ function updateCamera() {
   }
   if(p.phase==='playing'&&p.firstPerson){
     if(localView)p.mesh.visible=false;
-    if(vehicle)target.copy(vehicle.group.localToWorld(new THREE.Vector3(0,vehicle.height*.79,vehicle.length*.31)));
+    if(vehicle)target.copy(vehicle.group.localToWorld(new THREE.Vector3(0,vehicle.height*.88,vehicle.length*.54)));
     camera.position.copy(target);camera.lookAt(target.clone().addScaledVector(f,10));return;
   }
   p.mesh.visible=p.alive;
@@ -1053,6 +1072,7 @@ function frame(now) {
     update(dt, now / 1000);
     updateHUD();
     updateBattleLOD();
+    updateFirstPersonView();
     renderer.render(game.scene, camera);
   }
   requestAnimationFrame(frame);

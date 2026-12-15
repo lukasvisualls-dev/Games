@@ -150,25 +150,31 @@ function buildArenaWorld(scene){
  }
  if(activeMapId==='serra'){
   for(const scan of BattleAssets.scans){const copy=scan.root.clone(true);copy.userData.sceneryCenter={x:scan.x,z:scan.z};copy.traverse(o=>{if(o.isMesh){o.userData.sharedBattleGeometry=true;o.userData.sharedBattleMaterial=true;}});scene.add(copy);sign(scan.id,scan.x,scan.z);lootSpots.push({x:scan.x+scan.width/2+4,z:scan.z});}
-  // Deterministic loot positions on the imported city streets and flat roofs.
-  const city=BattleAssets.scans.find(s=>s.id==='city');
-  if(city){
-   const n=city.resolution,spots=[];
-   for(let iz=4;iz<n-4;iz+=4)for(let ix=4;ix<n-4;ix+=4){
+  // All imported urban zones: choose deterministic, level, unobstructed
+  // positions for street/interior loot and rooftop supplies, with a fixed cap.
+  for(const city of BattleAssets.scans.filter(s=>s.urban)){
+   const n=city.resolution,spots=[],stride=Math.max(1,Math.floor(4*n/Math.max(city.width,city.depth)));
+   const atFloor=(i,y)=>city.floors[i]?.some(v=>Math.abs(city.base+v-y)<=.30);
+   for(let iz=2;iz<n-2;iz+=stride)for(let ix=2;ix<n-2;ix+=stride){
     const at=iz*n+ix,f=city.floors[at];if(!f.length)continue;
-    const x=city.x+((ix+.5)/n-.5)*city.width,z=city.z+((iz+.5)/n-.5)*city.depth,y=city.base+f.at(-1);
-    if(y<arenaGroundBase(x,z)-.15||BattleAssets.blockedAt(x,z,y,1,2))continue;
-    const near=[at-1,at+1,at-n,at+n].map(i=>city.floors[i]?.at(-1));
-    if(near.some(v=>!Number.isFinite(v)||Math.abs(city.base+v-y)>.25))continue;
-    spots.push({x,z,y,roof:y>city.groundBase+3});
+    const x=city.x+((ix+.5)/n-.5)*city.width,z=city.z+((iz+.5)/n-.5)*city.depth;
+    const ground=arenaGroundBase(x,z);
+    for(const raw of f){
+     const y=city.base+raw;
+     if(y<ground-.10||BattleAssets.blockedAt(x,z,y,.8,2))continue;
+     if(![at-1,at+1,at-n,at+n].every(i=>atFloor(i,y)))continue;
+     spots.push({x,z,y,roof:y>city.groundBase+3});
+    }
    }
+   const large=Math.max(city.width,city.depth)>100;
    for(const roof of [false,true]){
     const chosen=[],pool=spots.filter(p=>p.roof===roof);
-    const limit=roof?18:24;
+    const limit=roof?(large?18:3):(large?30:9),spacing=large?11:3;
     for(let i=0;i<pool.length&&chosen.length<limit;i++){
-     const p=pool[(i*137)%pool.length];if(chosen.some(q=>Math.hypot(p.x-q.x,p.z-q.z)<13))continue;
+     const p=pool[(i+Math.floor(pool.length*.37))%pool.length];
+     if(chosen.some(q=>Math.hypot(p.x-q.x,p.z-q.z)<spacing&&Math.abs(p.y-q.y)<3))continue;
      chosen.push(p);
-     (chosen.length%3===1?chestSpots:lootSpots).push({x:p.x,z:p.z,y:p.y,source:'city'});
+     (chosen.length%3===1?chestSpots:lootSpots).push({x:p.x,z:p.z,y:p.y,source:city.id});
     }
    }
   }

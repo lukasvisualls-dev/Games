@@ -94,11 +94,13 @@ const input = {
 };
 let invOpen = false;
 let bigMapOpen = false;
-let scopeHeld=false,scopeSlot=-2,scopeType=null;
+let scopeHeld=false,scopeSlot=-2,scopeType=null,scopeDownAt=null,scopeWasActive=false;
+const AIM_HOLD_MS=240;
 function sniperEligible(p=game?.player){return !!(p?.alive&&p.phase==='playing'&&p.weapon?.kind==='weapon'&&!game.victory&&!invOpen&&(p.friendRemote||!bigMapOpen)&&!BattleVehicles.current(p));}
 function sniperAiming(){const p=game?.player;return sniperEligible(p)&&(p.friendRemote?!!input.remoteScope:scopeHeld&&p.activeSlot===scopeSlot&&p.weapon.typeId===scopeType);}
-function releaseSniper(){scopeHeld=false;scopeSlot=-2;scopeType=null;}
-function pressSniper(e){if(e.button!==2||!sniperEligible()||game.player.friendRemote)return false;e.preventDefault();scopeHeld=true;scopeSlot=game.player.activeSlot;scopeType=game.player.weapon.typeId;updateCamera();renderSniper(0);return true;}
+function releaseSniper(){scopeHeld=false;scopeSlot=-2;scopeType=null;scopeDownAt=null;scopeWasActive=false;}
+function pressSniper(e,now=performance.now()){if(e.button!==2||!sniperEligible()||game.player.friendRemote)return false;e.preventDefault();if(scopeDownAt!==null)return true;scopeWasActive=sniperAiming();scopeDownAt=now;scopeHeld=true;scopeSlot=game.player.activeSlot;scopeType=game.player.weapon.typeId;updateCamera();renderSniper(0);return true;}
+function finishSniper(now=performance.now()){if(scopeDownAt===null)return;const close=scopeWasActive||now-scopeDownAt>=AIM_HOLD_MS;scopeDownAt=null;scopeWasActive=false;if(close)releaseSniper();if(game){updateCamera();renderSniper(0);}}
 function renderSniper(dt){if(!sniperEligible()||(!game.player.friendRemote&&(game.player.activeSlot!==scopeSlot||game.player.weapon?.typeId!==scopeType)))releaseSniper();const active=sniperAiming(),telescopic=active&&game.player.weapon.typeId==='sniper';const fov=telescopic?27:active?53:75;if(camera.fov!==fov){camera.fov+=(fov-camera.fov)*(1-Math.exp(-dt*22));if(Math.abs(fov-camera.fov)<.05)camera.fov=fov;camera.updateProjectionMatrix();}document.getElementById('sniperScope').classList.toggle('hidden',!telescopic);document.getElementById('hud').classList.toggle('sniperAiming',telescopic);document.getElementById('hud').classList.toggle('weaponAiming',active&&!telescopic);}
 
 function heldBind(action){const code=binds[action];return !!(input.keys[code]||(code==='ShiftLeft'&&input.keys.ShiftRight)||(code==='ControlLeft'&&input.keys.ControlRight));}
@@ -179,7 +181,7 @@ canvas.addEventListener('mousedown', (e) => {
 // Captured mouse events may target the document instead of the canvas in Electron.
 window.addEventListener('mousedown',e=>{if(e.button===2&&document.pointerLockElement===canvas&&e.target!==canvas)pressSniper(e);},true);
 window.addEventListener('mouseup', (e) => {
-  if(e.button===2){releaseSniper();if(game){updateCamera();renderSniper(0);}}
+  if(e.button===2)finishSniper();
   if (e.button === 0) input.mouseDown = false;
   else input.keys['Mouse' + e.button] = false;
 });
@@ -374,8 +376,8 @@ function startMatch(options={}) {
   game.botLOD=new THREE.InstancedMesh(new THREE.CapsuleGeometry(.35,1.4,3,5),new THREE.MeshLambertMaterial({color:0xffffff}),BATTLE_BOTS);game.botLOD.frustumCulled=false;
   const empty=new THREE.Matrix4().makeScale(0,0,0);game.bots.forEach((b,i)=>{game.botLOD.setColorAt(i,new THREE.Color(b.colorHex));game.botLOD.setMatrixAt(i,empty);});scene.add(game.botLOD);
 
-  for (const s of world.chestSpots) game.chests.push(new Chest(scene, s.x, s.z));
-  for (const s of world.lootSpots) spawnPickup(game, s.x, s.z, randomLootItem(0));
+  for (const s of world.chestSpots) game.chests.push(new Chest(scene, s.x, s.z,s.y,s.scan));
+  for (const s of world.lootSpots) spawnPickup(game, s.x, s.z, s.lootType==='weapon'?randomWeapon(0):s.lootType==='heal'?randomConsumable():s.lootType==='bag'?makeBackpack(1+Math.floor(Math.random()*3)):randomLootItem(0),s.y,s.scan);
 
   if (invOpen) toggleInventory();
   bigMapOpen = false;
@@ -715,7 +717,7 @@ function updateInteraction() {
   }
   let bestD = 3;
   for (const c of game.chests) {
-    if (c.opened) continue;
+    if (c.opened||Math.abs(c.group.position.y-p.pos.y)>1.8) continue;
     const d = Math.hypot(c.x - p.pos.x, c.z - p.pos.z);
     if (d < bestD) {
       bestD = d;
@@ -723,6 +725,7 @@ function updateInteraction() {
     }
   }
   for (const pk of game.pickups) {
+    if(Math.abs(pk.baseY-p.pos.y)>1.8)continue;
     const d = Math.hypot(pk.x - p.pos.x, pk.z - p.pos.z);
     if (d < bestD) {
       bestD = d;
@@ -734,7 +737,7 @@ function updateInteraction() {
     const t = game.interactTarget;
     if (t.kind === 'chest') {
       t.obj.open(game);
-      spawnParticles(t.obj.x, terrainHeight(t.obj.x, t.obj.z) + 1, t.obj.z, 0xffd94a, 12, 5);
+      spawnParticles(t.obj.x, t.obj.group.position.y + 1, t.obj.z, 0xffd94a, 12, 5);
       AudioSys.play('chest');
     } else if(p.pickupItem(t.obj.item)!==false) {
       t.obj.remove(game.scene);

@@ -161,8 +161,9 @@ window.addEventListener('auxclick', (e) => e.preventDefault());
 // mouse p/ direita gira a câmera p/ direita
 document.addEventListener('mousemove', (e) => {
   if (!game || invOpen || document.pointerLockElement !== canvas) return;
-  game.camYaw -= e.movementX * 0.0026;
-  game.camPitch = clamp(game.camPitch - e.movementY * 0.0026, -1.15, 1.3);
+  const sensitivity=clamp(Number(localStorage.getItem('br3d_sensitivity'))||100,25,200)/100;
+  game.camYaw -= e.movementX * 0.0026 * sensitivity;
+  game.camPitch = clamp(game.camPitch - e.movementY * 0.0026 * sensitivity, -1.15, 1.3);
 });
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === canvas;

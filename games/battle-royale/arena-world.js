@@ -58,7 +58,7 @@ function buildArenaWorld(scene){
  for(const {a,b}of MAP_ROADS){roadStrip(a,b);roads.push({a:{x:a.x,z:a.z},b:{x:b.x,z:b.z}});}
  function house(x,z,variant){
   const w=10+(variant%5)*.95,d=11+(Math.floor(variant/5)%5)*.9,h=4.0+(variant%3)*.4,y=arenaHeight(x,z),color=[0xc8b5a0,0xb38b74,0x9caeac,0xe0cda5,0x9ba6b4][variant%5],parts=[],walls=[];
-  const bottom=Math.min(y-.12,...[-1,0,1].flatMap(a=>[-1,0,1].map(b=>arenaMeshHeight(x+a*w/2,z+b*d/2))));
+  const bottom=battleFoundationBottom(x,z,w,d,y,arenaMeshHeight);
   if(y-bottom>.12)parts.push(box(0x82776a,x,(y+bottom)/2,z,w,y-bottom,d));
   const wall=(cx,cz,ww,dd)=>{parts.push(box(color,cx,y+h/2,cz,ww,h,dd));walls.push(collider(cx,cz,ww,dd,y,y+h));};
   wall(x-w/2,z,.32,d);wall(x+w/2,z,.32,d);wall(x,z-d/2,w,.32);
@@ -76,8 +76,9 @@ function buildArenaWorld(scene){
   const roofSurface=collider(x,z,w+.8,d+.8,y+h,y+h+.32);roofSurface.supportOnly=true;walls.push(roofSurface);
   for(const side of [-1,1])parts.push(box(0x45626a,x+side*(w/2+.18),y+1.7,z, .06,1.25,1.6));
   if(variant%2)parts.push(box(0x765d43,x+w*.3,y+h+.9,z-d*.2,.9,1.5,.9));
+  const approach=battleDoorApproach(scene,x,z+d/2,y+.03,arenaGroundBase,colliders,walls);
   houses.push({x,z,y,width:w,depth:d,height:h,variant,door:{x,z:z+d/2}});
-  harvestables.push({kind:'building',aabb:{minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,top:y+h},meshes:[],hp:600,material:'stone',yield:10,cx:x,cz:z,cy:y+h/2,onDestroy(){removePieces(parts);for(const a of walls){const at=colliders.indexOf(a);if(at>=0)colliders.splice(at,1);}}});
+  harvestables.push({kind:'building',aabb:{minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,top:y+h},meshes:[],hp:600,material:'stone',yield:10,cx:x,cz:z,cy:y+h/2,onDestroy(){removePieces(parts);if(approach){scene.remove(approach);approach.geometry.dispose();approach.material.dispose();}for(const a of walls){const at=colliders.indexOf(a);if(at>=0)colliders.splice(at,1);}}});
   // The doorway is open, the interior is traversable and contains actual loot.
   chestSpots.push({x,z:z-1.5});lootSpots.push({x:x+1.5,z:z+1.5});
  }

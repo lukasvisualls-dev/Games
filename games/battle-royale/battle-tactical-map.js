@@ -1,0 +1,67 @@
+// Tactical map: live world coordinates, no invented locations or rewards.
+const BattleTacticalMap=(()=>{
+ const root=document.getElementById('bigMap'),cv=document.getElementById('bigMapCanvas'),ctx=cv.getContext('2d'),S=cv.width;
+ let match=null,base=null,zoom=1,tx=0,ty=0,drag=null,waypoint=null,lastDraw=-Infinity;
+ const byId=id=>document.getElementById(id),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+ const project=(x,z)=>({x:(x/HALF_WORLD*.5+.5)*S,y:(z/HALF_WORLD*.5+.5)*S});
+ const unproject=(x,y)=>({x:(x/S-.5)*WORLD_SIZE,z:(y/S-.5)*WORLD_SIZE});
+ const screen=(x,z)=>{const p=project(x,z);return {x:p.x*zoom+tx,y:p.y*zoom+ty};};
+ const limit=()=>{tx=clamp(tx,S*(1-zoom),0);ty=clamp(ty,S*(1-zoom),0);};
+ function reset(){match=null;base=null;zoom=1;tx=ty=0;waypoint=null;drag=null;lastDraw=-Infinity;}
+ function terrain(){
+  const b=document.createElement('canvas');b.width=b.height=S;const c=b.getContext('2d'),N=320,img=c.createImageData(N,N);
+  const height=(x,z)=>activeMapId==='classic'?terrainHeight(x,z):arenaMeshHeight(x,z);
+  const heights=new Float32Array(N*N);
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const p=unproject((i+.5)*S/N,(j+.5)*S/N);heights[j*N+i]=height(p.x,p.z);}
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){
+   const k=j*N+i,h=heights[k],desert=activeMapId==='serra'&&i>N/2;
+   const col=h<0?[25,65,85]:h<3?[160,149,110]:h>70?[125,128,117]:desert?[159,143,105]:[73,113,81];
+   const shade=h<0?0:clamp((heights[j*N+Math.max(0,i-1)]-h)*1.8,-23,23)+(Math.floor(h/8)%2?4:-4);
+   img.data.set([col[0]+shade,col[1]+shade,col[2]+shade,255],k*4);
+  }
+  const temp=document.createElement('canvas');temp.width=temp.height=N;temp.getContext('2d').putImageData(img,0,0);c.drawImage(temp,0,0,S,S);
+  for(const {a,b} of MAP_ROADS){const p=project(a.x,a.z),q=project(b.x,b.z);c.beginPath();c.moveTo(p.x,p.y);c.lineTo(q.x,q.y);c.lineWidth=3.5;c.strokeStyle='#35434b';c.stroke();c.lineWidth=1;c.strokeStyle='#c4c5aa';c.stroke();}
+  for(const h of game.world.houses||[]){const p=project(h.x,h.z),w=Math.max(2,h.width*S/WORLD_SIZE),d=Math.max(2,h.depth*S/WORLD_SIZE);c.fillStyle='#b9c4b8';c.fillRect(p.x-w/2,p.y-d/2,w,d);}
+  if(activeMapId==='serra')for(const s of BattleAssets.scans){if(s.decorative)continue;const p=project(s.x,s.z),w=s.width*S/WORLD_SIZE,d=s.depth*S/WORLD_SIZE;c.fillStyle='#87928a66';c.fillRect(p.x-w/2,p.y-d/2,w,d);c.strokeStyle='#b7c9b58a';c.strokeRect(p.x-w/2,p.y-d/2,w,d);}
+  c.strokeStyle='#d2e5da27';c.lineWidth=1;for(let i=1;i<8;i++){const k=i*S/8;c.beginPath();c.moveTo(k,0);c.lineTo(k,S);c.moveTo(0,k);c.lineTo(S,k);c.stroke();}
+  return b;
+ }
+ function label(t,x,y,color='#eff6f3',size=12){ctx.font='700 '+size+'px system-ui';ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle='#08171bdc';ctx.strokeText(t,x,y);ctx.fillStyle=color;ctx.fillText(t,x,y);}
+ function dot(x,z,color,r=5){const p=screen(x,z);ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();ctx.strokeStyle='#08161e';ctx.lineWidth=1.5;ctx.stroke();return p;}
+ function circle(x,z,r,color,dash=[]){const p=screen(x,z);ctx.beginPath();ctx.arc(p.x,p.y,Math.max(0,r*S/WORLD_SIZE*zoom),0,Math.PI*2);ctx.strokeStyle=color;ctx.lineWidth=2;ctx.setLineDash(dash);ctx.stroke();ctx.setLineDash([]);}
+ function draw(force=false){
+  if(!game||!bigMapOpen)return;
+  const now=performance.now();if(!force&&now-lastDraw<90)return;lastDraw=now;
+  if(match!==game){reset();match=game;base=terrain();}
+  ctx.fillStyle='#0c2634';ctx.fillRect(0,0,S,S);ctx.drawImage(base,tx,ty,S*zoom,S*zoom);
+  const z=game.zone,p=game.player,position=p.phase==='bus'?game.bus.group.position:p.pos;
+  const zone=screen(z.x,z.z);ctx.beginPath();ctx.rect(0,0,S,S);ctx.arc(zone.x,zone.y,Math.max(0,z.radius*S/WORLD_SIZE*zoom),0,Math.PI*2,true);ctx.fillStyle='#7745b345';ctx.fill('evenodd');
+  circle(z.x,z.z,z.radius,'#b37bf9');if(z.state!=='done')circle(z.targetX,z.targetZ,z.targetRadius,'#effbf0',[7,5]);
+  for(const c of CITIES){const v=screen(c.x,c.z);label(c.name||'Cidade',v.x,v.y-10,'#e8f0e8',zoom>1.4?12:10);}
+  if(activeMapId==='serra'&&zoom>=1.5)for(const s of BattleAssets.scans){if(!s.decorative){const v=screen(s.x,s.z);label(s.id,v.x,v.y+10,'#d2ded8',10);}}
+  if(byId('tacVehicles').checked)for(const v of game.vehicles||[]){if(v.destroyed)continue;const p=dot(v.group.position.x,v.group.position.z,'#94e7ad',4);if(zoom>=1.75){ctx.strokeStyle='#0d3521';ctx.strokeRect(p.x-2,p.y-2,4,4);}}
+  if(byId('tacCoins').checked)for(const c of game.nCoins||[]){if(c.taken)continue;const v=dot(c.x,c.z,'#e8be55',6);ctx.font='bold 9px system-ui';ctx.fillStyle='#342400';ctx.textAlign='center';ctx.fillText('N',v.x,v.y+3);}
+  if(byId('tacChests').checked)for(const c of game.chests||[]){if(!c.opened){const v=screen(c.x,c.z);ctx.fillStyle='#f6d78b';ctx.fillRect(v.x-2,v.y-2,4,4);}}
+  for(const ally of friendBattle?.humans||[]){if(ally===p||!ally.alive)continue;const v=dot(ally.pos.x,ally.pos.z,'#79f0a5',7);label('AMIGO',v.x,v.y+20,'#91fbb6',11);}
+  if(game.bus&&!game.bus.done){const b=game.bus.group.position,v=screen(b.x,b.z);label('✈',v.x,v.y,'#e2c5ff',20);}
+  const self=screen(position.x,position.z);
+  if(waypoint){const w=screen(waypoint.x,waypoint.z);ctx.beginPath();ctx.moveTo(self.x,self.y);ctx.lineTo(w.x,w.y);ctx.setLineDash([6,5]);ctx.strokeStyle='#ffe17a';ctx.lineWidth=2;ctx.stroke();ctx.setLineDash([]);dot(waypoint.x,waypoint.z,'#ffe17a',8);label('DESTINO',w.x,w.y-13,'#ffe17a',11);}
+  if(p.alive){ctx.save();ctx.translate(self.x,self.y);const yaw=p.phase==='bus'?game.bus.group.rotation.y:game.camYaw;ctx.rotate(Math.PI-yaw);ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-23,-46);ctx.lineTo(23,-46);ctx.closePath();ctx.fillStyle='#5ae6ff30';ctx.fill();ctx.beginPath();ctx.arc(0,0,13+8*(now%1600)/1600,0,Math.PI*2);ctx.strokeStyle='rgba(100,235,255,'+(1-(now%1600)/1600)+')';ctx.lineWidth=2;ctx.stroke();ctx.beginPath();ctx.moveTo(0,-13);ctx.lineTo(9,10);ctx.lineTo(0,5);ctx.lineTo(-9,10);ctx.closePath();ctx.fillStyle='#84f1ff';ctx.fill();ctx.strokeStyle='#09394b';ctx.stroke();ctx.restore();label('VOCÊ',self.x,self.y+28,'#90f2ff');}
+  byId('tacMapName').textContent=ACTIVE_MAP.name;byId('tacAlive').textContent=livingEntities().length+' vivos';byId('tacZone').textContent=z.statusText();
+  byId('tacGrid').textContent='Posição '+String.fromCharCode(65+clamp(Math.floor((position.x/HALF_WORLD*.5+.5)*8),0,7))+(1+clamp(Math.floor((position.z/HALF_WORLD*.5+.5)*8),0,7));
+  byId('tacDestination').textContent=waypoint?'Destino · '+Math.round(Math.hypot(waypoint.x-position.x,waypoint.z-position.z)).toLocaleString('pt-BR')+' m':'Clique para marcar um destino';
+  byId('tacScale').textContent=Math.round(WORLD_SIZE/zoom/8)+' m por quadrícula';
+ }
+ function point(e){const r=cv.getBoundingClientRect();return {x:(e.clientX-r.left)*S/r.width,y:(e.clientY-r.top)*S/r.height};}
+ function magnify(value,x=S/2,y=S/2){const next=clamp(value,1,4);tx=x-(x-tx)*next/zoom;ty=y-(y-ty)*next/zoom;zoom=next;limit();draw(true);}
+ byId('tacPlus').onclick=()=>magnify(zoom*1.35);byId('tacMinus').onclick=()=>magnify(zoom/1.35);
+ byId('tacCenter').onclick=()=>{if(!game)return;const p=project(game.player.pos.x,game.player.pos.z);zoom=Math.max(zoom,2);tx=S/2-p.x*zoom;ty=S/2-p.y*zoom;limit();draw(true);};
+ byId('tacClear').onclick=()=>{waypoint=null;draw(true);};byId('tacClose').onclick=()=>{if(bigMapOpen)toggleBigMap();};
+ for(const id of ['tacVehicles','tacCoins','tacChests'])byId(id).onchange=()=>draw(true);
+ cv.onwheel=e=>{e.preventDefault();const p=point(e);magnify(zoom*(e.deltaY<0?1.15:1/1.15),p.x,p.y);};
+ cv.onpointerdown=e=>{if(e.button!==0)return;const p=point(e);drag={...p,tx,ty,moved:false};cv.setPointerCapture(e.pointerId);};
+ cv.onpointermove=e=>{if(!drag)return;const p=point(e),dx=p.x-drag.x,dy=p.y-drag.y;if(Math.hypot(dx,dy)>5)drag.moved=true;if(drag.moved){tx=drag.tx+dx;ty=drag.ty+dy;limit();draw(true);}};
+ cv.onpointerup=e=>{if(!drag)return;const p=point(e);if(!drag.moved){waypoint=unproject(clamp((p.x-tx)/zoom,0,S),clamp((p.y-ty)/zoom,0,S));draw(true);}drag=null;};
+ cv.onpointercancel=()=>drag=null;
+ return {draw,reset,get waypoint(){return waypoint;},get zoom(){return zoom;}};
+})();

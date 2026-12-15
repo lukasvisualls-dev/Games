@@ -1,0 +1,95 @@
+name: Validate and publish multiplayer web performance
+on:
+  push:
+    branches: [multiplayer-fluidez-web]
+    paths: ['.github/workflows/multiplayer-fluidez-web.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Recover exact current packages and catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          base=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          test "$base" = games-current-20261215
+          mkdir out original
+          gh release download "$base" --repo "$GITHUB_REPOSITORY" --pattern 'catalog*.json' --dir out
+          echo '372fa7a9e211ecde25543fd15bd1651f53850ccd3701b9ae06744f834ffafd55  out/catalog-v3.json' | sha256sum -c -
+          python - <<'PY'
+          import json,pathlib,subprocess,hashlib,zipfile,stat
+          catalog=json.loads(pathlib.Path('out/catalog-v3.json').read_text())
+          for id,version,files in [('agario','1.2.1',['index.html','multiplayer.json']),('nitro-rush','1.1.1',['src/jarvis-multiplayer.js','multiplayer.json'])]:
+              item=catalog['games'][id]
+              assert item['version']==version
+              url=item['url']
+              assert '/releases/download/' in url
+              tag=url.split('/releases/download/')[1].split('/')[0]
+              repo=url.split('github.com/')[1].split('/releases/')[0]
+              subprocess.run(['gh','release','download',tag,'--repo',repo,'--pattern',id+'.zip','--dir','original'],check=True)
+              archive=pathlib.Path('original')/(id+'.zip')
+              assert hashlib.sha256(archive.read_bytes()).hexdigest()==item['sha256']
+              root=pathlib.Path('stage')/id
+              root.mkdir(parents=True)
+              with zipfile.ZipFile(archive) as z:
+                  for f in z.infolist():
+                      assert (root/f.filename).resolve().is_relative_to(root.resolve()) and not stat.S_ISLNK(f.external_attr>>16)
+                  z.extractall(root)
+              for f in files:
+                  (root/f).write_bytes((pathlib.Path('games')/id/f).read_bytes())
+          PY
+      - name: Check JavaScript and multiplayer versions
+        run: |
+          set -euo pipefail
+          node --check stage/nitro-rush/src/jarvis-multiplayer.js
+          python - <<'PY'
+          import re,pathlib,subprocess,json
+          root=pathlib.Path('stage/agario')
+          for i,s in enumerate(re.findall(r'<script(?:\s[^>]*)?>(.*?)</script>',(root/'index.html').read_text(),re.S)):
+              if s.strip():
+                  p=pathlib.Path('/tmp')/f'agar-{i}.js';p.write_text(s);subprocess.run(['node','--check',str(p)],check=True)
+          assert json.loads((root/'multiplayer.json').read_text())['version']=='1.2.2'
+          assert json.loads(pathlib.Path('stage/nitro-rush/multiplayer.json').read_text())['version']=='1.1.2'
+          PY
+          node scripts/test-web-fluidez.mjs
+      - name: Package and publish validated web games
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import pathlib,json,hashlib,zipfile
+          p=pathlib.Path('out/catalog-v3.json')
+          obj=json.loads(p.read_text())
+          for id,version in [('agario','1.2.2'),('nitro-rush','1.1.2')]:
+              root=pathlib.Path('stage')/id
+              archive=pathlib.Path('out')/(id+'.zip')
+              with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED,compresslevel=5) as z:
+                  for f in sorted(root.rglob('*')):
+                      if f.is_file():z.write(f,f.relative_to(root).as_posix())
+              obj['games'][id].update(version=version,url='https://github.com/lukasvisualls-dev/Games/releases/download/web-fluidez-20261215/'+id+'.zip',sha256=hashlib.sha256(archive.read_bytes()).hexdigest(),size=archive.stat().st_size)
+          assert obj['games']['battle-royale']['version']=='1.4.7'
+          assert not {'cs','vice-city-web'} & obj['games'].keys()
+          p.write_text(json.dumps(obj,ensure_ascii=False,indent=2)+'\n')
+          PY
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = games-current-20261215
+          gh release create web-fluidez-20261215 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Agar.io 1.2.2 e Nitro Rush 1.1.2" --notes "Melhorias de apresentação e controle de fila multiplayer." out/*
+          id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.tag_name=="web-fluidez-20261215" and .draft) | .id')
+          gh api "repos/$GITHUB_REPOSITORY/releases/$id" > uploaded.json
+          python - <<'PY'
+          import json,hashlib,pathlib
+          r=json.load(open('uploaded.json'))
+          assert r['draft'] and len(r['assets'])==5
+          for a in r['assets']:
+              b=(pathlib.Path('out')/a['name']).read_bytes()
+              assert a['size']==len(b) and a['digest']=='sha256:'+hashlib.sha256(b).hexdigest()
+          PY
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=false -F prerelease=false -f make_latest=true
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = web-fluidez-20261215

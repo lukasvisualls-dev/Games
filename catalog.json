@@ -49,14 +49,6 @@
       "sha256": "ee1ab4009628832429c8d53ef332fb0b830a888786ae918dbe4275fb513f0577",
       "size": 11491
     },
-    "vice-city-web": {
-      "version": "1.0.0",
-      "kind": "web",
-      "entry": "index.html",
-      "url": "https://github.com/lukasvisualls/Games/releases/download/v1.0.0/vice-city-web.zip",
-      "sha256": "f702db9061ce4fb16d4a1e4ea5ae35c7f671a44e6930f9cc3e8c9edade6c6535",
-      "size": 23164
-    },
     "rhythia": {
       "version": "1.0.0",
       "kind": "native",

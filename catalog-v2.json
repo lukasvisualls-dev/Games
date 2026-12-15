@@ -58,39 +58,6 @@
       "url": "https://github.com/lukasvisualls/Games/releases/download/v1.0.0/rhythia.zip",
       "sha256": "3563b21844bed66e9c01cc86f993785609ac2ce86c985247437f5737f538373b",
       "size": 83988857
-    },
-    "cs": {
-      "version": "1.6.0",
-      "kind": "native-installer",
-      "displayName": "Counter-Strike 1.6",
-      "installerUrl": "https://github.com/lukasvisualls/Games/releases/download/cs-1.6.0/Counter-Strike.exe",
-      "installerSha256": "0b2c919f8fe3d145dbe4258d91b7436de70134b2abb8b200911be7fddf6198e6",
-      "installerSize": 279164882,
-      "installedEntry": "hl.exe",
-      "launchArgs": [
-        "-game",
-        "cstrike"
-      ],
-      "installLocations": [
-        "C:/Jogos/Counter-Strike 1.6/CS 1.6/hl.exe",
-        "C:/Jogos/Counter-Strike 1.6/hl.exe",
-        "%ProgramFiles(x86)%/Counter-Strike 1.6/hl.exe",
-        "%ProgramFiles%/Counter-Strike 1.6/hl.exe",
-        "%LOCALAPPDATA%/Programs/Counter-Strike 1.6/hl.exe"
-      ],
-      "uninstallLocations": [
-        "C:/Jogos/Counter-Strike 1.6/unins000.exe",
-        "C:/Jogos/Counter-Strike 1.6/CS 1.6/unins000.exe",
-        "C:/Jogos/Counter-Strike 1.6/uninstall.exe",
-        "C:/Jogos/Counter-Strike 1.6/CS 1.6/uninstall.exe",
-        "%ProgramFiles(x86)%/Counter-Strike 1.6/unins000.exe",
-        "%ProgramFiles%/Counter-Strike 1.6/unins000.exe",
-        "%LOCALAPPDATA%/Programs/Counter-Strike 1.6/unins000.exe"
-      ],
-      "multiplayer": "none",
-      "disabled": true,
-      "comingSoon": true,
-      "disabledReason": "Em breve, desativado por solicitação do proprietário. Arquivos preservados."
     }
   }
 }

@@ -6,7 +6,7 @@ Os pacotes oficiais ficam em **Releases**. `catalog-v3.json` atende JARVIS 2.1.1
 
 ## Jogos
 
-Battle Royale, Tetris, Flappy Bird, Agar.io, Minecraft 3D, Nitro Rush 3D, Neon Breaker, Rhythia, SuperTuxKart 1.5 e VoxeLibre 0.92.3 (motor Luanti 5.17.0). Counter-Strike 1.6 permanece **Em breve** e seus arquivos são preservados.
+Battle Royale, Tetris, Flappy Bird, Agar.io, Minecraft 3D, Nitro Rush 3D, Neon Breaker, Rhythia, SuperTuxKart 1.5 e VoxeLibre 0.92.3 (motor Luanti 5.17.0).
 
 ## Nitro Rush 1.1.1 — dois amigos, resposta local
 

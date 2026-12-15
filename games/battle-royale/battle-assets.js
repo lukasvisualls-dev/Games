@@ -9,11 +9,19 @@ BattleAssets.ready=(async()=>{
 })();
 BattleAssets.prepareScenery=async()=>{
  if(BattleAssets.sceneryReady)return BattleAssets.sceneryReady;
- BattleAssets.sceneryReady=fetch('scenery-manifest.json').then(r=>{if(!r.ok)throw Error('Lista de cenários indisponível');return r.json();}).then(async manifest=>{const scans=[];for(const {id,file}of manifest){
+ BattleAssets.sceneryReady=fetch('scenery-manifest.json').then(r=>{if(!r.ok)throw Error('Lista de cenários indisponível');return r.json();}).then(async manifest=>{const scans=[];for(const {id,file,decorative=false}of manifest){
   const r=await fetch('assets/'+id+'-collision.json');if(!r.ok)throw Error('Colisão do cenário indisponível');const data=await r.json();
   const gltf=await new BattleGLTF.GLTFLoader().loadAsync('assets/'+file);const root=flattenBattleScenery(gltf.scene);root.updateMatrixWorld(true);
-  const scale=data.scale;root.scale.multiplyScalar(scale);root.position.set(data.x-data.center[0]*scale,data.base-data.minY*scale,data.z-data.center[1]*scale);root.updateMatrixWorld(true);
-  scans.push({...data,root,id});
+  const scan={...data,root,id,decorative,terrainScan:['pedra','via','forest-road'].includes(id)};
+  // Lowest vertex can be a stray fragment far below the usable ground. Use
+  // the lower envelope of actual baked floor samples to anchor the model.
+  const levels=data.floors.filter(f=>f.length).map(f=>f[0]).sort((a,b)=>a-b);
+  const anchor=levels.length?levels[Math.floor((levels.length-1)*.10)]:0;
+  scan.groundBase=data.base;
+  scan.base=data.base-anchor;
+  scan.floorAnchor=anchor;
+  const scale=data.scale;root.scale.multiplyScalar(scale);root.position.set(data.x-data.center[0]*scale,scan.base-data.minY*scale,data.z-data.center[1]*scale);root.updateMatrixWorld(true);
+  scans.push(scan);
  }BattleAssets.foliage=[];for(const [file,span,count]of [['tree.glb',8,160],['grass-pack.glb',3,90]]){const gltf=await new BattleGLTF.GLTFLoader().loadAsync('assets/'+file),root=flattenBattleScenery(gltf.scene),box=new THREE.Box3().setFromObject(root),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3()),scale=span/(file==='tree.glb'?size.y:Math.max(size.x,size.z));root.scale.setScalar(scale);root.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);root.updateMatrixWorld(true);BattleAssets.foliage.push({file,root,count});}return scans;}).then(scans=>{BattleAssets.scans=scans;return scans;}).catch(e=>{BattleAssets.sceneryReady=null;throw e;});
  return BattleAssets.sceneryReady;
 };
@@ -23,9 +31,31 @@ BattleAssets.heightAt=(s,x,z)=>{
  return value===null?null:value+s.base;
 };
 BattleAssets.cell=(s,x,z)=>{const u=(x-s.x)/s.width+.5,v=(z-s.z)/s.depth+.5;if(u<0||u>=1||v<0||v>=1)return -1;return Math.floor(v*s.resolution)*s.resolution+Math.floor(u*s.resolution);};
-BattleAssets.groundAt=(x,z,curY)=>{let y=arenaGroundBase(x,z);for(const s of BattleAssets.scans){const at=BattleAssets.cell(s,x,z);if(at<0)continue;for(const h of s.floors[at])if(h+s.base<=curY+.6)y=Math.max(y,h+s.base);}return y;};
-BattleAssets.blockedAt=(x,z,y,r,h)=>{if(activeMapId!=='serra')return false;for(const s of BattleAssets.scans){for(const [dx,dz]of [[0,0],[-r,0],[r,0],[0,-r],[0,r]]){const at=BattleAssets.cell(s,x+dx,z+dz);if(at<0)continue;for(const [lo,hi]of s.walls[at])if(hi+s.base>y+.5&&lo+s.base<y+h-.15)return true;}}return false;};
-BattleAssets.solidAt=(x,z,y)=>{if(activeMapId!=='serra')return false;for(const s of BattleAssets.scans){const at=BattleAssets.cell(s,x,z);if(at<0)continue;if(s.floors[at].some(h=>Math.abs(h+s.base-y)<.16)||s.walls[at].some(([lo,hi])=>lo+s.base-.1<y&&hi+s.base+.1>y))return true;}return false;};
+// Terrain scans contain their own ground; fill below their lowest sampled
+// surface, not below roofs or the bridge deck. The same surface feeds the
+// rendered terrain and physics. Decorations are deliberately non-solid.
+BattleAssets.supportAt=(s,x,z)=>{
+ if(!s.terrainScan)return null;
+ const at=BattleAssets.cell(s,x,z);
+ if(at<0||!s.floors[at].length)return null;
+ return Math.max(s.groundBase,s.base+s.floors[at][0]-.18);
+};
+BattleAssets.groundAt=(x,z,curY)=>{let y=arenaGroundBase(x,z);if(activeMapId!=='serra')return y;for(const s of BattleAssets.scans){if(s.decorative)continue;const at=BattleAssets.cell(s,x,z);if(at<0)continue;for(const h of s.floors[at])if(h+s.base<=curY+.6)y=Math.max(y,h+s.base);}return y;};
+BattleAssets.visitCells=(s,x,z,r,visit)=>{
+ const n=s.resolution,w=s.width/n,d=s.depth/n,left=s.x-s.width/2,back=s.z-s.depth/2;
+ if(x+r<left||x-r>left+s.width||z+r<back||z-r>back+s.depth)return false;
+ const minX=Math.max(0,Math.floor((x-r-left)/w)),maxX=Math.min(n-1,Math.floor((x+r-left)/w)),minZ=Math.max(0,Math.floor((z-r-back)/d)),maxZ=Math.min(n-1,Math.floor((z+r-back)/d));
+ for(let iz=minZ;iz<=maxZ;iz++)for(let ix=minX;ix<=maxX;ix++){
+  const nx=Math.max(left+ix*w,Math.min(x,left+(ix+1)*w)),nz=Math.max(back+iz*d,Math.min(z,back+(iz+1)*d));
+  if((x-nx)**2+(z-nz)**2<=r*r+1e-8&&visit(iz*n+ix))return true;
+ }return false;
+};
+BattleAssets.blockedAt=(x,z,y,r,h)=>{if(activeMapId!=='serra')return false;for(const s of BattleAssets.scans){if(s.decorative)continue;if(BattleAssets.visitCells(s,x,z,r,at=>s.walls[at].some(([lo,hi])=>hi+s.base>y+.45&&lo+s.base<y+h-.08)||s.floors[at].some(v=>v+s.base>y+.6&&v+s.base<y+h-.08)))return true;}return false;};
+BattleAssets.solidAt=(x,z,y,r=.08)=>{if(activeMapId!=='serra')return false;for(const s of BattleAssets.scans){if(s.decorative)continue;if(BattleAssets.visitCells(s,x,z,r,at=>s.floors[at].some(h=>Math.abs(h+s.base-y)<r+.12)||s.walls[at].some(([lo,hi])=>lo+s.base-r<y&&hi+s.base+r>y)))return true;}return false;};
+BattleAssets.ceilingAt=(x,z,feet,head,nextHead,r)=>{
+ let ceiling=Infinity;if(activeMapId!=='serra')return ceiling;
+ for(const s of BattleAssets.scans){if(s.decorative)continue;BattleAssets.visitCells(s,x,z,r,at=>{for(const h of s.floors[at]){const y=h+s.base;if(y>=head-.06&&y>feet+.6&&y<=nextHead+.08)ceiling=Math.min(ceiling,y);}return false;});}return ceiling;
+};
 function flattenBattleScenery(source){
  source.updateMatrixWorld(true);const groups=new Map(),textures=new Set();
  source.traverse(o=>{if(!o.isMesh)return;const geometry=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();geometry.applyMatrix4(o.matrixWorld);const material=o.material,key=material.uuid+':'+Object.keys(geometry.attributes).sort().join(',');if(!groups.has(key))groups.set(key,{material,geometries:[]});groups.get(key).geometries.push(geometry);for(const value of Object.values(material))if(value?.isTexture)textures.add(value);});

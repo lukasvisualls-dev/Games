@@ -42,14 +42,18 @@ BattleAssets.prepareAccess=s=>{
  // Fill only under terrain scans, never below a bridge or ship.
  if(s.id!=='bridge'&&s.id!=='wreck'){
   const grid=new Float32Array(len).fill(NaN);
-  for(let k=0;k<len;k++)if(Number.isFinite(floor[k])&&(s.terrainScan||s.base+s.floors[k][0]<=s.groundBase+8))grid[k]=Math.max(s.groundBase-.1,s.base+s.floors[k][0]-.12);
-  for(let pass=0;pass<4;pass++){const next=grid.slice();for(let k=0;k<len;k++)if(!Number.isFinite(grid[k])){const v=adjacent(k).map(i=>grid[i]).filter(Number.isFinite);if(v.length)next[k]=Math.min(...v);}grid.set(next);}
+  for(let k=0;k<len;k++){
+   const lows=s.floors[k].length?[s.floors[k][0]+s.base]:[];
+   // Cliff faces also need support, even where the bake has no horizontal floor.
+   if(s.terrainScan||s.id.startsWith('complex'))for(const [lo]of s.walls[k])lows.push(s.base+lo);
+   if(lows.length){const low=Math.min(...lows);if(s.terrainScan||s.id.startsWith('complex')||low<=s.groundBase+8)grid[k]=Math.max(s.groundBase-.1,low-.12);}
+  }
+  for(let pass=0;pass<12;pass++){const next=grid.slice();for(let k=0;k<len;k++)if(!Number.isFinite(grid[k])){const v=adjacent(k).map(i=>grid[i]).filter(Number.isFinite);if(v.length)next[k]=Math.min(...v);}grid.set(next);}
   for(let k=0;k<len;k++){
    const i=k%n,j=Math.floor(k/n),edge=Math.min(i,j,n-1-i,n-1-j);
-   const t=Math.min(1,edge/4);
-   grid[k]=s.groundBase+(Number.isFinite(grid[k])?grid[k]-s.groundBase:0)*t;
+   grid[k]=Number.isFinite(grid[k])?grid[k]:s.groundBase;
   }
-  s.foundation=grid;
+  s.foundation=grid;s.foundationMargin=Math.max(12,Math.ceil((grid.reduce((a,b)=>Math.max(a,b),s.groundBase)-s.groundBase)/.38)+4);
  }
  // Flood from real exterior cells, then through walkable contiguous floor.
  const outside=new Uint8Array(len),queue=[];
@@ -98,11 +102,13 @@ BattleAssets.prepareAccess=s=>{
 };
 BattleAssets.foundationAt=(s,x,z)=>{
  if(!s.foundation)return -Infinity;
- const n=s.resolution,gx=(x-s.x)/s.width*n+n/2-.5,gz=(z-s.z)/s.depth*n+n/2-.5;
- if(gx<0||gz<0||gx>n-1||gz>n-1)return -Infinity;
+ const n=s.resolution,rawX=(x-s.x)/s.width*n+n/2-.5,rawZ=(z-s.z)/s.depth*n+n/2-.5,gx=Math.max(0,Math.min(n-1,rawX)),gz=Math.max(0,Math.min(n-1,rawZ));
+ const outside=Math.hypot((gx-rawX)*s.width/n,(gz-rawZ)*s.depth/n);
+ if(outside>Math.max(12,s.foundationMargin||0))return -Infinity;
  const i=Math.min(n-2,Math.floor(gx)),j=Math.min(n-2,Math.floor(gz)),u=gx-i,v=gz-j,f=s.foundation;
  const a=f[j*n+i],b=f[j*n+i+1],c=f[(j+1)*n+i],d=f[(j+1)*n+i+1];
- return u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v);
+ const height=u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v);
+ return Math.max(s.groundBase-.1,height-outside*.38);
 };
 // Add a visible fine-resolution terrain patch, and use its triangles for collision.
 BattleAssets.patchHeight=(s,x,z)=>{
@@ -117,8 +123,8 @@ BattleAssets.patchHeight=(s,x,z)=>{
 BattleAssets.addGroundPatches=scene=>{
  for(const s of BattleAssets.scans){
   s.groundPatch=null;if(!s.foundation&&!s.accessRamps?.length)continue;
-  const margin=Math.max(4,...(s.accessRamps||[]).map(r=>r.length+3));
-  const w=s.width+margin*2,d=s.depth+margin*2,nx=Math.max(2,Math.ceil(w/1.4)),nz=Math.max(2,Math.ceil(d/1.4)),left=s.x-w/2,back=s.z-d/2,h=new Float32Array((nx+1)*(nz+1));
+  const margin=Math.max(4,s.foundationMargin||0,...(s.accessRamps||[]).map(r=>r.length+3));
+  const w=s.width+margin*2,d=s.depth+margin*2,nx=Math.min(440,Math.max(2,Math.ceil(w/1.4))),nz=Math.min(440,Math.max(2,Math.ceil(d/1.4))),left=s.x-w/2,back=s.z-d/2,h=new Float32Array((nx+1)*(nz+1));
   const vertices=[],indices=[],changed=new Uint8Array(h.length);
   for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
    const x=left+i*w/nx,z=back+j*d/nz,k=j*(nx+1)+i,base=arenaMeshHeight(x,z);let y=Math.max(base,BattleAssets.foundationAt(s,x,z));

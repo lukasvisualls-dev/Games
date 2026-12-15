@@ -40,6 +40,48 @@ function selectBattleMap(id){
    const c={name:'Vila '+(++number),x,z,r:82,type:'hamlet'};CITIES.push(c);MAP_ROADS.push({a:c,b:nearest});
   }
  }
+ if(activeMapId==='serra')connectSceneryRoads();
+}
+// Connect real perimeter access points to the existing road graph without routing
+// through unrelated buildings. The bridge keeps its central open span.
+function connectSceneryRoads(){
+ const scans=BattleAssets.scans.filter(s=>!s.decorative),network=MAP_ROADS.slice();
+ const rects=scans.map(s=>({s,l:s.x-s.width/2-7,r:s.x+s.width/2+7,t:s.z-s.depth/2-7,b:s.z+s.depth/2+7}));
+ const inside=(p,r)=>p.x>r.l&&p.x<r.r&&p.z>r.t&&p.z<r.b;
+ function clear(a,b){
+  for(const r of rects){
+   if(inside(a,r)||inside(b,r))return false;
+   let lo=0,hi=1;for(const [p,d,min,max]of [[a.x,b.x-a.x,r.l,r.r],[a.z,b.z-a.z,r.t,r.b]]){
+    if(Math.abs(d)<1e-8){if(p<=min||p>=max){lo=2;break;}continue;}
+    const x=(min-p)/d,y=(max-p)/d;lo=Math.max(lo,Math.min(x,y));hi=Math.min(hi,Math.max(x,y));
+   }if(lo<hi&&hi>0&&lo<1)return false;
+  }return true;
+ }
+ function nearest(p,seg){const dx=seg.b.x-seg.a.x,dz=seg.b.z-seg.a.z,t=clamp01(((p.x-seg.a.x)*dx+(p.z-seg.a.z)*dz)/(dx*dx+dz*dz||1));return{x:seg.a.x+dx*t,z:seg.a.z+dz*t};}
+ const corners=rects.flatMap(r=>[{x:r.l-2,z:r.t-2},{x:r.l-2,z:r.b+2},{x:r.r+2,z:r.t-2},{x:r.r+2,z:r.b+2}]).filter(p=>Math.abs(p.x)<HALF_WORLD-20&&Math.abs(p.z)<HALF_WORLD-20&&!rects.some(r=>inside(p,r)));
+ function route(start){
+  const targets=network.map(seg=>nearest(start,seg)).filter(p=>!rects.some(r=>inside(p,r))).sort((a,b)=>Math.hypot(a.x-start.x,a.z-start.z)-Math.hypot(b.x-start.x,b.z-start.z)).slice(0,12);
+  for(const t of targets)if(clear(start,t))return [start,t];
+  const nodes=[start,...corners,...targets],targetSet=new Set(targets),dist=nodes.map(()=>Infinity),prev=nodes.map(()=>-1),done=new Set();dist[0]=0;
+  while(done.size<nodes.length){let k=-1;for(let i=0;i<nodes.length;i++)if(!done.has(i)&&(k<0||dist[i]<dist[k]))k=i;
+   if(k<0||!Number.isFinite(dist[k]))break;if(targetSet.has(nodes[k])){const path=[];for(let i=k;i>=0;i=prev[i])path.unshift(nodes[i]);return path;}
+   done.add(k);for(let i=1;i<nodes.length;i++)if(!done.has(i)&&clear(nodes[k],nodes[i])){const cost=dist[k]+Math.hypot(nodes[k].x-nodes[i].x,nodes[k].z-nodes[i].z);if(cost<dist[i]){dist[i]=cost;prev[i]=k;}}
+  }return null;
+ }
+ for(const s of scans){
+  s.roadLinks=[];if(s.id==='stone-wall')continue;
+  for(const r of s.accessRamps||[]){
+   const start={x:r.x+r.dx*r.length,z:r.z+r.dz*r.length};
+   if(Math.abs(start.x)>HALF_WORLD-20||Math.abs(start.z)>HALF_WORLD-20||rects.some(q=>inside(start,q)))continue;
+   if(s.roadLinks.some(l=>Math.hypot(l.entry.x-r.x,l.entry.z-r.z)<Math.min(s.width,s.depth)*.45))continue;
+   const path=route(start);if(!path)continue;
+   const entry={x:r.x,z:r.z};
+   // Narrow approach road matches its ramp; the external connection is full width.
+   MAP_ROADS.push({a:entry,b:start,scenery:s.id,half:Math.min(3,r.half),approach:true});
+   for(let i=1;i<path.length;i++)if(Math.hypot(path[i].x-path[i-1].x,path[i].z-path[i-1].z)>1)MAP_ROADS.push({a:path[i-1],b:path[i],scenery:s.id,half:4});
+   s.roadLinks.push({entry,start,path});if(s.roadLinks.length>=(s.id==='bridge'?2:1))break;
+  }
+ }
 }
 function arenaBaseHeight(x,z){
  const h=HALF_WORLD,nx=x/h,nz=z/h;

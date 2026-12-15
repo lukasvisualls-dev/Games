@@ -26,14 +26,22 @@ function buildArenaWorld(scene){
  function roadStrip(a,b,half=5,shoulders=true){
   const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);if(len<.01)return;
   const nx=-dz/len,nz=dx/len,N=Math.ceil(len/1.5),points=[],banks=[];
-  const sample=(t,side)=>{const x=a.x+dx*t+nx*side,z=a.z+dz*t+nz*side;return [x,shoulders?arenaRoadHeight(x,z):arenaHeight(x,z)+.035,z];};
-  const tri=(arr,a,b,c,d)=>arr.push(...a,...b,...c,...a,...c,...d);
+  // A street is supported by the ground, never by the highest roof in a scan.
+  const surface=(x,z)=>arenaRoadHeight(x,z);
+  const sample=(t,side)=>{const x=a.x+dx*t+nx*side,z=a.z+dz*t+nz*side;return [x,surface(x,z),z];};
+  const midpoint=(a,b)=>{const x=(a[0]+b[0])/2,z=(a[2]+b[2])/2;return [x,surface(x,z),z];};
+  function face(arr,a,b,c,depth=0){
+   const ab=midpoint(a,b),bc=midpoint(b,c),ca=midpoint(c,a);
+   const error=Math.max(Math.abs(ab[1]-(a[1]+b[1])/2),Math.abs(bc[1]-(b[1]+c[1])/2),Math.abs(ca[1]-(c[1]+a[1])/2));
+   if(error>.045&&depth<3){face(arr,a,ab,ca,depth+1);face(arr,ab,b,bc,depth+1);face(arr,ca,bc,c,depth+1);face(arr,ab,bc,ca,depth+1);}
+   else arr.push(...a,...b,...c);
+  }
+  const tri=(arr,a,b,c,d)=>{face(arr,a,b,c);face(arr,a,c,d);};
   for(let i=0;i<N;i++){
    const p=i/N,q=(i+1)/N;
    for(let j=0;j<8;j++){const l=-half+j*half/4,h=l+half/4;tri(points,sample(p,l),sample(q,l),sample(q,h),sample(p,h));}
    if(shoulders)for(const sign of [-1,1]){
-    const innerP=sample(p,sign*half),innerQ=sample(q,sign*half),outerP=sample(p,sign*12),outerQ=sample(q,sign*12);
-    outerP[1]=arenaMeshHeight(outerP[0],outerP[2])+.015;outerQ[1]=arenaMeshHeight(outerQ[0],outerQ[2])+.015;
+    const innerP=sample(p,sign*half),innerQ=sample(q,sign*half);
     // Fill the visual gap on dry land. Open water is a bridge, not an embankment.
     if(arenaMeshHeight(innerP[0],innerP[2])>.35&&arenaMeshHeight(innerQ[0],innerQ[2])>.35){
      for(let j=0;j<7;j++){const l=sign*(half+j),h=sign*(half+j+1);tri(banks,sample(p,l),sample(q,l),sample(q,h),sample(p,h));}

@@ -130,7 +130,7 @@
   }catch(error){stop(error.message);}
  }
  const gCredit=n=>{game().economy.addCoins(n);game().ui.refreshCoins(true);};
- window.JarvisNitroMultiplayer={protocol:1,version:'1.1.1',connect(options){
+ window.JarvisNitroMultiplayer={protocol:1,version:'1.1.2',connect(options){
   if(link)throw Error('Já há uma sala conectada.');if(!game())throw Error('O jogo ainda está carregando.');
   if(!['host','guest'].includes(options.role)||typeof options.send!=='function')throw Error('Conexão inválida.');
   link=options;const g=game(),quit=g.quitRace.bind(g);g.quitRace=(...args)=>{stop('Você saiu da corrida.');return quit(...args);};const E=g.economy,model=E.data.selected;

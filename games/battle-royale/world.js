@@ -94,6 +94,13 @@ function makeWindowTexture(baseColor) {
   return tex;
 }
 
+// Keep the finished floor above the full ground footprint, not just its center.
+function battleFoundationTop(x,z,w,d,heightAt){
+ let high=heightAt(x,z);
+ const nx=Math.max(1,Math.ceil(w/.75)),nz=Math.max(1,Math.ceil(d/.75));
+ for(let i=0;i<=nx;i++)for(let j=0;j<=nz;j++)high=Math.max(high,heightAt(x-w/2+w*i/nx,z-d/2+d*j/nz));
+ return high+.08;
+}
 // Sample the complete footprint, including the interior, rather than just nine points.
 function battleFoundationBottom(x,z,w,d,base,heightAt){
  let low=base-.12;
@@ -191,7 +198,7 @@ function buildWorld(scene) {
         c2.minZ < test.maxZ && c2.maxZ > test.minZ
       )) continue;
 
-      const baseY = terrainHeight(bx, bz);
+      const baseY = battleFoundationTop(bx,bz,w,dep,terrainHeight);
       const baseBottom=battleFoundationBottom(bx,bz,w,dep,baseY,terrainHeight);
       if(openHouse){
         const group=new THREE.Group(),walls=[],height=4.25,paint=new THREE.MeshLambertMaterial({color:palettes[i%palettes.length]}),roof=new THREE.MeshLambertMaterial({color:0x555553}),floor=new THREE.MeshLambertMaterial({color:0x92816e});

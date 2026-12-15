@@ -84,20 +84,21 @@ class Bot {
       this.glider = makeGlider(this.colorHex);
       this.mesh.add(this.glider);
     }
-    this.pos.y += this.vy * dt;
+    const priorY=this.pos.y;
 
     // guia até o ponto de pouso
     const dx = this.landSpot.x - this.pos.x;
     const dz = this.landSpot.z - this.pos.z;
     const d = Math.hypot(dx, dz);
     if (d > 2) {
-      this.pos.x += (dx / d) * 8 * dt;
-      this.pos.z += (dz / d) * 8 * dt;
+      resolveMovement3D(this,(dx/d)*8*dt,(dz/d)*8*dt,game.frameColliders);
       this.yaw = Math.atan2(dx, dz);
     }
 
-    if (this.pos.y <= ground) {
-      this.pos.y = ground;
+    const landing=groundAt(this.pos.x,this.pos.z,priorY);
+    this.pos.y=priorY+this.vy*dt;
+    if (this.pos.y <= landing) {
+      this.pos.y = landing;
       this.phase = 'playing';
       if (this.glider) {
         this.mesh.remove(this.glider);
@@ -214,7 +215,7 @@ class Bot {
     }
 
     // bots acompanham o chão dinâmico (rampas, pisos, telhados)
-    const ground = groundAt(this.pos.x, this.pos.z, this.pos.y + 0.6);
+    const ground = groundAt(this.pos.x, this.pos.z, this.pos.y);
     this.pos.y += (ground - this.pos.y) * Math.min(1, dt * 10);
 
     this.lastHp = this.hp;

@@ -72,7 +72,8 @@ function aimRaycast() {
 // ---------- teclas configuráveis (menu.js carrega/salva) ----------
 const binds = {
   jump: 'Space',
-  crouch: 'ShiftLeft',
+  crouch: 'ControlLeft',
+  sprint: 'ShiftLeft',
   wall: 'KeyQ',
   ramp: 'Mouse3',   // botão lateral 1
   floor: 'Mouse4',  // botão lateral 2
@@ -94,6 +95,7 @@ const input = {
 let invOpen = false;
 let bigMapOpen = false;
 
+function heldBind(action){const code=binds[action];return !!(input.keys[code]||(code==='ShiftLeft'&&input.keys.ShiftRight)||(code==='ControlLeft'&&input.keys.ControlRight));}
 function handleBindPress(code) {
 
   if (code === binds.jump) input.jumpQueued = true;
@@ -115,6 +117,7 @@ window.addEventListener('keydown', (e) => {
   if (window.captureBind) return; // menu está capturando uma tecla
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
   if (!game) return;
+  if(game.victory||(!game.player.alive&&!friendBattle)){if(e.code==='KeyR'&&!e.repeat&&!friendBattle)startMatch();return;}
   input.keys[e.code] = true;
   if(e.code==='KeyV'){
     e.preventDefault();
@@ -147,7 +150,7 @@ window.addEventListener('blur', () => {
 canvas.addEventListener('mousedown', (e) => {
   canvas.tabIndex = 0;
   canvas.focus();
-  if (!game || invOpen) return;
+  if (!game || invOpen || game.victory || !game.player.alive) return;
   if (document.pointerLockElement !== canvas) {
     try { canvas.requestPointerLock()?.catch(() => {}); } catch {}
   }
@@ -182,7 +185,7 @@ document.addEventListener('mousemove', (e) => {
 });
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === canvas;
-  document.getElementById('lockHint').classList.toggle('hidden', locked || !game || invOpen);
+  document.getElementById('lockHint').classList.toggle('hidden', locked || !game || invOpen || game.victory || !game.player.alive);
 });
 
 // ---------- HUD (elementos do DOM) ----------
@@ -296,7 +299,7 @@ function startMatch(options={}) {
   if(friendBattle||!battleBridgeCompatible())return;
   if (game){window.dispatchEvent(new Event('jarvis-battle-coins-change'));disposeScene(game.scene);}
   const preferences=battlePreferences();selectBattleMap(options.mapId||preferences.mapId);
-  el.overlay.classList.add('hidden');
+  el.overlay.classList.add('hidden');BattleResults.reset();
 
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0x9fd6f2, activeMapId==='classic'?260:900, activeMapId==='classic'?780:4600);
@@ -468,7 +471,7 @@ function spawnProjectile(owner, muzzle, dir, weapon) {
     mesh,
     vel: dir.clone().multiplyScalar(weapon.speed),
     damage: weapon.damage,
-    owner,
+    owner,weaponId:weapon.typeId,
     life: weapon.life || 2,
   });
 }
@@ -477,6 +480,7 @@ function spawnProjectile(owner, muzzle, dir, weapon) {
 // spreadMult < 1 deixa o tiro mais preciso (usado pelo jogador)
 function fireWeapon(owner, muzzle, baseDir, weapon, spreadMult = 1) {
   const pellets = weapon.pellets || 1;
+  BattleResults.shot(owner,pellets);
   const mult = pellets > 1 ? Math.max(spreadMult, 0.8) : spreadMult;
   for (let i = 0; i < pellets; i++) {
     const dir = baseDir.clone();
@@ -529,7 +533,7 @@ function updateProjectiles(dt) {
         if (e === p.owner) continue;
         const dh = Math.hypot(e.pos.x - px, e.pos.z - pz);
         if (dh < e.radius + 0.25 && py >= e.pos.y && py <= e.pos.y + e.height) {
-          damageEntity(e, p.damage, p.owner);
+          damageEntity(e, p.damage, p.owner,true,p.weaponId,py>=e.pos.y+e.height*.82);
           dead = true;
           break;
         }
@@ -567,9 +571,10 @@ function jarvisRecordBattle(won) {
   localStorage.setItem('br3d_stats', JSON.stringify(stats));
   jarvisShowBattleStats();
 }
-function damageEntity(ent, dmg, source, fx = true) {
+function damageEntity(ent, dmg, source, fx = true, weaponId='pickaxe', head=false) {
   if (!ent.alive) return;
   if(friendBattle?.humans.includes(ent)&&friendBattle.humans.includes(source))return;
+  const before=Math.max(0,ent.hp)+Math.max(0,ent.shield||0);
   // escudo azul absorve o dano primeiro (a tempestade ignora escudo)
   if (source !== 'storm' && (ent.shield || 0) > 0) {
     const absorbed = Math.min(ent.shield, dmg);
@@ -578,6 +583,7 @@ function damageEntity(ent, dmg, source, fx = true) {
     if (fx) spawnParticles(ent.pos.x, ent.pos.y + 1.4, ent.pos.z, 0x3ac6ff, 4, 4);
   }
   ent.hp -= dmg;
+  BattleResults.impact(ent,source,Math.max(0,before-Math.max(0,ent.hp)-Math.max(0,ent.shield||0)),weaponId,head,ent.hp<=0);
   if (fx) {
     ent.flash = 0.12;
     spawnParticles(ent.pos.x, ent.pos.y + 1.2, ent.pos.z, 0xffffff, 4, 4);
@@ -586,7 +592,7 @@ function damageEntity(ent, dmg, source, fx = true) {
   if (ent.hp <= 0) {
     ent.hp = 0;
     spawnParticles(ent.pos.x, ent.pos.y + 1, ent.pos.z, ent.colorHex || 0x3fa7ff, 20, 8);
-    ent.die();
+    ent.die();if(ent.matchStats)ent.matchStats.placement=1+livingEntities().length;
     addKillfeed(
       source === 'storm'
         ? `☠️ A tempestade eliminou ${ent.name}`
@@ -855,6 +861,7 @@ function update(dt, t) {
   );
 
   if (!game.victory) {
+    for(const human of friendBattle?.humans||[game.player])BattleResults.track(human,dt);
     updateBus(dt);
 
     // a zona só começa a fechar depois que o jogador pousa
@@ -1001,9 +1008,9 @@ function updateHUD() {
   }
 
   if (game.victory) {
-    setOverlay('🏆 VITÓRIA ROYALE!', 'Você é o último sobrevivente · aperte R para jogar de novo', 'win');
+    setOverlay('VITÓRIA ROYALE!', friendBattle?'Sua equipe venceu':'Você é o último sobrevivente', 'win');BattleResults.show(game);
   } else if (!p.alive) {
-    setOverlay('☠️ VOCÊ FOI ELIMINADO', `Você terminou em #${game.playerPlacement} · aperte R para tentar de novo`, 'lose');
+    setOverlay('VOCÊ FOI ELIMINADO', 'Confira seu desempenho nesta partida', 'lose');BattleResults.show(game);
   } else {
     el.overlay.classList.add('hidden');
   }

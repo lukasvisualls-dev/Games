@@ -27,11 +27,25 @@
   }finally{r.cars.forEach((c,i)=>Object.assign(c,saved[i]));}
  }
  Race.prototype.resetPlayer=function(){if(link?.role==='guest'){send('input',{type:'reset'});return;}return originalReset.call(this);};
- const send=(kind,body)=>{if(link&&!stopped)Promise.resolve(link.send(kind,body)).catch(error=>stop(error.message));};
+ // Keep the most recent movement sample under transport backpressure. Reliable
+ // lifecycle/reset/progress events bypass this queue and are never discarded.
+ const streams={drive:{busy:false,next:null},race:{busy:false,next:null}};
+ const transmit=(kind,body)=>Promise.resolve().then(()=>{if(link&&!stopped)return link.send(kind,body);});
+ function flush(stream){
+  if(stopped||stream.busy||!stream.next)return;
+  const packet=stream.next;stream.next=null;stream.busy=true;
+  transmit(packet.kind,packet.body).catch(error=>stop(error.message)).finally(()=>{stream.busy=false;flush(stream);});
+ }
+ const send=(kind,body)=>{
+  if(!link||stopped)return;
+  const stream=kind==='input'&&body.type==='drive'?streams.drive:kind==='state'&&body.type==='race'?streams.race:null;
+  if(!stream){transmit(kind,body).catch(error=>stop(error.message));return;}
+  stream.next={kind,body};flush(stream);
+ };
  const progress=()=>({coins:game().economy.coins,level:game().economy.level,best:game().race?Math.floor(game().race.player.progress):0});
  const game=()=>window.__nitro?.game;
  function stop(message='A sala foi encerrada.'){
-  if(stopped)return;stopped=true;const g=game();if(g?.race)g.race.paused=true;if(g)g.ui.toast(message,'err');link?.onEnd?.(message);
+  if(stopped)return;stopped=true;for(const stream of Object.values(streams))stream.next=null;const g=game();if(g?.race)g.race.paused=true;if(g)g.ui.toast(message,'err');link?.onEnd?.(message);
  }
  function start(remote){
   const g=game();if(!remote||!Object.hasOwn(CARS,remote.model)||!/^#[0-9a-f]{6}$/i.test(remote.color)||typeof remote.name!=='string')throw Error('Perfil do piloto inválido.');

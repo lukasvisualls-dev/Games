@@ -19,7 +19,7 @@
     </div>
 
     <div id="sniperScope" class="hidden" aria-hidden="true"><svg class="sniperReticle" viewBox="0 0 400 400"><circle cx="200" cy="200" r="194" fill="none" stroke="#283238" stroke-width="10"/><circle cx="200" cy="200" r="187" fill="none" stroke="#77848a" stroke-width="1"/><g stroke="#101719" stroke-width="1.5" fill="none"><path d="M17 200H194M206 200H383M200 17V194M200 206V383"/><path d="M120 195V205M140 195V205M160 195V205M180 195V205M220 195V205M240 195V205M260 195V205M280 195V205M195 240H205M195 260H205M195 280H205M195 300H205"/></g><circle cx="200" cy="200" r="2" fill="#ec5656"/></svg><span class="sniperCaption">MIRA TELESCÓPICA</span></div>
-    <div id="zoneStatus"></div>
+    <div id="eventCompass"></div><div id="eventInfo"></div><div id="eventSpectateBar" hidden><span id="eventSpectateName"></span><button id="eventSpectateNext">Próximo</button><button id="eventSpectateBack">Resultados</button></div><button id="eventTrainingExit" hidden>Encerrar treinamento</button><div id="zoneStatus"></div>
     <div id="killsBox">◎ <span id="killsCount">0</span> Kills</div><div id="playersBox">👥 <span id="playersCount">4</span> vivos</div>
     <canvas id="minimap" width="150" height="150"></canvas>
     <div id="killfeed"></div>
@@ -57,7 +57,7 @@
       <div class="tacInfo"><b id="tacMapName"></b><span id="tacAlive"></span><span id="tacZone"></span><span id="tacGrid"></span></div>
       <div class="tacArea"><canvas id="bigMapCanvas" width="720" height="720" aria-label="Mapa tático interativo da partida"></canvas><div class="tacNorth">▲ N</div><div class="tacZoom"><button id="tacPlus" aria-label="Aproximar">+</button><button id="tacMinus" aria-label="Afastar">−</button><button id="tacCenter" title="Centralizar jogador" aria-label="Centralizar jogador">◎</button></div><span id="tacScale"></span></div>
       <div class="tacLegend"><span class="tacSelf">▲ Você</span><span class="tacFriend">● Amigo</span><label><input type="checkbox" id="tacVehicles" checked> Veículos</label><label><input type="checkbox" id="tacCoins" checked> Moedas N</label><label><input type="checkbox" id="tacChests"> Baús</label><span class="tacStorm">◯ Tempestade</span><span>┄ Próxima zona</span></div>
-      <footer class="tacFooter"><div><b id="tacDestination">Clique para marcar um destino</b><small>Arraste para navegar · Scroll para ampliar</small></div><button id="tacClear">Limpar marcação</button></footer>
+      <footer class="tacFooter"><div><b id="tacDestination">Clique para marcar um destino</b><small>Arraste para navegar · Scroll para ampliar</small></div><label>Tipo <select id="eventPingType"><option value="0">Destino</option><option value="1">Inimigo</option><option value="2">Loot</option><option value="3">Veículo</option></select></label><button id="tacClear">Limpar marcação</button></footer>
     </div>
     <div id="interactPrompt" class="hidden"></div>
     <div id="airPrompt" class="hidden"></div>
@@ -76,7 +76,7 @@
       <div id="resultDetails" hidden>
         <div id="resultMedal" aria-hidden="true">🏆</div><strong id="resultRank"></strong><p id="resultContext"></p>
         <nav id="resultTabs" aria-label="Estatísticas da partida"><button data-result-tab="summary" aria-pressed="true">Resumo</button><button data-result-tab="combat" aria-pressed="false">Combate</button><button data-result-tab="rewards" aria-pressed="false">Recompensas</button></nav>
-        <div id="resultContent"></div><button id="resultReplay" type="button">↻ Jogar novamente</button><p id="resultDuoHint" hidden>Use a central JARVIS Games para sair ou convidar novamente.</p>
+        <div id="resultContent"></div><button id="eventSpectate" type="button" hidden>Assistir partida</button><button id="resultReplay" type="button">↻ Jogar novamente</button><p id="resultDuoHint" hidden>Use a central JARVIS Games para sair ou convidar novamente.</p>
       </div><button id="menuBtn">⌂ Voltar ao lobby</button>
     </div>
 
@@ -92,7 +92,7 @@
 
   <!-- MENU INICIAL -->
   <div id="menu">
-    <header class="lobbyHeader"><div class="lobbyBrand"><span>JARVIS GAMES</span><small>ARENA DE SOBREVIVÊNCIA</small></div><span class="lobbyVersion">BATTLE ROYALE · 1.5.2</span></header>
+    <header class="lobbyHeader"><div class="lobbyBrand"><span>JARVIS GAMES</span><small>ARENA DE SOBREVIVÊNCIA</small></div><span class="lobbyVersion">BATTLE ROYALE · 1.5.3</span></header>
     <nav class="lobbyNav" aria-label="Menu do jogo">
       <button type="button" data-lobby-tab="home" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10L12 3L21 10V21H15V14H9V21H3Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>LOBBY</span></button>
       <button type="button" data-lobby-tab="maps" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5L9 3L15 5L21 3V19L15 21L9 19L3 21ZM9 3V19M15 5V21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>MAPAS</span></button>
@@ -100,10 +100,10 @@
       <button type="button" class="lobbySettingsGear" data-lobby-tab="settings" aria-pressed="false" aria-label="Configurações" title="Configurações">⚙</button>
     </nav>
     <div class="lobbyContent" data-lobby-panel="home">
-      <div class="lobbyIntro"><h1>BATTLE ROYALE <span>3D</span></h1><p class="subtitle">75 adversários · 4 mapas · Solo ou dupla</p><p class="subtitle" id="jarvisBattleStats">0 partidas · 0 vitórias</p></div>
+      <div class="lobbyIntro"><h1>BATTLE ROYALE <span>3D</span></h1><p class="subtitle">75 adversários · 4 mapas · Solo ou dupla</p><p class="subtitle" id="eventRank"></p><p class="subtitle" id="jarvisBattleStats">0 partidas · 0 vitórias</p></div>
       <div class="lobbyMain cinematicLobby"><div class="lobbyCharacter"><div id="lobbyPreviewHome"></div><h3 id="lobbyCharacterName"></h3><button type="button" class="lobbySecondary" data-lobby-tab="characters">Trocar personagem →</button></div><div class="lobbyActions">
 <div class="lobbyCard"><small>MAPA SELECIONADO</small><div id="lobbyMapArt" class="mapArt"></div><h3 id="lobbyMapName"></h3><p id="lobbyMapSize"></p><button type="button" class="lobbySecondary" data-lobby-tab="maps">Alterar mapa →</button></div>
-<div class="lobbyModes"><button type="button" data-lobby-mode="solo" aria-pressed="true">Solo</button><button type="button" data-lobby-mode="duo" aria-pressed="false">Dupla</button></div><p id="lobbyModeHint" class="fixed" hidden>Para jogar em dupla, use o convite Jogar com amigo na central JARVIS Games.</p><button id="playBtn" disabled>▶ JOGAR</button></div></div>
+<div class="lobbyModes"><button type="button" data-lobby-mode="solo" aria-pressed="true">Solo</button><button type="button" data-lobby-mode="duo" aria-pressed="false">Dupla</button></div><p id="lobbyModeHint" class="fixed" hidden>Para jogar em dupla, use o convite Jogar com amigo na central JARVIS Games.</p><button id="playBtn" disabled>▶ JOGAR</button><button id="eventTraining" class="lobbySecondary" type="button">Campo de treinamento</button></div></div>
     </div>
     <div id="battleSetup" class="lobbyContent" data-lobby-panel="maps" hidden>
       <section><h2>SELEÇÃO DE ARENA</h2><h1>Escolha seu mapa</h1><div id="mapChoices" role="group" aria-label="Mapa da partida"></div></section>
@@ -153,7 +153,7 @@
 
   <!-- Ordem importa: game.js integra tudo; menu.js liga os botões -->
   <script type="module">
-    await JarvisGameProgress.load(['engine/three.min.js','engine/battle-gltf.js','battle-assets.js','arena-content.js','audio.js','world.js','arena-world.js','zone.js','weapons.js','build.js','battle-vehicles.js','battle-coins.js','battle-motion.js','battle-results.js','player.js','bots.js','game.js','battle-tactical-map.js','menu.js','battle-lobby.js','friend-multiplayer.js']);
+    await JarvisGameProgress.load(['engine/three.min.js','engine/battle-gltf.js','battle-assets.js','arena-content.js','audio.js','world.js','arena-world.js','zone.js','weapons.js','build.js','battle-vehicles.js','battle-coins.js','battle-motion.js','battle-results.js','battle-events.js','player.js','bots.js','game.js','battle-tactical-map.js','menu.js','battle-lobby.js','friend-multiplayer.js']);
   </script>
 </body>
 </html>

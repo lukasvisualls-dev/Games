@@ -48,7 +48,7 @@
       <div class="slot" id="slot1"></div>
           </div>
 
-    <button id="hudBag" type="button" title="Abrir mochila (TAB)" aria-label="Abrir mochila">🎒<small>TAB</small></button><button id="hudMed" type="button" title="Selecionar cura">✚<small id="hudMedCount">0</small></button><button id="hudShield" type="button" title="Selecionar escudo">⬡<small id="hudShieldCount">0</small></button></div>
+    <button id="hudBag" type="button" title="Abrir mochila (TAB)" aria-label="Abrir mochila">🎒<small>TAB</small></button><button id="hudMed" type="button" title="Usar cura (0)">✚<small id="hudMedCount">0</small><kbd>0</kbd></button><button id="hudShield" type="button" title="Usar escudo (9)">⬡<small id="hudShieldCount">0</small><kbd>9</kbd></button></div>
     <div id="healBar" class="hidden"><div id="healFill"></div></div>
 
     <!-- mapa grande (tecla M) -->
@@ -81,18 +81,18 @@
     </div>
 
     <!-- inventário (TAB): arraste para reordenar -->
-    <div id="inventory" class="hidden">
+    <div id="invItemMenu" hidden></div><div id="inventory" class="hidden">
       <h2>🎒 INVENTÁRIO <button id="invClose" class="invClose" aria-label="Fechar inventário">×</button></h2>
       <div id="bagInfo" class="bagInfo"><span aria-hidden="true">🎒</span><div><strong>Sem mochila</strong><br><small>0 / 5 espaços utilizados</small><progress max="5" value="0"></progress></div></div>
       <div class="inventoryColumns"><section><h3>MOCHILA</h3><div id="invSlots"></div></section><section><h3>PERSONAGEM</h3><div id="inv-helmet" class="armorTarget"></div><svg id="invCharacter" viewBox="0 0 120 200"><ellipse cx="60" cy="190" rx="40" ry="7" fill="#0006"/><rect x="37" y="116" width="20" height="65" rx="9" fill="#677b85"/><rect x="63" y="116" width="20" height="65" rx="9" fill="#677b85"/><rect x="31" y="65" width="58" height="63" rx="14" fill="#52aed3"/><path d="M30 78L18 123M90 78L102 123" stroke="#52aed3" stroke-width="15" stroke-linecap="round"/><ellipse cx="60" cy="42" rx="25" ry="28" fill="#dcc4a4"/><path d="M35 37Q35 10 60 14Q85 10 85 37Z" fill="#81715e"/><path class="helmetVisual" d="M31 40V28Q31 8 60 8Q89 8 89 28V40Z"/><path class="vestVisual" d="M32 65H46L52 78H68L74 65H88V119H32Z"/></svg><div id="inv-vest" class="armorTarget"></div></section><section><h3>ARMAS EQUIPADAS</h3><div id="invEquipped"></div></section></div>
       <div class="volRow">🔊 Volume <input type="range" id="volInv" min="0" max="100" value="70"></div>
-      <p class="tip">Arraste para mover · duplo clique para equipar · botão direito para descartar · TAB fechar</p>
+      <p class="tip">Arraste para mover · duplo clique para equipar · botão direito: usar ou descartar · TAB fechar</p>
     </div>
   </div>
 
   <!-- MENU INICIAL -->
   <div id="menu">
-    <header class="lobbyHeader"><div class="lobbyBrand"><span>JARVIS GAMES</span><small>ARENA DE SOBREVIVÊNCIA</small></div><span class="lobbyVersion">BATTLE ROYALE · 1.4.3</span></header>
+    <header class="lobbyHeader"><div class="lobbyBrand"><span>JARVIS GAMES</span><small>ARENA DE SOBREVIVÊNCIA</small></div><span class="lobbyVersion">BATTLE ROYALE · 1.4.4</span></header>
     <nav class="lobbyNav" aria-label="Menu do jogo">
       <button type="button" data-lobby-tab="home" aria-pressed="true">⌂ Lobby</button>
       <button type="button" data-lobby-tab="maps" aria-pressed="false">▧ Mapas</button>

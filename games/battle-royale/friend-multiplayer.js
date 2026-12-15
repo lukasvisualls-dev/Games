@@ -51,7 +51,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
   const action=net.input&&performance.now()-net.lastInput<500?net.input:{};
   game.player=remote;game.camYaw=net.yaw;game.camPitch=net.pitch;game.materials=net.materials;invOpen=action.inv===true;
   input.remoteScope=action.scope===true;input.keys={KeyW:!!action.w,KeyA:!!action.a,KeyS:!!action.s,KeyD:!!action.d,Space:!!action.brake,[binds.crouch]:!!action.crouch,[binds.sprint]:!!action.sprint};
-  Object.assign(input,{mouseDown:!!action.fire,jumpQueued:!!action.jump,interactQueued:!!action.interact,buildQueued:action.build||null,slotQueued:action.slot??-1,pickaxeQueued:!!action.pickaxe});
+  Object.assign(input,{mouseDown:!!action.fire,jumpQueued:!!action.jump,interactQueued:!!action.interact,pickupQueued:!!action.pickup,buildQueued:action.build||null,slotQueued:action.slot??-1,pickaxeQueued:!!action.pickaxe});
   try{
    remote.firstPerson=action.camera===true;remote.vehicleFirstPerson=action.vehicleCamera===true;
    if(game.bus.done&&remote.phase==='bus')remote.startFreefall();
@@ -59,7 +59,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
    net.ack=net.inputSeq||0;
   }finally{
    net.materials=game.materials;
-   for(const key of ['jump','interact','build','slot','pickaxe'])delete action[key];
+   for(const key of ['jump','interact','pickup','build','slot','pickaxe'])delete action[key];
    game.player=saved.player;game.camYaw=saved.yaw;game.camPitch=saved.pitch;game.materials=saved.materials;Object.assign(input,saved.input);invOpen=saved.inv;game.interactTarget=saved.target;camera.position.copy(saved.camPos);camera.quaternion.copy(saved.camQuat);
   }
  };
@@ -68,12 +68,12 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
  net.guestStep=(dt,t)=>{
   // Respond on this render frame, without waiting for the round trip.
   const before=local.pos.clone(),phase=local.phase,vehicle=local.vehicleId;
-  if(input.jumpQueued||input.interactQueued||input.pickaxeQueued||input.buildQueued||input.slotQueued>=0)send('input',{type:'action',jump:input.jumpQueued,interact:input.interactQueued,build:input.buildQueued,slot:input.slotQueued,pickaxe:input.pickaxeQueued});
+  if(input.jumpQueued||input.interactQueued||input.pickupQueued||input.pickaxeQueued||input.buildQueued||input.slotQueued>=0)send('input',{type:'action',jump:input.jumpQueued,interact:input.interactQueued,pickup:input.pickupQueued,build:input.buildQueued,slot:input.slotQueued,pickaxe:input.pickaxeQueued});
   game.frameColliders=game.worldColliders.concat(game.build.structures.filter(s=>s.kind==='wall').map(s=>s.aabb));
   local.update(Math.min(dt,.05),true);
   history.push({seq:++inputSeq,at:performance.now(),delta:local.pos.clone().sub(before),phase,vehicle});
   history=history.filter(h=>performance.now()-h.at<=300).slice(-60);
-  input.jumpQueued=input.interactQueued=input.pickaxeQueued=false;input.buildQueued=null;input.slotQueued=-1;
+  input.pickupQueued=input.jumpQueued=input.interactQueued=input.pickaxeQueued=false;input.buildQueued=null;input.slotQueued=-1;
   for(const c of game.chests)c.update(dt,t);
   for(const p of game.pickups)p.update(dt,t);
   game.zone.updateMeshes();updateParticles(dt);updateCamera();
@@ -115,14 +115,14 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
    if(body.type==='inventory'){remote.inventoryAction(body.action);return;}
    if(body.type==='action'){
     const action=net.input ||= {};
-    if(body.jump===true)action.jump=true;if(body.interact===true)action.interact=true;if(body.pickaxe===true)action.pickaxe=true;
+    if(body.jump===true)action.jump=true;if(body.interact===true)action.interact=true;if(body.pickup===true)action.pickup=true;if(body.pickaxe===true)action.pickaxe=true;
     if(['wall','ramp','floor','pyramid'].includes(body.build))action.build=body.build;
     if(Number.isInteger(body.slot)&&body.slot>=0&&body.slot<5)action.slot=body.slot;
     return;
    }
    if(body.type!=='frame'||!Number.isFinite(body.yaw)||Math.abs(body.yaw)>1e9||!Number.isFinite(body.pitch))return;
    const prior=net.input||{};
-   net.input={w:body.w===true,a:body.a===true,s:body.s===true,d:body.d===true,fire:body.fire===true,crouch:body.crouch===true,sprint:body.sprint===true,inv:body.inv===true,brake:body.brake===true,camera:body.camera===true,vehicleCamera:body.vehicleCamera===true,scope:body.scope===true,jump:prior.jump||body.jump===true,interact:prior.interact||body.interact===true,pickaxe:prior.pickaxe||body.pickaxe===true,build:['wall','ramp','floor','pyramid'].includes(body.build)?body.build:prior.build,slot:Number.isInteger(body.slot)&&body.slot>=0&&body.slot<5?body.slot:prior.slot};
+   net.input={w:body.w===true,a:body.a===true,s:body.s===true,d:body.d===true,fire:body.fire===true,crouch:body.crouch===true,sprint:body.sprint===true,inv:body.inv===true,brake:body.brake===true,camera:body.camera===true,vehicleCamera:body.vehicleCamera===true,scope:body.scope===true,jump:prior.jump||body.jump===true,interact:prior.interact||body.interact===true,pickup:prior.pickup||body.pickup===true,pickaxe:prior.pickaxe||body.pickaxe===true,build:['wall','ramp','floor','pyramid'].includes(body.build)?body.build:prior.build,slot:Number.isInteger(body.slot)&&body.slot>=0&&body.slot<5?body.slot:prior.slot};
    net.yaw=body.yaw;net.pitch=clamp(body.pitch,-1.15,1.3);net.lastInput=performance.now();
    if(Number.isSafeInteger(body.seq)&&body.seq>0)net.inputSeq=body.seq;
   }else if(role==='guest'&&packet.kind==='state'){

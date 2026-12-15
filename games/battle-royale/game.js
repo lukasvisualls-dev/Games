@@ -767,7 +767,7 @@ function toggleInventory() {
   invOpen = !invOpen;invPointer=null;clearInventoryDrag();document.getElementById('invItemMenu').hidden=true;
   el.inventory.classList.toggle('hidden', !invOpen);
   if (invOpen) {
-    releaseSniper();input.mouseDown = false;
+    releaseSniper();input.mouseDown = false;input.keys={};
     document.exitPointerLock();
     renderInventory();
   } else {
@@ -803,7 +803,8 @@ function itemArt(it){
 function showItemMenu(e,i,it){const m=document.getElementById('invItemMenu');m.replaceChildren();const add=(label,action)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{m.hidden=true;if(game.player.slots[i]===it||friendBattle?.role==='guest')applyInventoryAction(action);};m.append(b);};if(it.kind==='heal')add('Usar',{kind:'useHeal',from:i});if(it.kind==='weapon'&&i>=2){add('Equipar no 1',{kind:'swap',from:i,to:0});add('Equipar no 2',{kind:'swap',from:i,to:1});}add('Descartar',{kind:'drop',from:i});m.hidden=false;m.style.left=Math.max(0,Math.min(e.clientX,innerWidth-m.offsetWidth-8))+'px';m.style.top=Math.max(0,Math.min(e.clientY,innerHeight-m.offsetHeight-8))+'px';}
 let invPointer=null;
 function syncInventoryHover(){if(!invOpen||!invPointer)return;const cell=document.elementFromPoint(invPointer.x,invPointer.y)?.closest('#invSlots .invCell');for(const prev of el.invSlots.querySelectorAll('.item-hover'))if(prev!==cell)prev.classList.remove('item-hover');if(cell)cell.classList.add('item-hover');}
-document.addEventListener('pointermove',e=>{if(!invOpen)return;invPointer={x:e.clientX,y:e.clientY};syncInventoryHover();},true);
+function trackInventoryPointer(e){if(!invOpen)return;invPointer={x:e.clientX,y:e.clientY};syncInventoryHover();}
+document.addEventListener('pointermove',trackInventoryPointer,true);document.addEventListener('mousemove',trackInventoryPointer,true);
 document.addEventListener('mouseleave',()=>{invPointer=null;for(const prev of el.invSlots.querySelectorAll('.item-hover'))prev.classList.remove('item-hover');});
 document.addEventListener('pointerdown',e=>{const m=document.getElementById('invItemMenu');if(!m.contains(e.target))m.hidden=true;});
 function renderInventory(){

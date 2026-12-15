@@ -86,17 +86,30 @@
 
   <!-- MENU INICIAL -->
   <div id="menu">
-    <h1>BATTLE ROYALE <span>3D</span></h1>
-    <p class="subtitle">Escolha seu destino · 75 bots · solo ou dupla com amigo</p>
-    <p class="subtitle" id="jarvisBattleStats">0 partidas · 0 vitórias</p>
-    <div id="battleSetup">
-      <section><h2>01 / ESCOLHA O MAPA</h2><div id="mapChoices" role="group" aria-label="Mapa da partida"></div></section>
-      <section class="characterPanel"><div><h2>02 / SEU PERSONAGEM</h2><div id="characterChoices" role="group" aria-label="Personagem"></div><p class="fixed">No modo com amigo, o anfitrião escolhe o mapa. Seu personagem continua independente.</p></div><canvas id="characterPreview" width="260" height="290" aria-label="Prévia 3D do personagem"></canvas></section>
+    <header class="lobbyHeader"><div class="lobbyBrand"><span>JARVIS GAMES</span><small>ARENA DE SOBREVIVÊNCIA</small></div><span class="lobbyVersion">BATTLE ROYALE · 1.3.3</span></header>
+    <nav class="lobbyNav" aria-label="Menu do jogo">
+      <button type="button" data-lobby-tab="home" aria-pressed="true">⌂ Lobby</button>
+      <button type="button" data-lobby-tab="maps" aria-pressed="false">▧ Mapas</button>
+      <button type="button" data-lobby-tab="characters" aria-pressed="false">♙ Personagens</button>
+      <button type="button" data-lobby-tab="settings" aria-pressed="false">⚙ Configurações</button>
+    </nav>
+    <div class="lobbyContent" data-lobby-panel="home">
+      <div class="lobbyIntro"><h1>BATTLE ROYALE <span>3D</span></h1><p class="subtitle">75 adversários · 4 mapas · Solo ou dupla</p><p class="subtitle" id="jarvisBattleStats">0 partidas · 0 vitórias</p></div>
+      <div class="lobbyMain"><div class="lobbyActions">
+        <div class="lobbyCard"><small>MAPA SELECIONADO</small><div id="lobbyMapArt" class="mapArt"></div><h3 id="lobbyMapName"></h3><p id="lobbyMapSize"></p><button type="button" class="lobbySecondary" data-lobby-tab="maps">Alterar mapa →</button></div>
+        <div class="lobbyModes"><button type="button" data-lobby-mode="solo" aria-pressed="true">Solo</button><button type="button" data-lobby-mode="duo" aria-pressed="false">Dupla</button></div>
+        <p id="lobbyModeHint" class="fixed" hidden>Para jogar em dupla, use o convite Jogar com amigo na central JARVIS Games.</p>
+        <button id="playBtn" disabled>▶ JOGAR</button>
+      </div><div class="lobbyCharacter"><div id="lobbyPreviewHome"></div><h3 id="lobbyCharacterName"></h3><button type="button" class="lobbySecondary" data-lobby-tab="characters">Trocar personagem →</button></div></div>
     </div>
+    <div id="battleSetup" class="lobbyContent" data-lobby-panel="maps" hidden>
+      <section><h2>SELEÇÃO DE ARENA</h2><h1>Escolha seu mapa</h1><div id="mapChoices" role="group" aria-label="Mapa da partida"></div></section>
+      <button type="button" class="lobbyConfirm" data-lobby-tab="home">CONFIRMAR MAPA</button>
+    </div>
+    <section class="lobbyContent characterPanel" data-lobby-panel="characters" hidden><div><h2>PERSONALIZAÇÃO</h2><h1>Seu personagem</h1><div id="characterChoices" role="group" aria-label="Personagem"></div><p class="fixed">No modo com amigo, o anfitrião escolhe o mapa. Seu personagem continua independente.</p><button type="button" class="lobbyConfirm" data-lobby-tab="home">EQUIPAR</button></div><div id="lobbyPreviewCharacters"><canvas id="characterPreview" width="260" height="290" aria-label="Prévia 3D do personagem"></canvas></div></section>
     <p id="assetStatus" role="status">Preparando personagem…</p>
-    <button id="playBtn" disabled>▶ JOGAR</button>
-    <details id="assetCredits"><summary>Créditos dos modelos 3D</summary><div id="assetCreditsText"></div><p>Modelos fornecidos pelo usuário; movimentos do esqueleto criados para este protótipo. Não são animações originais do autor.</p><p>Veículos: Kenney Car Kit 3.1, CC0 1.0. Licença incluída em assets/vehicles/LICENSE_Kenney.txt.</p></details>
-
+    <div class="lobbyContent" data-lobby-panel="settings" hidden>
+      <h2>CENTRAL DE CONFIGURAÇÕES</h2><h1>Configurações</h1>
     <div id="menuPanels">
       <div class="panel">
         <h3>⌨️ Controles configuráveis</h3>
@@ -110,12 +123,16 @@
         <h3>🔊 Som</h3>
         <label class="volRow">Volume <input type="range" id="volMenu" min="0" max="100" value="70"></label>
         <p class="fixed">Vento, pássaros, tiros e construção — todos os sons são gerados em tempo real no navegador.</p>
+        <h3 style="margin-top:14px">◉ Câmera</h3><label class="lobbyCamera">Perspectiva inicial <select id="lobbyCamera"><option value="third">Terceira pessoa</option><option value="first">Primeira pessoa</option></select></label><label class="volRow">Sensibilidade <input id="lobbySensitivity" type="range" min="25" max="200" value="100"><output id="lobbySensitivityValue">100%</output></label><p class="fixed">V alterna a câmera durante a partida.</p>
         <h3 style="margin-top:14px">🎮 Como jogar</h3>
         <p class="fixed">
           Pule do avião, plane até a ilha, quebre árvores/pedras/carros com a picareta
           para ganhar materiais, abra baús, monte seu arsenal e sobreviva à tempestade!
         </p>
       </div>
+    </div>
+      <details id="assetCredits"><summary>Créditos dos modelos 3D</summary><div id="assetCreditsText"></div><p>Modelos fornecidos pelo usuário; movimentos adaptados para o jogo.</p><p>Veículos: Kenney Car Kit 3.1, CC0 1.0. Licença incluída em assets/vehicles/LICENSE_Kenney.txt.</p></details>
+      <button type="button" class="lobbyConfirm" data-lobby-tab="home">SALVAR CONFIGURAÇÕES</button>
     </div>
   </div>
 

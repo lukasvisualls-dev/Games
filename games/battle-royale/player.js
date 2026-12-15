@@ -371,7 +371,7 @@ class Player {
       this.mesh.remove(this.glider);
       this.glider = null;
     }
-    this.mesh.rotation.x = 0;
+    this.mesh.rotation.x = 0;this.mesh.rotation.z=0;this.airVX=0;this.airVZ=0;
   }
 
   update(dt, predictionOnly = false) {
@@ -410,8 +410,8 @@ class Player {
     // ---------- QUEDA LIVRE ----------
     if (this.phase === 'freefall') {
       const priorY=this.pos.y;
-      const dive=hasMove?Math.max(0,Math.min(1,Math.abs(game.camPitch)/1.1)):0;
-      const terminal=-30-22*dive,forward=hasMove?20-10*dive:0;
+      const dive=hasMove?Math.max(0,Math.min(1,-game.camPitch/1.1)):0;
+      const terminal=hasMove?-16-38*dive:-26,forward=hasMove?34-19*dive:0;
       this.vy+=(terminal-this.vy)*(1-Math.exp(-dt*1.8));
       const blend=1-Math.exp(-dt*3.5);
       this.airVX=(this.airVX||0)+(mx*forward-(this.airVX||0))*blend;
@@ -419,7 +419,7 @@ class Player {
       resolveMovement3D(this,this.airVX*dt,this.airVZ*dt,game.frameColliders);
       const ground = groundAt(this.pos.x, this.pos.z, priorY);
       this.pos.y = Math.max(ground,priorY+this.vy*dt);
-      this.airTilt=(this.airTilt||0)+(.65+dive*.6-(this.airTilt||0))*(1-Math.exp(-dt*5));this.mesh.rotation.x=this.airTilt;
+      this.airTilt=(this.airTilt||0)+((hasMove?1.35-.45*dive:.7)-(this.airTilt||0))*(1-Math.exp(-dt*5));this.mesh.rotation.x=this.airTilt;this.mesh.rotation.z+=( (input.keys.KeyA?.22:input.keys.KeyD?-.22:0)-this.mesh.rotation.z)*(1-Math.exp(-dt*4));
       if (input.jumpQueued) {
         input.jumpQueued = false;
         this.deployGlider();
@@ -433,10 +433,10 @@ class Player {
     // ---------- PLANANDO ----------
     if (this.phase === 'glider') {
       input.jumpQueued = false; // evita pular sozinho ao pousar
-      this.mesh.rotation.x+=(.15-this.mesh.rotation.x)*(1-Math.exp(-dt*5));
-      this.vy += (-6 - this.vy) * Math.min(1, dt * 3);
+      this.mesh.rotation.x+=((hasMove?.22:.05)-this.mesh.rotation.x)*(1-Math.exp(-dt*5));this.mesh.rotation.z+=((input.keys.KeyA?.16:input.keys.KeyD?-.16:0)-this.mesh.rotation.z)*(1-Math.exp(-dt*4));
+      this.vy += ((hasMove?-3.8:-5.5) - this.vy) * Math.min(1, dt * 5);
       const priorY=this.pos.y;
-      const blend=1-Math.exp(-dt*2.5);this.airVX=(this.airVX||0)+(mx*10-(this.airVX||0))*blend;this.airVZ=(this.airVZ||0)+(mz*10-(this.airVZ||0))*blend;resolveMovement3D(this,this.airVX*dt,this.airVZ*dt,game.frameColliders);
+      const blend=1-Math.exp(-dt*2.5);this.airVX=(this.airVX||0)+(mx*20-(this.airVX||0))*blend;this.airVZ=(this.airVZ||0)+(mz*20-(this.airVZ||0))*blend;resolveMovement3D(this,this.airVX*dt,this.airVZ*dt,game.frameColliders);
       const ground = groundAt(this.pos.x, this.pos.z, priorY);
       this.pos.y=priorY+this.vy*dt;
       if (this.pos.y <= ground) {
@@ -568,7 +568,7 @@ class Player {
   syncMesh(walking, dt = 0.016) {
     this.refreshArmor();this.walking=!!walking;
     const vehicle=BattleVehicles.current(this);if(vehicle){BattleVehicles.sync(this,vehicle);return;}
-    this.char.gunMount.visible=true;this.shadow.visible=this.alive&&this.phase==='playing';
+    this.char.gunMount.visible=this.phase==='playing';this.shadow.visible=this.alive&&this.phase==='playing';
     this.mesh.position.copy(this.pos);
     this.mesh.rotation.y = game.camYaw;
 

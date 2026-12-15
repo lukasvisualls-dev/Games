@@ -56,6 +56,11 @@ function arenaBaseHeight(x,z){
  // Real scans get a flat blend around their border; their baked heightfields
  // supply walkable surfaces inside, instead of a giant invisible bounding box.
  if(activeMapId==='serra')for(const s of BattleAssets.scans){const d=Math.max(Math.abs(x-s.x)/(s.width/2+15),Math.abs(z-s.z)/(s.depth/2+15));if(d<1.25){const t=smooth01(clamp01((d-1)/.25));const support=BattleAssets.supportAt(s,x,z);y=y*t+(support??s.groundBase??s.base)*(1-t);}}
+ // Grade imported urban access into the actual rendered height field.
+ if(activeMapId==='serra')for(const s of BattleAssets.scans){
+  const approach=BattleAssets.approachAt(s,x,z);
+  if(approach)y=Math.max(y,y+(approach.floor-.06-y)*approach.blend);
+ }
  return y;
 }
 function arenaMeshHeight(x,z){
@@ -73,12 +78,7 @@ function arenaRoadDistance(x,z){
  return nearest;
 }
 function arenaGroundBase(x,z){
- let y=arenaMeshHeight(x,z);
- if(activeMapId==='serra')for(const s of BattleAssets.scans){
-  const approach=BattleAssets.approachAt(s,x,z);
-  if(approach)y=Math.max(y,y+(approach.floor-.025-y)*approach.blend);
- }
- const d=arenaRoadDistance(x,z);
+ const y=arenaMeshHeight(x,z),d=arenaRoadDistance(x,z);
  const shoulder=1-smooth01(clamp01((d-5)/7));
  if(!shoulder)return y;
  // Minimal pavement lift on dry ground; only water crossings need a deck.

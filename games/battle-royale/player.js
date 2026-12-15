@@ -241,6 +241,7 @@ class Player {
     this.backpackLevel=0;
     this.slots = Array(BATTLE_BAG_CAPACITY[0]).fill(null);
     this.firstPerson=false;
+    this.vehicleId=-1;this.vehicleSeat=-1;
     this.activeSlot = 0;
     this.fireCooldown = 0;
     this.swingT = 0;
@@ -348,6 +349,7 @@ class Player {
 
   update(dt, predictionOnly = false) {
     if (!this.alive) return;
+    if(BattleVehicles.drive(this,dt,predictionOnly))return;
 
     const yaw = game.camYaw;
     const fx = Math.sin(yaw);
@@ -527,6 +529,8 @@ class Player {
   }
 
   syncMesh(walking, dt = 0.016) {
+    const vehicle=BattleVehicles.current(this);if(vehicle){BattleVehicles.sync(this,vehicle);return;}
+    this.char.gunMount.visible=true;this.shadow.visible=this.alive&&this.phase==='playing';
     this.mesh.position.copy(this.pos);
     this.mesh.rotation.y = game.camYaw;
 
@@ -561,6 +565,7 @@ class Player {
   }
 
   die() {
+    BattleVehicles.leave(this,true);
     this.alive = false;
     this.mesh.visible = false;
     this.shadow.visible = false;

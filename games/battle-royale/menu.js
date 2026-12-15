@@ -20,7 +20,7 @@
     { act: 'map',     label: '🗺️ Mapa' },
     {act:'pickup',label:'Coletar itens'}, {act:'interact',label:'Interagir / baús / veículos'},
     {act:'inventory',label:'Abrir / fechar inventário'}, {act:'slot1',label:'Arma 1'}, {act:'slot2',label:'Arma 2'},
-    {act:'heal',label:'Usar bandagem / kit médico'}, {act:'shield',label:'Usar escudo'}, {act:'camera',label:'Alternar câmera'},
+    {act:'heal',label:'Usar bandagem / kit médico'}, {act:'shield',label:'Usar escudo'}, {act:'camera',label:'Alternar câmera'},{act:'contract',label:'Aceitar contrato'},{act:'ping',label:'Marcação tática'},{act:'grenadeCycle',label:'Alternar granada'},{act:'grenade',label:'Usar granada especial'},
   ];
 
   window.captureBind = null;
@@ -151,6 +151,7 @@
     try { canvas.requestPointerLock()?.catch(() => {}); } catch {}
   });
 
+  document.getElementById('eventTraining').addEventListener('click',async()=>{if(matchPreparing||friendBattle||playBtn.disabled&&document.getElementById('assetStatus').textContent.includes('Preparando'))return;try{AudioSys.init();AudioSys.stopLobbyMusic();menuEl.classList.add('preparing');await window.startMatchResponsive({...battlePreferences(),training:true},stage=>document.getElementById('assetStatus').textContent=stage);if(!game?.training)throw Error('Treino não iniciado');menuEl.classList.add('hidden');canvas.focus();try{canvas.requestPointerLock()?.catch(()=>{});}catch{}}catch(e){console.error(e);if(game)window.quitToMenu();}finally{menuEl.classList.remove('preparing');}});
   // voltar ao menu (na tela de vitória/derrota)
   if (menuBtn) {
     menuBtn.addEventListener('click', () => window.quitToMenu());

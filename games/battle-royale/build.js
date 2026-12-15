@@ -222,11 +222,29 @@ class BuildSystem {
   }
 }
 
+// Broad phase: immutable tree bounds indexed once per world; dynamic objects stay live.
+const treeColliderIndexes=new WeakMap(),treeColliderNonTrees=new WeakMap();
+function registerTreeCollider(list,a){
+ let grid=treeColliderIndexes.get(list);if(!grid){grid=new Map();treeColliderIndexes.set(list,grid);}
+ for(let x=Math.floor(a.minX/16);x<=Math.floor(a.maxX/16);x++)for(let z=Math.floor(a.minZ/16);z<=Math.floor(a.maxZ/16);z++){const key=x+','+z;let cell=grid.get(key);if(!cell)grid.set(key,cell=[]);cell.push(a);}
+}
+function nearbyColliders(list,x,z,r=0){
+ if(!list)return [];
+ const grid=treeColliderIndexes.get(list);
+ if(!grid)return list;
+ const out=(treeColliderNonTrees.get(list)||list).slice();
+ for(let gx=Math.floor((x-r)/16);gx<=Math.floor((x+r)/16);gx++)for(let gz=Math.floor((z-r)/16);gz<=Math.floor((z+r)/16);gz++){
+  const cell=grid.get(gx+','+gz);if(cell)for(const a of cell)if(!a.removed&&!out.includes(a))out.push(a);
+ }
+ return out;
+}
+function prepareWorldCollisionIndex(list){if(!treeColliderIndexes.has(list))for(const a of list)if(a.tree)registerTreeCollider(list,a);treeColliderNonTrees.set(list,list.filter(a=>!a.tree));}
+function frameCollisionList(world,structures){const list=(treeColliderNonTrees.get(world)||world).concat(structures.filter(s=>s.kind==='wall').map(s=>s.aabb));const grid=treeColliderIndexes.get(world);if(grid)treeColliderIndexes.set(list,grid);return list;}
 // ---------- chão dinâmico: terreno + estruturas + telhados ----------
 // retorna a altura do "chão" sob (x,z) considerando tudo em que dá para pisar
 function groundAt(x, z, curY) {
   let g = activeMapId==='serra'?BattleAssets.groundAt(x,z,curY):terrainHeight(x, z);
-  for (const a of game.worldColliders) {
+  for (const a of nearbyColliders(game.worldColliders,x,z)) {
     if (x >= a.minX && x <= a.maxX && z >= a.minZ && z <= a.maxZ) {
       const top=typeof a.surfaceY==='function'?a.surfaceY(x,z):a.top;
       if (top <= curY + 0.6 && top > g) g = top;
@@ -265,7 +283,7 @@ function resolveMovement3D(ent, dx, dz, colliders) {
       const after=BattleAssets.walkContacts(x,z,feet,ent.radius,ent.height);
       if(!BattleAssets.canWalk(before,after))return;
     }
-    if(colliders.some(a=>feet<a.top-.2&&!a.supportOnly&&(!Number.isFinite(a.bottom)||feet+ent.height>=a.bottom)&&circleRectOverlapXZ(x,z,ent.radius,a)))return;
+    if(nearbyColliders(colliders,x,z,ent.radius).some(a=>feet<a.top-.2&&!a.supportOnly&&(!Number.isFinite(a.bottom)||feet+ent.height>=a.bottom)&&circleRectOverlapXZ(x,z,ent.radius,a)))return;
     p.x=x;p.z=z;
     // Step onto accessible surfaces before testing the following substep.
     if(grounded&&feet>oldY)p.y=feet;

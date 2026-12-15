@@ -94,11 +94,12 @@ const input = {
 };
 let invOpen = false;
 let bigMapOpen = false;
-let scopeHeld=false,scopeItem=null;
+let scopeHeld=false,scopeSlot=-2;
 function sniperEligible(p=game?.player){return !!(p?.alive&&p.phase==='playing'&&p.weapon?.typeId==='sniper'&&!game.victory&&!invOpen&&(p.friendRemote||!bigMapOpen)&&!BattleVehicles.current(p));}
-function sniperAiming(){const p=game?.player;return sniperEligible(p)&&(p.friendRemote?!!input.remoteScope:scopeHeld&&p.weapon===scopeItem);}
-function releaseSniper(){scopeHeld=false;scopeItem=null;}
-function renderSniper(dt){if(!sniperEligible()||game.player.weapon!==scopeItem)releaseSniper();const active=sniperAiming();const fov=active?27:75;if(camera.fov!==fov){camera.fov+=(fov-camera.fov)*(1-Math.exp(-dt*22));if(Math.abs(fov-camera.fov)<.05)camera.fov=fov;camera.updateProjectionMatrix();}document.getElementById('sniperScope').classList.toggle('hidden',!active);document.getElementById('hud').classList.toggle('sniperAiming',active);}
+function sniperAiming(){const p=game?.player;return sniperEligible(p)&&(p.friendRemote?!!input.remoteScope:scopeHeld&&p.activeSlot===scopeSlot);}
+function releaseSniper(){scopeHeld=false;scopeSlot=-2;}
+function pressSniper(e){if(e.button!==2||!sniperEligible()||game.player.friendRemote)return false;e.preventDefault();scopeHeld=true;scopeSlot=game.player.activeSlot;updateCamera();renderSniper(0);return true;}
+function renderSniper(dt){if(!sniperEligible()||(!game.player.friendRemote&&game.player.activeSlot!==scopeSlot))releaseSniper();const active=sniperAiming();const fov=active?27:75;if(camera.fov!==fov){camera.fov+=(fov-camera.fov)*(1-Math.exp(-dt*22));if(Math.abs(fov-camera.fov)<.05)camera.fov=fov;camera.updateProjectionMatrix();}document.getElementById('sniperScope').classList.toggle('hidden',!active);document.getElementById('hud').classList.toggle('sniperAiming',active);}
 
 function heldBind(action){const code=binds[action];return !!(input.keys[code]||(code==='ShiftLeft'&&input.keys.ShiftRight)||(code==='ControlLeft'&&input.keys.ControlRight));}
 function handleBindPress(code) {
@@ -166,7 +167,7 @@ canvas.addEventListener('mousedown', (e) => {
   if (document.pointerLockElement !== canvas) {
     try { canvas.requestPointerLock()?.catch(() => {}); } catch {}
   }
-  if(e.button===2&&sniperEligible()){e.preventDefault();scopeHeld=true;scopeItem=game.player.weapon;updateCamera();return;}
+  if(pressSniper(e))return;
   if (e.button === 0) input.mouseDown = true;
   else {
     const code = 'Mouse' + e.button;
@@ -175,8 +176,10 @@ canvas.addEventListener('mousedown', (e) => {
   }
   if (e.button === 3 || e.button === 4) e.preventDefault();
 });
+// Captured mouse events may target the document instead of the canvas in Electron.
+window.addEventListener('mousedown',e=>{if(e.button===2&&document.pointerLockElement===canvas&&e.target!==canvas)pressSniper(e);},true);
 window.addEventListener('mouseup', (e) => {
-  if(e.button===2)releaseSniper();
+  if(e.button===2){releaseSniper();if(game){updateCamera();renderSniper(0);}}
   if (e.button === 0) input.mouseDown = false;
   else input.keys['Mouse' + e.button] = false;
 });

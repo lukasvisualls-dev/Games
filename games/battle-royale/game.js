@@ -94,12 +94,12 @@ const input = {
 };
 let invOpen = false;
 let bigMapOpen = false;
-let scopeHeld=false,scopeSlot=-2;
-function sniperEligible(p=game?.player){return !!(p?.alive&&p.phase==='playing'&&p.weapon?.typeId==='sniper'&&!game.victory&&!invOpen&&(p.friendRemote||!bigMapOpen)&&!BattleVehicles.current(p));}
-function sniperAiming(){const p=game?.player;return sniperEligible(p)&&(p.friendRemote?!!input.remoteScope:scopeHeld&&p.activeSlot===scopeSlot);}
-function releaseSniper(){scopeHeld=false;scopeSlot=-2;}
-function pressSniper(e){if(e.button!==2||!sniperEligible()||game.player.friendRemote)return false;e.preventDefault();scopeHeld=true;scopeSlot=game.player.activeSlot;updateCamera();renderSniper(0);return true;}
-function renderSniper(dt){if(!sniperEligible()||(!game.player.friendRemote&&game.player.activeSlot!==scopeSlot))releaseSniper();const active=sniperAiming();const fov=active?27:75;if(camera.fov!==fov){camera.fov+=(fov-camera.fov)*(1-Math.exp(-dt*22));if(Math.abs(fov-camera.fov)<.05)camera.fov=fov;camera.updateProjectionMatrix();}document.getElementById('sniperScope').classList.toggle('hidden',!active);document.getElementById('hud').classList.toggle('sniperAiming',active);}
+let scopeHeld=false,scopeSlot=-2,scopeType=null;
+function sniperEligible(p=game?.player){return !!(p?.alive&&p.phase==='playing'&&p.weapon?.kind==='weapon'&&!game.victory&&!invOpen&&(p.friendRemote||!bigMapOpen)&&!BattleVehicles.current(p));}
+function sniperAiming(){const p=game?.player;return sniperEligible(p)&&(p.friendRemote?!!input.remoteScope:scopeHeld&&p.activeSlot===scopeSlot&&p.weapon.typeId===scopeType);}
+function releaseSniper(){scopeHeld=false;scopeSlot=-2;scopeType=null;}
+function pressSniper(e){if(e.button!==2||!sniperEligible()||game.player.friendRemote)return false;e.preventDefault();scopeHeld=true;scopeSlot=game.player.activeSlot;scopeType=game.player.weapon.typeId;updateCamera();renderSniper(0);return true;}
+function renderSniper(dt){if(!sniperEligible()||(!game.player.friendRemote&&(game.player.activeSlot!==scopeSlot||game.player.weapon?.typeId!==scopeType)))releaseSniper();const active=sniperAiming(),telescopic=active&&game.player.weapon.typeId==='sniper';const fov=telescopic?27:active?53:75;if(camera.fov!==fov){camera.fov+=(fov-camera.fov)*(1-Math.exp(-dt*22));if(Math.abs(fov-camera.fov)<.05)camera.fov=fov;camera.updateProjectionMatrix();}document.getElementById('sniperScope').classList.toggle('hidden',!telescopic);document.getElementById('hud').classList.toggle('sniperAiming',telescopic);document.getElementById('hud').classList.toggle('weaponAiming',active&&!telescopic);}
 
 function heldBind(action){const code=binds[action];return !!(input.keys[code]||(code==='ShiftLeft'&&input.keys.ShiftRight)||(code==='ControlLeft'&&input.keys.ControlRight));}
 function handleBindPress(code) {
@@ -191,7 +191,7 @@ window.addEventListener('auxclick', (e) => e.preventDefault());
 // mouse p/ direita gira a câmera p/ direita
 document.addEventListener('mousemove', (e) => {
   if (!game || invOpen || bigMapOpen || document.pointerLockElement !== canvas) return;
-  const sensitivity=clamp(Number(localStorage.getItem('br3d_sensitivity'))||100,25,200)/100*(sniperAiming()?.42:1);
+  const sensitivity=clamp(Number(localStorage.getItem('br3d_sensitivity'))||100,25,200)/100*(sniperAiming()?(game.player.weapon.typeId==='sniper'?.42:.7):1);
   if(game.player?.phase==='bus'){
     game.flightView.yaw=(game.flightView.yaw-e.movementX*.0026*sensitivity)%(Math.PI*2);
     game.flightView.pitch=clamp(game.flightView.pitch-e.movementY*.0026*sensitivity,-1.0,1.0);
@@ -390,7 +390,7 @@ window.quitToMenu = function () {
     disposeScene(game.scene);
     game = null;
   }
-  releaseSniper();camera.fov=75;camera.updateProjectionMatrix();document.getElementById('sniperScope').classList.add('hidden');document.getElementById('hud').classList.remove('sniperAiming');
+  releaseSniper();camera.fov=75;camera.updateProjectionMatrix();document.getElementById('sniperScope').classList.add('hidden');document.getElementById('hud').classList.remove('sniperAiming','weaponAiming');
   bigMapOpen=false;el.bigMap.classList.add('hidden');BattleTacticalMap.reset();
   document.exitPointerLock();
   el.overlay.classList.add('hidden');
@@ -792,7 +792,7 @@ document.getElementById('invClose').addEventListener('click',()=>{if(invOpen)tog
 
 // ---------- câmera em 3ª pessoa ----------
 function updateFirstPersonView(){
- const p=game.player,visible=p.alive&&p.phase==='playing'&&p.firstPerson&&!sniperAiming()&&!BattleVehicles.current(p);
+ const p=game.player,visible=p.alive&&p.phase==='playing'&&(p.firstPerson||sniperAiming())&&!(sniperAiming()&&p.weapon.typeId==='sniper')&&!BattleVehicles.current(p);
  if(!visible){if(game.fpView)game.fpView.group.visible=false;return;}
  const it=p.item,key=it?it.kind+':'+it.name+':'+(it.rarity?.idx??''):'pickaxe';
  if(!game.fpView||game.fpView.key!==key){
@@ -807,7 +807,7 @@ function updateFirstPersonView(){
   group.traverse(o=>{if(o.isMesh){o.renderOrder=1000;for(const m of Array.isArray(o.material)?o.material:[o.material]){m.depthTest=false;m.depthWrite=false;}}});
   game.scene.add(group);game.fpView={group,key};
  }
- const g=game.fpView.group;g.visible=true;g.position.copy(camera.position);g.quaternion.copy(camera.quaternion);
+ const g=game.fpView.group;g.visible=true;g.position.copy(camera.position);g.quaternion.copy(camera.quaternion);if(sniperAiming()){g.position.add(new THREE.Vector3(-.22,.15,0).applyQuaternion(camera.quaternion));}
 }
 // Orbit the aircraft independently of flight and parachute controls.
 function flightCameraOffset(heading,view){

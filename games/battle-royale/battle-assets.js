@@ -93,8 +93,15 @@ function buildImportedCharacter(id){
   orient(a.upper,a.fore,elbow);orient(a.fore,a.hand,t);
  };
  const dummy=()=>new THREE.Group();let time=0;
- const result={group,model,rig,bones,mats,gunMount,legL:dummy(),legR:dummy(),armL:dummy(),armR:dummy(),characterId:id,animate({moving=false,dt=0,phase='playing',pitch=0,crouch=false,swing=0,weapon=false}={}){
+ const result={group,model,rig,bones,mats,gunMount,legL:dummy(),legR:dummy(),armL:dummy(),armR:dummy(),characterId:id,animate({moving=false,dt=0,phase='playing',pitch=0,crouch=false,swing=0,weapon=false,seated=false,steer=0}={}){
   time+=Math.min(dt,.1)*(moving?9:2);for(const [b,r]of rest)b.quaternion.copy(r.q);
+  if(seated){
+   for(const side of ['L','R']){turn(rig[side].thigh,'x',-1.34);turn(rig[side].calf,'x',1.55);turn(rig[side].foot,'x',-.20);}
+   turn(rig.spine,'x',.10);group.updateMatrixWorld(true);
+   const angle=steer*.45,center=new THREE.Vector3(0,1.32,.63);
+   for(const [side,sign] of [['L',1],['R',-1]])armIK(rig[side],center.clone().add(new THREE.Vector3(sign*.29*Math.cos(angle),sign*.29*Math.sin(angle),0)));
+   result.animationState='seated';return;
+  }
   const walk=moving&&phase==='playing',stride=walk?Math.sin(time)*.48:0;
   turn(rig.L.thigh,'x',stride+(crouch?-.4:0));turn(rig.R.thigh,'x',-stride+(crouch?-.4:0));turn(rig.L.calf,'x',Math.max(0,-stride)*.9+(crouch?.7:0));turn(rig.R.calf,'x',Math.max(0,stride)*.9+(crouch?.7:0));
   turn(rig.head,'x',-pitch*.35);turn(rig.spine,'x',-pitch*.22+(crouch?.15:0));
@@ -113,15 +120,15 @@ function buildImportedCharacter(id){
 function buildSegmentedSWAT(){
  if(!BattleAssets.staticTemplate)return null;const template=BattleAssets.staticTemplate;template.updateMatrixWorld(true);
  const bounds=new THREE.Box3().setFromObject(template),size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3()),scale=2.15/size.y;
- const group=new THREE.Group(),parts={torso:new THREE.Group(),head:new THREE.Group(),legL:new THREE.Group(),legR:new THREE.Group(),armL:new THREE.Group(),armR:new THREE.Group()};
- const pivots={torso:[0,0,0],head:[0,1.75,0],legL:[-.16,.95,0],legR:[.16,.95,0],armL:[-.36,1.55,0],armR:[.36,1.55,0]};for(const [key,p]of Object.entries(parts)){p.position.fromArray(pivots[key]);group.add(p);}
+ const group=new THREE.Group(),parts=Object.fromEntries(['torso','head','legL','legR','calfL','calfR','armL','armR','foreL','foreR'].map(k=>[k,new THREE.Group()]));
+ const pivots={torso:[0,0,0],head:[0,1.75,0],legL:[-.16,.95,0],legR:[.16,.95,0],calfL:[-.16,.47,0],calfR:[.16,.47,0],armL:[-.36,1.55,0],armR:[.36,1.55,0],foreL:[-.36,1.26,0],foreR:[.36,1.26,0]};for(const [key,p]of Object.entries(parts)){p.position.fromArray(pivots[key]);const parent=key.startsWith('calf')?'leg'+key.at(-1):key.startsWith('fore')?'arm'+key.at(-1):null;if(parent){p.position.sub(new THREE.Vector3(...pivots[parent]));parts[parent].add(p);}else group.add(p);}
  const mats=[];template.traverse(mesh=>{if(!mesh.isMesh)return;const g=mesh.geometry,a=g.attributes.position,normal=g.attributes.normal,uv=g.attributes.uv,indices=g.index,buckets={};
   for(let i=0;i<(indices?.count||a.count);i+=3){const ids=[0,1,2].map(k=>indices?indices.getX(i+k):i+k),p=ids.map(i=>new THREE.Vector3().fromBufferAttribute(a,i).applyMatrix4(mesh.matrixWorld).sub(new THREE.Vector3(center.x,bounds.min.y,center.z)).multiplyScalar(scale)),c=p.reduce((v,p)=>v.add(p),new THREE.Vector3()).multiplyScalar(1/3);
-   const key=c.y>1.77?'head':c.y<.93?(c.x<0?'legL':'legR'):Math.abs(c.x)>.37?(c.x<0?'armL':'armR'):'torso',data=buckets[key]||={p:[],n:[],uv:[]};
+   const side=c.x<0?'L':'R',key=c.y>1.77?'head':c.y<.93?(c.y<.47?'calf':'leg')+side:Math.abs(c.x)>.37?(c.y<1.26?'fore':'arm')+side:'torso',data=buckets[key]||={p:[],n:[],uv:[]};
    for(let k=0;k<3;k++){data.p.push(...p[k].sub(new THREE.Vector3(...pivots[key])).toArray());if(normal)data.n.push(...new THREE.Vector3().fromBufferAttribute(normal,ids[k]).transformDirection(mesh.matrixWorld).toArray());if(uv)data.uv.push(uv.getX(ids[k]),uv.getY(ids[k]));}
   }
   for(const [key,data]of Object.entries(buckets)){const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(data.p,3));if(data.n.length)geo.setAttribute('normal',new THREE.Float32BufferAttribute(data.n,3));else geo.computeVertexNormals();if(data.uv.length)geo.setAttribute('uv',new THREE.Float32BufferAttribute(data.uv,2));const mat=mesh.material.clone();mats.push(mat);parts[key].add(new THREE.Mesh(geo,mat));}
  });
  const gunMount=new THREE.Group();gunMount.position.set(.4,1.4,.5);group.add(gunMount);
- return {group,...parts,gunMount,mats,characterId:'swat-bl',animate({pitch=0}={}){parts.head.rotation.x=-pitch*.3;}};
+ return {group,...parts,gunMount,mats,characterId:'swat-bl',animate({pitch=0}={}){parts.head.rotation.x=-pitch*.3;},seatPose(steer=0){for(const side of ['L','R']){parts['leg'+side].rotation.x=-1.3;parts['calf'+side].rotation.x=1.5;parts['arm'+side].rotation.x=-1.05;parts['fore'+side].rotation.x=-.45;parts['arm'+side].rotation.z=steer*.18;}},resetSeatPose(){for(const side of ['L','R']){parts['calf'+side].rotation.x=0;parts['fore'+side].rotation.x=0;parts['arm'+side].rotation.z=0;}}};
 }

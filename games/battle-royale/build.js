@@ -250,27 +250,15 @@ function circleRectOverlapXZ(x, z, r, aabb) {
 
 // move uma entidade resolvendo colisão eixo a eixo (permite deslizar)
 function resolveMovement3D(ent, dx, dz, colliders) {
-  const oldX=ent.pos.x,oldZ=ent.pos.z;
-  ent.pos.x += dx;
-  if(BattleAssets.blockedAt(ent.pos.x,ent.pos.z,ent.pos.y,ent.radius,ent.height)||ent.phase==='playing'&&groundAt(ent.pos.x,ent.pos.z,ent.pos.y)>ent.pos.y+.6)ent.pos.x-=dx;
-  for (const a of colliders) {
-    if (ent.pos.y >= a.top - 0.2 || a.supportOnly || Number.isFinite(a.bottom)&&ent.pos.y+ent.height<a.bottom) continue;
-    if (circleRectOverlapXZ(ent.pos.x, ent.pos.z, ent.radius, a)) {
-      ent.pos.x = oldX;
-      break;
-    }
+  const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.24)),sx=dx/steps,sz=dz/steps;
+  const blocked=(x,z)=>{
+    if(BattleAssets.blockedAt(x,z,ent.pos.y,ent.radius,ent.height)||ent.phase==='playing'&&groundAt(x,z,ent.pos.y)>ent.pos.y+.6)return true;
+    return colliders.some(a=>ent.pos.y<a.top-.2&&!a.supportOnly&&(!Number.isFinite(a.bottom)||ent.pos.y+ent.height>=a.bottom)&&circleRectOverlapXZ(x,z,ent.radius,a));
+  };
+  const edge=HALF_WORLD-1;
+  for(let i=0;i<steps;i++){
+    const x=Math.max(-edge,Math.min(edge,ent.pos.x+sx)),z=Math.max(-edge,Math.min(edge,ent.pos.z+sz));
+    if(!blocked(x,ent.pos.z))ent.pos.x=x;
+    if(!blocked(ent.pos.x,z))ent.pos.z=z;
   }
-
-  ent.pos.z += dz;
-  if(BattleAssets.blockedAt(ent.pos.x,ent.pos.z,ent.pos.y,ent.radius,ent.height)||ent.phase==='playing'&&groundAt(ent.pos.x,ent.pos.z,ent.pos.y)>ent.pos.y+.6)ent.pos.z-=dz;
-  for (const a of colliders) {
-    if (ent.pos.y >= a.top - 0.2 || a.supportOnly || Number.isFinite(a.bottom)&&ent.pos.y+ent.height<a.bottom) continue;
-    if (circleRectOverlapXZ(ent.pos.x, ent.pos.z, ent.radius, a)) {
-      ent.pos.z = oldZ;
-      break;
-    }
-  }
-
-  ent.pos.x = Math.max(-HALF_WORLD + 1, Math.min(HALF_WORLD - 1, ent.pos.x));
-  ent.pos.z = Math.max(-HALF_WORLD + 1, Math.min(HALF_WORLD - 1, ent.pos.z));
 }

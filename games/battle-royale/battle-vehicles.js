@@ -48,28 +48,56 @@ const BattleVehicles=(()=>{
   return ready;
  }
  const ground=(x,z,y=Infinity)=>groundAt(x,z,y);
- const baseGround=(x,z)=>activeMapId==='serra'?arenaGroundBase(x,z):terrainHeight(x,z);
+ const baseGround=(x,z)=>activeMapId==='classic'?terrainHeight(x,z):arenaGroundBase(x,z);
  function samples(v,x,z,yaw){
   const fX=Math.sin(yaw),fZ=Math.cos(yaw),rX=Math.cos(yaw),rZ=-Math.sin(yaw),l=v.length*.34,w=v.width*.35;
   return [[0,0],[l,0],[-l,0],[0,w],[0,-w]].map(([a,b])=>({x:x+fX*a+rX*b,z:z+fZ*a+rZ*b}));
  }
- function footprint(v,x,z,yaw,y,colliders){
+ function footprint(v,x,z,yaw,y,colliders,fit=null){
   const r=Math.max(.55,v.width*.49),fX=Math.sin(yaw),fZ=Math.cos(yaw);
   if(Math.abs(x)+v.length/2>HALF_WORLD-1||Math.abs(z)+v.length/2>HALF_WORLD-1)return false;
   for(const d of [-v.length*.36,0,v.length*.36]){
    const sx=x+fX*d,sz=z+fZ*d;
-   if(BattleAssets.blockedAt(sx,sz,y,r,v.height))return false;
-   for(const a of colliders){if(a===v.collider||a.supportOnly||y>=a.top-.08||Number.isFinite(a.bottom)&&y+v.height<a.bottom)continue;if(circleRectOverlapXZ(sx,sz,r,a))return false;}
+   const feet=y-(fit?Math.tan(fit.pitch)*d:0);
+   if(activeMapId==='serra'&&BattleAssets.walkContacts(sx,sz,feet,r,v.height).size)return false;
+   for(const a of colliders){if(a===v.collider||a.supportOnly||feet>=a.top-.08||Number.isFinite(a.bottom)&&feet+v.height<a.bottom)continue;if(circleRectOverlapXZ(sx,sz,r,a))return false;}
   }
   return true;
  }
+ // Axle-relative support. Do not compare every wheel with the old chassis center.
+ function fitTerrain(v,h,prior,spawn=false){
+  if(h.some(y=>!Number.isFinite(y)||y<.45))return null;
+  const [center,front,back,right,left]=h;
+  const longitudinal=(front-back)/(v.length*.68),lateral=(right-left)/(v.width*.7);
+  const pitch=-Math.atan(longitudinal),roll=Math.atan(lateral);
+  if(Math.abs(pitch)>(spawn?.30:.82)||Math.abs(roll)>(spawn?.30:.69))return null;
+  const tolerance=spawn?.65:.85;
+  if(Math.abs((front+back)/2-center)>tolerance||Math.abs((right+left)/2-center)>tolerance)return null;
+  if(!spawn&&(center>prior+.65||center<prior-1.1))return null;
+  // Keep the bottom of the chassis above the sampled ground at each axle.
+  const y=Math.max(center,(front+back)/2,(right+left)/2)+.045;
+  return {y,pitch,roll};
+ }
  function groundFit(v,x,z,yaw,prior,spawn=false){
-  const points=samples(v,x,z,yaw),heights=points.map(p=>spawn?baseGround(p.x,p.z):ground(p.x,p.z,prior));
-  if(heights.some(y=>!Number.isFinite(y)||y<.45))return null;
-  const spread=Math.max(...heights)-Math.min(...heights);
-  if(spread>(spawn?.75:Math.max(.9,v.length*.22)))return null;
-  if(!spawn&&heights.some(h=>h>prior+.65||h<prior-1.1))return null;
-  return {y:heights[0]+.025,pitch:-Math.atan2(heights[1]-heights[2],v.length*.68),roll:Math.atan2(heights[3]-heights[4],v.width*.7)};
+  const points=samples(v,x,z,yaw),pitch=spawn?0:v.model.rotation.x,roll=spawn?0:v.model.rotation.z;
+  const offsets=[0,-Math.tan(pitch)*v.length*.34,Math.tan(pitch)*v.length*.34,-Math.tan(roll)*v.width*.35,Math.tan(roll)*v.width*.35];
+  const heights=points.map((p,i)=>{
+   let y=baseGround(p.x,p.z);
+   if(!spawn&&activeMapId==='serra')for(const scan of BattleAssets.scans){
+    if(scan.decorative)continue;
+    y=Math.max(y,BattleAssets.walkSurface(scan,p.x,p.z,prior+offsets[i]+.35));
+   }
+   if(!spawn)for(const a of game.worldColliders){
+    if(!a.supportOnly||a===v.collider||p.x<a.minX||p.x>a.maxX||p.z<a.minZ||p.z>a.maxZ)continue;
+    if(a.top<=prior+offsets[i]+.85)y=Math.max(y,a.top);
+   }
+   if(!spawn)for(const s of game.build.structures){
+    if(p.x<s.aabb.minX||p.x>s.aabb.maxX||p.z<s.aabb.minZ||p.z>s.aabb.maxZ)continue;
+    const top=s.surfaceY(p.x,p.z);if(top<=prior+offsets[i]+.85)y=Math.max(y,top);
+   }
+   return y;
+  });
+  return fitTerrain(v,heights,prior,spawn);
  }
  function updateCollider(v){
   const hX=Math.abs(Math.cos(v.yaw))*v.width/2+Math.abs(Math.sin(v.yaw))*v.length/2,hZ=Math.abs(Math.sin(v.yaw))*v.width/2+Math.abs(Math.cos(v.yaw))*v.length/2;
@@ -99,7 +127,7 @@ const BattleVehicles=(()=>{
      for(let i=0;i<36&&!found;i++){
       const angle=(i+j*13+cityIndex*3)*Math.PI/18,x=city.x+Math.cos(angle)*radius,z=city.z+Math.sin(angle)*radius,yaw=angle+Math.PI/2;
       const fit=groundFit(v,x,z,yaw,0,true);
-      if(!fit||!footprint(v,x,z,yaw,fit.y,gameRef.worldColliders))continue;
+      if(!fit||!footprint(v,x,z,yaw,fit.y,gameRef.worldColliders,fit))continue;
       setPose(v,x,z,yaw,fit);gameRef.scene.add(v.group);gameRef.worldColliders.push(v.collider);vehicles.push(v);found=true;
      }
     }
@@ -199,7 +227,7 @@ const BattleVehicles=(()=>{
   for(let i=0;i<n;i++){
    const x=v.group.position.x+Math.sin(yaw)*dist/n,z=v.group.position.z+Math.cos(yaw)*dist/n;
    const fit=groundFit(v,x,z,yaw,v.group.position.y);
-   if(!fit||!footprint(v,x,z,yaw,fit.y,game.frameColliders)){v.speed=0;break;}
+   if(!fit||!footprint(v,x,z,yaw,fit.y,game.frameColliders,fit)){v.speed=0;break;}
    setPose(v,x,z,yaw,fit,dist/n,steer);moved+=dist/n;
   }
   if(moved!==0&&!p.friendRemote)game.camYaw+=turn;
@@ -219,5 +247,5 @@ const BattleVehicles=(()=>{
   if(v&&!v.destroyed&&(seat===0||seat===1&&v.seats>1)){if(p.vehicleId!==id)p.vehicleFirstPerson=!!p.firstPerson;p.vehicleId=id;p.vehicleSeat=seat;if(seat===0)v.driver=p;else v.passenger=p;sync(p,v);}
   else if(p.vehicleId>=0){restoreOnFoot(p);p.vehicleExitUntil=performance.now()+450;}
  }
- return {roster,preload,spawnAll,current,nearby,drive,interact,prompt,leave,exitPoint,sync,state,receiveState,assign};
+ return {roster,preload,spawnAll,current,nearby,drive,interact,prompt,leave,exitPoint,sync,state,receiveState,assign,fitTerrain,groundFit,footprint};
 })();

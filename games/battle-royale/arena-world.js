@@ -120,7 +120,7 @@ function buildArenaWorld(scene){
   parts.push(piece('trunk',0x72614a,x,y+2.8*s-.15,z,.55*s,5.6*s+.3,.55*s));
   if(palm){for(let k=0;k<3;k++)parts.push(piece('sphere',0x537954,x,y+5.8*s,z,7*s,.8*s,1.3*s,k*Math.PI/3));}
   else {parts.push(piece('cone',0x3c6652,x,y+5*s,z,4.8*s,6*s,4.8*s));parts.push(piece('cone',0x62835a,x,y+6.5*s,z,3.6*s,4*s,3.6*s));}
-  harvestables.push({kind:'tree',x,z,r:1.2,meshes:[],hp:150,material:'wood',yield:10,cy:y+2.5,onDestroy(){removePieces(parts);}});
+  const solid={minX:x-.275*s,maxX:x+.275*s,minZ:z-.275*s,maxZ:z+.275*s,bottom:y-.3,top:y+5.6*s,tree:true};colliders.push(solid);harvestables.push({kind:'tree',x,z,r:1.2,collider:solid,meshes:[],hp:150,material:'wood',yield:10,cy:y+2.5,onDestroy(){removePieces(parts);}});
  }
  for(let i=0;i<450;i++){
   const x=(Math.random()-.5)*WORLD_SIZE*.9,z=(Math.random()-.5)*WORLD_SIZE*.9,y=arenaHeight(x,z);if(y<2||isInCity(x,z)||onRoad(x,z))continue;
@@ -155,7 +155,7 @@ function buildArenaWorld(scene){
    const refs=spots.map(()=>[]);asset.root.traverse(o=>{if(!o.isMesh)return;const mesh=new THREE.InstancedMesh(o.geometry,o.material,spots.length);mesh.userData.sharedBattleGeometry=true;mesh.userData.sharedBattleMaterial=true;mesh.frustumCulled=false;
     spots.forEach((s,i)=>{const m=new THREE.Matrix4().compose(new THREE.Vector3(s.x,s.y,s.z),new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),s.rotation),new THREE.Vector3(1,1,1)).multiply(o.matrixWorld);mesh.setMatrixAt(i,m);refs[i].push({batch:{mesh},index:i});});scene.add(mesh);
    });
-   if(asset.file==='tree.glb')spots.forEach((s,i)=>harvestables.push({kind:'tree',x:s.x,z:s.z,r:1.2,meshes:[],hp:150,material:'wood',yield:10,cy:s.y+3,onDestroy(){removePieces(refs[i]);}}));
+   if(asset.file==='tree.glb')spots.forEach((s,i)=>{const solid={minX:s.x-.45,maxX:s.x+.45,minZ:s.z-.45,maxZ:s.z+.45,bottom:s.y-.2,top:s.y+6,tree:true};colliders.push(solid);harvestables.push({kind:'tree',x:s.x,z:s.z,r:1.2,collider:solid,meshes:[],hp:150,material:'wood',yield:10,cy:s.y+3,onDestroy(){removePieces(refs[i]);}});});
   }
  }
  return {colliders,harvestables,chestSpots,lootSpots,houses,roads,details};

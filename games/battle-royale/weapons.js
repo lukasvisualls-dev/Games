@@ -239,11 +239,11 @@ function buildItemMesh(item) {
 
 // ---------- item dropado no chão ----------
 class Pickup {
-  constructor(scene, x, z, item) {
+  constructor(scene, x, z, item, y) {
     this.item = item;
     this.x = x;
     this.z = z;
-    this.baseY = terrainHeight(x, z);
+    this.baseY = Number.isFinite(y)?y:terrainHeight(x, z);
     this.phase = Math.random() * Math.PI * 2;
 
     this.group = new THREE.Group();
@@ -289,18 +289,19 @@ class Pickup {
   }
 }
 
-function spawnPickup(gameRef, x, z, item) {
-  gameRef.pickups.push(new Pickup(gameRef.scene, x, z, item));
+function spawnPickup(gameRef, x, z, item, y) {
+  gameRef.pickups.push(new Pickup(gameRef.scene, x, z, item,y));
 }
 
 // ---------- baú ----------
 class Chest {
-  constructor(scene, x, z) {
+  constructor(scene, x, z,y) {
     this.x = x;
     this.z = z;
     this.opened = false;
 
-    const baseY = terrainHeight(x, z);
+    const baseY = Number.isFinite(y)?y:terrainHeight(x, z);
+    this.baseY=baseY;
     this.group = new THREE.Group();
     this.group.position.set(x, baseY, z);
     this.group.rotation.y = Math.random() * Math.PI * 2;
@@ -345,9 +346,9 @@ class Chest {
     this.mat.emissiveIntensity = 0.1;
 
     const a = this.group.rotation.y;
-    spawnPickup(gameRef, this.x + Math.sin(a) * 1.6, this.z + Math.cos(a) * 1.6, randomWeapon(1));
+    spawnPickup(gameRef, this.x + Math.sin(a) * 1.6, this.z + Math.cos(a) * 1.6, randomWeapon(1),groundAt(this.x+Math.sin(a)*1.6,this.z+Math.cos(a)*1.6,this.baseY));
     if (Math.random() < 0.65) {
-      spawnPickup(gameRef, this.x - Math.sin(a) * 1.6, this.z - Math.cos(a) * 1.6, randomConsumable());
+      spawnPickup(gameRef, this.x - Math.sin(a) * 1.6, this.z - Math.cos(a) * 1.6, randomConsumable(),groundAt(this.x-Math.sin(a)*1.6,this.z-Math.cos(a)*1.6,this.baseY));
     }
     addMaterial('wood', 30);
   }

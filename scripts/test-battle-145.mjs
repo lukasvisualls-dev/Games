@@ -16,6 +16,8 @@ try {
  await page.goto('http://127.0.0.1:'+server.address().port);
  await page.waitForFunction(()=>window.BattleAssets&&window.BattleMenu&&!document.querySelector('#playBtn').disabled,null,{timeout:120000});
  await page.locator('.lobbyNav [data-lobby-tab="maps"]').click();
+ assert.equal(await page.locator('#mapChoices .mapArt svg').count(),4);
+ assert.equal(await page.locator('.lobbyNav button:not(.lobbySettingsGear) svg').count(),3);
  await page.locator('[data-map-id="serra"]').click();
  await page.waitForFunction(()=>BattleAssets.scans.length===18&&!document.querySelector('#playBtn').disabled,null,{timeout:240000});
  const checks=await page.evaluate(()=>{
@@ -279,7 +281,7 @@ try {
  const row=page.locator('#invSlots [data-idx="2"]'), actions=row.locator('.invHoverActions');
  await page.mouse.move(0,0);await actions.waitFor({state:'hidden'});
  await page.waitForFunction(()=>!document.pointerLockElement);
- await row.hover({position:{x:12,y:12}});
+ await row.hover({position:{x:12,y:12}});await page.mouse.move((await row.boundingBox()).x+18,(await row.boundingBox()).y+18,{steps:4});
  console.log('HOVER diagnostics',await row.evaluate(el=>{const b=el.getBoundingClientRect();return {hover:el.matches(':hover'),hit:document.elementFromPoint(b.left+12,b.top+12)?.outerHTML.slice(0,300),lock:!!document.pointerLockElement,style:getComputedStyle(el.querySelector('.invHoverActions')).display};}));
  await actions.waitFor({state:'visible'});
  assert.equal(await actions.locator('button').count(),2);

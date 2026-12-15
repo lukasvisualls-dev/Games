@@ -11,9 +11,11 @@ let browser;const errors=[];
 try {
  browser=await chromium.launch({headless:true,args:['--enable-unsafe-swiftshader','--disable-background-timer-throttling','--no-sandbox']});
  const page=await browser.newPage({viewport:{width:1366,height:900}});
- page.on('pageerror',e=>errors.push(e.message));
+ page.on('pageerror',e=>{errors.push(e.message);console.error('PAGE ERROR:',e.stack||e.message);});
+ page.on('console',m=>{if(m.type()==='error')console.error('BROWSER:',m.text());});
  await page.goto('http://127.0.0.1:'+server.address().port);
  await page.waitForFunction(()=>window.BattleAssets&&window.BattleMenu&&!document.querySelector('#playBtn').disabled,null,{timeout:120000});
+ await page.locator('.lobbyNav [data-lobby-tab="maps"]').click();
  await page.locator('[data-map-id="serra"]').click();
  await page.waitForFunction(()=>BattleAssets.scans.length===18&&!document.querySelector('#playBtn').disabled,null,{timeout:240000});
  const checks=await page.evaluate(()=>{
@@ -35,8 +37,18 @@ try {
  assert.equal(checks.filter(s=>!s.decorative).length,15);
  for(const s of checks){assert(s.anchor&&s.boundsFinite,s.id);if(!s.decorative)assert(s.floors||s.walls,'Cenário sem colisões: '+s.id);}
  console.log(JSON.stringify(checks));
+ await page.locator('.lobbyNav [data-lobby-tab="characters"]').click();
  await page.locator('[data-character-id="classic"]').click();
+ await page.locator('.lobbyNav [data-lobby-tab="settings"]').click();
+ await page.locator('#lobbyCamera').selectOption('first');
+ assert.equal(await page.evaluate(()=>localStorage.getItem('br3d_camera')),'first');
+ await page.locator('#lobbyCamera').selectOption('third');
+ await page.locator('.lobbyNav [data-lobby-tab="home"]').click();
+ assert.equal(await page.locator('#lobbyMapName').textContent(),'Vale dos cenários');
+ assert.equal(await page.locator('#lobbyCharacterName').textContent(),'Explorador clássico');
+ await page.screenshot({path:'battle-1.3.3-lobby.png'});
  await page.locator('#playBtn').click();
+ if(await page.locator('#menu').isVisible())throw Error(await page.locator('#assetStatus').textContent());
  const roster=await page.evaluate(()=>game.bots.map(b=>b.name));
  assert.equal(roster.length,75);assert.equal(new Set(roster).size,75);assert(roster.every(n=>!/^bot\s*\d+$/i.test(n)&&n.length>1));
  assert(roster.every((n,i)=>n.endsWith(' '+(i+1))&&!/^bot\b/i.test(n)));

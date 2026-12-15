@@ -101,7 +101,7 @@ jobs:
           set -euo pipefail
           repo="$GITHUB_REPOSITORY"
           test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "battle-royale-1.4.4"
-          gh release create battle-royale-1.4.5 --repo "$repo" --target "$GITHUB_SHA" --draft --title "Battle Royale 1.4.5" --notes "Inclui todas as melhorias da 1.4.4 e ações Usar/Descartar ao passar o mouse nos consumíveis." catalog-out/battle-royale.zip catalog-out/catalog-v3.json catalog-out/catalog-v2.json catalog-out/catalog.json
+          gh release create battle-royale-1.4.5 --repo "$repo" --target "$GITHUB_SHA" --draft --title "Battle Royale 1.4.5" --notes "Inclui inventário com ações ao passar o mouse, queda livre de longo alcance e paraquedas com planeio ampliado." catalog-out/battle-royale.zip catalog-out/catalog-v3.json catalog-out/catalog-v2.json catalog-out/catalog.json
           id=$(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[] | select(.tag_name=="battle-royale-1.4.5" and .draft) | .id')
           test -n "$id"
           gh api "repos/$repo/releases/$id" > uploaded.json

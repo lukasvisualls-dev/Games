@@ -85,7 +85,7 @@
       for (const src of scripts) await new Promise((resolve, reject) => {
         const script = document.createElement('script'); script.src = src; script.onload = resolve; script.onerror = reject; document.body.append(script);
       });
-      if(id==='battle-royale'){await BattleAssets.ready;if(battlePreferences().mapId==='serra')await BattleAssets.prepareScenery();window.BattleMenu?.ready();}
+      if(id==='battle-royale'){await BattleAssets.ready;await BattleVehicles.preload();if(battlePreferences().mapId==='serra')await BattleAssets.prepareScenery();window.BattleMenu?.ready();}
       window.__jarvisGameReady = true;
     } catch { status('Não foi possível abrir o jogo. Volte ao catálogo e tente novamente.'); }
   }

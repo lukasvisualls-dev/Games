@@ -107,13 +107,15 @@
   window.addEventListener('keydown', ensureLobbyMusic, { once: false });
 
   // jogar
-  playBtn.addEventListener('click', () => {
+  playBtn.addEventListener('click', async () => {
+    if(matchPreparing)return;
     if(!battleBridgeCompatible()){playBtn.disabled=true;playBtn.textContent='Atualize o JARVIS para 2.1.276';return;}
     AudioSys.init();
     AudioSys.setVolume(parseFloat(localStorage.getItem('br3d_vol')) || 0.7);
     AudioSys.stopLobbyMusic();
     try {
-      window.startMatch(battlePreferences());
+      playBtn.disabled=true;playBtn.textContent='PREPARANDO PARTIDA…';menuEl.classList.add('preparing');
+      await window.startMatchResponsive(battlePreferences(),stage=>document.getElementById('assetStatus').textContent=stage);
       if(!game?.player||game.bots.length!==BATTLE_BOTS)throw Error('Partida não inicializada por completo');
       menuEl.classList.add('hidden');
     }catch(error){
@@ -122,7 +124,7 @@
       menuEl.classList.remove('hidden');
       document.getElementById('assetStatus').textContent='Falha ao iniciar: '+error.message;
       AudioSys.startLobbyMusic();return;
-    }
+    }finally{menuEl.classList.remove('preparing');playBtn.disabled=false;playBtn.textContent='▶ JOGAR';}
     canvas.tabIndex = 0; canvas.focus();
     try { canvas.requestPointerLock()?.catch(() => {}); } catch {}
   });

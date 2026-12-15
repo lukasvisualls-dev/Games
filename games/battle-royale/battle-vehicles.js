@@ -15,6 +15,9 @@ const BattleVehicles=(()=>{
  function preload(){
   if(ready)return ready;
   ready=(async()=>{
+   // The original Kenney palette is shipped locally, not loaded from the web.
+   const palette=await new THREE.TextureLoader().loadAsync('assets/vehicles/Textures/colormap.png');
+   palette.flipY=false;palette.encoding=THREE.sRGBEncoding;palette.magFilter=THREE.NearestFilter;palette.minFilter=THREE.NearestFilter;
    // Bounded parallelism avoids a burst of 25 GLTF decoders.
    for(let start=0;start<roster.length;start+=5)await Promise.all(roster.slice(start,start+5).map(async ([id,name,length])=>{
     const {scene}=await new BattleGLTF.GLTFLoader().loadAsync('assets/vehicles/'+id+'.glb');
@@ -22,7 +25,22 @@ const BattleVehicles=(()=>{
     if(!(size.x>0&&size.y>0&&size.z>0))throw Error('Modelo inválido: '+id);
     const open=/^(kart|race)/.test(id),scale=Math.max(length/size.z,(open?1.45:1.95)/size.x,(open?.9:1.85)/size.y);
     const model=new THREE.Group();scene.scale.multiplyScalar(scale);scene.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);model.add(scene);model.updateMatrixWorld(true);
-    model.traverse(o=>{if(o.isMesh){o.userData.sharedBattleGeometry=true;o.userData.sharedBattleMaterial=true;}});
+    const materials=new Map(),bodyColors=[0x316fa8,0xc54636,0x36856c,0xe3ae37,0x596778,0x8a4936];
+    const body=/firetruck/.test(id)?0xc42d29:/taxi|tractor/.test(id)?0xe4b531:/police/.test(id)?0x24466e:/ambulance/.test(id)?0xe8e7df:bodyColors[roster.findIndex(v=>v[0]===id)%bodyColors.length];
+    model.traverse(o=>{if(!o.isMesh)return;
+      const uv=!!o.geometry.attributes.uv,vertex=!!o.geometry.attributes.color;
+      const recolor=m=>{
+       const name=(o.name+' '+m.name).toLowerCase(),wheel=/wheel|tire|tyre/.test(name),glass=/glass|window|windshield/.test(name);
+       const key=m.uuid+':'+uv+':'+vertex+':'+wheel+':'+glass;
+       if(materials.has(key))return materials.get(key);
+       const map=m.map||(uv&&!vertex?palette:null);
+       const color=map||vertex?0xffffff:wheel?0x25282b:glass?0x486879:body;
+       const out=new THREE.MeshLambertMaterial({name:m.name,color,map,vertexColors:vertex,side:m.side,transparent:m.transparent,opacity:m.opacity,alphaTest:m.alphaTest});
+       materials.set(key,out);return out;
+      };
+      o.material=Array.isArray(o.material)?o.material.map(recolor):recolor(o.material);
+      o.userData.sharedBattleGeometry=true;o.userData.sharedBattleMaterial=true;
+    });
     templates.set(id,{id,name,model,width:size.x*scale,height:size.y*scale,length:size.z*scale,seats:open?1:2,open,heavy:/truck|tractor|delivery|ambulance|van/.test(id)});
    }));
    return templates;

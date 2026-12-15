@@ -19,16 +19,17 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
  const initialHarvest=[...game.harvestables];
  initialHarvest.forEach((h,i)=>h.netId=i);
  const finite=(v,n,limit=100000)=>Array.isArray(v)&&v.length===n&&v.every(x=>Number.isFinite(x)&&Math.abs(x)<limit);
- const itemOut=i=>!i?null:i.kind==='weapon'?['w',i.typeId,i.rarity.idx]:i.kind==='backpack'?['b',i.level,0]:['h',i.id,i.usesLeft];
+ const itemOut=i=>!i?null:i.kind==='weapon'?['w',i.typeId,i.rarity.idx]:i.kind==='backpack'?['b',i.level,0]:['helmet','vest'].includes(i.kind)?[i.kind,i.level,i.durability]:['h',i.id,i.usesLeft];
  const itemIn=i=>{
   if(i===null)return null;
   if(!Array.isArray(i)||i.length!==3)return null;
+  if(['helmet','vest'].includes(i[0])&&[1,2,3].includes(i[1])&&Number.isFinite(i[2])&&i[2]>=0&&i[2]<=100)return makeArmor(i[0],i[1],i[2]);
   if(i[0]==='b'&&Number.isInteger(i[1])&&i[1]>=1&&i[1]<=3)return makeBackpack(i[1]);
   if(i[0]==='w'&&WEAPON_TYPES.some(w=>w.id===i[1])&&Number.isInteger(i[2])&&RARITIES[i[2]])return makeWeapon(i[1],RARITIES[i[2]]);
   if(i[0]==='h'&&HEAL_TYPES.some(h=>h.id===i[1])&&Number.isInteger(i[2])&&i[2]>=0&&i[2]<=3)return {...makeHeal(i[1]),usesLeft:i[2]};
   return null;
  };
- const entityOut=(p,yaw)=>({p:p.pos.toArray(),vy:p.vy||0,onGround:p.onGround===true,yaw,hp:p.hp,shield:p.shield,alive:p.alive,phase:p.phase,crouching:p.crouching,running:!!p.running,walking:!!p.walking,matchStats:BattleResults.wire(p),coins:p.nCoinCollected,vehicle:p.vehicleId,seat:p.vehicleSeat,bag:p.backpackLevel,slots:p.slots?.map(itemOut),slot:p.activeSlot??-1});
+ const entityOut=(p,yaw)=>({p:p.pos.toArray(),vy:p.vy||0,onGround:p.onGround===true,yaw,hp:p.hp,shield:p.shield,alive:p.alive,phase:p.phase,crouching:p.crouching,running:!!p.running,walking:!!p.walking,matchStats:BattleResults.wire(p),coins:p.nCoinCollected,vehicle:p.vehicleId,seat:p.vehicleSeat,bag:p.backpackLevel,armor:[itemOut(p.armor?.helmet),itemOut(p.armor?.vest)],slots:p.slots?.map(itemOut),slot:p.activeSlot??-1});
  const round=(v,n=100)=>Math.round(v*n)/n;
  const botOut=b=>[round(b.pos.x),round(b.pos.y),round(b.pos.z),round(b.yaw,1000),round(b.hp,10),round(b.shield,10),b.alive?1:0,['bus','air','playing'].indexOf(b.phase)];
  const entityIn=(p,v)=>{
@@ -40,7 +41,8 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
   if(Number.isFinite(v.vy))p.vy=clamp(v.vy,-50,20);p.onGround=v.onGround===true;
   if(p instanceof Player){
    if(p.glider&&p.phase!=='glider'){p.mesh.remove(p.glider);p.glider=null;}
-   if(Number.isInteger(v.bag)&&v.bag>=0&&v.bag<=3&&Array.isArray(v.slots)&&v.slots.length===BATTLE_BAG_CAPACITY[v.bag]&&v.slots.every(i=>i===null||itemIn(i))){p.backpackLevel=v.bag;const before=JSON.stringify(p.slots.map(itemOut));p.slots=v.slots.map(itemIn);p.activeSlot=Number.isInteger(v.slot)?clamp(v.slot,-1,4):-1;if(before!==JSON.stringify(v.slots)||p.netSlot!==p.activeSlot){p.refreshHeld();p.netSlot=p.activeSlot;}}
+   if(Number.isInteger(v.bag)&&v.bag>=0&&v.bag<=3&&Array.isArray(v.slots)&&v.slots.length===BATTLE_BAG_CAPACITY[v.bag]&&v.slots.every(i=>i===null||itemIn(i))){p.backpackLevel=v.bag;const before=JSON.stringify(p.slots.map(itemOut));p.slots=v.slots.map(itemIn);p.activeSlot=Number.isInteger(v.slot)?clamp(v.slot,-1,1):-1;if(before!==JSON.stringify(v.slots)||p.netSlot!==p.activeSlot){p.refreshHeld();p.netSlot=p.activeSlot;}}
+   if(Array.isArray(v.armor)&&v.armor.length===2){const h=itemIn(v.armor[0]),a=itemIn(v.armor[1]);p.armor={helmet:h?.kind==='helmet'?h:null,vest:a?.kind==='vest'?a:null};p.refreshArmor();}
    BattleVehicles.assign(p,v.vehicle,v.seat);
    const yaw=game.camYaw,pitch=game.camPitch;if(p!==local){game.camYaw=v.yaw;game.camPitch=0;}p.syncMesh(p.walking,.05);game.camYaw=yaw;game.camPitch=pitch;
   }else{p.yaw=v.yaw;p.syncMesh(false,.05);}
@@ -117,12 +119,12 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
     const action=net.input ||= {};
     if(body.jump===true)action.jump=true;if(body.interact===true)action.interact=true;if(body.pickup===true)action.pickup=true;if(body.pickaxe===true)action.pickaxe=true;
     if(['wall','ramp','floor','pyramid'].includes(body.build))action.build=body.build;
-    if(Number.isInteger(body.slot)&&body.slot>=0&&body.slot<5)action.slot=body.slot;
+    if(Number.isInteger(body.slot)&&body.slot>=0&&body.slot<2)action.slot=body.slot;
     return;
    }
    if(body.type!=='frame'||!Number.isFinite(body.yaw)||Math.abs(body.yaw)>1e9||!Number.isFinite(body.pitch))return;
    const prior=net.input||{};
-   net.input={w:body.w===true,a:body.a===true,s:body.s===true,d:body.d===true,fire:body.fire===true,crouch:body.crouch===true,sprint:body.sprint===true,inv:body.inv===true,brake:body.brake===true,camera:body.camera===true,vehicleCamera:body.vehicleCamera===true,scope:body.scope===true,jump:prior.jump||body.jump===true,interact:prior.interact||body.interact===true,pickup:prior.pickup||body.pickup===true,pickaxe:prior.pickaxe||body.pickaxe===true,build:['wall','ramp','floor','pyramid'].includes(body.build)?body.build:prior.build,slot:Number.isInteger(body.slot)&&body.slot>=0&&body.slot<5?body.slot:prior.slot};
+   net.input={w:body.w===true,a:body.a===true,s:body.s===true,d:body.d===true,fire:body.fire===true,crouch:body.crouch===true,sprint:body.sprint===true,inv:body.inv===true,brake:body.brake===true,camera:body.camera===true,vehicleCamera:body.vehicleCamera===true,scope:body.scope===true,jump:prior.jump||body.jump===true,interact:prior.interact||body.interact===true,pickup:prior.pickup||body.pickup===true,pickaxe:prior.pickaxe||body.pickaxe===true,build:['wall','ramp','floor','pyramid'].includes(body.build)?body.build:prior.build,slot:Number.isInteger(body.slot)&&body.slot>=0&&body.slot<2?body.slot:prior.slot};
    net.yaw=body.yaw;net.pitch=clamp(body.pitch,-1.15,1.3);net.lastInput=performance.now();
    if(Number.isSafeInteger(body.seq)&&body.seq>0)net.inputSeq=body.seq;
   }else if(role==='guest'&&packet.kind==='state'){

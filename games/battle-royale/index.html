@@ -19,7 +19,7 @@
     </div>
 
     <div id="sniperScope" class="hidden" aria-hidden="true"><svg class="sniperReticle" viewBox="0 0 400 400"><circle cx="200" cy="200" r="194" fill="none" stroke="#283238" stroke-width="10"/><circle cx="200" cy="200" r="187" fill="none" stroke="#77848a" stroke-width="1"/><g stroke="#101719" stroke-width="1.5" fill="none"><path d="M17 200H194M206 200H383M200 17V194M200 206V383"/><path d="M120 195V205M140 195V205M160 195V205M180 195V205M220 195V205M240 195V205M260 195V205M280 195V205M195 240H205M195 260H205M195 280H205M195 300H205"/></g><circle cx="200" cy="200" r="2" fill="#ec5656"/></svg><span class="sniperCaption">MIRA TELESCÓPICA</span></div>
-    <div id="eventCompass"></div><div id="eventInfo"></div><div id="eventSpectateBar" hidden><span id="eventSpectateName"></span><button id="eventSpectateNext">Próximo</button><button id="eventSpectateBack">Resultados</button></div><button id="eventTrainingExit" hidden>Encerrar treinamento</button><div id="zoneStatus"></div>
+    <div id="eventCompass" hidden></div><div id="eventInfo" hidden></div><div id="eventSpectateBar" hidden><span id="eventSpectateName"></span><button id="eventSpectateNext">Próximo</button><button id="eventSpectateBack">Resultados</button></div><button id="eventTrainingExit" hidden>Encerrar treinamento</button><div id="zoneStatus"></div>
     <div id="killsBox">◎ <span id="killsCount">0</span> Kills</div><div id="playersBox">👥 <span id="playersCount">4</span> vivos</div>
     <canvas id="minimap" width="150" height="150"></canvas>
     <div id="killfeed"></div>
@@ -131,7 +131,7 @@
         <h3 style="margin-top:14px">◉ Câmera</h3><label class="lobbyCamera">Perspectiva inicial <select id="lobbyCamera"><option value="third">Terceira pessoa</option><option value="first">Primeira pessoa</option></select></label><label class="volRow">Sensibilidade <input id="lobbySensitivity" type="range" min="25" max="200" value="100"><output id="lobbySensitivityValue">100%</output></label><p class="fixed">O atalho de câmera pode ser alterado nos controles.</p>
         <h3 style="margin-top:14px">🎮 Como jogar</h3>
         <p class="fixed">
-          Pule do avião e use WASD para alcançar o destino. Olhe à frente para estender o voo ou para baixo para mergulhar. Use a tecla de pulo para abrir o paraquedas e planar mais longe. Pressione F durante o paraquedas aberto para soltá-lo e pousar rapidamente.
+          Pule do avião e use WASD para alcançar o destino. Olhe à frente para estender o voo ou para baixo para mergulhar. Use a tecla de pulo para abrir o paraquedas e planar mais longe. Pressione F durante o paraquedas aberto para soltá-lo e pousar rapidamente. Contratos, marcação tática e granadas usam os atalhos configuráveis ao lado. Os kits de precisão são obtidos nos suprimentos e cofres. A patente é local, sem ranking online.
         </p>
         <h3 class="fixedControlsTitle">Inventário e equipamentos</h3>
         <div class="fixedControlsList">

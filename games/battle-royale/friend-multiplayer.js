@@ -171,10 +171,10 @@ window.JarvisFriendMultiplayer={connect(options){
   if(closed||packet.room!==room)return;const body=packet.body;
   if(role==='host'&&packet.kind==='input'&&body?.type==='hello'){
    settings.guestCharacter=Object.hasOwn(BATTLE_CHARACTERS,body.characterId)?body.characterId:'classic';engine.setRemoteCharacter(settings.guestCharacter);
-   send('state',{type:'setup',content:1,...settings});engine.receive(packet);return;
+   send('state',{type:'setup',content:2,...settings});engine.receive(packet);return;
   }
   if(role==='guest'&&packet.kind==='state'&&body?.type==='setup'){
-   if(engine||pending||body.content!==1||!Object.hasOwn(BATTLE_MAPS,body.mapId)||!Object.hasOwn(BATTLE_CHARACTERS,body.hostCharacter)||!Object.hasOwn(BATTLE_CHARACTERS,body.guestCharacter))return;
+   if(engine||pending||body.content!==2||!Object.hasOwn(BATTLE_MAPS,body.mapId)||!Object.hasOwn(BATTLE_CHARACTERS,body.hostCharacter)||!Object.hasOwn(BATTLE_CHARACTERS,body.guestCharacter))return;
    pending=true;Promise.resolve(body.mapId==='serra'?BattleAssets.prepareScenery():null).then(()=>{if(!closed)engine=connectBattleSession({...options,send,settings:body});}).catch(e=>{console.warn(e);options.onEnd?.('Não foi possível carregar o cenário da sala.');}).finally(()=>pending=false);return;
   }
   engine?.receive(packet);

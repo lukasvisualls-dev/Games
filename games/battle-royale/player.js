@@ -240,7 +240,7 @@ class Player {
     this.backpackLevel=0;
     this.slots = Array(BATTLE_BAG_CAPACITY[0]).fill(null);
     this.firstPerson=false;
-    this.vehicleId=-1;this.vehicleSeat=-1;
+    this.vehicleId=-1;this.vehicleSeat=-1;this.nCoinCollected=0;
     this.activeSlot = 0;
     this.fireCooldown = 0;
     this.swingT = 0;

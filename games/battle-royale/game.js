@@ -1068,7 +1068,7 @@ function updateHUD() {
       const slot = el.slots[i];
       slot.classList.toggle('active', i === p.activeSlot);
       if (w) {
-        slot.innerHTML = `<span class="slotNumber">${i+1}</span><span class="slotIcon">${itemArt(w)}</span><span class="slotName">${w.name}</span><span class="rar" style="color:${w.color}">${
+        slot.innerHTML = `<span class="slotNumber">${keyName(binds[i===0?"slot1":"slot2"])}</span><span class="slotIcon">${itemArt(w)}</span><span class="slotName">${w.name}</span><span class="rar" style="color:${w.color}">${
           w.kind === 'weapon' ? w.rarity.name : '×' + w.usesLeft
         }</span>`;
         slot.style.borderColor = w.color;

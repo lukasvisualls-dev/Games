@@ -57,8 +57,9 @@ BattleAssets.prepareAccess=s=>{
  }
  // Flood from real exterior cells, then through walkable contiguous floor.
  const outside=new Uint8Array(len),queue=[];
- for(let k=0;k<len;k++){const i=k%n,j=Math.floor(k/n);if((i===0||j===0||i===n-1||j===n-1)&&!Number.isFinite(floor[k])&&!s.walls[k].length){outside[k]=1;queue.push(k);}}
- for(let q=0;q<queue.length;q++)for(const k of adjacent(queue[q]))if(!outside[k]&&!Number.isFinite(floor[k])&&!s.walls[k].length){outside[k]=1;queue.push(k);}
+ const exterior=k=>!s.walls[k].some(([a,b])=>b+s.base>s.groundBase+.4&&a+s.base<s.groundBase+2.05)&&(!Number.isFinite(floor[k])||floor[k]>s.groundBase+2.15);
+ for(let k=0;k<len;k++){const i=k%n,j=Math.floor(k/n);if((i===0||j===0||i===n-1||j===n-1)&&exterior(k)){outside[k]=1;queue.push(k);}}
+ for(let q=0;q<queue.length;q++)for(const k of adjacent(queue[q]))if(!outside[k]&&exterior(k)){outside[k]=1;queue.push(k);}
  const reached=new Uint8Array(len),walk=[],entries=[];
  for(let k=0;k<len;k++)if(clear[k]){
   const i=k%n,j=Math.floor(k/n),border=i===0||j===0||i===n-1||j===n-1;
@@ -68,6 +69,8 @@ BattleAssets.prepareAccess=s=>{
   }
  }
  const step=Math.min(1.5,Math.max(.6,Math.hypot(w,d)*.65));
+ const directAccess=(k,dx,dz)=>{const y=floor[k];let i=k%n+dx,j=Math.floor(k/n)+dz,steps=0;while(i>=0&&i<n&&j>=0&&j<n){const q=at(i,j);if(s.walls[q].some(([a,b])=>b+s.base>y+.4&&a+s.base<y+2.05)||s.floors[q].some(v=>v+s.base>y+.6&&v+s.base<y+2.05))return false;i+=dx;j+=dz;steps++;}return steps*(dx?w:d)<=Math.max(15,Math.min(s.width,s.depth)*.3);};
+ if(!entries.length)for(let k=0;k<len;k++)if(clear[k]&&[[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dz])=>directAccess(k,dx,dz))){if(s.id!=='wreck'&&Math.abs(floor[k]-s.groundBase)>8)continue;reached[k]=1;walk.push(k);entries.push(k);}
  for(let q=0;q<walk.length;q++)for(const k of adjacent(walk[q]))if(clear[k]&&!reached[k]&&Math.abs(floor[k]-floor[walk[q]])<=step){reached[k]=1;walk.push(k);}
  const spacing=Math.max(4,Math.min(15,Math.min(s.width,s.depth)/7)),sites=[];
  // Pick spatially distributed interior floors, with headroom and free adjacent cells.
@@ -90,10 +93,12 @@ BattleAssets.prepareAccess=s=>{
   for(const seed of walk)if(covered[seed]&&!visited[seed]){
    const cells=[seed];visited[seed]=1;
    for(let q=0;q<cells.length;q++)for(const k of adjacent(cells[q]))if(covered[k]&&!visited[k]&&Math.abs(floor[k]-floor[cells[q]])<=.6){visited[k]=1;cells.push(k);}
+   if(cells.length<3||rooms.length>=48)continue;
    const cx=cells.reduce((sum,k)=>sum+xy(k).x,0)/cells.length,cz=cells.reduce((sum,k)=>sum+xy(k).z,0)/cells.length;
    cells.sort((a,b)=>Math.hypot(xy(a).x-cx,xy(a).z-cz)-Math.hypot(xy(b).x-cx,xy(b).z-cz));
    const k=cells[0],p=xy(k),y=floor[k];
    const ceiling=Math.min(...s.floors[k].map(v=>v+s.base).filter(v=>v>=y+2.15));
+   if(rooms.some(q=>!q.extra&&Math.hypot(q.x-p.x,q.z-p.z)<2.5))continue;
    rooms.push({...p,y,ceiling,scan:s.id,room:rooms.length,lootType:'weapon'});
    // Additional equipment in spacious rooms, on separate free floor cells.
    const extra=cells.find(i=>Math.hypot(xy(i).x-p.x,xy(i).z-p.z)>=2.5);
@@ -113,7 +118,7 @@ BattleAssets.prepareAccess=s=>{
    const ix=k%n,iz=Math.floor(k/n);
    for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
     let i=ix+dx,j=iz+dz,steps=0,valid=true;
-    while(i>=0&&i<n&&j>=0&&j<n){const q=at(i,j);if(!outside[q]){valid=false;break;}i+=dx;j+=dz;steps++;}
+    while(i>=0&&i<n&&j>=0&&j<n){const q=at(i,j);if(!outside[q]&&!directAccess(k,dx,dz)){valid=false;break;}i+=dx;j+=dz;steps++;}
     if(!valid)continue;
     const dist=Math.max(18,steps*(dx?w:d)+12,Math.abs(y-s.groundBase)*8);
     s.accessRamps.push({x:p.x,z:p.z,y,dx,dz,length:dist,half:Math.max(1.1,Math.min(4,(dx?d:w)*1.5))});break;

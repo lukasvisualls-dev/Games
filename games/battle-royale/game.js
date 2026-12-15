@@ -50,10 +50,10 @@ function applySpread(dir, spread) {
 function aimRaycast() {
   const f = forwardVec(game.camYaw, game.camPitch);
   const p = camera.position.clone();
-  const step = f.clone().multiplyScalar(0.6);
-  for (let i = 0; i < 420; i++) {
+  const step = f.clone().multiplyScalar(0.25);
+  for (let i = 0; i < 1008; i++) {
     p.add(step);
-    if (p.y <= (activeMapId==='serra'?arenaBaseHeight(p.x,p.z):terrainHeight(p.x,p.z)) || BattleAssets.solidAt(p.x,p.z,p.y)) return p;
+    if (p.y <= (activeMapId==='serra'?arenaGroundBase(p.x,p.z):terrainHeight(p.x,p.z)) || BattleAssets.solidAt(p.x,p.z,p.y)) return p;
     for (const st of game.build.structures) {
       if (st.hitTest(p.x, p.y, p.z)) return p;
     }
@@ -469,7 +469,7 @@ function updateProjectiles(dt) {
     p.life -= dt;
     let dead = p.life <= 0;
 
-    const steps = Math.max(1, Math.ceil((p.vel.length() * dt) / 1));
+    const steps = Math.max(1, Math.ceil((p.vel.length() * dt) / .25));
     const stepV = p.vel.clone().multiplyScalar(dt / steps);
 
     for (let s = 0; s < steps && !dead; s++) {
@@ -478,7 +478,7 @@ function updateProjectiles(dt) {
       const py = p.mesh.position.y;
       const pz = p.mesh.position.z;
 
-      if (Math.abs(px) > HALF_WORLD || Math.abs(pz) > HALF_WORLD || py <= (activeMapId==='serra'?arenaBaseHeight(px,pz):terrainHeight(px, pz)) || BattleAssets.solidAt(px,pz,py)) {
+      if (Math.abs(px) > HALF_WORLD || Math.abs(pz) > HALF_WORLD || py <= (activeMapId==='serra'?arenaGroundBase(px,pz):terrainHeight(px, pz)) || BattleAssets.solidAt(px,pz,py)) {
         spawnParticles(px, py, pz, 0x7a6a4a, 4, 4);
         dead = true;
         break;
@@ -760,8 +760,22 @@ function updateCamera() {
     .addScaledVector(right, 0.9)
     .add(new THREE.Vector3(0, 0.35, 0));
 
-  const minY = terrainHeight(camPos.x, camPos.z) + 0.4;
-  if (camPos.y < minY) camPos.y = minY;
+  // Keep the camera on the player's side of solid surfaces, not above every roof.
+  const cameraGround=(x,z)=>activeMapId==='serra'?arenaGroundBase(x,z):terrainHeight(x,z);
+  const obstruction=(v)=>{
+    if(v.y<cameraGround(v.x,v.z)+.18||BattleAssets.solidAt(v.x,v.z,v.y,.18))return true;
+    for(const a of game.worldColliders)if(v.y<=a.top+.14&&(!Number.isFinite(a.bottom)||v.y>=a.bottom-.14)&&circleRectOverlapXZ(v.x,v.z,.18,a))return true;
+    for(const s of game.build.structures)if(s.hitTest(v.x,v.y,v.z))return true;
+    return false;
+  };
+  const delta=camPos.clone().sub(target),length=delta.length(),steps=Math.max(1,Math.ceil(length/.16));
+  const probe=target.clone();
+  for(let i=1;i<=steps;i++){
+    probe.copy(target).addScaledVector(delta,i/steps);
+    if(obstruction(probe)){camPos.copy(target).addScaledVector(delta,Math.max(0,(i-2)/steps));break;}
+  }
+  const minY=cameraGround(camPos.x,camPos.z)+.18;
+  if(camPos.y<minY)camPos.y=minY;
 
   camera.position.copy(camPos);
   camera.lookAt(target.clone().addScaledVector(f, 10));

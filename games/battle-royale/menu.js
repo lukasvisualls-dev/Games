@@ -55,7 +55,7 @@
     if(!validBinding(act,code)){if(status)status.textContent='Tecla reservada ou incompatível. Escolha outra.';return;}
     const other=BIND_DEFS.find(d=>d.act!==act&&canonicalBind(binds[d.act])===canonicalBind(code));
     if(other){if(status)status.textContent='Tecla já usada em '+other.label+'. Escolha outra.';return;}
-    binds[act]=code;saveBinds();if(status)status.textContent='Controle atualizado.';
+    binds[act]=code;saveBinds();if(status)status.textContent='Controle atualizado e salvo neste dispositivo.';
   }
   function saveBinds() {
     localStorage.setItem('br3d_binds', JSON.stringify(binds));
@@ -82,6 +82,7 @@
     }
   }
   renderBinds();
+  document.querySelector('[data-lobby-panel="settings"] .lobbyConfirm')?.addEventListener('click',()=>{window.captureBind=null;saveBinds();renderBinds();});
   document.getElementById('resetBinds')?.addEventListener('click',()=>{window.captureBind=null;Object.assign(binds,defaultBinds);saveBinds();renderBinds();const status=document.getElementById('bindStatus');if(status)status.textContent='Controles padrão restaurados.';});
 
   // captura da próxima tecla / botão do mouse

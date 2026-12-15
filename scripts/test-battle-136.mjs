@@ -1,0 +1,162 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import http from 'node:http';
+import {chromium} from 'playwright';
+const root=path.resolve(process.argv[2]||'battle-package');
+const types={'.js':'text/javascript','.html':'text/html','.json':'application/json','.css':'text/css','.glb':'model/gltf-binary','.png':'image/png'};
+const server=http.createServer(async(req,res)=>{try{const u=new URL(req.url,'http://localhost');if(u.pathname.startsWith('/api/games/progress/')){res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({snapshot:null,ok:true}));return}const f=path.resolve(root,'.'+decodeURIComponent(u.pathname==='/'?'/index.html':u.pathname));if(!f.startsWith(root+path.sep))throw Error('path');const b=await fs.readFile(f);res.writeHead(200,{'Content-Type':types[path.extname(f)]||'application/octet-stream'});res.end(b)}catch{res.writeHead(404);res.end()}});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+let browser;const errors=[];
+try {
+ browser=await chromium.launch({headless:true,args:['--enable-unsafe-swiftshader','--disable-background-timer-throttling','--no-sandbox']});
+ const page=await browser.newPage({viewport:{width:1366,height:900}});
+ page.on('pageerror',e=>{errors.push(e.message);console.error('PAGE ERROR:',e.stack||e.message);});
+ page.on('console',m=>{if(m.type()==='error')console.error('BROWSER:',m.text());});
+ await page.goto('http://127.0.0.1:'+server.address().port);
+ await page.waitForFunction(()=>window.BattleAssets&&window.BattleMenu&&!document.querySelector('#playBtn').disabled,null,{timeout:120000});
+ await page.locator('.lobbyNav [data-lobby-tab="maps"]').click();
+ await page.locator('[data-map-id="serra"]').click();
+ await page.waitForFunction(()=>BattleAssets.scans.length===18&&!document.querySelector('#playBtn').disabled,null,{timeout:240000});
+ const checks=await page.evaluate(()=>{
+  selectBattleMap('serra');
+  return BattleAssets.scans.map(s=>{
+   const b=new THREE.Box3().setFromObject(s.root),anchor=Math.abs(s.floorAnchor+s.base-s.groundBase)<1e-5;
+   let floors=0,walls=0,support=0;
+   for(let i=0;i<s.floors.length;i++){
+    const x=s.x+((i%s.resolution+.5)/s.resolution-.5)*s.width,z=s.z+((Math.floor(i/s.resolution)+.5)/s.resolution-.5)*s.depth;
+    if(s.floors[i].length&&floors<20){const y=s.base+s.floors[i][0];if(!BattleAssets.solidAt(x,z,y))throw Error('Piso sem colisão: '+s.id);floors++;}
+    const w=s.walls[i].find(([a,b])=>b-a>1.5);
+    if(w&&walls<20){if(!BattleAssets.blockedAt(x,z,s.base+w[0],.12,1.5))throw Error('Parede sem colisão: '+s.id);walls++;}
+    if(support<20&&BattleAssets.supportAt(s,x,z)!==null)support++;
+   }
+   if(s.decorative&&(floors||walls))throw Error('Decoração sólida: '+s.id);
+   return {id:s.id,decorative:s.decorative,floors,walls,support,anchor,boundsFinite:[b.min.x,b.min.y,b.min.z,b.max.x,b.max.y,b.max.z].every(Number.isFinite)};
+  });
+ });
+ assert.equal(checks.filter(s=>!s.decorative).length,15);
+ for(const s of checks){assert(s.anchor&&s.boundsFinite,s.id);if(!s.decorative)assert(s.floors||s.walls,'Cenário sem colisões: '+s.id);}
+ console.log(JSON.stringify(checks));
+ await page.locator('.lobbyNav [data-lobby-tab="characters"]').click();
+ await page.locator('[data-character-id="classic"]').click();
+ await page.locator('.lobbyNav [data-lobby-tab="settings"]').click();
+ await page.locator('#lobbyCamera').selectOption('first');
+ assert.equal(await page.evaluate(()=>localStorage.getItem('br3d_camera')),'first');
+ await page.locator('#lobbyCamera').selectOption('third');
+ await page.locator('.lobbyNav [data-lobby-tab="home"]').click();
+ assert.equal(await page.locator('#lobbyMapName').textContent(),'Vale dos cenários');
+ assert.equal(await page.locator('#lobbyCharacterName').textContent(),'Explorador clássico');
+ await page.screenshot({path:'battle-1.3.6-lobby.png'});
+ await page.locator('#playBtn').click();
+ if(await page.locator('#menu').isVisible())throw Error(await page.locator('#assetStatus').textContent());
+ const orbit=await page.evaluate(()=>{
+  const previous=game.player.phase,flight={...game.flightView},yaw=game.camYaw,pitch=game.camPitch,heading=game.bus.group.rotation.y,route=game.bus.dir.clone();
+  game.player.phase='bus';
+  game.flightView={yaw:0,pitch:0};updateCamera();const a=camera.position.clone().sub(game.bus.group.position);
+  game.flightView.yaw=Math.PI/2;updateCamera();const b=camera.position.clone().sub(game.bus.group.position);
+  game.flightView.yaw=Math.PI*2;updateCamera();const c=camera.position.clone().sub(game.bus.group.position);
+  game.flightView.pitch=.6;updateCamera();const d=camera.position.clone().sub(game.bus.group.position);
+  const result={side:a.distanceTo(b)>10,full:a.distanceTo(c)<1e-6,vertical:d.y>c.y,route:game.bus.dir.equals(route)&&game.bus.group.rotation.y===heading,aim:game.camYaw===yaw&&game.camPitch===pitch};
+  game.flightView=flight;game.player.phase=previous;return result;
+ });
+ assert(Object.values(orbit).every(Boolean),JSON.stringify(orbit));
+ console.log('PASS: câmera orbital do avião',orbit);
+ const roster=await page.evaluate(()=>game.bots.map(b=>b.name));
+ assert.equal(roster.length,75);assert.equal(new Set(roster).size,75);assert(roster.every(n=>!/^bot\s*\d+$/i.test(n)&&n.length>1));
+ assert(roster.every((n,i)=>n.endsWith(' '+(i+1))&&!/^bot\b/i.test(n)));
+ const physics=await page.evaluate(()=>{
+  const p=game.player;p.phase='playing';
+  const s=BattleAssets.scans.find(x=>x.id==='city');
+  const i=s.walls.findIndex(w=>w.some(([lo,hi])=>hi-lo>2));
+  if(i<0)throw Error('No city wall');
+  const [lo]=s.walls[i].find(([lo,hi])=>hi-lo>2),x=s.x+((i%s.resolution+.5)/s.resolution-.5)*s.width,z=s.z+((Math.floor(i/s.resolution)+.5)/s.resolution-.5)*s.depth;
+  return {blocked:BattleAssets.blockedAt(x,z,s.base+lo,.5,2),solid:BattleAssets.solidAt(x,z,s.base+lo+1),bots:game.bots.length};
+ });
+ assert(physics.blocked&&physics.solid&&physics.bots===75);
+ const mobility=await page.evaluate(()=>{
+  const saved=BattleAssets.scans,colliders=game.worldColliders,structures=game.build.structures;
+  const checks=[];
+  try{
+   const mk=()=>({id:'test',x:0,z:0,width:8,depth:8,resolution:8,base:1000,terrainScan:false,floors:Array.from({length:64},()=>[3]),walls:Array.from({length:64},()=>[])});
+   const entity=(x,y,z)=>({pos:{x,y,z},radius:.25,height:2,vy:0,phase:'playing'});
+   const check=(condition,label)=>{if(!condition)throw Error(label);checks.push(label)};
+   game.worldColliders=[];game.build.structures=[];
+   let s=mk();BattleAssets.scans=[s];let p=entity(-2.5,1003,-.5);
+   resolveMovement3D(p,2,0,[]);check(Math.abs(p.pos.x+.5)<1e-6,'roof walk');
+   s.walls[36]=[[3,6]];p=entity(-1.5,1003,.5);resolveMovement3D(p,3,0,[]);check(p.pos.x<0,'wall blocks');
+   p=entity(.1,1003,.5);resolveMovement3D(p,-.8,0,[]);check(p.pos.x<-.5,'escape overlap');
+   s=mk();BattleAssets.scans=[s];for(let i=0;i<64;i++)s.floors[i]=[3+(i%8>=4?.4:0)];
+   p=entity(-.6,1003,.5);resolveMovement3D(p,1.4,0,[]);check(p.pos.x>.6&&Math.abs(p.pos.y-1003.4)<1e-6,'small step');
+   s.terrainScan=true;for(let i=0;i<64;i++)s.floors[i]=[3+(i%8)*.3];
+   p=entity(-2.5,BattleAssets.walkSurface(s,-2.5,.5,1004),.5);resolveMovement3D(p,2,0,[]);check(p.pos.x>-.6&&p.pos.y>1003.4,'smooth slope');
+   s=mk();BattleAssets.scans=[s];s.walls[36]=[[0,3]];p=entity(-1.2,1003,.5);resolveMovement3D(p,2.4,0,[]);check(p.pos.x>1,'roof above wall');
+  }finally{BattleAssets.scans=saved;game.worldColliders=colliders;game.build.structures=structures;}
+  return checks;
+ });
+ assert.equal(mobility.length,6);console.log('PASS: caminhada sobre cenários',mobility);
+ const results=[];
+ for(const map of ['serra','classic','tropical','islands']){
+  const result=await page.evaluate(map=>{
+   const check=(condition,label)=>{if(!condition)throw Error(map+': '+label)};
+   startMatch({mapId:map,characterId:'swat'});
+   const p=game.player;check(game.mapId===map,'mapa');check(game.vehicles.length===CITIES.length*2,'dois veículos por cidade');
+   check(game.nCoins.length===10,'dez moedas');
+   check(game.vehicles.every(v=>[v.width,v.height,v.length,v.group.position.y].every(Number.isFinite)&&game.worldColliders.includes(v.collider)),'veículos físicos');
+   check(game.vehicles.every((v,i)=>i%2===0||v.id!==game.vehicles[i-1].id),'modelos distintos por cidade');
+   check(game.bots.length===75,'75 bots');
+   p.phase='playing';game.frameColliders=game.worldColliders.slice();
+   check(p.slots.length===5,'inventário inicial');check(p.pickupItem(makeBackpack(2))&&p.slots.length===30,'mochila nível 2');
+   check(p.pickupItem(makeBackpack(3))&&p.slots.length===40,'mochila nível 3');
+   check(!p.pickupItem(makeBackpack(1))&&p.slots.length===40,'não rebaixar mochila');
+   const v=game.vehicles[0];p.pos.copy(v.group.position);check(BattleVehicles.interact(p),'entrar no veículo');check(p.vehicleId===v.index&&v.driver===p,'motorista');
+   check(BattleVehicles.drive(p,.016),'controle do veículo');
+   const pressV=(repeat=false)=>window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyV',key:'v',repeat,bubbles:true,cancelable:true}));
+   p.firstPerson=false;p.vehicleFirstPerson=false;pressV();check(p.vehicleFirstPerson&&!p.firstPerson,'V no veículo');
+   pressV(true);check(p.vehicleFirstPerson,'V não repete ao segurar');
+   check(BattleVehicles.leave(p,true)&&p.vehicleId===-1,'sair do veículo');
+   check(!p.firstPerson&&!p.vehicleFirstPerson,'restauração da câmera a pé');
+   check(!circleRectOverlapXZ(p.pos.x,p.pos.z,p.radius,v.collider),'fora da colisão do veículo após sair');
+   check(!BattleVehicles.current(p)&&v.driver!==p&&v.passenger!==p&&p.onGround&&p.height===2,'estado de caminhada restaurado');
+   const exit=p.pos.clone(),away=exit.clone().sub(v.group.position);away.y=0;away.normalize();
+   resolveMovement3D(p,away.x*.5,away.z*.5,game.frameColliders);
+   check(p.pos.distanceTo(exit)>.25,'andar imediatamente após desembarque');
+   pressV();check(p.firstPerson,'V primeira pessoa');pressV();check(!p.firstPerson,'V terceira pessoa');
+   let painted=0;v.model.traverse(o=>{if(o.isMesh){for(const m of Array.isArray(o.material)?o.material:[o.material])if(m.map?.image||m.vertexColors||m.color?.getHex()!==0xffffff)painted++;}});
+   check(painted>0,'materiais coloridos');
+   for(const c of game.nCoins){p.pos.set(c.x,c.y-.82,c.z);BattleCoins.collect(p);BattleCoins.collect(p);}
+   check(p.nCoinCollected===10&&BattleCoins.mask()===1023,'10 moedas únicas');
+   p.firstPerson=true;updateCamera();check(!p.mesh.visible,'primeira pessoa');p.firstPerson=false;updateCamera();
+   return {map,vehicles:game.vehicles.length,coins:p.nCoinCollected,slots:p.slots.length};
+  },map);
+  results.push(result);
+ }
+ console.log('PASS: mapas, veículos, inventário, câmera e moedas',JSON.stringify(results));
+ await page.screenshot({path:'battle-1.3.6-smoke.png'});
+ const animations=await page.evaluate(()=>{
+  const out=[];
+  for(const id of Object.keys(BATTLE_CHARACTERS)){
+   const c=buildImportedCharacter(id)||buildCharacter({shirt:0x3fa7ff,pants:0x2b3a52});
+   for(const [state,opt] of [['walk',{moving:true}],['run',{moving:true,running:true}],['crouch',{crouch:true}],['crouch-walk',{crouch:true,moving:true}],['jump',{grounded:false,vy:5}],['fall',{grounded:false,vy:-5}],['aim',{weapon:true}]]){
+    for(let i=0;i<24;i++)c.animate({...opt,phase:'playing',dt:1/60});
+    if(c.animationState!==state)throw Error(id+' '+state+' '+c.animationState);
+    c.group.traverse(o=>{if(!o.quaternion.toArray().every(Number.isFinite)||!o.position.toArray().every(Number.isFinite))throw Error('invalid pose '+id);});
+   }
+   out.push(id);disposeScene(c.group);
+  }
+  return out;
+ });
+ assert.equal(animations.length,6);console.log('PASS: sete estados em seis personagens',animations);
+ const report=await page.evaluate(()=>{
+  const p=game.player;p.matchStats=BattleResults.fresh();p.alive=true;
+  const e=game.bots[0];e.alive=true;e.hp=50;e.shield=10;BattleResults.shot(p,3);
+  damageEntity(e,20,p,false,'fuzil',true);damageEntity(e,100,p,false,'fuzil',false);
+  const s=p.matchStats;if(s.damage!==60||s.kills!==1||s.hits!==2||s.heads!==1||s.shots!==3)throw Error(JSON.stringify(s));
+  game.victory=true;updateHUD();return {rank:document.getElementById('resultRank').textContent,summary:document.getElementById('resultContent').textContent};
+ });
+ assert(report.rank.startsWith('#1'));assert(report.summary.includes('60'));assert(report.summary.includes('67%'));
+ await page.locator('[data-result-tab="combat"]').click();assert((await page.locator('#resultContent').textContent()).includes('Fuzil'));
+ await page.locator('[data-result-tab="rewards"]').click();assert((await page.locator('#resultContent').textContent()).includes('10/10'));
+ await page.screenshot({path:'battle-1.3.6-result.png'});
+ assert.deepEqual(errors,[]);
+ console.log('PASS: 18 modelos carregados, 15 cenários com dados de colisão, 75 nomes únicos, início de partida.');
+}finally{await browser?.close();await new Promise(r=>server.close(r));}

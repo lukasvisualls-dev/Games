@@ -295,7 +295,6 @@ function startMatch(options={}) {
     scene,
     camYaw: 0,
     camPitch: -0.1,
-    firstPerson: false,
     build: null,
     zone: null,
     player: null,
@@ -323,6 +322,7 @@ function startMatch(options={}) {
   game.harvestables = world.harvestables;
   game.zone = new Zone(scene);
   game.build = new BuildSystem(scene);
+  game.vehicles=BattleVehicles.spawnAll(game);
 
   game.bus = makeBus(scene);
   game.player = new Player(scene, game.bus.group.position.x, game.bus.group.position.y - 3.2, game.bus.group.position.z,options.characterId||preferences.characterId);
@@ -664,6 +664,9 @@ function updateInteraction() {
     return;
   }
 
+  if(BattleVehicles.current(p)||BattleVehicles.nearby(p)){
+    if(input.interactQueued)BattleVehicles.interact(p);input.interactQueued=false;return;
+  }
   let bestD = 3;
   for (const c of game.chests) {
     if (c.opened) continue;
@@ -744,8 +747,9 @@ document.getElementById('invClose').addEventListener('click',()=>{if(invOpen)tog
 // ---------- câmera em 3ª pessoa ----------
 function updateCamera() {
   const p = game.player;
+  const vehicle=BattleVehicles.current(p),localView=!p.friendRemote;
   const camH = p.crouching && p.phase === 'playing' ? 1.2 : 1.55;
-  const target = new THREE.Vector3(p.pos.x, p.pos.y + camH, p.pos.z);
+  const target = vehicle?vehicle.group.position.clone().add(new THREE.Vector3(0,vehicle.height+.3,0)):new THREE.Vector3(p.pos.x, p.pos.y + camH, p.pos.z);
   const f = forwardVec(game.camYaw, game.camPitch);
   const right = new THREE.Vector3().crossVectors(f, UP).normalize();
   if(p.phase==='bus'){
@@ -754,11 +758,13 @@ function updateCamera() {
     camera.lookAt(center);p.mesh.visible=false;return;
   }
   if(p.phase==='playing'&&p.firstPerson){
-    p.mesh.visible=false;camera.position.copy(target);camera.lookAt(target.clone().addScaledVector(f,10));return;
+    if(localView)p.mesh.visible=false;
+    if(vehicle)target.copy(vehicle.group.localToWorld(new THREE.Vector3(0,vehicle.height*.79,vehicle.length*.31)));
+    camera.position.copy(target);camera.lookAt(target.clone().addScaledVector(f,10));return;
   }
   p.mesh.visible=p.alive;
 
-  const dist = p.phase === 'playing' ? 5.2 : 8;
+  const dist = vehicle?Math.max(6,vehicle.length*1.65):p.phase === 'playing' ? 5.2 : 8;
   const camPos = target
     .clone()
     .addScaledVector(f, -dist)
@@ -769,7 +775,7 @@ function updateCamera() {
   const cameraGround=(x,z)=>activeMapId==='serra'?arenaGroundBase(x,z):terrainHeight(x,z);
   const obstruction=(v)=>{
     if(v.y<cameraGround(v.x,v.z)+.18||BattleAssets.solidAt(v.x,v.z,v.y,.18))return true;
-    for(const a of game.worldColliders)if(v.y<=a.top+.14&&(!Number.isFinite(a.bottom)||v.y>=a.bottom-.14)&&circleRectOverlapXZ(v.x,v.z,.18,a))return true;
+    for(const a of game.worldColliders)if(a.vehicleId!==p.vehicleId&&v.y<=a.top+.14&&(!Number.isFinite(a.bottom)||v.y>=a.bottom-.14)&&circleRectOverlapXZ(v.x,v.z,.18,a))return true;
     for(const s of game.build.structures)if(s.hitTest(v.x,v.y,v.z))return true;
     return false;
   };
@@ -782,14 +788,14 @@ function updateCamera() {
   const minY=cameraGround(camPos.x,camPos.z)+.18;
   if(camPos.y<minY)camPos.y=minY;
 
-  if(p.phase==='playing'&&camPos.distanceTo(target)<1.35){p.mesh.visible=false;camPos.copy(target);}else p.mesh.visible=p.alive;
+  if(p.phase==='playing'&&camPos.distanceTo(target)<1.35){if(localView)p.mesh.visible=false;camPos.copy(target);}else p.mesh.visible=p.alive;
   camera.position.copy(camPos);
   camera.lookAt(target.clone().addScaledVector(f, 10));
 }
 
 // ---------- atualização ----------
 function update(dt, t) {
-  if(friendBattle?.role==='guest'){friendBattle.guestStep(dt,t);return;}
+  if(friendBattle?.role==='guest'){friendBattle.guestStep(dt,t);const p=game.player;AudioSys.setAmbience({wind:.1,storm:p.alive&&p.phase==='playing'&&!game.zone.contains(p.pos.x,p.pos.z),bus:p.phase==='bus',calm:p.phase==='playing',vehicle:BattleVehicles.current(p)?.speed??null});return;}
   game.frameColliders = game.worldColliders.concat(
     game.build.structures.filter((s) => s.kind === 'wall').map((s) => s.aabb)
   );
@@ -835,6 +841,7 @@ function update(dt, t) {
     wind: inAir ? 0.45 : 0.1,
     storm: p.alive && p.phase === 'playing' && !game.zone.contains(p.pos.x, p.pos.z),
     bus: p.phase === 'bus',
+    vehicle: BattleVehicles.current(p)?.speed ?? null,
     calm: p.phase === 'playing' && game.zone.contains(p.pos.x, p.pos.z),
   });
 }
@@ -924,7 +931,9 @@ function updateHUD() {
     }
   }
 
-  if (game.interactTarget && p.phase === 'playing') {
+  const vehiclePrompt=p.phase==='playing'&&p.alive?BattleVehicles.prompt(p):null;
+  if(vehiclePrompt){el.interactPrompt.classList.remove('hidden');el.interactPrompt.textContent=vehiclePrompt;}
+  else if (game.interactTarget && p.phase === 'playing') {
     const t = game.interactTarget;
     el.interactPrompt.classList.remove('hidden');
     el.interactPrompt.textContent =

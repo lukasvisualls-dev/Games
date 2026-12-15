@@ -71,7 +71,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
   // Respond on this render frame, without waiting for the round trip.
   const before=local.pos.clone(),phase=local.phase,vehicle=local.vehicleId;
   if(input.jumpQueued||input.interactQueued||input.pickupQueued||input.pickaxeQueued||input.buildQueued||input.slotQueued>=0)send('input',{type:'action',jump:input.jumpQueued,interact:input.interactQueued,pickup:input.pickupQueued,build:input.buildQueued,slot:input.slotQueued,pickaxe:input.pickaxeQueued});
-  game.frameColliders=game.worldColliders.concat(game.build.structures.filter(s=>s.kind==='wall').map(s=>s.aabb));
+  game.frameColliders=frameCollisionList(game.worldColliders,game.build.structures);
   local.update(Math.min(dt,.05),true);
   history.push({seq:++inputSeq,at:performance.now(),delta:local.pos.clone().sub(before),phase,vehicle});
   history=history.filter(h=>performance.now()-h.at<=300).slice(-60);

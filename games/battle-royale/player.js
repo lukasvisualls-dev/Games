@@ -334,7 +334,12 @@ class Player {
   inventoryAction(action){
     if(!this.alive||this.phase!=='playing'||!action||!Number.isInteger(action.from)||action.from<0||action.from>=this.slots.length)return false;
     const from=action.from;
-    if(action.kind==='equipArmor'){
+    if(action.kind==='attach'){
+      const part=this.slots[from],to=action.to,w=this.slots[to],bit=attachmentBit(part?.id);
+      if(part?.kind!=='attachment'||!Number.isInteger(to)||to<0||to>1||w?.kind!=='weapon'||!bit||w.attachments&bit)return false;
+      if(bit===2&&['revolver','escopeta'].includes(w.typeId))return false;
+      w.attachments|=bit;this.slots[from]=null;this.refreshHeld();return true;
+    }else if(action.kind==='equipArmor'){
       const item=this.slots[from];if(!item||!['helmet','vest'].includes(item.kind))return false;
       const old=this.armor[item.kind];this.armor[item.kind]=item;this.slots[from]=old;this.refreshArmor();return true;
     }else if(action.kind==='useHeal'){
@@ -515,6 +520,7 @@ class Player {
 
     // ---------- clique esquerdo: atirar / picaretar / curar ----------
     this.fireCooldown -= dt;
+    for(const w of this.slots)if(w?.kind==='weapon'&&w.reload>0){w.reload=Math.max(0,w.reload-dt);if(w.reload===0)w.ammo=magazineSize(w);}
     if (this.swingT > 0) this.swingT -= dt;
 
     if (input.mouseDown && !invOpen && !this.healing) {
@@ -527,8 +533,9 @@ class Player {
           doPickaxeHit(this);
         }
       } else if (it.kind === 'weapon') {
-        if (this.fireCooldown <= 0) {
-          this.fireCooldown = it.fireRate;
+        if(it.ammo<=0&&!it.reload)it.reload=1.3;
+        if (this.fireCooldown <= 0 && it.ammo>0 && !it.reload) {
+          it.ammo--;this.fireCooldown = it.fireRate;
           const aimPoint = aimRaycast(); // ponto exato sob a mira
           const muzzle = this.pos.clone().add(new THREE.Vector3(fx * 0.7, 1.4, fz * 0.7));
           const dir = aimPoint.sub(muzzle).normalize();

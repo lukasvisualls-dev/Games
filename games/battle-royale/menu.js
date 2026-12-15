@@ -11,6 +11,7 @@
   const BIND_DEFS = [
     { act: 'jump',    label: '🦘 Pular' },
     { act: 'crouch',  label: '🧎 Agachar' },
+    { act: 'sprint', label:'🏃 Correr' },
     { act: 'wall',    label: '🧱 Parede' },
     { act: 'ramp',    label: '📐 Rampa' },
     { act: 'floor',   label: '⬜ Chão/Piso' },
@@ -24,7 +25,7 @@
   // carrega configurações salvas
   try {
     const saved = JSON.parse(localStorage.getItem('br3d_binds') || 'null');
-    if (saved) Object.assign(binds, saved);
+    if (saved) {Object.assign(binds,saved);if(!saved.sprint&&saved.crouch==='ShiftLeft')binds.crouch='ControlLeft';if(binds.crouch===binds.sprint)binds.crouch='ControlLeft';}
   } catch (e) { /* ignora config corrompida */ }
   let vol = parseFloat(localStorage.getItem('br3d_vol'));
   if (isNaN(vol)) vol = 0.7;

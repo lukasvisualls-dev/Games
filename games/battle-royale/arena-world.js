@@ -56,7 +56,7 @@ function buildArenaWorld(scene){
    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));g.computeVertexNormals();scene.add(new THREE.Mesh(g,mat));
   }
  }
- for(const {a,b}of MAP_ROADS){roadStrip(a,b);roads.push({a:{x:a.x,z:a.z},b:{x:b.x,z:b.z}});}
+ for(const {a,b,half,approach,scenery}of MAP_ROADS){roadStrip(a,b,half??5,!approach);roads.push({a:{x:a.x,z:a.z},b:{x:b.x,z:b.z},scenery:scenery||null});}
  function house(x,z,variant){
   const w=10+(variant%5)*.95,d=11+(Math.floor(variant/5)%5)*.9,h=4.0+(variant%3)*.4,y=arenaHeight(x,z),color=[0xc8b5a0,0xb38b74,0x9caeac,0xe0cda5,0x9ba6b4][variant%5],parts=[],walls=[];
   const bottom=Math.min(y-.12,...[-1,0,1].flatMap(a=>[-1,0,1].map(b=>arenaMeshHeight(x+a*w/2,z+b*d/2))));

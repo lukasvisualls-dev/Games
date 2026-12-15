@@ -80,7 +80,7 @@ const binds = {
   pyramid: 'KeyC',
   pickaxe: 'KeyG',  // sacar a picareta
   map: 'KeyM',      // abrir o mapa grande
-  pickup:'KeyF',interact:'KeyE',inventory:'Tab',slot1:'Digit1',slot2:'Digit2',heal:'Digit0',shield:'Digit9',camera:'KeyV',contract:'KeyJ',ping:'KeyB',grenadeCycle:'KeyU',grenade:'KeyT',
+  pickup:'KeyF',interact:'KeyE',inventory:'Tab',slot1:'Digit1',slot2:'Digit2',heal:'Digit0',shield:'Digit9',camera:'KeyV',contract:'KeyJ',ping:'KeyB',grenadeCycle:'KeyU',grenade:'KeyT',reload:'KeyX',
 };
 
 const defaultBinds=Object.freeze({...binds});
@@ -526,7 +526,7 @@ function fireWeapon(owner, muzzle, baseDir, weapon, spreadMult = 1) {
   const mult = pellets > 1 ? Math.max(spreadMult, 0.8) : spreadMult;
   for (let i = 0; i < pellets; i++) {
     const dir = baseDir.clone();
-    applySpread(dir, weapon.spread * mult*(owner instanceof Player&&owner.events?.optic?1-owner.events.optic*.12:1));
+    applySpread(dir, weapon.spread * mult*(weapon.attachments&1?.82:1)*(weapon.attachments&4?.85:1));
     spawnProjectile(owner, muzzle, dir, weapon);
   }
 }
@@ -791,7 +791,7 @@ function clearInventoryDrag(){_dragFrom=-1;_dragItem=null;_dragPlayer=null;el.in
 function outsideInventory(e){const b=el.inventory.getBoundingClientRect();return e.clientX>=0&&e.clientY>=0&&e.clientX<innerWidth&&e.clientY<innerHeight&&(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom);}
 document.addEventListener('dragover',e=>{if(invOpen&&_dragFrom>=0){e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect='move';}});
 document.addEventListener('drop',e=>{if(!invOpen||_dragFrom<0)return;e.preventDefault();const from=_dragFrom,valid=game?.player===_dragPlayer&&game.player.slots[from]===_dragItem&&outsideInventory(e);clearInventoryDrag();if(valid)applyInventoryAction({kind:'drop',from});});
-function inventorySignature(p){return JSON.stringify([p.backpackLevel,p.activeSlot,p.armor,p.slots.map(i=>i?[i.kind,i.name,i.usesLeft,i.durability]:null)]);}
+function inventorySignature(p){return JSON.stringify([p.backpackLevel,p.activeSlot,p.armor,p.slots.map(i=>i?[i.kind,i.name,i.usesLeft,i.durability,i.attachments]:null)]);}
 function applyInventoryAction(action){
  if(friendBattle?.role==='guest'){friendBattle.sendInventory(action);return;}
  if(game.player.inventoryAction(action))renderInventory();
@@ -811,7 +811,7 @@ function itemArt(it){
  else art='<rect x="57" y="7" width="46" height="38" rx="7" fill="#687b63" stroke="#a7baa3"/><rect x="65" y="27" width="30" height="12" rx="3" fill="#354a39"/>';
  return '<svg viewBox="0 0 160 48" aria-hidden="true">'+art+'</svg>';
 }
-function showItemMenu(e,i,it){const m=document.getElementById('invItemMenu');m.replaceChildren();const add=(label,action)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{m.hidden=true;if(game.player.slots[i]===it||friendBattle?.role==='guest')applyInventoryAction(action);};m.append(b);};if(it.kind==='heal')add('Usar',{kind:'useHeal',from:i});if(it.kind==='weapon'&&i>=2){add('Equipar no 1',{kind:'swap',from:i,to:0});add('Equipar no 2',{kind:'swap',from:i,to:1});}add('Descartar',{kind:'drop',from:i});m.hidden=false;m.style.left=Math.max(0,Math.min(e.clientX,innerWidth-m.offsetWidth-8))+'px';m.style.top=Math.max(0,Math.min(e.clientY,innerHeight-m.offsetHeight-8))+'px';}
+function showItemMenu(e,i,it){const m=document.getElementById('invItemMenu');m.replaceChildren();const add=(label,action)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{m.hidden=true;if(game.player.slots[i]===it||friendBattle?.role==='guest')applyInventoryAction(action);};m.append(b);};if(it.kind==='heal')add('Usar',{kind:'useHeal',from:i});if(it.kind==='attachment'){add('Instalar na arma 1',{kind:'attach',from:i,to:0});add('Instalar na arma 2',{kind:'attach',from:i,to:1});}if(it.kind==='weapon'&&i>=2){add('Equipar no 1',{kind:'swap',from:i,to:0});add('Equipar no 2',{kind:'swap',from:i,to:1});}add('Descartar',{kind:'drop',from:i});m.hidden=false;m.style.left=Math.max(0,Math.min(e.clientX,innerWidth-m.offsetWidth-8))+'px';m.style.top=Math.max(0,Math.min(e.clientY,innerHeight-m.offsetHeight-8))+'px';}
 let invPointer=null;
 function syncInventoryHover(){if(!invOpen||!invPointer)return;const cell=document.elementFromPoint(invPointer.x,invPointer.y)?.closest('#invSlots .invCell');for(const prev of el.invSlots.querySelectorAll('.item-hover'))if(prev!==cell)prev.classList.remove('item-hover');if(cell)cell.classList.add('item-hover');}
 function trackInventoryPointer(e){if(!invOpen)return;invPointer={x:e.clientX,y:e.clientY};syncInventoryHover();}
@@ -830,11 +830,11 @@ function renderInventory(){
   const tag=document.createElement('span');tag.textContent=i<2?'Arma '+(i+1):'Mochila '+(i-1);cell.append(tag);
   const icon=document.createElement('span');icon.className='invIcon';icon.innerHTML=itemArt(it);cell.append(icon);
   const label=document.createElement('b');label.textContent=it?.name||'Vazio';cell.append(label);
-  if(it){cell.style.borderColor=it.color;cell.title=it.name+(it.kind==='heal'?' ×'+it.usesLeft:'');}
+  if(it){cell.style.borderColor=it.color;cell.title=it.name+(it.kind==='heal'?' ×'+it.usesLeft:'');if(it.kind==='weapon'&&it.attachments){const a=document.createElement('small');a.textContent=[it.attachments&1?'Mira':'',it.attachments&2?'Pente+':'',it.attachments&4?'Empunhadura':''].filter(Boolean).join(' · ');cell.append(a);}}
   cell.addEventListener('dragstart',e=>{if(!it||!invOpen){e.preventDefault();return;} _dragFrom=i;_dragItem=it;_dragPlayer=p;el.inventory.classList.add('dragging-item');document.getElementById('invItemMenu').hidden=true;if(e.dataTransfer){e.dataTransfer.setData('text/plain',String(i));e.dataTransfer.effectAllowed='move';}});
   cell.addEventListener('dragend',clearInventoryDrag);
   cell.addEventListener('dragover',e=>e.preventDefault());
-  cell.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();const from=_dragFrom,valid=from>=0&&from!==i&&game?.player===_dragPlayer&&p.slots[from]===_dragItem;clearInventoryDrag();if(valid)applyInventoryAction({kind:'swap',from,to:i});});
+  cell.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();const from=_dragFrom,valid=from>=0&&from!==i&&game?.player===_dragPlayer&&p.slots[from]===_dragItem;clearInventoryDrag();if(valid)applyInventoryAction({kind:p.slots[from]?.kind==='attachment'&&i<2?'attach':'swap',from,to:i});});
   if(it?.kind==='heal'){
     const actions=document.createElement('div');actions.className='invHoverActions';
     for(const [label,kind] of [['Usar','useHeal'],['Descartar','drop']]){
@@ -848,7 +848,7 @@ function renderInventory(){
     cell.append(actions);cell.addEventListener('pointerenter',()=>cell.classList.add('item-hover'));cell.addEventListener('pointerleave',()=>cell.classList.remove('item-hover'));
   }
   cell.addEventListener('contextmenu',e=>{e.preventDefault();if(it)showItemMenu(e,i,it);});
-  cell.addEventListener('dblclick',()=>{if(!it)return;if(['helmet','vest'].includes(it.kind))applyInventoryAction({kind:'equipArmor',from:i});else if(it.kind==='heal')applyInventoryAction({kind:'useHeal',from:i});else if(i>=2){const empty=p.slots.slice(0,2).findIndex(s=>!s);applyInventoryAction({kind:'swap',from:i,to:empty>=0?empty:Math.max(0,p.activeSlot)});}});
+  cell.addEventListener('dblclick',()=>{if(!it)return;if(['helmet','vest'].includes(it.kind))applyInventoryAction({kind:'equipArmor',from:i});else if(it.kind==='heal')applyInventoryAction({kind:'useHeal',from:i});else if(it.kind==='attachment')applyInventoryAction({kind:'attach',from:i,to:Math.max(0,p.activeSlot)});else if(i>=2){const empty=p.slots.slice(0,2).findIndex(s=>!s);applyInventoryAction({kind:'swap',from:i,to:empty>=0?empty:Math.max(0,p.activeSlot)});}});
   (i<2?quick:el.invSlots).appendChild(cell);
  }
  for(const kind of ['helmet','vest']){

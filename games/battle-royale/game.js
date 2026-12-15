@@ -506,7 +506,7 @@ function spawnProjectile(owner, muzzle, dir, weapon) {
     mesh,
     vel: dir.clone().multiplyScalar(weapon.speed),
     damage: weapon.damage,
-    owner,weaponId:weapon.typeId,
+    owner,weaponId:weapon.typeId,origin:muzzle.clone(),
     life: weapon.life || 2,
   });
 }
@@ -557,7 +557,7 @@ function updateProjectiles(dt) {
 
       for (const a of game.worldColliders) {
         if (py <= a.top && (!Number.isFinite(a.bottom)||py>=a.bottom) && circleRectOverlapXZ(px, pz, 0.15, a)) {
-          spawnParticles(px, py, pz, 0x999999, 4, 4);
+          spawnParticles(px, py, pz, a.tree?0x92704b:0x999999, 4, 4);
           dead = true;
           break;
         }
@@ -568,7 +568,7 @@ function updateProjectiles(dt) {
         if (e === p.owner) continue;
         const dh = Math.hypot(e.pos.x - px, e.pos.z - pz);
         if (dh < e.radius + 0.25 && py >= e.pos.y && py <= e.pos.y + e.height) {
-          damageEntity(e, p.damage, p.owner,true,p.weaponId,py>=e.pos.y+e.height*.82);
+          damageEntity(e, p.damage, p.owner,true,p.weaponId,py>=e.pos.y+e.height*.82,p.origin);
           dead = true;
           break;
         }
@@ -606,7 +606,7 @@ function jarvisRecordBattle(won) {
   localStorage.setItem('br3d_stats', JSON.stringify(stats));
   jarvisShowBattleStats();
 }
-function damageEntity(ent, dmg, source, fx = true, weaponId='pickaxe', head=false) {
+function damageEntity(ent, dmg, source, fx = true, weaponId='pickaxe', head=false,origin=null) {
   if (!ent.alive) return;
   if(friendBattle?.humans.includes(ent)&&friendBattle.humans.includes(source))return;
   const before=Math.max(0,ent.hp)+Math.max(0,ent.shield||0);
@@ -627,6 +627,7 @@ function damageEntity(ent, dmg, source, fx = true, weaponId='pickaxe', head=fals
   }
   if (ent.hp <= 0) {
     ent.hp = 0;
+    BattleResults.elimination(ent,source,weaponId,origin);
     spawnParticles(ent.pos.x, ent.pos.y + 1, ent.pos.z, ent.colorHex || 0x3fa7ff, 20, 8);
     ent.die();if(ent.matchStats)ent.matchStats.placement=1+livingEntities().length;
     addKillfeed(
@@ -1010,6 +1011,7 @@ new ResizeObserver(positionPickupPrompt).observe(combatDock);window.addEventList
 let _lastHotbarKey = '';
 function updateHUD() {
   const p = game.player;
+  BattleResults.updateNotice(p);
   if(bigMapOpen&&(game.victory||!p.alive)){bigMapOpen=false;el.bigMap.classList.add('hidden');}
   if(invOpen&&_dragFrom<0&&_invSignature!==inventorySignature(p))renderInventory();
   if(invOpen)syncInventoryHover();
@@ -1171,11 +1173,12 @@ function drawMapOn(mm, S) {
     mm.arc(toMap(b.pos.x), toMap(b.pos.z), 3 * k, 0, Math.PI * 2);
     mm.fill();
   }
-  if (game.player.alive) {
-    mm.fillStyle = '#fff';
-    mm.beginPath();
-    mm.arc(toMap(game.player.pos.x), toMap(game.player.pos.z), 4 * k, 0, Math.PI * 2);
-    mm.fill();
+  const player=game.player;
+  const pos=player.phase==='bus'?game.bus.group.position:player.pos;
+  const dest=BattleTacticalMap.waypoint;
+  if(dest){mm.save();mm.strokeStyle='#ffe17a';mm.lineWidth=1.3*k;mm.setLineDash([3*k,3*k]);mm.beginPath();mm.moveTo(toMap(pos.x),toMap(pos.z));mm.lineTo(toMap(dest.x),toMap(dest.z));mm.stroke();mm.setLineDash([]);mm.fillStyle='#ffe17a';mm.beginPath();mm.arc(toMap(dest.x),toMap(dest.z),3*k,0,Math.PI*2);mm.fill();mm.restore();}
+  if(player.alive){const x=toMap(pos.x),y=toMap(pos.z);const vehicle=game.vehicles?.[player.vehicleId];const yaw=player.phase==='bus'?game.bus.group.rotation.y:vehicle?vehicle.yaw:game.camYaw;
+    mm.save();mm.translate(x,y);mm.rotate(Math.PI-yaw);mm.beginPath();mm.arc(0,0,8*k,0,Math.PI*2);mm.strokeStyle='#75f4ff';mm.lineWidth=1.2*k;mm.stroke();mm.beginPath();mm.moveTo(0,-7*k);mm.lineTo(5*k,5*k);mm.lineTo(0,2*k);mm.lineTo(-5*k,5*k);mm.closePath();mm.fillStyle='#ffffff';mm.fill();mm.strokeStyle='#092c38';mm.stroke();mm.restore();
   }
 }
 

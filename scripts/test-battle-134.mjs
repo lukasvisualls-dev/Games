@@ -46,7 +46,7 @@ try {
  await page.locator('.lobbyNav [data-lobby-tab="home"]').click();
  assert.equal(await page.locator('#lobbyMapName').textContent(),'Vale dos cenários');
  assert.equal(await page.locator('#lobbyCharacterName').textContent(),'Explorador clássico');
- await page.screenshot({path:'battle-1.3.3-lobby.png'});
+ await page.screenshot({path:'battle-1.3.4-lobby.png'});
  await page.locator('#playBtn').click();
  if(await page.locator('#menu').isVisible())throw Error(await page.locator('#assetStatus').textContent());
  const orbit=await page.evaluate(()=>{
@@ -110,7 +110,14 @@ try {
    check(!p.pickupItem(makeBackpack(1))&&p.slots.length===40,'não rebaixar mochila');
    const v=game.vehicles[0];p.pos.copy(v.group.position);check(BattleVehicles.interact(p),'entrar no veículo');check(p.vehicleId===v.index&&v.driver===p,'motorista');
    check(BattleVehicles.drive(p,.016),'controle do veículo');
+   const pressV=(repeat=false)=>window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyV',key:'v',repeat,bubbles:true,cancelable:true}));
+   p.firstPerson=false;p.vehicleFirstPerson=false;pressV();check(p.vehicleFirstPerson&&!p.firstPerson,'V no veículo');
+   pressV(true);check(p.vehicleFirstPerson,'V não repete ao segurar');
    check(BattleVehicles.leave(p,true)&&p.vehicleId===-1,'sair do veículo');
+   check(!p.firstPerson&&!p.vehicleFirstPerson,'restauração da câmera a pé');
+   pressV();check(p.firstPerson,'V primeira pessoa');pressV();check(!p.firstPerson,'V terceira pessoa');
+   let painted=0;v.model.traverse(o=>{if(o.isMesh){for(const m of Array.isArray(o.material)?o.material:[o.material])if(m.map?.image||m.vertexColors||m.color?.getHex()!==0xffffff)painted++;}});
+   check(painted>0,'materiais coloridos');
    for(const c of game.nCoins){p.pos.set(c.x,c.y-.82,c.z);BattleCoins.collect(p);BattleCoins.collect(p);}
    check(p.nCoinCollected===10&&BattleCoins.mask()===1023,'10 moedas únicas');
    p.firstPerson=true;updateCamera();check(!p.mesh.visible,'primeira pessoa');p.firstPerson=false;updateCamera();
@@ -119,7 +126,7 @@ try {
   results.push(result);
  }
  console.log('PASS: mapas, veículos, inventário, câmera e moedas',JSON.stringify(results));
- await page.screenshot({path:'battle-1.3.3-smoke.png'});
+ await page.screenshot({path:'battle-1.3.4-smoke.png'});
  assert.deepEqual(errors,[]);
  console.log('PASS: 18 modelos carregados, 15 cenários com dados de colisão, 75 nomes únicos, início de partida.');
 }finally{await browser?.close();await new Promise(r=>server.close(r));}

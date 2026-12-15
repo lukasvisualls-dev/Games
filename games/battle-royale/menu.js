@@ -111,8 +111,17 @@
     AudioSys.init();
     AudioSys.setVolume(parseFloat(localStorage.getItem('br3d_vol')) || 0.7);
     AudioSys.stopLobbyMusic();
-    menuEl.classList.add('hidden');
-    window.startMatch(battlePreferences());
+    try {
+      window.startMatch(battlePreferences());
+      if(!game?.player||game.bots.length!==BATTLE_BOTS)throw Error('Partida não inicializada por completo');
+      menuEl.classList.add('hidden');
+    }catch(error){
+      console.error('[Battle] Falha ao iniciar partida:',error);
+      if(game){disposeScene(game.scene);game=null;}
+      menuEl.classList.remove('hidden');
+      document.getElementById('assetStatus').textContent='Falha ao iniciar: '+error.message;
+      AudioSys.startLobbyMusic();return;
+    }
     canvas.tabIndex = 0; canvas.focus();
     try { canvas.requestPointerLock()?.catch(() => {}); } catch {}
   });

@@ -95,10 +95,10 @@ const input = {
 let invOpen = false;
 let bigMapOpen = false;
 let scopeHeld=false,scopeItem=null;
-function sniperEligible(p=game?.player){return !!(p?.alive&&p.phase==='playing'&&p.weapon?.typeId==='sniper'&&!game.victory&&!invOpen&&!bigMapOpen&&!BattleVehicles.current(p));}
+function sniperEligible(p=game?.player){return !!(p?.alive&&p.phase==='playing'&&p.weapon?.typeId==='sniper'&&!game.victory&&!invOpen&&(p.friendRemote||!bigMapOpen)&&!BattleVehicles.current(p));}
 function sniperAiming(){const p=game?.player;return sniperEligible(p)&&(p.friendRemote?!!input.remoteScope:scopeHeld&&p.weapon===scopeItem);}
 function releaseSniper(){scopeHeld=false;scopeItem=null;}
-function renderSniper(dt){if(!sniperEligible()||game.player.weapon!==scopeItem)releaseSniper();const active=sniperAiming();const fov=active?27:75;camera.fov+=(fov-camera.fov)*(1-Math.exp(-dt*22));if(Math.abs(fov-camera.fov)<.05)camera.fov=fov;camera.updateProjectionMatrix();document.getElementById('sniperScope').classList.toggle('hidden',!active);document.getElementById('hud').classList.toggle('sniperAiming',active);}
+function renderSniper(dt){if(!sniperEligible()||game.player.weapon!==scopeItem)releaseSniper();const active=sniperAiming();const fov=active?27:75;if(camera.fov!==fov){camera.fov+=(fov-camera.fov)*(1-Math.exp(-dt*22));if(Math.abs(fov-camera.fov)<.05)camera.fov=fov;camera.updateProjectionMatrix();}document.getElementById('sniperScope').classList.toggle('hidden',!active);document.getElementById('hud').classList.toggle('sniperAiming',active);}
 
 function heldBind(action){const code=binds[action];return !!(input.keys[code]||(code==='ShiftLeft'&&input.keys.ShiftRight)||(code==='ControlLeft'&&input.keys.ControlRight));}
 function handleBindPress(code) {

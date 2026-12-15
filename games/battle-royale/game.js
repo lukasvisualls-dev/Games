@@ -95,7 +95,7 @@ let invOpen = false;
 let bigMapOpen = false;
 
 function handleBindPress(code) {
-  if (code === 'KeyV' && game?.player?.phase === 'playing' && !invOpen) game.firstPerson=!game.firstPerson;
+  if (code === 'KeyV' && game?.player?.phase === 'playing' && !invOpen) game.player.firstPerson=!game.player.firstPerson;
   if (code === binds.jump) input.jumpQueued = true;
   if (code === binds.wall) input.buildQueued = 'wall';
   if (code === binds.ramp) input.buildQueued = 'ramp';
@@ -687,8 +687,7 @@ function updateInteraction() {
       t.obj.open(game);
       spawnParticles(t.obj.x, terrainHeight(t.obj.x, t.obj.z) + 1, t.obj.z, 0xffd94a, 12, 5);
       AudioSys.play('chest');
-    } else {
-      p.pickupItem(t.obj.item);
+    } else if(p.pickupItem(t.obj.item)!==false) {
       t.obj.remove(game.scene);
       game.pickups.splice(game.pickups.indexOf(t.obj), 1);
       AudioSys.play('pickup');
@@ -712,41 +711,35 @@ function toggleInventory() {
   }
 }
 
-let _dragFrom = -1;
-function renderInventory() {
-  el.invSlots.innerHTML = '';
-  const p = game.player;
-  for (let i = 0; i < 5; i++) {
-    const it = p.slots[i];
-    const cell = document.createElement('div');
-    cell.className = 'invCell' + (i === p.activeSlot ? ' active' : '');
-    cell.draggable = true;
-    cell.dataset.idx = i;
-    if (it) {
-      cell.style.borderColor = it.color;
-      cell.innerHTML = `<span class="invIcon">${it.icon || '❔'}</span><b>${it.name}</b><span style="color:${it.color}">${
-        it.kind === 'weapon' ? it.rarity.name : '×' + it.usesLeft
-      }</span>`;
-    } else {
-      cell.innerHTML = `<b>—</b><span>vazio</span>`;
-    }
-    cell.addEventListener('dragstart', () => { _dragFrom = i; });
-    cell.addEventListener('dragover', (e) => e.preventDefault());
-    cell.addEventListener('drop', (e) => {
-      e.preventDefault();
-      const to = i;
-      if (_dragFrom >= 0 && _dragFrom !== to) {
-        const tmp = p.slots[_dragFrom];
-        p.slots[_dragFrom] = p.slots[to];
-        p.slots[to] = tmp;
-        p.refreshHeld();
-        renderInventory();
-      }
-      _dragFrom = -1;
-    });
-    el.invSlots.appendChild(cell);
-  }
+let _dragFrom=-1,_invSignature='';
+function inventorySignature(p){return JSON.stringify([p.backpackLevel,p.activeSlot,p.slots.map(i=>i?[i.kind,i.name,i.usesLeft]:null)]);}
+function applyInventoryAction(action){
+ if(friendBattle?.role==='guest'){friendBattle.sendInventory(action);return;}
+ if(game.player.inventoryAction(action))renderInventory();
 }
+function renderInventory(){
+ const p=game.player;_invSignature=inventorySignature(p);el.invSlots.replaceChildren();
+ const count=p.slots.filter(Boolean).length,bag=document.getElementById('bagInfo');
+ bag.querySelector('strong').textContent=p.backpackLevel?'Mochila nível '+p.backpackLevel:'Sem mochila';
+ bag.querySelector('small').textContent=count+' / '+p.slots.length+' espaços utilizados';
+ const meter=bag.querySelector('progress');meter.max=p.slots.length;meter.value=count;
+ for(let i=0;i<p.slots.length;i++){
+  const it=p.slots[i],cell=document.createElement('div');
+  cell.className='invCell'+(i===p.activeSlot?' active':'');cell.dataset.idx=i;cell.dataset.quick=String(i<5);cell.draggable=!!it;
+  const tag=document.createElement('span');tag.textContent=i<5?'Acesso '+(i+1):'Mochila '+(i-4);cell.append(tag);
+  const icon=document.createElement('span');icon.className='invIcon';icon.textContent=it?.icon||'—';cell.append(icon);
+  const label=document.createElement('b');label.textContent=it?.name||'Vazio';cell.append(label);
+  if(it){cell.style.borderColor=it.color;cell.title=it.name+(it.kind==='heal'?' ×'+it.usesLeft:'');}
+  cell.addEventListener('dragstart',()=>{_dragFrom=i;});
+  cell.addEventListener('dragend',()=>{_dragFrom=-1;});
+  cell.addEventListener('dragover',e=>e.preventDefault());
+  cell.addEventListener('drop',e=>{e.preventDefault();if(_dragFrom>=0&&_dragFrom!==i)applyInventoryAction({kind:'swap',from:_dragFrom,to:i});_dragFrom=-1;});
+  cell.addEventListener('contextmenu',e=>{e.preventDefault();if(it)applyInventoryAction({kind:'drop',from:i});});
+  cell.addEventListener('dblclick',()=>{if(i>=5&&it){const empty=p.slots.slice(0,5).findIndex(s=>!s);applyInventoryAction({kind:'swap',from:i,to:empty>=0?empty:Math.max(0,p.activeSlot)});}});
+  el.invSlots.appendChild(cell);
+ }
+}
+document.getElementById('invClose').addEventListener('click',()=>{if(invOpen)toggleInventory();});
 
 // ---------- câmera em 3ª pessoa ----------
 function updateCamera() {
@@ -760,7 +753,7 @@ function updateCamera() {
     camera.position.copy(center).add(new THREE.Vector3(-Math.sin(heading)*23+Math.cos(heading)*16,10,-Math.cos(heading)*23-Math.sin(heading)*16));
     camera.lookAt(center);p.mesh.visible=false;return;
   }
-  if(p.phase==='playing'&&game.firstPerson){
+  if(p.phase==='playing'&&p.firstPerson){
     p.mesh.visible=false;camera.position.copy(target);camera.lookAt(target.clone().addScaledVector(f,10));return;
   }
   p.mesh.visible=p.alive;
@@ -858,6 +851,7 @@ function setOverlay(title, sub, cls) {
 let _lastHotbarKey = '';
 function updateHUD() {
   const p = game.player;
+  if(invOpen&&_dragFrom<0&&_invSignature!==inventorySignature(p))renderInventory();
 
   const frac = clamp(p.hp / p.maxHp, 0, 1);
   el.healthFill.style.width = `${frac * 100}%`;
@@ -874,7 +868,7 @@ function updateHUD() {
   el.matMetal.textContent = game.materials.metal;
 
   el.zoneStatus.textContent =
-    p.phase === 'playing' || !p.alive ? game.zone.statusText() : '🚌 A caminho da ilha...';
+    p.phase === 'playing' || !p.alive ? game.zone.statusText() : '✈ A caminho da ilha...';
   el.zoneStatus.classList.toggle('warn', game.zone.state === 'shrinking');
 
   el.vignette.classList.toggle(

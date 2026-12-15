@@ -107,6 +107,7 @@
 
   // jogar
   playBtn.addEventListener('click', () => {
+    if(!battleBridgeCompatible()){playBtn.disabled=true;playBtn.textContent='Atualize o JARVIS para 2.1.276';return;}
     AudioSys.init();
     AudioSys.setVolume(parseFloat(localStorage.getItem('br3d_vol')) || 0.7);
     AudioSys.stopLobbyMusic();

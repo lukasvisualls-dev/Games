@@ -801,6 +801,7 @@ function itemArt(it){
  return '<svg viewBox="0 0 160 48" aria-hidden="true">'+art+'</svg>';
 }
 function showItemMenu(e,i,it){const m=document.getElementById('invItemMenu');m.replaceChildren();const add=(label,action)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{m.hidden=true;if(game.player.slots[i]===it||friendBattle?.role==='guest')applyInventoryAction(action);};m.append(b);};if(it.kind==='heal')add('Usar',{kind:'useHeal',from:i});if(it.kind==='weapon'&&i>=2){add('Equipar no 1',{kind:'swap',from:i,to:0});add('Equipar no 2',{kind:'swap',from:i,to:1});}add('Descartar',{kind:'drop',from:i});m.hidden=false;m.style.left=Math.max(0,Math.min(e.clientX,innerWidth-m.offsetWidth-8))+'px';m.style.top=Math.max(0,Math.min(e.clientY,innerHeight-m.offsetHeight-8))+'px';}
+document.addEventListener('pointermove',e=>{if(!invOpen)return;const cell=document.elementFromPoint(e.clientX,e.clientY)?.closest('#invSlots .invCell');for(const prev of el.invSlots.querySelectorAll('.item-hover'))if(prev!==cell)prev.classList.remove('item-hover');if(cell)cell.classList.add('item-hover');});
 document.addEventListener('pointerdown',e=>{const m=document.getElementById('invItemMenu');if(!m.contains(e.target))m.hidden=true;});
 function renderInventory(){
  const p=game.player;_invSignature=inventorySignature(p);el.invSlots.replaceChildren();const quick=document.getElementById('invEquipped');quick.replaceChildren();
@@ -829,7 +830,7 @@ function renderInventory(){
       button.addEventListener('click',e=>{e.stopPropagation();if(invOpen&&game?.player?.slots[i]===it)applyInventoryAction({kind,from:i});button.blur();});
       actions.append(button);
     }
-    cell.append(actions);
+    cell.append(actions);cell.addEventListener('pointerenter',()=>cell.classList.add('item-hover'));cell.addEventListener('pointerleave',()=>cell.classList.remove('item-hover'));
   }
   cell.addEventListener('contextmenu',e=>{e.preventDefault();if(it)showItemMenu(e,i,it);});
   cell.addEventListener('dblclick',()=>{if(!it)return;if(['helmet','vest'].includes(it.kind))applyInventoryAction({kind:'equipArmor',from:i});else if(it.kind==='heal')applyInventoryAction({kind:'useHeal',from:i});else if(i>=2){const empty=p.slots.slice(0,2).findIndex(s=>!s);applyInventoryAction({kind:'swap',from:i,to:empty>=0?empty:Math.max(0,p.activeSlot)});}});
@@ -1058,9 +1059,10 @@ function updateHUD() {
   }
 
   // hotbar de 5 slots
-  const key = `${p.activeSlot}|${p.slots.map((w) => (w ? w.name + (w.usesLeft || '') + (w.rarity ? w.rarity.idx : '') : '-')).join(',')}`;
+  const key = `${JSON.stringify(binds)}|${p.activeSlot}|${p.slots.map((w) => (w ? w.name + (w.usesLeft || '') + (w.rarity ? w.rarity.idx : '') : '-')).join(',')}`;
   if (key !== _lastHotbarKey) {
     for(const [id,stat]of [['hudMedCount','hp'],['hudShieldCount','shield']])document.getElementById(id).textContent=p.slots.filter(w=>w?.kind==='heal'&&w.stat===stat).reduce((n,w)=>n+(w.usesLeft||0),0);
+    for(const [id,selector,act] of [['hudBag','small','inventory'],['hudMed','kbd','heal'],['hudShield','kbd','shield']]){const btn=document.getElementById(id);btn.querySelector(selector).textContent=keyName(binds[act]);btn.title=({inventory:'Abrir mochila',heal:'Usar cura',shield:'Usar escudo'})[act]+' ('+keyName(binds[act])+')';}
     _lastHotbarKey = key;
     requestAnimationFrame(positionPickupPrompt);
     for (let i = 0; i < 2; i++) {
@@ -1082,14 +1084,14 @@ function updateHUD() {
   }
 
   const vehiclePrompt=p.phase==='playing'&&p.alive?BattleVehicles.prompt(p):null;
-  if(vehiclePrompt){el.interactPrompt.classList.remove('hidden');el.interactPrompt.textContent=vehiclePrompt;}
+  if(vehiclePrompt){el.interactPrompt.classList.remove('hidden');el.interactPrompt.textContent=vehiclePrompt.replace(/\[E\]/g,'['+keyName(binds.interact)+']');}
   else if (game.interactTarget && p.phase === 'playing') {
     const t = game.interactTarget;
     el.interactPrompt.classList.remove('hidden');
     el.interactPrompt.textContent =
       t.kind === 'chest'
-        ? '[E] Abrir baú 🎁'
-        : `[F] Pegar ${t.obj.item.icon || ''} ${t.obj.item.name}${t.obj.item.rarity ? ' (' + t.obj.item.rarity.name + ')' : ''}`;
+        ? `[${keyName(binds.interact)}] Abrir baú 🎁`
+        : `[${keyName(binds.pickup)}] Pegar ${t.obj.item.icon || ''} ${t.obj.item.name}${t.obj.item.rarity ? ' (' + t.obj.item.rarity.name + ')' : ''}`;
   } else {
     el.interactPrompt.classList.add('hidden');
   }

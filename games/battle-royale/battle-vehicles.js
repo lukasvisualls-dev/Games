@@ -9,7 +9,7 @@ const BattleVehicles=(()=>{
  ['race','Fórmula',4.5],['race-future','Fórmula futurista',4.7],
  ['kart-oobi','Kart Oobi',3.0],['kart-oodi','Kart Oodi',3.0],['kart-ooli','Kart Ooli',3.0],['kart-oopi','Kart Oopi',3.0],['kart-oozi','Kart Oozi',3.0]
  ]);
- const byId=new Map(roster.map(r=>[r[0],r])),templates=new Map();
+ const templates=new Map();
  const preferred={military:['police','suv'],factory:['truck','tractor-shovel'],dockyard:['truck-flat','delivery-flat'],harbor:['van','delivery'],shipyard:['truck-flat','garbage-truck'],mill:['tractor','tractor-shovel'],town:['sedan-sports','suv-luxury'],resort:['race','taxi'],observatory:['suv','sedan'],village:['hatchback-sports','sedan']};
  let ready;
  function preload(){
@@ -58,7 +58,7 @@ const BattleVehicles=(()=>{
   Object.assign(v.collider,{minX:v.group.position.x-hX,maxX:v.group.position.x+hX,minZ:v.group.position.z-hZ,maxZ:v.group.position.z+hZ,bottom:v.group.position.y,top:v.group.position.y+v.height});
  }
  function setPose(v,x,z,yaw,fit,distance=0,steer=0){
-  v.group.position.set(x,fit.y,z);v.yaw=yaw;v.group.rotation.y=yaw;v.model.rotation.x=fit.pitch;v.model.rotation.z=fit.roll;v.steer=steer;
+  v.group.position.set(x,fit.y,z);if(v.harvest)v.harvest.cy=fit.y+v.height*.5;v.yaw=yaw;v.group.rotation.y=yaw;v.model.rotation.x=fit.pitch;v.model.rotation.z=fit.roll;v.steer=steer;
   for(const w of v.wheels){w.spin-=distance/w.radius;const turn=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),w.front?steer*.42:0);const spin=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),w.spin);w.node.quaternion.copy(turn).multiply(w.rest).multiply(spin);}
   updateCollider(v);
  }
@@ -86,14 +86,15 @@ const BattleVehicles=(()=>{
      }
     }
     if(!found)throw Error('Sem vaga segura para veículo na cidade '+cityIndex);
+    v.harvest={kind:'car',aabb:v.collider,collider:v.collider,meshes:[v.group],hp:250,material:'metal',yield:10,cy:v.group.position.y+v.height*.5,onDestroy(){if(v.driver)leave(v.driver,true);if(v.passenger)leave(v.passenger,true);v.destroyed=true;v.speed=0;v.group.visible=false;}};gameRef.harvestables.push(v.harvest);
    }
   }
   return vehicles;
  }
- function current(p){return Number.isInteger(p.vehicleId)&&p.vehicleId>=0?game?.vehicles?.[p.vehicleId]||null:null;}
+ function current(p){const v=Number.isInteger(p.vehicleId)&&p.vehicleId>=0?game?.vehicles?.[p.vehicleId]:null;return v&&!v.destroyed?v:null;}
  function nearby(p){
   let best=null,bestD=Infinity;
-  for(const v of game?.vehicles||[]){if(v.driver&&(v.seats<2||v.passenger))continue;const d=Math.hypot(v.group.position.x-p.pos.x,v.group.position.z-p.pos.z);if(d<Math.max(v.length/2,v.width/2)+1.9&&d<bestD&&Math.abs(v.group.position.y-p.pos.y)<2){best=v;bestD=d;}}
+  for(const v of game?.vehicles||[]){if(v.destroyed)continue;if(v.driver&&(v.seats<2||v.passenger))continue;const d=Math.hypot(v.group.position.x-p.pos.x,v.group.position.z-p.pos.z);if(d<Math.max(v.length/2,v.width/2)+1.9&&d<bestD&&Math.abs(v.group.position.y-p.pos.y)<2){best=v;bestD=d;}}
   return best;
  }
  function seatPosition(v,p){
@@ -109,7 +110,7 @@ const BattleVehicles=(()=>{
   else {p.char.legL.rotation.x=-1.3;p.char.legR.rotation.x=-1.3;p.char.armL.rotation.x=-1.0;p.char.armR.rotation.x=-1.0;p.char.animate?.({seated:true,steer:v.steer,phase:'playing'});}
  }
  function enter(p,v){
-  if(!p.alive||p.phase!=='playing'||current(p))return false;
+  if(!p.alive||p.phase!=='playing'||current(p)||v.destroyed)return false;
   if(!v.driver){v.driver=p;p.vehicleSeat=0;}else if(v.seats>1&&!v.passenger){v.passenger=p;p.vehicleSeat=1;}else return false;
   p.vehicleId=v.index;p.healing=null;sync(p,v);if(!p.friendRemote)game.camYaw=v.yaw;return true;
  }
@@ -153,14 +154,14 @@ const BattleVehicles=(()=>{
  }
  function interact(p){const v=current(p);if(v)return leave(p);const n=nearby(p);return n?enter(p,n):false;}
  function prompt(p){const v=current(p);if(v)return Math.abs(v.speed)>2.5?'Reduza a velocidade para sair':'[E] Sair de '+v.name+' · '+Math.round(Math.abs(v.speed)*3.6)+' km/h';const n=nearby(p);return n?'[E] '+(n.driver?'Entrar como passageiro: ':'Dirigir: ')+n.name:null;}
- function state(){return (game.vehicles||[]).map(v=>[v.group.position.x,v.group.position.y,v.group.position.z,v.yaw,v.speed,v.steer]);}
+ function state(){return (game.vehicles||[]).map(v=>[v.group.position.x,v.group.position.y,v.group.position.z,v.yaw,v.speed,v.steer,v.model.rotation.x,v.model.rotation.z]);}
  function receiveState(values){
-  if(!Array.isArray(values)||values.length!==game.vehicles.length||!values.every(v=>Array.isArray(v)&&v.length===6&&v.every(Number.isFinite)&&Math.abs(v[0])<HALF_WORLD+10&&Math.abs(v[2])<HALF_WORLD+10&&Math.abs(v[1])<1000&&Math.abs(v[3])<1e7&&Math.abs(v[4])<100&&Math.abs(v[5])<=1))return false;
-  values.forEach((a,i)=>{const v=game.vehicles[i],d=Math.hypot(a[0]-v.group.position.x,a[2]-v.group.position.z)*Math.sign(a[4]);v.speed=a[4];setPose(v,a[0],a[2],a[3],{y:a[1],pitch:0,roll:0},d,a[5]);v.driver=v.passenger=null;});return true;
+  if(!Array.isArray(values)||values.length!==game.vehicles.length||!values.every(v=>Array.isArray(v)&&v.length===8&&v.every(Number.isFinite)&&Math.abs(v[0])<HALF_WORLD+10&&Math.abs(v[2])<HALF_WORLD+10&&Math.abs(v[1])<1000&&Math.abs(v[3])<1e7&&Math.abs(v[4])<100&&Math.abs(v[5])<=1&&Math.abs(v[6])<1.6&&Math.abs(v[7])<1.6))return false;
+  values.forEach((a,i)=>{const v=game.vehicles[i],d=Math.hypot(a[0]-v.group.position.x,a[2]-v.group.position.z)*Math.sign(a[4]);v.speed=a[4];setPose(v,a[0],a[2],a[3],{y:a[1],pitch:a[6],roll:a[7]},d,a[5]);v.driver=v.passenger=null;});return true;
  }
  function assign(p,id,seat){
   const v=Number.isInteger(id)&&id>=0&&game.vehicles[id];
-  if(v&&(seat===0||seat===1&&v.seats>1)){p.vehicleId=id;p.vehicleSeat=seat;if(seat===0)v.driver=p;else v.passenger=p;sync(p,v);}
+  if(v&&!v.destroyed&&(seat===0||seat===1&&v.seats>1)){p.vehicleId=id;p.vehicleSeat=seat;if(seat===0)v.driver=p;else v.passenger=p;sync(p,v);}
   else if(p.vehicleId>=0){p.vehicleId=-1;p.vehicleSeat=-1;p.mesh.scale.setScalar(1);p.height=2;p.shadow.visible=p.alive;p.char.gunMount.visible=true;}
  }
  return {roster,preload,spawnAll,current,nearby,drive,interact,prompt,leave,sync,state,receiveState,assign};

@@ -18,6 +18,9 @@
     { act: 'pyramid', label: '🔺 Pirâmide' },
     { act: 'pickaxe', label: '⛏️ Picareta' },
     { act: 'map',     label: '🗺️ Mapa' },
+    {act:'pickup',label:'Coletar itens'}, {act:'interact',label:'Interagir / baús / veículos'},
+    {act:'inventory',label:'Abrir / fechar inventário'}, {act:'slot1',label:'Arma 1'}, {act:'slot2',label:'Arma 2'},
+    {act:'heal',label:'Usar bandagem / kit médico'}, {act:'shield',label:'Usar escudo'}, {act:'camera',label:'Alternar câmera'},
   ];
 
   window.captureBind = null;
@@ -25,7 +28,14 @@
   // carrega configurações salvas
   try {
     const saved = JSON.parse(localStorage.getItem('br3d_binds') || 'null');
-    if (saved) {Object.assign(binds,saved);if(!saved.sprint&&saved.crouch==='ShiftLeft')binds.crouch='ControlLeft';if(binds.crouch===binds.sprint)binds.crouch='ControlLeft';const defaults={jump:'Space',crouch:'ControlLeft',sprint:'ShiftLeft',wall:'KeyQ',ramp:'Mouse3',floor:'Mouse4',pyramid:'KeyC',pickaxe:'KeyG',map:'KeyM'};for(const k of Object.keys(defaults))if(['KeyE','KeyF','Digit0','Digit9','Numpad0','Numpad9'].includes(binds[k]))binds[k]=defaults[k];}
+    if(saved&&typeof saved==='object'){
+      const merged={...defaultBinds};
+      for(const {act} of BIND_DEFS){const code=saved[act];if(typeof code==='string'&&validBinding(act,code))merged[act]=code;}
+      // Keep defaults if a legacy profile contains duplicate or reserved assignments.
+      const seen=new Set();let collision=false;
+      for(const code of Object.values(merged)){const key=canonicalBind(code);if(seen.has(key))collision=true;seen.add(key);}
+      Object.assign(binds,collision?defaultBinds:merged);
+    }
   } catch (e) { /* ignora config corrompida */ }
   let vol = parseFloat(localStorage.getItem('br3d_vol'));
   if (isNaN(vol)) vol = 0.7;
@@ -33,6 +43,20 @@
   if (volInv) volInv.value = Math.round(vol * 100);
   AudioSys.setVolume(vol);
 
+  function canonicalBind(code){return code.replace(/^Numpad([09])$/,'Digit$1').replace(/^ShiftRight$/,'ShiftLeft').replace(/^ControlRight$/,'ControlLeft');}
+  function validBinding(act,code){
+    if(['Escape','KeyW','KeyA','KeyS','KeyD','KeyR','Mouse0','Mouse2','MetaLeft','MetaRight','F5','F11','F12'].includes(code))return false;
+    if(!/^(Key[A-Z]|Digit[0-9]|Numpad[0-9]|Space|Tab|Shift(Left|Right)|Control(Left|Right)|Alt(Left|Right)|Arrow(Up|Down|Left|Right)|Mouse[134]|F[1-4]|F[6-9]|F10)$/.test(code))return false;
+    if(/^Mouse/.test(code)&&!['jump','wall','ramp','floor','pyramid','pickaxe','map','crouch','sprint'].includes(act))return false;
+    return true;
+  }
+  function setBinding(act,code){
+    const status=document.getElementById('bindStatus');
+    if(!validBinding(act,code)){if(status)status.textContent='Tecla reservada ou incompatível. Escolha outra.';return;}
+    const other=BIND_DEFS.find(d=>d.act!==act&&canonicalBind(binds[d.act])===canonicalBind(code));
+    if(other){if(status)status.textContent='Tecla já usada em '+other.label+'. Escolha outra.';return;}
+    binds[act]=code;saveBinds();if(status)status.textContent='Controle atualizado.';
+  }
   function saveBinds() {
     localStorage.setItem('br3d_binds', JSON.stringify(binds));
   }
@@ -45,11 +69,11 @@
       const label = document.createElement('span');
       label.textContent = def.label;
       const btn = document.createElement('button');
-      btn.className = 'bindBtn';
+      btn.className = 'bindBtn';btn.type='button';btn.dataset.bind=def.act;
       btn.textContent = window.captureBind === def.act ? 'pressione...' : keyName(binds[def.act]);
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
-        window.captureBind = def.act;
+        window.captureBind = def.act;const status=document.getElementById('bindStatus');if(status)status.textContent='Pressione a nova tecla ou Esc para cancelar.';
         renderBinds();
       });
       row.appendChild(label);
@@ -58,16 +82,14 @@
     }
   }
   renderBinds();
+  document.getElementById('resetBinds')?.addEventListener('click',()=>{window.captureBind=null;Object.assign(binds,defaultBinds);saveBinds();renderBinds();const status=document.getElementById('bindStatus');if(status)status.textContent='Controles padrão restaurados.';});
 
   // captura da próxima tecla / botão do mouse
   window.addEventListener('keydown', (e) => {
     if (!window.captureBind) return;
     e.preventDefault();
     e.stopPropagation();
-    if (!['Escape','KeyE','KeyF','Digit0','Digit9','Numpad0','Numpad9'].includes(e.code)) {
-      binds[window.captureBind] = e.code;
-      saveBinds();
-    }
+    if(e.code!=='Escape')setBinding(window.captureBind,e.code);else{const status=document.getElementById('bindStatus');if(status)status.textContent='Alteração cancelada.';}
     window.captureBind = null;
     renderBinds();
   }, true);
@@ -78,8 +100,7 @@
     if (e.button === 0) return; // clique esquerdo é fixo (atirar)
     e.preventDefault();
     e.stopPropagation();
-    binds[window.captureBind] = 'Mouse' + e.button;
-    saveBinds();
+    setBinding(window.captureBind,'Mouse'+e.button);
     window.captureBind = null;
     renderBinds();
   }, true);

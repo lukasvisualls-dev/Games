@@ -87,13 +87,13 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
   structures:game.build.structures.map(s=>({kind:s.kind,mat:s.mat,key:s.key,aabb:s.aabb,baseY:s.baseY,topY:s.topY,dirX:s.dirX,dirZ:s.dirZ,hp:s.hp,maxHp:s.maxHp})),
   harvest:game.harvestables.map(h=>h.netId),
   chests:game.chests.map(c=>c.opened),
-  loot:game.pickups.map(p=>[p.x,p.z,itemOut(p.item)])
+  loot:game.pickups.map(p=>[p.x,p.z,itemOut(p.item),p.baseY])
  });
  let worldSignature='',closed=false,lastWorld=0,guestRevision=0;
  const worldIn=body=>{
   if(!Array.isArray(body.structures)||body.structures.length>2000||!Array.isArray(body.harvest)||body.harvest.length>12000||!body.harvest.every(Number.isInteger)||!Array.isArray(body.chests)||body.chests.length!==game.chests.length||!Array.isArray(body.loot)||body.loot.length>1000)return;
   if(!body.structures.every(s=>s&&['wall','ramp','floor','pyramid'].includes(s.kind)&&['wood','stone','metal'].includes(s.mat)&&typeof s.key==='string'&&s.key.length<100&&[s.baseY,s.topY,s.dirX,s.dirZ,s.hp,s.maxHp,...Object.values(s.aabb||{})].every(Number.isFinite)&&Object.keys(s.aabb||{}).length===5))return;
-  if(!body.loot.every(v=>Array.isArray(v)&&v.length===3&&finite(v.slice(0,2),2)&&itemIn(v[2])))return;
+  if(!body.loot.every(v=>Array.isArray(v)&&v.length===4&&finite(v.slice(0,2),2)&&itemIn(v[2])&&Number.isFinite(v[3])&&Math.abs(v[3])<10000))return;
   for(const s of game.build.structures){game.scene.remove(s.mesh);s.mesh.traverse(o=>o.geometry?.dispose());s.material.dispose();}
   game.build.structures=body.structures.map(s=>{
    const a=s.aabb,cx=(a.minX+a.maxX)/2,cz=(a.minZ+a.maxZ)/2,material=new THREE.MeshLambertMaterial({map:makeStructTexture(s.mat)});let mesh;
@@ -108,7 +108,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
   for(const h of [...game.harvestables])if(!alive.has(h.netId))destroyHarvestable(h);
   body.chests.forEach((opened,i)=>{game.chests[i].opened=opened===true;});
   for(const p of game.pickups)p.remove(game.scene);
-  game.pickups=body.loot.map(v=>new Pickup(game.scene,v[0],v[1],itemIn(v[2])));
+  game.pickups=body.loot.map(v=>new Pickup(game.scene,v[0],v[1],itemIn(v[2]),v[3]));
   guestRevision=body.revision;
  };
  const receive=packet=>{

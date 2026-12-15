@@ -150,6 +150,28 @@ function buildArenaWorld(scene){
  }
  if(activeMapId==='serra'){
   for(const scan of BattleAssets.scans){const copy=scan.root.clone(true);copy.userData.sceneryCenter={x:scan.x,z:scan.z};copy.traverse(o=>{if(o.isMesh){o.userData.sharedBattleGeometry=true;o.userData.sharedBattleMaterial=true;}});scene.add(copy);sign(scan.id,scan.x,scan.z);lootSpots.push({x:scan.x+scan.width/2+4,z:scan.z});}
+  // Deterministic loot positions on the imported city streets and flat roofs.
+  const city=BattleAssets.scans.find(s=>s.id==='city');
+  if(city){
+   const n=city.resolution,spots=[];
+   for(let iz=4;iz<n-4;iz+=4)for(let ix=4;ix<n-4;ix+=4){
+    const at=iz*n+ix,f=city.floors[at];if(!f.length)continue;
+    const x=city.x+((ix+.5)/n-.5)*city.width,z=city.z+((iz+.5)/n-.5)*city.depth,y=city.base+f.at(-1);
+    if(y<arenaGroundBase(x,z)-.15||BattleAssets.blockedAt(x,z,y,1,2))continue;
+    const near=[at-1,at+1,at-n,at+n].map(i=>city.floors[i]?.at(-1));
+    if(near.some(v=>!Number.isFinite(v)||Math.abs(city.base+v-y)>.25))continue;
+    spots.push({x,z,y,roof:y>city.groundBase+3});
+   }
+   for(const roof of [false,true]){
+    const chosen=[],pool=spots.filter(p=>p.roof===roof);
+    const limit=roof?18:24;
+    for(let i=0;i<pool.length&&chosen.length<limit;i++){
+     const p=pool[(i*137)%pool.length];if(chosen.some(q=>Math.hypot(p.x-q.x,p.z-q.z)<13))continue;
+     chosen.push(p);
+     (chosen.length%3===1?chestSpots:lootSpots).push({x:p.x,z:p.z,y:p.y,source:'city'});
+    }
+   }
+  }
   for(const asset of BattleAssets.foliage||[]){
    const spots=[];for(let tries=0;spots.length<asset.count&&tries<asset.count*10;tries++){const x=-80-Math.random()*HALF_WORLD*.75,z=(Math.random()-.5)*WORLD_SIZE*.8;if(terrainHeight(x,z)<3||isInCity(x,z)||onRoad(x,z)||BattleAssets.scans.some(s=>Math.abs(x-s.x)<s.width/2+8&&Math.abs(z-s.z)<s.depth/2+8))continue;spots.push({x,z,y:terrainHeight(x,z),rotation:Math.random()*Math.PI*2});}
    const refs=spots.map(()=>[]);asset.root.traverse(o=>{if(!o.isMesh)return;const mesh=new THREE.InstancedMesh(o.geometry,o.material,spots.length);mesh.userData.sharedBattleGeometry=true;mesh.userData.sharedBattleMaterial=true;mesh.frustumCulled=false;

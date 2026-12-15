@@ -78,7 +78,7 @@ function arenaRoadDistance(x,z){
  return nearest;
 }
 function arenaGroundBase(x,z){
- const y=arenaMeshHeight(x,z),d=arenaRoadDistance(x,z);
+ let y=arenaMeshHeight(x,z);if(activeMapId==='serra')for(const s of BattleAssets.scans)y=Math.max(y,BattleAssets.patchHeight(s,x,z));const d=arenaRoadDistance(x,z);
  const shoulder=1-smooth01(clamp01((d-5)/7));
  if(!shoulder)return y;
  // Minimal pavement lift on dry ground; only water crossings need a deck.

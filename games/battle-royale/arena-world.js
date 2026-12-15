@@ -20,18 +20,38 @@ function buildArenaWorld(scene){
  const groundTexture=new THREE.DataTexture(pixels,64,64,THREE.RGBAFormat);groundTexture.wrapS=groundTexture.wrapT=THREE.RepeatWrapping;groundTexture.repeat.set(WORLD_SIZE/10,WORLD_SIZE/10);groundTexture.generateMipmaps=true;groundTexture.minFilter=THREE.LinearMipmapLinearFilter;groundTexture.magFilter=THREE.LinearFilter;groundTexture.needsUpdate=true;
  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals();scene.add(new THREE.Mesh(geo,lambert({vertexColors:true,map:groundTexture})));
  const water=new THREE.Mesh(new THREE.PlaneGeometry(WORLD_SIZE*2,WORLD_SIZE*2),lambert({color:0x347e9b}));water.rotation.x=-Math.PI/2;water.position.y=0;scene.add(water);
- // Roads conform to the terrain; water crossings have solid walkable decks.
- for(const {a,b}of MAP_ROADS){
-  const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz),nx=-dz/len*5,nz=dx/len*5,points=[],N=Math.ceil(len/3);
+ // Road surface follows the same height field used by walking and driving.
+ const roadMaterial=lambert({color:0x4e5355,side:THREE.DoubleSide});
+ const shoulderMaterial=lambert({color:0x77766a,side:THREE.DoubleSide});
+ function roadStrip(a,b,half=5,shoulders=true){
+  const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);if(len<.01)return;
+  const nx=-dz/len,nz=dx/len,N=Math.ceil(len/1.5),points=[],banks=[];
+  const sample=(t,side)=>{const x=a.x+dx*t+nx*side,z=a.z+dz*t+nz*side;return [x,shoulders?arenaRoadHeight(x,z):arenaHeight(x,z)+.035,z];};
+  const tri=(arr,a,b,c,d)=>arr.push(...a,...b,...c,...a,...c,...d);
   for(let i=0;i<N;i++){
-   const p=i/N,q=(i+1)/N;for(const [t,side]of [[p,-1],[q,-1],[q,1],[p,-1],[q,1],[p,1]]){const x=a.x+dx*t+nx*side,z=a.z+dz*t+nz*side;points.push(x,Math.max(arenaBaseHeight(x,z),arenaMeshHeight(x,z),1.4)+.40,z);}
-   if(i%5===0){const x=a.x+dx*p,z=a.z+dz*p;if(arenaBaseHeight(x,z)<0)box(0x858b89,x,.1,z,1.5,2.5,1.5);}
+   const p=i/N,q=(i+1)/N;
+   for(let j=0;j<8;j++){const l=-half+j*half/4,h=l+half/4;tri(points,sample(p,l),sample(q,l),sample(q,h),sample(p,h));}
+   if(shoulders)for(const sign of [-1,1]){
+    const innerP=sample(p,sign*half),innerQ=sample(q,sign*half),outerP=sample(p,sign*12),outerQ=sample(q,sign*12);
+    outerP[1]=arenaMeshHeight(outerP[0],outerP[2])+.015;outerQ[1]=arenaMeshHeight(outerQ[0],outerQ[2])+.015;
+    // Fill the visual gap on dry land. Open water is a bridge, not an embankment.
+    if(arenaMeshHeight(innerP[0],innerP[2])>.35&&arenaMeshHeight(innerQ[0],innerQ[2])>.35){
+     for(let j=0;j<7;j++){const l=sign*(half+j),h=sign*(half+j+1);tri(banks,sample(p,l),sample(q,l),sample(q,h),sample(p,h));}
+    }else if(i%10===0&&arenaMeshHeight(innerP[0],innerP[2])<.35){
+     const top=arenaRoadHeight(a.x+dx*p,a.z+dz*p),bottom=arenaMeshHeight(a.x+dx*p,a.z+dz*p);
+     if(sign===1&&top>bottom)box(0x858b89,a.x+dx*p,(top+bottom)/2,a.z+dz*p,1.5,top-bottom,1.5);
+    }
+   }
   }
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(points,3));g.computeVertexNormals();scene.add(new THREE.Mesh(g,lambert({color:0x4e5355,side:THREE.DoubleSide})));
-  roads.push({a:{x:a.x,z:a.z},b:{x:b.x,z:b.z}});
+  for(const [verts,mat]of [[points,roadMaterial],[banks,shoulderMaterial]])if(verts.length){
+   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));g.computeVertexNormals();scene.add(new THREE.Mesh(g,mat));
+  }
  }
+ for(const {a,b}of MAP_ROADS){roadStrip(a,b);roads.push({a:{x:a.x,z:a.z},b:{x:b.x,z:b.z}});}
  function house(x,z,variant){
   const w=10+(variant%5)*.95,d=11+(Math.floor(variant/5)%5)*.9,h=4.0+(variant%3)*.4,y=arenaHeight(x,z),color=[0xc8b5a0,0xb38b74,0x9caeac,0xe0cda5,0x9ba6b4][variant%5],parts=[],walls=[];
+  const bottom=Math.min(y-.12,...[-1,0,1].flatMap(a=>[-1,0,1].map(b=>arenaMeshHeight(x+a*w/2,z+b*d/2))));
+  if(y-bottom>.12)parts.push(box(0x82776a,x,(y+bottom)/2,z,w,y-bottom,d));
   const wall=(cx,cz,ww,dd)=>{parts.push(box(color,cx,y+h/2,cz,ww,h,dd));walls.push(collider(cx,cz,ww,dd,y,y+h));};
   wall(x-w/2,z,.32,d);wall(x+w/2,z,.32,d);wall(x,z-d/2,w,.32);
   const gap=2.8,segment=(w-gap)/2;wall(x-gap/2-segment/2,z+d/2,segment,.32);wall(x+gap/2+segment/2,z+d/2,segment,.32);
@@ -58,7 +78,7 @@ function buildArenaWorld(scene){
   const n=c.type==='town'?25:c.type==='village'?10:4;
   for(let i=0;i<n;i++){const col=i%5,row=Math.floor(i/5);house(c.x+[-60,-34,18,44,70][col],c.z-54+row*25,i);}
   // Central lanes and a readable, distinct landmark at every settlement.
-  for(const axis of [0,1])for(let k=-8;k<=8;k++){const x=c.x+(axis?k*10:0),z=c.z+(axis?0:k*10);box(0x646761,x,arenaHeight(x,z)+.08,z,axis?10:8,.1,axis?8:10);}
+  for(const axis of [0,1])roadStrip({x:c.x-(axis?80:0),z:c.z-(axis?0:80)},{x:c.x+(axis?80:0),z:c.z+(axis?0:80)},4,false);
   sign(c.name,c.x,c.z);
   const x=c.x,z=c.z,y=arenaHeight(x,z);
   if(c.type==='town'){
@@ -88,7 +108,7 @@ function buildArenaWorld(scene){
   if(y<3||isInCity(x,z)||onRoad(x,z)||isBlockedAt(x,z,2,colliders))continue;
   if(activeMapId==='serra'&&((x>80&&Math.random()>.16)||BattleAssets.scans.some(s=>Math.abs(x-s.x)<s.width/2+12&&Math.abs(z-s.z)<s.depth/2+12)))continue;
   const s=.8+Math.random()*.9,palm=activeMapId==='tropical'&&(y<10||Math.abs(x)<100),parts=[];
-  parts.push(piece('trunk',0x72614a,x,y+2.8*s,z,.55*s,5.6*s,.55*s));
+  parts.push(piece('trunk',0x72614a,x,y+2.8*s-.15,z,.55*s,5.6*s+.3,.55*s));
   if(palm){for(let k=0;k<3;k++)parts.push(piece('sphere',0x537954,x,y+5.8*s,z,7*s,.8*s,1.3*s,k*Math.PI/3));}
   else {parts.push(piece('cone',0x3c6652,x,y+5*s,z,4.8*s,6*s,4.8*s));parts.push(piece('cone',0x62835a,x,y+6.5*s,z,3.6*s,4*s,3.6*s));}
   harvestables.push({kind:'tree',x,z,r:1.2,meshes:[],hp:150,material:'wood',yield:10,cy:y+2.5,onDestroy(){removePieces(parts);}});
@@ -113,8 +133,6 @@ function buildArenaWorld(scene){
    if(n%4===0){piece('rock',dry?0x958166:0x71796b,x-2,y+.2,z,1.1,.55,1.4,Math.random()*Math.PI);details.pebbles++;}
   }
  }
- // Stranded cars along road shoulders are scenery/farm objects, never placed
- // in the driving lane or on the imported model's walls.
   for(const b of batches.values()){
   let geometry;
   if(b.shape==='grass'){geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute([-.5,-.5,0,.5,-.5,0,0,.5,0,0,-.5,-.5,0,-.5,.5,0,.5,0],3));geometry.computeVertexNormals();}

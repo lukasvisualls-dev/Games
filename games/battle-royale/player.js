@@ -236,6 +236,7 @@ class Player {
 
     this.phase = 'bus'; // 'bus' | 'freefall' | 'glider' | 'playing'
     this.glider = null;
+    this.gliderCut = false;
 
     // dois acessos de arma; demais espaços são armazenamento
     this.backpackLevel=0;this.armor={helmet:null,vest:null};this.armorVisual=null;this.armorKey='';
@@ -353,19 +354,30 @@ class Player {
 
   // --- fases aéreas ---
   startFreefall() {
+    this.gliderCut=false;
     this.phase = 'freefall';
     this.vy = -2;this.airVX=0;this.airVZ=0;this.airTilt=0;
   }
 
   deployGlider() {
-    if (this.phase !== 'freefall') return;
+    if (this.phase !== 'freefall' || this.gliderCut) return;
     this.phase = 'glider';
     this.glider = makeGlider(0x3fa7ff);
     this.mesh.add(this.glider);
     AudioSys.play('glider');
   }
 
+  cutGlider(){
+    if(this.phase!=='glider')return false;
+    const ground=groundAt(this.pos.x,this.pos.z,this.pos.y),height=this.pos.y-ground;
+    if(!Number.isFinite(height)||height>24||height<0)return false;
+    if(this.glider){this.mesh.remove(this.glider);this.glider=null;}
+    this.phase='freefall';this.gliderCut=true;this.vy=Math.min(this.vy,-24);
+    return true;
+  }
+
   land() {
+    this.gliderCut=false;
     this.phase = 'playing';
     if (this.glider) {
       this.mesh.remove(this.glider);
@@ -405,6 +417,20 @@ class Player {
       }
       this.syncMesh(false);
       return;
+    }
+
+    // ---------- SOLTAR PARAQUEDAS ----------
+    if(input.cutGliderQueued){input.cutGliderQueued=false;this.cutGlider();}
+    if(this.phase==='freefall'&&this.gliderCut){
+      input.jumpQueued=false;
+      const priorY=this.pos.y,blend=1-Math.exp(-dt*5);
+      this.airVX=(this.airVX||0)+(mx*8-(this.airVX||0))*blend;
+      this.airVZ=(this.airVZ||0)+(mz*8-(this.airVZ||0))*blend;
+      resolveMovement3D(this,this.airVX*dt,this.airVZ*dt,game.frameColliders);
+      const ground=groundAt(this.pos.x,this.pos.z,priorY);
+      this.vy=Math.max(-38,this.vy-22*dt);this.pos.y=priorY+this.vy*dt;
+      if(this.pos.y<=ground){this.pos.y=ground;this.vy=0;this.land();this.onGround=true;}
+      this.syncMesh(false);return;
     }
 
     // ---------- QUEDA LIVRE ----------

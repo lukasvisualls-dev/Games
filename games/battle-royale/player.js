@@ -369,8 +369,6 @@ class Player {
 
   cutGlider(){
     if(this.phase!=='glider')return false;
-    const ground=groundAt(this.pos.x,this.pos.z,this.pos.y),height=this.pos.y-ground;
-    if(!Number.isFinite(height)||height>24||height<0)return false;
     if(this.glider){this.mesh.remove(this.glider);this.glider=null;}
     this.phase='freefall';this.gliderCut=true;this.vy=Math.min(this.vy,-24);
     return true;

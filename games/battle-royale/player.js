@@ -238,7 +238,9 @@ class Player {
     this.glider = null;
 
     // 5 slots (armas e curas); slot vazio = picareta
-    this.slots = [null, null, null, null, null];
+    this.backpackLevel=0;
+    this.slots = Array(BATTLE_BAG_CAPACITY[0]).fill(null);
+    this.firstPerson=false;
     this.activeSlot = 0;
     this.fireCooldown = 0;
     this.swingT = 0;
@@ -288,26 +290,37 @@ class Player {
   }
 
   selectSlot(i) {
-    if (i === this.activeSlot) return;
+    if (!Number.isInteger(i)||i<0||i>4||i === this.activeSlot) return;
     this.activeSlot = i;
     this.healing = null;
     this.refreshHeld();
   }
 
   pickupItem(item) {
-    let idx = this.slots.findIndex((s) => !s);
-    if (idx === -1) {
-      // inventário cheio: troca com o slot ativo (ou o 1º, se estiver de picareta)
-      const swap = this.activeSlot >= 0 ? this.activeSlot : 0;
-      if (this.slots[swap]) {
-        spawnPickup(game, this.pos.x + 1, this.pos.z + 1, this.slots[swap]);
-      }
-      idx = swap;
+    if(item.kind==='backpack'){
+      if(item.level<=this.backpackLevel)return false;
+      const previous=this.backpackLevel;this.backpackLevel=item.level;
+      while(this.slots.length<BATTLE_BAG_CAPACITY[item.level])this.slots.push(null);
+      if(previous)spawnPickup(game,this.pos.x+1,this.pos.z+1,makeBackpack(previous));
+      return true;
     }
-    this.slots[idx] = item;
-    this.activeSlot = idx;
-    this.healing = null;
-    this.refreshHeld();
+    const idx=this.slots.findIndex(s=>!s);
+    if(idx<0)return false;
+    this.slots[idx]=item;
+    if(idx<5){this.activeSlot=idx;this.healing=null;this.refreshHeld();}
+    return true;
+  }
+  inventoryAction(action){
+    if(!this.alive||this.phase!=='playing'||!action||!Number.isInteger(action.from)||action.from<0||action.from>=this.slots.length)return false;
+    const from=action.from;
+    if(action.kind==='swap'){
+      const to=action.to;if(!Number.isInteger(to)||to<0||to>=this.slots.length||to===from)return false;
+      [this.slots[from],this.slots[to]]=[this.slots[to],this.slots[from]];
+    }else if(action.kind==='drop'){
+      if(!this.slots[from])return false;
+      spawnPickup(game,this.pos.x+Math.sin(game.camYaw)*1.6,this.pos.z+Math.cos(game.camYaw)*1.6,this.slots[from]);this.slots[from]=null;
+    }else return false;
+    this.healing=null;this.refreshHeld();return true;
   }
 
   // --- fases aéreas ---

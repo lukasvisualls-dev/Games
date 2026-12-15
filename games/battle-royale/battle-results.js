@@ -55,7 +55,7 @@ const BattleResults=(()=>{
   get('resultContext').textContent=(BATTLE_MAPS[g.mapId]?.name||'Battle Royale')+' · '+(friendBattle?'Dupla':'Solo');
   get('resultDetails').hidden=false;get('resultReplay').hidden=!!friendBattle;
   get('resultDuoHint').hidden=!friendBattle;
-  if(invOpen)toggleInventory();if(bigMapOpen)toggleBigMap();document.exitPointerLock?.();input.keys={};input.mouseDown=false;
+  if(invOpen)toggleInventory(false);if(bigMapOpen)toggleBigMap(false);document.exitPointerLock?.();input.keys={};input.mouseDown=false;
   get('lockHint').classList.add('hidden');render(g);
  }
  function reset(){shownGame=null;shownWon=null;get('resultDetails').hidden=true;get('menuBtn').hidden=false;}

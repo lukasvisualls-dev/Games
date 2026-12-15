@@ -35,43 +35,57 @@ BattleAssets.prepareScenery=async()=>{
    scan.urbanTerrainY=data.base-.045;
    scan.urbanFloorRaw=walking;
   }
-  // Via Romana is a terrain patch, not a walled building. Use the upper
-  // walkable surface rather than the underside of the photogrammetry slab.
-  if(id==='via'){
-   const tops=data.floors.filter(f=>f.length).map(f=>f.at(-1)).sort((a,b)=>a-b);
-   if(tops.length){
-    scan.floorAnchor=tops[Math.floor(tops.length*.5)];
-    scan.base=data.base-scan.floorAnchor;
-    scan.surfacePatch=true;
-    scan.floors=data.floors.map(f=>f.length?[f.at(-1)]:[]);
-    scan.walls=data.walls.map(()=>[]);
-    // Flattened geometries are non-indexed; remove only the steep outer skirt,
-    // leaving all original textured upper triangles intact.
-    root.traverse(o=>{
-     if(!o.isMesh)return;
-     const g=o.geometry,p=g.attributes.position,keep=[],v=new THREE.Vector3(),a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3(),n=new THREE.Vector3();
-     for(let i=0;i<p.count;i+=3){
-      a.fromBufferAttribute(p,i);b.fromBufferAttribute(p,i+1);c.fromBufferAttribute(p,i+2);
-      v.copy(a).add(b).add(c).multiplyScalar(1/3);
-      n.crossVectors(b.clone().sub(a),c.clone().sub(a)).normalize();
-      const edge=Math.max(Math.abs(v.x-data.center[0])*data.scale/(data.width/2),Math.abs(v.z-data.center[1])*data.scale/(data.depth/2));
-      if(edge>.88&&Math.abs(n.y)<.55)continue;
-      keep.push(i,i+1,i+2);
-     }
-     const next=new THREE.BufferGeometry();
-     for(const [name,attr]of Object.entries(g.attributes)){
-      const arr=new attr.array.constructor(keep.length*attr.itemSize);
-      for(let i=0;i<keep.length;i++)for(let k=0;k<attr.itemSize;k++)arr[i*attr.itemSize+k]=attr.array[keep[i]*attr.itemSize+k];
-      next.setAttribute(name,new THREE.BufferAttribute(arr,attr.itemSize,attr.normalized));
-     }
-     next.computeBoundingBox();next.computeBoundingSphere();o.geometry=next;g.dispose();
-    });
-   }
-  }
+  // Ground-like photogrammetry is not a floating platform. Build a continuous
+  // low-relief field, then fit the original textured mesh to the same field.
+  if(['via','pedra','forest-road','bridge'].includes(id))BattleAssets.fitTerrainPatch(scan,data,root);
   const scale=data.scale;root.scale.multiplyScalar(scale);root.position.set(data.x-data.center[0]*scale,scan.base-data.minY*scale,data.z-data.center[1]*scale);root.updateMatrixWorld(true);
   scans.push(scan);
  }BattleAssets.foliage=[];for(const [file,span,count]of [['tree.glb',8,160],['grass-pack.glb',3,90]]){const gltf=await new BattleGLTF.GLTFLoader().loadAsync('assets/'+file),root=flattenBattleScenery(gltf.scene),box=new THREE.Box3().setFromObject(root),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3()),scale=span/(file==='tree.glb'?size.y:Math.max(size.x,size.z));root.scale.setScalar(scale);root.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);root.updateMatrixWorld(true);BattleAssets.foliage.push({file,root,count});}return scans;}).then(scans=>{BattleAssets.scans=scans;return scans;}).catch(e=>{BattleAssets.sceneryReady=null;throw e;});
  return BattleAssets.sceneryReady;
+};
+// A filled grid eliminates missing scan cells and abrupt slab borders.
+BattleAssets.fitTerrainPatch=(s,data,root)=>{
+ const n=data.resolution,total=n*n,raw=new Float32Array(total),distance=new Int32Array(total).fill(-1),queue=new Int32Array(total);
+ let read=0,write=0;
+ for(let i=0;i<total;i++){const f=data.floors[i];if(f.length){raw[i]=f.at(-1);distance[i]=0;queue[write++]=i;}}
+ if(!write)return;
+ while(read<write){const i=queue[read++],x=i%n,z=Math.floor(i/n);
+  for(const j of [x>0?i-1:-1,x<n-1?i+1:-1,z>0?i-n:-1,z<n-1?i+n:-1])if(j>=0&&distance[j]<0){distance[j]=distance[i]+1;raw[j]=raw[i];queue[write++]=j;}
+ }
+ const heights=Array.from(raw).sort((a,b)=>a-b),median=heights[Math.floor(heights.length/2)];
+ const relief=s.id==='via'?1.1:s.id==='bridge'?2.0:4.0;
+ let target=Float32Array.from(raw,v=>Math.max(-relief,Math.min(relief,(v-median)*.25)));
+ // Smooth the fitted terrain before sampling. The boundary fades into flat
+ // ground, rather than forming a tall vertical plinth.
+ for(let pass=0;pass<4;pass++){const next=target.slice();for(let z=1;z<n-1;z++)for(let x=1;x<n-1;x++){const i=z*n+x;next[i]=(target[i]*4+target[i-1]+target[i+1]+target[i-n]+target[i+n])/8;}target=next;}
+ const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
+ for(let z=0;z<n;z++)for(let x=0;x<n;x++){const edge=Math.min((x+.5)*data.width/n,(n-x-.5)*data.width/n,(z+.5)*data.depth/n,(n-z-.5)*data.depth/n);target[z*n+x]*=smooth(edge/18);}
+ const sample=(field,x,z)=>{
+  const u=Math.max(0,Math.min(n-1,(x/data.width+.5)*n-.5)),v=Math.max(0,Math.min(n-1,(z/data.depth+.5)*n-.5)),i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j,k=Math.min(n-1,i+1),m=Math.min(n-1,j+1);
+  return (field[j*n+i]*(1-a)+field[j*n+k]*a)*(1-b)+(field[m*n+i]*(1-a)+field[m*n+k]*a)*b;
+ };
+ s.surfacePatch=true;s.terrainScan=true;s.floorAnchor=median;s.base=data.base-median;
+ s.patchTarget=(x,z)=>data.base+sample(target,x-s.x,z-s.z);
+ // The visual mesh uses exactly the same triangular interpolation as the
+ // 400x400 world mesh, avoiding floating edges between coarse terrain cells.
+ const step=WORLD_SIZE/400;
+ const meshGround=(x,z)=>{const gx=(x+HALF_WORLD)/step,gz=(z+HALF_WORLD)/step,i=Math.floor(gx),j=Math.floor(gz),u=gx-i,v=gz-j,at=(a,b)=>s.patchTarget(a*step-HALF_WORLD,b*step-HALF_WORLD),a=at(i,j),b=at(i+1,j),c=at(i,j+1),d=at(i+1,j+1);return u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v);};
+ root.traverse(o=>{
+  if(!o.isMesh)return;
+  const g=o.geometry,p=g.attributes.position;
+  for(let i=0;i<p.count;i++){
+   const lx=(p.getX(i)-data.center[0])*data.scale,lz=(p.getZ(i)-data.center[1])*data.scale,old=(p.getY(i)-data.minY)*data.scale;
+   // Keep surface textures and shallow detail above ground; the scan's
+   // underside, arches and any dangling ground fragments are buried.
+   const detail=Math.max(-25,Math.min(.20,(old-sample(raw,lx,lz))*.25));
+   const y=meshGround(s.x+lx,s.z+lz)+.07+detail;
+   p.setY(i,data.minY+(y-s.base)/data.scale);
+  }
+  p.needsUpdate=true;g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
+ });
+ // Single walkable floor per cell. No obsolete vertical base colliders.
+ s.floors=Array.from({length:total},(_,i)=>{const x=s.x+((i%n+.5)/n-.5)*s.width,z=s.z+((Math.floor(i/n)+.5)/n-.5)*s.depth;return [meshGround(x,z)+.07-s.base];});
+ s.heights=s.floors.map(f=>f[0]);s.walls=s.floors.map(()=>[]);
 };
 BattleAssets.heightAt=(s,x,z)=>{
  const u=(x-s.x)/s.width+.5,v=(z-s.z)/s.depth+.5;if(u<0||u>1||v<0||v>1)return null;
@@ -83,6 +97,7 @@ BattleAssets.cell=(s,x,z)=>{const u=(x-s.x)/s.width+.5,v=(z-s.z)/s.depth+.5;if(u
 // surface, not below roofs or the bridge deck. The same surface feeds the
 // rendered terrain and physics. Decorations are deliberately non-solid.
 BattleAssets.supportAt=(s,x,z)=>{
+ if(s.surfacePatch)return BattleAssets.cell(s,x,z)>=0?s.patchTarget(x,z):null;
  if(!s.terrainScan&&s.id!=='bridge')return null;
  // The bridge ends include scanned terrain; preserve the open central span.
  if(s.id==='bridge'){
@@ -109,22 +124,10 @@ BattleAssets.supportAt=(s,x,z)=>{
 // Extend the sampled top/abutment into the surrounding ground. This is
 // evaluated while generating the shared terrain mesh, not once per frame.
 BattleAssets.edgeGroundAt=(s,x,z)=>{
- if(!s.surfacePatch&&s.id!=='bridge')return null;
- const dx=x-s.x,dz=z-s.z,ex=Math.abs(dx)-s.width/2,ez=Math.abs(dz)-s.depth/2;
- const outside=Math.hypot(Math.max(0,ex),Math.max(0,ez));
- if(outside>45)return null;
- if(s.id==='bridge'&&(s.width>=s.depth?Math.abs(dx)/s.width:Math.abs(dz)/s.depth)<.32)return null;
- const n=s.resolution,ix=Math.max(0,Math.min(n-1,Math.floor((dx/s.width+.5)*n))),iz=Math.max(0,Math.min(n-1,Math.floor((dz/s.depth+.5)*n)));
- let best=null;
- for(let radius=0;radius<=9&&!best;radius+=3){
-  const values=[];
-  for(let j=Math.max(0,iz-radius);j<=Math.min(n-1,iz+radius);j++)for(let i=Math.max(0,ix-radius);i<=Math.min(n-1,ix+radius);i++){
-   const f=s.floors[j*n+i];if(f.length)values.push(f.at(-1));
-  }
-  if(values.length){values.sort((a,b)=>a-b);best={y:s.base+values[Math.floor((values.length-1)*.5)]-.08};}
- }
- if(!best)return null;
- const t=Math.max(0,Math.min(1,outside/45));return {floor:best.y,blend:1-t*t*(3-2*t)};
+ if(!s.surfacePatch)return null;
+ const edge=Math.max(Math.abs(x-s.x)-s.width/2,Math.abs(z-s.z)-s.depth/2),pad=2*WORLD_SIZE/400;
+ if(edge>pad+45)return null;
+ const t=Math.max(0,Math.min(1,(edge-pad)/45));return {floor:s.patchTarget(x,z),blend:1-t*t*(3-2*t)};
 };
 BattleAssets.approachAt=(s,x,z)=>{
  if(s.decorative||s.terrainScan||!['city','abandoned','alley','factory','complex','complex-73','office','store','classroom'].includes(s.id))return null;
@@ -150,6 +153,7 @@ BattleAssets.approachAt=(s,x,z)=>{
 };
 BattleAssets.walkSurface=(s,x,z,curY)=>{
  const at=BattleAssets.cell(s,x,z);if(at<0)return -Infinity;
+ if(s.surfacePatch)return arenaGroundBase(x,z)+.07;
  let floor=-Infinity;for(const h of s.floors[at])if(h+s.base<=curY+.6)floor=Math.max(floor,h+s.base);
  if(!s.terrainScan||!Number.isFinite(curY))return floor;
  const n=s.resolution,w=s.width/n,d=s.depth/n,gx=(x-s.x)/w+n/2-.5,gz=(z-s.z)/d+n/2-.5,ix=Math.floor(gx),iz=Math.floor(gz),fx=gx-ix,fz=gz-iz;

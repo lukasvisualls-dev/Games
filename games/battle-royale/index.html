@@ -76,10 +76,11 @@
 
     <!-- inventário (TAB): arraste para reordenar -->
     <div id="inventory" class="hidden">
-      <h2>🎒 Inventário</h2>
+      <h2>🎒 INVENTÁRIO <button id="invClose" class="invClose" aria-label="Fechar inventário">×</button></h2>
+      <div id="bagInfo" class="bagInfo"><span aria-hidden="true">🎒</span><div><strong>Sem mochila</strong><br><small>0 / 5 espaços utilizados</small><progress max="5" value="0"></progress></div></div>
       <div id="invSlots"></div>
       <div class="volRow">🔊 Volume <input type="range" id="volInv" min="0" max="100" value="70"></div>
-      <p class="tip">Arraste os itens para reordenar · TAB para fechar</p>
+      <p class="tip">Arraste para mover · duplo clique para equipar · botão direito para descartar · TAB fechar</p>
     </div>
   </div>
 

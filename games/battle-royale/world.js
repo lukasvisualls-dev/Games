@@ -25,12 +25,11 @@ function clamp01(v) { return Math.max(0, Math.min(1, v)); }
 function smooth01(t) { return t * t * (3 - 2 * t); }
 
 // altura do terreno em qualquer ponto — função analítica
-function terrainHeight(x, z) {
-  if(activeMapId!=='classic')return arenaHeight(x,z);
+function classicBaseHeight(x, z) {
   let h =
     3.5 +
     2.2 * Math.sin(x * 0.02) * Math.cos(z * 0.023) +
-    1.5 * Math.sin(x * 0.045 + 1.7) * Math.sin(z * 0.038 + 0.6);
+    0.85 * Math.sin(x * 0.035 + 1.7) * Math.sin(z * 0.030 + 0.6);
 
   for (const m of MOUNTAINS) {
     const d2 = (x - m.x) * (x - m.x) + (z - m.z) * (z - m.z);
@@ -39,14 +38,22 @@ function terrainHeight(x, z) {
 
   for (const c of CITIES) {
     const d = Math.hypot(x - c.x, z - c.z);
-    if (d < c.r + 25) {
-      const t = smooth01(clamp01((d - c.r) / 25));
+    if (d < c.r + 48) {
+      const t = smooth01(clamp01((d - c.r) / 48));
       h = h * t + 1.2 * (1 - t);
     }
   }
   return h;
 }
 
+// Exactly the same triangle interpolation as the rendered classic terrain.
+function terrainHeight(x,z){
+ if(activeMapId!=='classic')return arenaHeight(x,z);
+ const step=WORLD_SIZE/170,gx=(x+HALF_WORLD)/step,gz=(z+HALF_WORLD)/step,ix=Math.floor(gx),iz=Math.floor(gz),u=gx-ix,v=gz-iz;
+ const sample=(i,j)=>classicBaseHeight(i*step-HALF_WORLD,j*step-HALF_WORLD);
+ const a=sample(ix,iz),b=sample(ix+1,iz),c=sample(ix,iz+1),d=sample(ix+1,iz+1);
+ return u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v);
+}
 function isInCity(x, z) {
   return CITIES.some((c) => Math.hypot(x - c.x, z - c.z) < c.r);
 }
@@ -103,7 +110,7 @@ function buildWorld(scene) {
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const z = pos.getZ(i);
-    const y = terrainHeight(x, z);
+    const y = classicBaseHeight(x, z);
     pos.setY(i, y);
 
     let r, g, b;
@@ -161,11 +168,13 @@ function buildWorld(scene) {
       )) continue;
 
       const baseY = terrainHeight(bx, bz);
+      const baseBottom=Math.min(baseY-.12,...[-1,0,1].flatMap(a=>[-1,0,1].map(b=>terrainHeight(bx+a*w/2,bz+b*dep/2))));
       if(openHouse){
         const group=new THREE.Group(),walls=[],height=4.25,paint=new THREE.MeshLambertMaterial({color:palettes[i%palettes.length]}),roof=new THREE.MeshLambertMaterial({color:0x555553}),floor=new THREE.MeshLambertMaterial({color:0x92816e});
         const box=(x,y,z,ww,hh,dd,mat)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(ww,hh,dd),mat);m.position.set(x,y,z);group.add(m);};
         const solid=(x,z,ww,dd,low,high,supportOnly=false)=>{const a={minX:x-ww/2,maxX:x+ww/2,minZ:z-dd/2,maxZ:z+dd/2,bottom:low,top:high,supportOnly};walls.push(a);colliders.push(a);};
         const wall=(x,z,ww,dd)=>{box(x,baseY+height/2,z,ww,height,dd,paint);solid(x,z,ww,dd,baseY,baseY+height);};
+        if(baseY-baseBottom>.12)box(bx,(baseY+baseBottom)/2,bz,w,baseY-baseBottom,dep,floor);
         wall(bx-w/2,bz,.32,dep);wall(bx+w/2,bz,.32,dep);wall(bx,bz-dep/2,w,.32);
         const gap=2.8,seg=(w-gap)/2;
         for(const side of [-1,1])wall(bx+side*(gap/2+seg/2),bz+dep/2,seg,.32);
@@ -180,10 +189,10 @@ function buildWorld(scene) {
         map: makeWindowTexture(palettes[Math.floor(Math.random() * palettes.length)]),
       });
       const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(w, h, dep),
+        new THREE.BoxGeometry(w, h+baseY-baseBottom, dep),
         [winMat, winMat, roofMat, roofMat, winMat, winMat]
       );
-      mesh.position.set(bx, baseY + h / 2 - 0.3, bz);
+      mesh.position.set(bx, (baseY+h+baseBottom)/2, bz);
       scene.add(mesh);
 
       const collider = {
@@ -226,8 +235,8 @@ function buildWorld(scene) {
     const y = terrainHeight(x, z);
     if (y > 26 || isInCity(x, z)) continue;
     const s = 0.8 + Math.random() * 0.7;
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.25 * s, 0.35 * s, 1.8 * s, 6), trunkMat);
-    trunk.position.set(x, y + 0.9 * s, z);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.25 * s, 0.35 * s, 1.8 * s+.3, 6), trunkMat);
+    trunk.position.set(x, y + 0.9 * s-.15, z);
     const leaves = new THREE.Mesh(
       new THREE.ConeGeometry(1.6 * s, 3.4 * s, 8),
       new THREE.MeshLambertMaterial({ color: Math.random() < 0.5 ? 0x2e7d3a : 0x3c8f45 })

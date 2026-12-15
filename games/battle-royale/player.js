@@ -238,7 +238,7 @@ class Player {
     this.glider = null;
 
     // 5 slots (armas e curas); slot vazio = picareta
-    this.backpackLevel=0;
+    this.backpackLevel=0;this.armor={helmet:null,vest:null};this.armorVisual=null;this.armorKey='';
     this.slots = Array(BATTLE_BAG_CAPACITY[0]).fill(null);
     this.firstPerson=localStorage.getItem('br3d_camera')==='first';
     this.vehicleId=-1;this.vehicleSeat=-1;this.nCoinCollected=0;
@@ -291,7 +291,7 @@ class Player {
   }
 
   selectSlot(i) {
-    if (!Number.isInteger(i)||i<0||i>4||i === this.activeSlot) return;
+    if (!Number.isInteger(i)||i<0||i>1||i === this.activeSlot) return;
     this.activeSlot = i;
     this.healing = null;
     this.refreshHeld();
@@ -305,17 +305,38 @@ class Player {
       if(previous)spawnPickup(game,this.pos.x+1,this.pos.z+1,makeBackpack(previous));
       return true;
     }
-    const idx=this.slots.findIndex(s=>!s);
+    const idx=this.slots.findIndex((s,i)=>!s&&(i>=2||item.kind==='weapon'));
     if(idx<0)return false;
     this.slots[idx]=item;
-    if(idx<5){this.activeSlot=idx;this.healing=null;this.refreshHeld();}
+    if(idx<2){this.activeSlot=idx;this.healing=null;this.refreshHeld();}
     return true;
+  }
+  refreshArmor(){
+    const key=JSON.stringify([this.characterId,...['helmet','vest'].map(k=>this.armor[k]?.durability>0?this.armor[k].level:0)]);
+    if(key===this.armorKey&&this.armorVisual?.parent===this.mesh)return;
+    if(this.armorVisual){this.armorVisual.removeFromParent();this.armorVisual.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});}
+    this.armorVisual=new THREE.Group();this.armorKey=key;
+    for(const k of ['helmet','vest']){const a=this.armor[k];if(!a||a.durability<=0)continue;const mesh=buildArmorMesh(a);mesh.position.y=k==='helmet'?1.78:1.25;this.armorVisual.add(mesh);}
+    this.mesh.add(this.armorVisual);
+  }
+  armorDamage(damage,head){
+    const k=head?'helmet':'vest',a=this.armor[k];if(!a||a.durability<=0)return damage;
+    const absorbed=Math.min(a.durability,damage*[0,.2,.35,.5][a.level]);
+    a.durability=Math.max(0,a.durability-absorbed);this.refreshArmor();return damage-absorbed;
   }
   inventoryAction(action){
     if(!this.alive||this.phase!=='playing'||!action||!Number.isInteger(action.from)||action.from<0||action.from>=this.slots.length)return false;
     const from=action.from;
-    if(action.kind==='swap'){
+    if(action.kind==='equipArmor'){
+      const item=this.slots[from];if(!item||!['helmet','vest'].includes(item.kind))return false;
+      const old=this.armor[item.kind];this.armor[item.kind]=item;this.slots[from]=old;this.refreshArmor();return true;
+    }else if(action.kind==='useHeal'){
+      const item=this.slots[from];if(item?.kind!=='heal'||this.healing||item.usesLeft<=0)return false;
+      const cur=item.stat==='shield'?this.shield:this.hp;if(cur>=item.cap)return false;
+      this.healing={left:item.castTime,total:item.castTime,item,slot:from};return true;
+    }else if(action.kind==='swap'){
       const to=action.to;if(!Number.isInteger(to)||to<0||to>=this.slots.length||to===from)return false;
+      if((to<2&&this.slots[from]&&this.slots[from].kind!=='weapon')||(from<2&&this.slots[to]&&this.slots[to].kind!=='weapon'))return false;
       [this.slots[from],this.slots[to]]=[this.slots[to],this.slots[from]];
     }else if(action.kind==='drop'){
       if(!this.slots[from])return false;
@@ -488,7 +509,7 @@ class Player {
     // canal de cura em andamento
     if (this.healing) {
       const h = this.healing;
-      if (this.item !== h.item) {
+      if (this.slots[h.slot??this.activeSlot] !== h.item) {
         this.healing = null;
       } else {
         h.left -= dt;
@@ -501,7 +522,7 @@ class Player {
           h.item.usesLeft--;this.matchStats.heals++;
           AudioSys.play('heal');
           if (h.item.usesLeft <= 0) {
-            this.slots[this.activeSlot] = null;
+            this.slots[h.slot??this.activeSlot] = null;
             this.refreshHeld();
           }
           this.healing = null;
@@ -534,7 +555,7 @@ class Player {
   }
 
   syncMesh(walking, dt = 0.016) {
-    this.walking=!!walking;
+    this.refreshArmor();this.walking=!!walking;
     const vehicle=BattleVehicles.current(this);if(vehicle){BattleVehicles.sync(this,vehicle);return;}
     this.char.gunMount.visible=true;this.shadow.visible=this.alive&&this.phase==='playing';
     this.mesh.position.copy(this.pos);

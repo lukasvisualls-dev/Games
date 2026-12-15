@@ -21,9 +21,67 @@ BattleAssets.prepareScenery=async()=>{
   scan.base=data.base-anchor;
   scan.floorAnchor=anchor;
   const scale=data.scale;root.scale.multiplyScalar(scale);root.position.set(data.x-data.center[0]*scale,scan.base-data.minY*scale,data.z-data.center[1]*scale);root.updateMatrixWorld(true);
+  BattleAssets.prepareAccess(scan);
   scans.push(scan);
  }BattleAssets.foliage=[];for(const [file,span,count]of [['tree.glb',8,160],['grass-pack.glb',3,90]]){const gltf=await new BattleGLTF.GLTFLoader().loadAsync('assets/'+file),root=flattenBattleScenery(gltf.scene),box=new THREE.Box3().setFromObject(root),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3()),scale=span/(file==='tree.glb'?size.y:Math.max(size.x,size.z));root.scale.setScalar(scale);root.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);root.updateMatrixWorld(true);BattleAssets.foliage.push({file,root,count});}return scans;}).then(scans=>{BattleAssets.scans=scans;return scans;}).catch(e=>{BattleAssets.sceneryReady=null;throw e;});
  return BattleAssets.sceneryReady;
+};
+// Local ground support and access planning from the same baked collision cells.
+BattleAssets.prepareAccess=s=>{
+ if(s.decorative)return;
+ const n=s.resolution,w=s.width/n,d=s.depth/n,len=n*n,at=(i,j)=>j*n+i;
+ const floor=new Float32Array(len).fill(NaN),clear=new Uint8Array(len);
+ const xy=k=>({x:s.x+((k%n+.5)/n-.5)*s.width,z:s.z+((Math.floor(k/n)+.5)/n-.5)*s.depth});
+ const adjacent=k=>{const i=k%n,j=Math.floor(k/n);return [i>0?k-1:-1,i<n-1?k+1:-1,j>0?k-n:-1,j<n-1?k+n:-1].filter(k=>k>=0);};
+ for(let k=0;k<len;k++){
+  const f=s.floors[k];if(!f.length)continue;
+  const low=f[0],y=s.terrainScan?low:Math.max(...f.filter(v=>v<=low+1.8));
+  floor[k]=s.base+y;
+  if(!s.walls[k].some(([a,b])=>b>y+.45&&a<y+2.1)&&!f.some(v=>v>y+.6&&v<y+2.1))clear[k]=1;
+ }
+ // Fill only under terrain scans, never below a bridge or ship.
+ if(s.terrainScan){
+  const grid=new Float32Array(len).fill(NaN);
+  for(let k=0;k<len;k++)if(Number.isFinite(floor[k]))grid[k]=Math.max(s.groundBase-.1,floor[k]-.12);
+  for(let pass=0;pass<4;pass++){const next=grid.slice();for(let k=0;k<len;k++)if(!Number.isFinite(grid[k])){const v=adjacent(k).map(i=>grid[i]).filter(Number.isFinite);if(v.length)next[k]=Math.min(...v);}grid.set(next);}
+  for(let k=0;k<len;k++){
+   const i=k%n,j=Math.floor(k/n),edge=Math.min(i,j,n-1-i,n-1-j);
+   const t=Math.min(1,edge/4);
+   grid[k]=s.groundBase+(Number.isFinite(grid[k])?grid[k]-s.groundBase:0)*t;
+  }
+  s.foundation=grid;
+ }
+ // Flood from real exterior cells, then through walkable contiguous floor.
+ const outside=new Uint8Array(len),queue=[];
+ for(let k=0;k<len;k++){const i=k%n,j=Math.floor(k/n);if((i===0||j===0||i===n-1||j===n-1)&&!Number.isFinite(floor[k])&&!s.walls[k].length){outside[k]=1;queue.push(k);}}
+ for(let q=0;q<queue.length;q++)for(const k of adjacent(queue[q]))if(!outside[k]&&!Number.isFinite(floor[k])&&!s.walls[k].length){outside[k]=1;queue.push(k);}
+ const reached=new Uint8Array(len),walk=[],entries=[];
+ for(let k=0;k<len;k++)if(clear[k]){
+  const i=k%n,j=Math.floor(k/n),border=i===0||j===0||i===n-1||j===n-1;
+  if(border||adjacent(k).some(i=>outside[i])){
+   if(!s.terrainScan&&s.id!=='bridge'&&s.id!=='wreck'&&Math.abs(floor[k]-s.groundBase)>8)continue;
+   reached[k]=1;walk.push(k);entries.push(k);
+  }
+ }
+ const step=Math.min(1.5,Math.max(.6,Math.hypot(w,d)*.65));
+ for(let q=0;q<walk.length;q++)for(const k of adjacent(walk[q]))if(clear[k]&&!reached[k]&&Math.abs(floor[k]-floor[walk[q]])<=step){reached[k]=1;walk.push(k);}
+ const spacing=Math.max(4,Math.min(15,Math.min(s.width,s.depth)/7)),sites=[];
+ // Pick spatially distributed interior floors, with headroom and free adjacent cells.
+ const candidates=walk.filter(k=>adjacent(k).filter(i=>clear[i]&&Math.abs(floor[i]-floor[k])<.65).length>=2);
+ const max=Math.min(22,Math.max(3,Math.ceil(s.width*s.depth/1800)));
+ for(const k of candidates.sort((a,b)=>((a*7919)%len)-((b*7919)%len))){
+  const p=xy(k);if(sites.some(v=>Math.hypot(v.x-p.x,v.z-p.z)<spacing))continue;
+  sites.push({...p,y:floor[k],scan:s.id});if(sites.length>=max)break;
+ }
+ s.lootSites=sites;s.accessCells=entries.length;s.reachableCells=walk.length;
+};
+BattleAssets.foundationAt=(s,x,z)=>{
+ if(!s.foundation)return -Infinity;
+ const n=s.resolution,gx=(x-s.x)/s.width*n+n/2-.5,gz=(z-s.z)/s.depth*n+n/2-.5;
+ if(gx<0||gz<0||gx>n-1||gz>n-1)return -Infinity;
+ const i=Math.min(n-2,Math.floor(gx)),j=Math.min(n-2,Math.floor(gz)),u=gx-i,v=gz-j,f=s.foundation;
+ const a=f[j*n+i],b=f[j*n+i+1],c=f[(j+1)*n+i],d=f[(j+1)*n+i+1];
+ return u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v);
 };
 BattleAssets.heightAt=(s,x,z)=>{
  const u=(x-s.x)/s.width+.5,v=(z-s.z)/s.depth+.5;if(u<0||u>1||v<0||v>1)return null;

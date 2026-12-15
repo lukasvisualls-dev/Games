@@ -95,6 +95,7 @@ let invOpen = false;
 let bigMapOpen = false;
 
 function handleBindPress(code) {
+  if (code === 'KeyV' && game?.player?.phase === 'playing' && !invOpen) game.firstPerson=!game.firstPerson;
   if (code === binds.jump) input.jumpQueued = true;
   if (code === binds.wall) input.buildQueued = 'wall';
   if (code === binds.ramp) input.buildQueued = 'ramp';
@@ -219,25 +220,26 @@ function disposeScene(scene) {
 // ---------- ônibus de batalha ----------
 function makeBus(scene) {
   const group = new THREE.Group();
-  const body = new THREE.Mesh(
-    new THREE.BoxGeometry(9, 3.2, 3.8),
-    new THREE.MeshLambertMaterial({ color: 0x3a6ed0 })
-  );
-  group.add(body);
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(9.05, 0.7, 3.85), new THREE.MeshLambertMaterial({ color: 0xffffff }));
-  stripe.position.y = 0.4;
-  group.add(stripe);
-  const balloon = new THREE.Mesh(
-    new THREE.SphereGeometry(5.5, 14, 10),
-    new THREE.MeshLambertMaterial({ color: 0x8a4ddb })
-  );
-  balloon.position.y = 11;
-  group.add(balloon);
-  const ropeMat = new THREE.MeshLambertMaterial({ color: 0x333333 });
-  for (const rx of [-3, 3]) {
-    const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 5.5, 4), ropeMat);
-    rope.position.set(rx, 4.4, 0);
-    group.add(rope);
+  // Original low-poly transport airplane; flight state and route are unchanged.
+  const paint=new THREE.MeshLambertMaterial({color:0x4a535e});
+  const dark=new THREE.MeshLambertMaterial({color:0x242d35});
+  const gold=new THREE.MeshLambertMaterial({color:0xe7b63d});
+  const glass=new THREE.MeshLambertMaterial({color:0x304e60});
+  const part=(geometry,material,x,y,z,rx=0,rz=0)=>{const mesh=new THREE.Mesh(geometry,material);mesh.position.set(x,y,z);mesh.rotation.set(rx,0,rz);group.add(mesh);return mesh;};
+  part(new THREE.CylinderGeometry(2.05,2.05,16,12),paint,0,0,0,Math.PI/2);
+  part(new THREE.ConeGeometry(2.05,4.5,12),paint,0,0,10.25,Math.PI/2);
+  part(new THREE.ConeGeometry(2.05,5,12),paint,0,0,-10.5,-Math.PI/2);
+  part(new THREE.BoxGeometry(2.65,.9,1.6),glass,0,1.12,7.5);
+  part(new THREE.BoxGeometry(26,.48,4.4),paint,0,.5,0);
+  part(new THREE.BoxGeometry(10,.32,2.4),paint,0,.6,-8.5);
+  part(new THREE.BoxGeometry(.4,4.2,3.8),paint,0,2.1,-8.6);
+  for(const side of [-1,1]){
+    for(const x of [4.6,9.2]){
+      part(new THREE.CylinderGeometry(.95,.85,3.5,12),dark,side*x,-.35,1,Math.PI/2);
+      part(new THREE.CylinderGeometry(.73,.73,.15,12),gold,side*x,-.35,2.82,Math.PI/2);
+      part(new THREE.BoxGeometry(.13,2.8,.12),dark,side*x,-.35,2.98);
+    }
+    part(new THREE.BoxGeometry(.06,.3,12),gold,side*2,0,-.2);
   }
   scene.add(group);
 
@@ -293,6 +295,7 @@ function startMatch(options={}) {
     scene,
     camYaw: 0,
     camPitch: -0.1,
+    firstPerson: false,
     build: null,
     zone: null,
     player: null,
@@ -752,6 +755,15 @@ function updateCamera() {
   const target = new THREE.Vector3(p.pos.x, p.pos.y + camH, p.pos.z);
   const f = forwardVec(game.camYaw, game.camPitch);
   const right = new THREE.Vector3().crossVectors(f, UP).normalize();
+  if(p.phase==='bus'){
+    const heading=game.bus.group.rotation.y,center=game.bus.group.position;
+    camera.position.copy(center).add(new THREE.Vector3(-Math.sin(heading)*23+Math.cos(heading)*16,10,-Math.cos(heading)*23-Math.sin(heading)*16));
+    camera.lookAt(center);p.mesh.visible=false;return;
+  }
+  if(p.phase==='playing'&&game.firstPerson){
+    p.mesh.visible=false;camera.position.copy(target);camera.lookAt(target.clone().addScaledVector(f,10));return;
+  }
+  p.mesh.visible=p.alive;
 
   const dist = p.phase === 'playing' ? 5.2 : 8;
   const camPos = target
@@ -777,6 +789,7 @@ function updateCamera() {
   const minY=cameraGround(camPos.x,camPos.z)+.18;
   if(camPos.y<minY)camPos.y=minY;
 
+  if(p.phase==='playing'&&camPos.distanceTo(target)<1.35){p.mesh.visible=false;camPos.copy(target);}else p.mesh.visible=p.alive;
   camera.position.copy(camPos);
   camera.lookAt(target.clone().addScaledVector(f, 10));
 }
@@ -884,7 +897,7 @@ function updateHUD() {
   // avisos das fases aéreas
   if (p.phase === 'bus') {
     el.airPrompt.classList.remove('hidden');
-    el.airPrompt.textContent = `[${keyName(binds.jump)}] Pular do ônibus!`;
+    el.airPrompt.textContent = `[${keyName(binds.jump)}] Pular do avião!`;
   } else if (p.phase === 'freefall') {
     el.airPrompt.classList.remove('hidden');
     el.airPrompt.textContent = `Caindo... [${keyName(binds.jump)}] abre o paraquedas`;

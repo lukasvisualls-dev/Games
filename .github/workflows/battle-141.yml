@@ -60,7 +60,7 @@ jobs:
           old=json.loads(pathlib.Path('catalog-out/catalog-v3.json').read_text())['games']['battle-royale']
           assert old['version']=='1.4.0' and old['sha256']=='f1af8edf500bd31a44f3df4b653a4f5ce67ee34f707a7e6d3b74f8b17d1ee829'
           PY
-      - name: Testar modelos reais, colisões e nomes, condução em encostas e ruas
+      - name: Testar fundações, ligações viárias, loot, miras e regressões nos quatro mapas
         run: |
           set -euo pipefail
           for file in battle-package/*.js; do node --check "$file"; done

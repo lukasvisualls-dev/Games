@@ -74,24 +74,24 @@ BattleAssets.prepareAccess=s=>{
   if(BattleAssets.visitCells(s,p.x,p.z,.28,i=>s.walls[i].some(([a,b])=>b+s.base>floor[k]+.45&&a+s.base<floor[k]+1.65)||s.floors[i].some(v=>v+s.base>floor[k]+.6&&v+s.base<floor[k]+1.65)))continue;
   sites.push({...p,y:floor[k],scan:s.id});if(sites.length>=max)break;
  }
- s.lootSites=sites;s.accessCells=entries.length;s.reachableCells=walk.length;
+ s.lootSites=sites;s.accessCells=entries.length;s.reachableCells=walk.length;s.entryPoints=entries.map(k=>({...xy(k),y:floor[k],k}));
  // Entrance strips connect to a real clear floor cell, not a roof.
  // Only traverse empty exterior space. No cutting through existing walls.
  s.accessRamps=[];
- if(!s.terrainScan&&s.id!=='bridge'&&s.id!=='wreck'&&s.id!=='stone-wall'){
+ if(s.id!=='stone-wall'){
   for(const k of entries){
    const p=xy(k),y=floor[k];
    if(s.accessRamps.some(r=>Math.hypot(r.x-p.x,r.z-p.z)<12))continue;
-   if(Math.abs(y-s.groundBase)<.4)continue;
+   if(s.id==='bridge'&&Math.abs(p.x-s.x)/s.width<.30&&Math.abs(p.z-s.z)/s.depth<.30)continue;
    const ix=k%n,iz=Math.floor(k/n);
    for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
     let i=ix+dx,j=iz+dz,steps=0,valid=true;
     while(i>=0&&i<n&&j>=0&&j<n){const q=at(i,j);if(!outside[q]){valid=false;break;}i+=dx;j+=dz;steps++;}
     if(!valid)continue;
-    const dist=Math.max(12,steps*(dx?w:d)+10,Math.abs(y-s.groundBase)*6);
-    s.accessRamps.push({x:p.x,z:p.z,y,dx,dz,length:dist,half:Math.max(1.1,Math.min(2.5,(dx?d:w)*1.5))});break;
+    const dist=Math.max(18,steps*(dx?w:d)+12,Math.abs(y-s.groundBase)*8);
+    s.accessRamps.push({x:p.x,z:p.z,y,dx,dz,length:dist,half:Math.max(1.1,Math.min(4,(dx?d:w)*1.5))});break;
    }
-   if(s.accessRamps.length>=12)break;
+   if(s.accessRamps.length>=8)break;
   }
  }
 
@@ -107,8 +107,9 @@ BattleAssets.foundationAt=(s,x,z)=>{
 // Add a visible fine-resolution terrain patch, and use its triangles for collision.
 BattleAssets.patchHeight=(s,x,z)=>{
  const p=s.groundPatch;if(!p)return -Infinity;
- const u=(x-p.left)/p.w*p.nx,v=(z-p.back)/p.d*p.nz;
- if(u<0||v<0||u>p.nx||v>p.nz)return -Infinity;
+ let u=(x-p.left)/p.w*p.nx,v=(z-p.back)/p.d*p.nz;
+ if(u<-.0002||v<-.0002||u>p.nx+.0002||v>p.nz+.0002)return -Infinity;
+ u=Math.max(0,Math.min(p.nx,u));v=Math.max(0,Math.min(p.nz,v));
  const i=Math.min(p.nx-1,Math.floor(u)),j=Math.min(p.nz-1,Math.floor(v)),a=u-i,b=v-j,k=j*(p.nx+1)+i;
  const h=p.h,A=h[k],B=h[k+1],C=h[k+p.nx+1],D=h[k+p.nx+2];
  return a+b<=1?A+(B-A)*a+(C-A)*b:D+(C-D)*(1-a)+(B-D)*(1-b);
@@ -116,8 +117,8 @@ BattleAssets.patchHeight=(s,x,z)=>{
 BattleAssets.addGroundPatches=scene=>{
  for(const s of BattleAssets.scans){
   s.groundPatch=null;if(!s.foundation&&!s.accessRamps?.length)continue;
-  const margin=Math.max(2,...(s.accessRamps||[]).map(r=>r.length+3));
-  const w=s.width+margin*2,d=s.depth+margin*2,nx=Math.max(2,Math.ceil(w/1.6)),nz=Math.max(2,Math.ceil(d/1.6)),left=s.x-w/2,back=s.z-d/2,h=new Float32Array((nx+1)*(nz+1));
+  const margin=Math.max(4,...(s.accessRamps||[]).map(r=>r.length+3));
+  const w=s.width+margin*2,d=s.depth+margin*2,nx=Math.max(2,Math.ceil(w/1.4)),nz=Math.max(2,Math.ceil(d/1.4)),left=s.x-w/2,back=s.z-d/2,h=new Float32Array((nx+1)*(nz+1));
   const vertices=[],indices=[],changed=new Uint8Array(h.length);
   for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
    const x=left+i*w/nx,z=back+j*d/nz,k=j*(nx+1)+i,base=arenaMeshHeight(x,z);let y=Math.max(base,BattleAssets.foundationAt(s,x,z));

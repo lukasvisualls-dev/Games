@@ -56,6 +56,11 @@ function arenaBaseHeight(x,z){
  // Real scans get a flat blend around their border; their baked heightfields
  // supply walkable surfaces inside, instead of a giant invisible bounding box.
  if(activeMapId==='serra')for(const s of BattleAssets.scans){const d=Math.max(Math.abs(x-s.x)/(s.width/2+15),Math.abs(z-s.z)/(s.depth/2+15));if(d<1.25){const t=smooth01(clamp01((d-1)/.25));const support=BattleAssets.supportAt(s,x,z);y=y*t+(support??s.groundBase??s.base)*(1-t);}}
+ // Fill exposed terrain skirts and bridge abutments from the sampled surface.
+ if(activeMapId==='serra')for(const s of BattleAssets.scans){
+  const edge=BattleAssets.edgeGroundAt(s,x,z);
+  if(edge)y=y+(edge.floor-y)*edge.blend;
+ }
  // Grade imported urban access into the actual rendered height field.
  if(activeMapId==='serra')for(const s of BattleAssets.scans){
   const approach=BattleAssets.approachAt(s,x,z);

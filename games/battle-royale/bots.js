@@ -229,12 +229,6 @@ class Bot {
     this.mesh.rotation.y = this.yaw;
     if(game?.player&&this.pos.distanceToSquared(game.player.pos)>100*100)return;
 
-    if (moving) this.animT += dt * 9;
-    const swing = moving ? Math.sin(this.animT) * 0.55 : 0;
-    this.char.legL.rotation.x = swing;
-    this.char.legR.rotation.x = -swing;
-    this.char.armL.rotation.x = -swing * 0.7;
-    this.char.armR.rotation.x = -1.3; // braço direito sempre segurando a arma
     this.char.animate?.({moving,dt,phase:this.phase,weapon:true});
 
     this.shadow.position.set(this.pos.x, terrainHeight(this.pos.x, this.pos.z) + 0.05, this.pos.z);

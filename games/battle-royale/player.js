@@ -367,14 +367,12 @@ class Player {
 
     // ---------- QUEDA LIVRE ----------
     if (this.phase === 'freefall') {
+      const priorY=this.pos.y;
       this.vy = Math.max(-38, this.vy - 30 * dt);
-      this.pos.y += this.vy * dt;
-      if (hasMove) {
-        this.pos.x += mx * 13 * dt;
-        this.pos.z += mz * 13 * dt;
-      }
+      if (hasMove) resolveMovement3D(this,mx*13*dt,mz*13*dt,game.frameColliders);
+      const ground = groundAt(this.pos.x, this.pos.z, priorY);
+      this.pos.y = Math.max(ground,priorY+this.vy*dt);
       this.mesh.rotation.x = 0.9; // mergulho estilo skydive
-      const ground = groundAt(this.pos.x, this.pos.z, this.pos.y);
       if (input.jumpQueued) {
         input.jumpQueued = false;
         this.deployGlider();
@@ -390,12 +388,10 @@ class Player {
       input.jumpQueued = false; // evita pular sozinho ao pousar
       this.mesh.rotation.x = 0.15;
       this.vy += (-6 - this.vy) * Math.min(1, dt * 3);
-      this.pos.y += this.vy * dt;
-      if (hasMove) {
-        this.pos.x += mx * 10 * dt;
-        this.pos.z += mz * 10 * dt;
-      }
-      const ground = groundAt(this.pos.x, this.pos.z, this.pos.y);
+      const priorY=this.pos.y;
+      if (hasMove) resolveMovement3D(this,mx*10*dt,mz*10*dt,game.frameColliders);
+      const ground = groundAt(this.pos.x, this.pos.z, priorY);
+      this.pos.y=priorY+this.vy*dt;
       if (this.pos.y <= ground) {
         this.pos.y = ground;
         this.vy = 0;
@@ -416,7 +412,12 @@ class Player {
     // gravidade / pulo (chão dinâmico: terreno, pisos, rampas, telhados)
     const ground = groundAt(this.pos.x, this.pos.z, this.pos.y);
     this.vy -= 22 * dt;
-    this.pos.y += this.vy * dt;
+    const nextY=this.pos.y+this.vy*dt;
+    if(this.vy>0){
+      const ceiling=BattleAssets.ceilingAt(this.pos.x,this.pos.z,this.pos.y,this.pos.y+this.height,nextY+this.height,this.radius);
+      if(Number.isFinite(ceiling)){this.pos.y=Math.max(this.pos.y,ceiling-this.height-.08);this.vy=0;}
+      else this.pos.y=nextY;
+    }else this.pos.y=nextY;
     if (this.pos.y <= ground) {
       this.pos.y = ground;
       this.vy = 0;

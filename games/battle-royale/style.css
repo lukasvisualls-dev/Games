@@ -507,3 +507,5 @@ button:focus-visible,summary:focus-visible{outline:2px solid #c4ffee;outline-off
 #inventory .invHoverActions button:hover{filter:brightness(1.25)}
 
 #inventory{z-index:60;pointer-events:auto}#inventory .invCell,#inventory .invHoverActions button{pointer-events:auto}
+
+#inventory.dragging-item .invHoverActions{display:none!important}#inventory.dragging-item{outline:1px dashed #80d9e4;outline-offset:4px}

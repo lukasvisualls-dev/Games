@@ -111,9 +111,12 @@ try {
    const testVehicle={length:4.8,width:2,height:2,model:{rotation:{x:0,z:0}},collider:{}};
    // Exercise actual terrain on each map using repeated small movement steps.
    const traverse=(x,z,yaw,distance)=>{
-    let f=BattleVehicles.groundFit(testVehicle,x,z,yaw,0,true);if(!f)return null;
+    testVehicle.model.rotation.x=0;testVehicle.model.rotation.z=0;
+    // The car is already moving on the hill, not looking for a flat parking spot.
+    const initial=map==='classic'?terrainHeight(x,z):arenaGroundBase(x,z);
+    let f=BattleVehicles.groundFit(testVehicle,x,z,yaw,initial+.045,false);if(!f)return null;
     const start=f.y;let min=f.y,max=f.y;
-    for(let t=.2;t<=distance;t+=.2){
+    for(let step=1;step<=Math.ceil(distance/.2);step++){const t=Math.min(distance,step*.2);
      testVehicle.model.rotation.x=f.pitch;testVehicle.model.rotation.z=f.roll;
      f=BattleVehicles.groundFit(testVehicle,x+Math.sin(yaw)*t,z+Math.cos(yaw)*t,yaw,f.y);
      if(!f)return null;min=Math.min(min,f.y);max=Math.max(max,f.y);
@@ -130,7 +133,7 @@ try {
      if(down&&down.start-down.end>.9)hill={up,down};
     }
    }if(hill)break;}
-   check(!!hill,'subida e descida em montanha real');
+   check(!!hill,'subida e descida em montanha real');console.log('HILL '+map,JSON.stringify(hill));
    let crossing=null;
    if(MAP_ROADS.length){
     for(const {a,b}of MAP_ROADS){const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);if(!len)continue;

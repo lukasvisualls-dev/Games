@@ -228,7 +228,8 @@ function groundAt(x, z, curY) {
   let g = activeMapId==='serra'?BattleAssets.groundAt(x,z,curY):terrainHeight(x, z);
   for (const a of game.worldColliders) {
     if (x >= a.minX && x <= a.maxX && z >= a.minZ && z <= a.maxZ) {
-      if (a.top <= curY + 0.6 && a.top > g) g = a.top;
+      const top=typeof a.surfaceY==='function'?a.surfaceY(x,z):a.top;
+      if (top <= curY + 0.6 && top > g) g = top;
     }
   }
   for (const s of game.build.structures) {

@@ -390,7 +390,7 @@ html, body {
 }
 #inventory.hidden { display: none; }
 #inventory h2 { margin-bottom: 14px; }
-#invSlots { display: flex; gap: 10px; margin-bottom: 14px; }
+#invSlots { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 7px; margin-bottom: 14px; max-height: 46vh; overflow-y: auto; }
 .invCell {
   width: 110px;
   height: 80px;
@@ -470,3 +470,6 @@ html, body {
 #menuPanels{max-width:1100px;width:100%;}#menuPanels .panel{flex:1;min-width:290px;background:#0a131d88;}button:focus-visible,summary:focus-visible{outline:2px solid #c4ffee;outline-offset:3px;}
 @media(max-width:800px){#mapChoices{grid-template-columns:repeat(2,1fr);}#menu{padding:24px 14px 65px;}.characterPanel{grid-template-columns:1fr 180px;padding:16px;}#characterPreview{width:180px;height:220px;}#menuPanels .panel{min-width:min(100%,290px);}}
 @media(max-width:480px){.characterPanel{grid-template-columns:1fr;}#characterPreview{margin:auto;grid-row:1;}#menu .subtitle{font-size:11px;text-align:center;}#playBtn{font-size:20px;}.mapCard strong{font-size:13px;}.mapArt{height:85px;}}
+
+/* Inventário Black Neon: a área do jogo permanece visível em volta. */
+#inventory{width:min(780px,94vw);box-sizing:border-box;max-height:85vh;overflow:auto;background:rgba(8,13,20,.96);border:1px solid #bfa14e;border-radius:16px;box-shadow:0 12px 45px #0009;text-align:left}#inventory h2{display:flex;justify-content:space-between;color:#ffde77;letter-spacing:1px}#inventory .invCell{width:100%;height:72px;min-width:0;box-sizing:border-box;text-align:center;border:1px solid #4b5560;background:#131d26;overflow:hidden}#inventory .invCell.active{border-color:#ffe177;box-shadow:inset 0 0 0 1px #ffe177}#inventory .invCell b{font-size:12px;overflow:hidden;max-width:95%;text-overflow:ellipsis}#inventory .invCell span{font-size:11px}#inventory .invCell .invIcon{font-size:24px}#inventory .bagInfo{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid #756638;border-radius:9px;background:#171b20;margin-bottom:12px}#inventory .bagInfo progress{width:100%;accent-color:#eac458}#inventory .bagInfo div{flex:1}#inventory .bagInfo small{color:#bec5cd}#inventory .invCell[data-quick="true"]{background:#20251e}#inventory .tip{text-align:center}#inventory .invClose{background:none;color:#fff;border:1px solid #555;border-radius:6px;cursor:pointer;font-size:18px;padding:2px 10px}

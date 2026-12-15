@@ -227,11 +227,11 @@ function buildItemMesh(item) {
 
 // ---------- item dropado no chão ----------
 class Pickup {
-  constructor(scene, x, z, item) {
+  constructor(scene, x, z, item, floorY,scan) {
     this.item = item;
     this.x = x;
     this.z = z;
-    this.baseY = terrainHeight(x, z);
+    this.baseY = Number.isFinite(floorY)?floorY:terrainHeight(x, z);this.scan=scan||null;
     this.phase = Math.random() * Math.PI * 2;
 
     this.group = new THREE.Group();
@@ -244,7 +244,7 @@ class Pickup {
 
     // feixe de luz vertical na cor da raridade/tipo
     const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.22, 0.22, 30, 8, 1, true),
+      new THREE.CylinderGeometry(0.22, 0.22, this.scan?2:30, 8, 1, true),
       new THREE.MeshBasicMaterial({
         color: item.colorHex,
         transparent: true,
@@ -253,7 +253,7 @@ class Pickup {
         depthWrite: false,
       })
     );
-    beam.position.y = 15;
+    beam.position.y = this.scan?1:15;
     this.group.add(beam);
 
     const ring = new THREE.Mesh(
@@ -277,18 +277,18 @@ class Pickup {
   }
 }
 
-function spawnPickup(gameRef, x, z, item) {
-  gameRef.pickups.push(new Pickup(gameRef.scene, x, z, item));
+function spawnPickup(gameRef, x, z, item, floorY,scan) {
+  gameRef.pickups.push(new Pickup(gameRef.scene, x, z, item,floorY,scan));
 }
 
 // ---------- baú ----------
 class Chest {
-  constructor(scene, x, z) {
+  constructor(scene, x, z,floorY,scan) {
     this.x = x;
     this.z = z;
     this.opened = false;
 
-    const baseY = terrainHeight(x, z);
+    const baseY = Number.isFinite(floorY)?floorY:terrainHeight(x, z);this.baseY=baseY;this.scan=scan||null;
     this.group = new THREE.Group();
     this.group.position.set(x, baseY, z);
     this.group.rotation.y = Math.random() * Math.PI * 2;
@@ -333,9 +333,10 @@ class Chest {
     this.mat.emissiveIntensity = 0.1;
 
     const a = this.group.rotation.y;
-    spawnPickup(gameRef, this.x + Math.sin(a) * 1.6, this.z + Math.cos(a) * 1.6, randomWeapon(1));
+    const drop=(item,sign)=>{let x=this.x+Math.sin(a)*1.6*sign,z=this.z+Math.cos(a)*1.6*sign;let y=groundAt(x,z,this.baseY);if(Math.abs(y-this.baseY)>.6||BattleAssets.blockedAt(x,z,y,.3,1.2)){x=this.x;z=this.z;y=this.baseY;}spawnPickup(gameRef,x,z,item,y,this.scan);};
+    drop(randomWeapon(1),1);
     if (Math.random() < 0.65) {
-      spawnPickup(gameRef, this.x - Math.sin(a) * 1.6, this.z - Math.cos(a) * 1.6, randomConsumable());
+      drop(randomConsumable(),-1);
     }
     addMaterial('wood', 30);
   }

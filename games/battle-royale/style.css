@@ -484,3 +484,5 @@ button:focus-visible,summary:focus-visible{outline:2px solid #c4ffee;outline-off
 
 /* Sniper-only optic, centered on the camera's actual aim. */
 #sniperScope{position:absolute;inset:0;pointer-events:none;z-index:15;background:radial-gradient(circle at center,transparent 0,transparent calc(min(43vh,43vw) - 12px),#05070988 calc(min(43vh,43vw) - 3px),#030507 calc(min(43vh,43vw) + 1px));display:grid;place-items:center}#sniperScope.hidden{display:none}.sniperReticle{width:min(86vh,86vw);height:min(86vh,86vw);filter:drop-shadow(0 0 3px #0d1416)}.sniperCaption{position:absolute;bottom:2%;letter-spacing:3px;font-size:10px;color:#b7cbd3}.sniperAiming #crosshair{visibility:hidden}
+
+.sniperAiming #bottomLeft,.sniperAiming #hotbar,.sniperAiming #playersBox,.sniperAiming #minimap,.sniperAiming #zoneStatus{z-index:16}

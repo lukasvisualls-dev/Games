@@ -35,6 +35,39 @@ BattleAssets.prepareScenery=async()=>{
    scan.urbanTerrainY=data.base-.045;
    scan.urbanFloorRaw=walking;
   }
+  // Via Romana is a terrain patch, not a walled building. Use the upper
+  // walkable surface rather than the underside of the photogrammetry slab.
+  if(id==='via'){
+   const tops=data.floors.filter(f=>f.length).map(f=>f.at(-1)).sort((a,b)=>a-b);
+   if(tops.length){
+    scan.floorAnchor=tops[Math.floor(tops.length*.5)];
+    scan.base=data.base-scan.floorAnchor;
+    scan.surfacePatch=true;
+    scan.floors=data.floors.map(f=>f.length?[f.at(-1)]:[]);
+    scan.walls=data.walls.map(()=>[]);
+    // Flattened geometries are non-indexed; remove only the steep outer skirt,
+    // leaving all original textured upper triangles intact.
+    root.traverse(o=>{
+     if(!o.isMesh)return;
+     const g=o.geometry,p=g.attributes.position,keep=[],v=new THREE.Vector3(),a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3(),n=new THREE.Vector3();
+     for(let i=0;i<p.count;i+=3){
+      a.fromBufferAttribute(p,i);b.fromBufferAttribute(p,i+1);c.fromBufferAttribute(p,i+2);
+      v.copy(a).add(b).add(c).multiplyScalar(1/3);
+      n.crossVectors(b.clone().sub(a),c.clone().sub(a)).normalize();
+      const edge=Math.max(Math.abs(v.x-data.center[0])*data.scale/(data.width/2),Math.abs(v.z-data.center[1])*data.scale/(data.depth/2));
+      if(edge>.88&&Math.abs(n.y)<.55)continue;
+      keep.push(i,i+1,i+2);
+     }
+     const next=new THREE.BufferGeometry();
+     for(const [name,attr]of Object.entries(g.attributes)){
+      const arr=new attr.array.constructor(keep.length*attr.itemSize);
+      for(let i=0;i<keep.length;i++)for(let k=0;k<attr.itemSize;k++)arr[i*attr.itemSize+k]=attr.array[keep[i]*attr.itemSize+k];
+      next.setAttribute(name,new THREE.BufferAttribute(arr,attr.itemSize,attr.normalized));
+     }
+     next.computeBoundingBox();next.computeBoundingSphere();o.geometry=next;g.dispose();
+    });
+   }
+  }
   const scale=data.scale;root.scale.multiplyScalar(scale);root.position.set(data.x-data.center[0]*scale,scan.base-data.minY*scale,data.z-data.center[1]*scale);root.updateMatrixWorld(true);
   scans.push(scan);
  }BattleAssets.foliage=[];for(const [file,span,count]of [['tree.glb',8,160],['grass-pack.glb',3,90]]){const gltf=await new BattleGLTF.GLTFLoader().loadAsync('assets/'+file),root=flattenBattleScenery(gltf.scene),box=new THREE.Box3().setFromObject(root),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3()),scale=span/(file==='tree.glb'?size.y:Math.max(size.x,size.z));root.scale.setScalar(scale);root.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);root.updateMatrixWorld(true);BattleAssets.foliage.push({file,root,count});}return scans;}).then(scans=>{BattleAssets.scans=scans;return scans;}).catch(e=>{BattleAssets.sceneryReady=null;throw e;});
@@ -67,12 +100,32 @@ BattleAssets.supportAt=(s,x,z)=>{
    const [a,b,c,e]=levels;h=u+v<=1?a+(b-a)*u+(c-a)*v:e+(c-e)*(1-u)+(b-e)*(1-v);
   }
  }
- return Math.max(s.groundBase,s.base+h-.18);
+ return s.surfacePatch?s.base+h-.06:Math.max(s.groundBase,s.base+h-.18);
 };
 // Interpolate connected terrain layers rather than treating every baked cell
 // as a rectangular stair. Do not interpolate across missing cells or roofs.
 // Access ramps for raised urban scan slabs. Use the bottom connected floor
 // near the perimeter, not the roofs or the tallest triangle of the model.
+// Extend the sampled top/abutment into the surrounding ground. This is
+// evaluated while generating the shared terrain mesh, not once per frame.
+BattleAssets.edgeGroundAt=(s,x,z)=>{
+ if(!s.surfacePatch&&s.id!=='bridge')return null;
+ const dx=x-s.x,dz=z-s.z,ex=Math.abs(dx)-s.width/2,ez=Math.abs(dz)-s.depth/2;
+ const outside=Math.hypot(Math.max(0,ex),Math.max(0,ez));
+ if(outside>45)return null;
+ if(s.id==='bridge'&&(s.width>=s.depth?Math.abs(dx)/s.width:Math.abs(dz)/s.depth)<.32)return null;
+ const n=s.resolution,ix=Math.max(0,Math.min(n-1,Math.floor((dx/s.width+.5)*n))),iz=Math.max(0,Math.min(n-1,Math.floor((dz/s.depth+.5)*n)));
+ let best=null;
+ for(let radius=0;radius<=9&&!best;radius+=3){
+  const values=[];
+  for(let j=Math.max(0,iz-radius);j<=Math.min(n-1,iz+radius);j++)for(let i=Math.max(0,ix-radius);i<=Math.min(n-1,ix+radius);i++){
+   const f=s.floors[j*n+i];if(f.length)values.push(f.at(-1));
+  }
+  if(values.length){values.sort((a,b)=>a-b);best={y:s.base+values[Math.floor((values.length-1)*.5)]-.08};}
+ }
+ if(!best)return null;
+ const t=Math.max(0,Math.min(1,outside/45));return {floor:best.y,blend:1-t*t*(3-2*t)};
+};
 BattleAssets.approachAt=(s,x,z)=>{
  if(s.decorative||s.terrainScan||!['city','abandoned','alley','factory','complex','complex-73','office','store','classroom'].includes(s.id))return null;
  const n=s.resolution,w=s.width/n,d=s.depth/n;

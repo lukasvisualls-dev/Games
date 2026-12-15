@@ -49,7 +49,7 @@ function applySpread(dir, spread) {
 // prédio ou inimigo — o tiro sai do cano APONTANDO para esse ponto exato
 function aimRaycast() {
   const f = forwardVec(game.camYaw, game.camPitch);
-  const p = sniperAiming()?game.player.pos.clone().add(new THREE.Vector3(0,game.player.crouching?1.2:1.55,0)):camera.position.clone();
+  const p = (sniperAiming()||standardAiming())?game.player.pos.clone().add(new THREE.Vector3(0,game.player.crouching?1.2:1.55,0)):camera.position.clone();
   const step = f.clone().multiplyScalar(0.25);
   for (let i = 0; i < 1008; i++) {
     p.add(step);
@@ -97,8 +97,10 @@ let bigMapOpen = false;
 let scopeHeld=false,scopeItem=null;
 function sniperEligible(p=game?.player){return !!(p?.alive&&p.phase==='playing'&&p.weapon?.typeId==='sniper'&&!game.victory&&!invOpen&&(p.friendRemote||!bigMapOpen)&&!BattleVehicles.current(p));}
 function sniperAiming(){const p=game?.player;return sniperEligible(p)&&(p.friendRemote?!!input.remoteScope:scopeHeld&&p.weapon===scopeItem);}
+function standardAimEligible(p=game?.player){return !!(p?.alive&&p.phase==='playing'&&['fuzil','lmg','pistola'].includes(p.weapon?.typeId)&&!game.victory&&!invOpen&&(p.friendRemote||!bigMapOpen)&&!BattleVehicles.current(p));}
+function standardAiming(){const p=game?.player;return standardAimEligible(p)&&(p.friendRemote?!!input.remoteScope:scopeHeld&&p.weapon===scopeItem);}
 function releaseSniper(){scopeHeld=false;scopeItem=null;}
-function renderSniper(dt){if(!sniperEligible()||game.player.weapon!==scopeItem)releaseSniper();const active=sniperAiming();const fov=active?27:75;if(camera.fov!==fov){camera.fov+=(fov-camera.fov)*(1-Math.exp(-dt*22));if(Math.abs(fov-camera.fov)<.05)camera.fov=fov;camera.updateProjectionMatrix();}document.getElementById('sniperScope').classList.toggle('hidden',!active);document.getElementById('hud').classList.toggle('sniperAiming',active);}
+function renderSniper(dt){if((!sniperEligible()&&!standardAimEligible())||game.player.weapon!==scopeItem)releaseSniper();const active=sniperAiming();const fov=active?27:standardAiming()?(game.player.weapon.typeId==='pistola'?60:49):75;if(camera.fov!==fov){camera.fov+=(fov-camera.fov)*(1-Math.exp(-dt*22));if(Math.abs(fov-camera.fov)<.05)camera.fov=fov;camera.updateProjectionMatrix();}document.getElementById('sniperScope').classList.toggle('hidden',!active);document.getElementById('hud').classList.toggle('sniperAiming',active);}
 
 function heldBind(action){const code=binds[action];return !!(input.keys[code]||(code==='ShiftLeft'&&input.keys.ShiftRight)||(code==='ControlLeft'&&input.keys.ControlRight));}
 function handleBindPress(code) {
@@ -133,7 +135,7 @@ window.addEventListener('keydown', (e) => {
   input.keys[e.code] = true;
   if(e.code==='KeyV'){
     e.preventDefault();
-    if(!e.repeat&&!invOpen&&!sniperAiming()&&game.player?.alive&&game.player.phase==='playing'){
+    if(!e.repeat&&!invOpen&&!sniperAiming()&&!standardAiming()&&game.player?.alive&&game.player.phase==='playing'){
       const p=game.player;
       if(BattleVehicles.current(p))p.vehicleFirstPerson=!p.vehicleFirstPerson;
       else p.firstPerson=!p.firstPerson;
@@ -166,7 +168,7 @@ canvas.addEventListener('mousedown', (e) => {
   if (document.pointerLockElement !== canvas) {
     try { canvas.requestPointerLock()?.catch(() => {}); } catch {}
   }
-  if(e.button===2&&sniperEligible()){e.preventDefault();scopeHeld=true;scopeItem=game.player.weapon;updateCamera();return;}
+  if(e.button===2&&(sniperEligible()||standardAimEligible())){e.preventDefault();scopeHeld=true;scopeItem=game.player.weapon;updateCamera();return;}
   if (e.button === 0) input.mouseDown = true;
   else {
     const code = 'Mouse' + e.button;
@@ -789,7 +791,7 @@ document.getElementById('invClose').addEventListener('click',()=>{if(invOpen)tog
 
 // ---------- câmera em 3ª pessoa ----------
 function updateFirstPersonView(){
- const p=game.player,visible=p.alive&&p.phase==='playing'&&p.firstPerson&&!sniperAiming()&&!BattleVehicles.current(p);
+ const p=game.player,visible=p.alive&&p.phase==='playing'&&(p.firstPerson||standardAiming())&&!sniperAiming()&&!BattleVehicles.current(p);
  if(!visible){if(game.fpView)game.fpView.group.visible=false;return;}
  const it=p.item,key=it?it.kind+':'+it.name+':'+(it.rarity?.idx??''):'pickaxe';
  if(!game.fpView||game.fpView.key!==key){
@@ -805,6 +807,8 @@ function updateFirstPersonView(){
   game.scene.add(group);game.fpView={group,key};
  }
  const g=game.fpView.group;g.visible=true;g.position.copy(camera.position);g.quaternion.copy(camera.quaternion);
+ // Move the existing first-person item and arms together, without touching the sniper scope.
+ if(standardAiming())g.position.add(new THREE.Vector3(-.26,.17,0).applyQuaternion(camera.quaternion));
 }
 // Orbit the aircraft independently of flight and parachute controls.
 function flightCameraOffset(heading,view){
@@ -825,7 +829,7 @@ function updateCamera() {
     camera.position.copy(center).add(flightCameraOffset(heading,game.flightView));
     camera.lookAt(center);p.mesh.visible=false;return;
   }
-  if(sniperAiming()){if(localView)p.mesh.visible=false;camera.position.copy(target);camera.lookAt(target.clone().addScaledVector(f,10));return;}
+  if(sniperAiming()||standardAiming()){if(localView)p.mesh.visible=false;camera.position.copy(target);camera.lookAt(target.clone().addScaledVector(f,10));return;}
   if(p.phase==='playing'&&(vehicle?p.vehicleFirstPerson:p.firstPerson)){
     if(localView)p.mesh.visible=false;
     if(vehicle)target.copy(vehicle.group.localToWorld(new THREE.Vector3(0,vehicle.height*.88,vehicle.length*.54)));

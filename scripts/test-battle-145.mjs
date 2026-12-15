@@ -276,6 +276,11 @@ try {
  const shieldRow=page.locator('#invSlots [data-idx="3"]');
  await shieldRow.hover();await shieldRow.getByRole('button',{name:'Descartar',exact:true}).click();
  assert(await page.evaluate(()=>game.player.slots[3]===null));
+ await page.evaluate(()=>{game.player.slots[4]=makeHeal('medkit');renderInventory();});
+ const dragRow=page.locator('#invSlots [data-idx="4"]');
+ await dragRow.dragTo(page.locator('body'),{targetPosition:{x:12,y:12}});
+ assert(await page.evaluate(()=>game.player.slots[4]===null),'arrastar fora descarta item');
+ console.log('PASS: descarte por arraste fora do inventário');
  await page.screenshot({path:'battle-1.4.5-inventory.png'});
  await page.evaluate(()=>{game.player.healing=null;if(invOpen)toggleInventory();});
  console.log('PASS: hover mostra ações, saída oculta, usar e descartar funcionam');

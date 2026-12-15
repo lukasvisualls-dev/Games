@@ -115,13 +115,7 @@ function buildArenaWorld(scene){
  }
  // Stranded cars along road shoulders are scenery/farm objects, never placed
  // in the driving lane or on the imported model's walls.
- let roadsideIndex=0;
- for(const {a,b}of MAP_ROADS){const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);for(let d=170;d<len-100;d+=290){
-  const t=d/len,x=a.x+dx*t-dz/len*9,z=a.z+dz*t+dx/len*9,y=arenaHeight(x,z);
-  if(y<3||isInCity(x,z)||isBlockedAt(x,z,3,colliders)||(activeMapId==='serra'&&BattleAssets.scans.some(s=>Math.abs(x-s.x)<s.width/2+8&&Math.abs(z-s.z)<s.depth/2+8)))continue;
-  car(x,z,roadsideIndex++);
- }}
- for(const b of batches.values()){
+  for(const b of batches.values()){
   let geometry;
   if(b.shape==='grass'){geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute([-.5,-.5,0,.5,-.5,0,0,.5,0,0,-.5,-.5,0,-.5,.5,0,.5,0],3));geometry.computeVertexNormals();}
   else geometry=b.shape==='box'?new THREE.BoxGeometry(1,1,1):b.shape==='cone'?new THREE.ConeGeometry(.5,1,6):b.shape==='trunk'?new THREE.CylinderGeometry(.45,.5,1,6):b.shape==='rock'?new THREE.DodecahedronGeometry(.5):new THREE.SphereGeometry(.5,8,5);

@@ -3,7 +3,7 @@
 
 const AudioSys = (() => {
   let ctx = null;
-  let master, windGain, stormGain, busGain, musicGain;
+  let master, windGain, stormGain, busGain, musicGain, motorGain, motorOsc;
   let musicTimer = null;
   let volume = 0.7;
   let flags = { wind: 0.1, storm: false, bus: false, calm: false };
@@ -64,6 +64,9 @@ const AudioSys = (() => {
     busGain.gain.value = 0;
     bus.connect(busLp).connect(busGain).connect(master);
     bus.start();
+    motorOsc=ctx.createOscillator();motorOsc.type='triangle';motorOsc.frequency.value=42;
+    const motorFilter=ctx.createBiquadFilter();motorFilter.type='lowpass';motorFilter.frequency.value=280;
+    motorGain=ctx.createGain();motorGain.gain.value=0;motorOsc.connect(motorFilter).connect(motorGain).connect(master);motorOsc.start();
 
     // canal da música de lobby (passa pelo volume geral)
     musicGain = ctx.createGain();
@@ -237,6 +240,7 @@ const AudioSys = (() => {
     windGain.gain.setTargetAtTime(f.wind, t, 0.4);
     stormGain.gain.setTargetAtTime(f.storm ? 0.3 : 0, t, 0.5);
     busGain.gain.setTargetAtTime(f.bus ? 0.12 : 0, t, 0.4);
+    const speed=Number.isFinite(f.vehicle)?Math.abs(f.vehicle):null;motorGain.gain.setTargetAtTime(speed===null?0:.055+Math.min(speed,32)*.002,t,.12);motorOsc.frequency.setTargetAtTime(speed===null?42:42+speed*3,t,.12);
   }
 
   function setVolume(v) {

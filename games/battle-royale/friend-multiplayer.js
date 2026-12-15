@@ -28,11 +28,13 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
   if(i[0]==='h'&&HEAL_TYPES.some(h=>h.id===i[1])&&Number.isInteger(i[2])&&i[2]>=0&&i[2]<=3)return {...makeHeal(i[1]),usesLeft:i[2]};
   return null;
  };
- const entityOut=(p,yaw)=>({p:p.pos.toArray(),vy:p.vy||0,onGround:p.onGround===true,yaw,hp:p.hp,shield:p.shield,alive:p.alive,phase:p.phase,crouching:p.crouching,vehicle:p.vehicleId,seat:p.vehicleSeat,bag:p.backpackLevel,slots:p.slots?.map(itemOut),slot:p.activeSlot??-1});
+ const entityOut=(p,yaw)=>({p:p.pos.toArray(),vy:p.vy||0,onGround:p.onGround===true,yaw,hp:p.hp,shield:p.shield,alive:p.alive,phase:p.phase,crouching:p.crouching,coins:p.nCoinCollected,vehicle:p.vehicleId,seat:p.vehicleSeat,bag:p.backpackLevel,slots:p.slots?.map(itemOut),slot:p.activeSlot??-1});
  const round=(v,n=100)=>Math.round(v*n)/n;
  const botOut=b=>[round(b.pos.x),round(b.pos.y),round(b.pos.z),round(b.yaw,1000),round(b.hp,10),round(b.shield,10),b.alive?1:0,['bus','air','playing'].indexOf(b.phase)];
  const entityIn=(p,v)=>{
   if(!v||!finite(v.p,3)||!Number.isFinite(v.yaw)||!Number.isFinite(v.hp)||!Number.isFinite(v.shield)||!['bus','air','freefall','glider','playing'].includes(v.phase))return false;
+  if(!Number.isInteger(v.coins)||v.coins<0||v.coins>10)return false;
+  p.nCoinCollected=v.coins;
   p.pos.fromArray(v.p);p.hp=clamp(v.hp,0,100);p.shield=clamp(v.shield,0,100);p.alive=v.alive===true;p.phase=v.phase;p.crouching=v.crouching===true;p.mesh.visible=p.shadow.visible=p.alive;
   if(Number.isFinite(v.vy))p.vy=clamp(v.vy,-50,20);p.onGround=v.onGround===true;
   if(p instanceof Player){
@@ -126,7 +128,8 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
    if(body.type==='world'){worldIn(body);return;}
    if(body.type!=='frame'||!Array.isArray(body.bots)||body.bots.length!==game.bots.length||!finite(body.bus,4)||!body.zone||!finite(body.materials,3)||!Array.isArray(body.shots)||body.shots.length>512||!body.shots.every(v=>Array.isArray(v)&&v.length===4&&finite(v.slice(0,3),3)&&Number.isInteger(v[3])&&v[3]>=0&&v[3]<=0xffffff))return;
    const predicted=local.pos.clone(),phase=local.phase,vehicle=local.vehicleId;
-   if(!BattleVehicles.receiveState(body.vehicles)||!entityIn(local,body.own)||!entityIn(remote,body.other))return;
+   if(!BattleVehicles.receiveState(body.vehicles)||!BattleCoins.applyMask(body.coinMask)||!entityIn(local,body.own)||!entityIn(remote,body.other))return;
+   window.dispatchEvent(new Event('jarvis-battle-coins-change'));
    history=history.filter(h=>Number.isSafeInteger(body.ack)&&h.seq>body.ack&&performance.now()-h.at<=300&&h.phase===local.phase&&h.vehicle===local.vehicleId);
    // Reapply only unacknowledged motion, bounded to 300 ms. Teleports/death win.
    if(local.alive&&local.phase===phase&&local.phase!=='bus'&&vehicle===local.vehicleId&&local.vehicleId<0&&predicted.distanceTo(local.pos)<12){
@@ -155,7 +158,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
     if(signature!==worldSignature){worldSignature=signature;send('state',state);}else net.revision--;
    }
    const z=game.zone;
-   send('state',{type:'frame',ack:net.ack||0,own:entityOut(remote,net.yaw),other:entityOut(local,game.camYaw),bots:game.bots.map(botOut),vehicles:BattleVehicles.state(),shots:game.projectiles.slice(0,512).map(p=>[...p.mesh.position.toArray(),p.mesh.material.color.getHex()]),zone:{x:z.x,z:z.z,radius:z.radius,targetX:z.targetX,targetZ:z.targetZ,targetRadius:z.targetRadius,timer:z.timer,phaseIndex:z.phaseIndex,state:z.state},bus:[...game.bus.group.position.toArray(),game.bus.group.rotation.y],busDone:game.bus.done,materials:Object.values(net.materials),victory:game.victory,placement:game.playerPlacement,revision:net.revision});
+   send('state',{type:'frame',ack:net.ack||0,own:entityOut(remote,net.yaw),other:entityOut(local,game.camYaw),bots:game.bots.map(botOut),vehicles:BattleVehicles.state(),coinMask:BattleCoins.mask(),shots:game.projectiles.slice(0,512).map(p=>[...p.mesh.position.toArray(),p.mesh.material.color.getHex()]),zone:{x:z.x,z:z.z,radius:z.radius,targetX:z.targetX,targetZ:z.targetZ,targetRadius:z.targetRadius,timer:z.timer,phaseIndex:z.phaseIndex,state:z.state},bus:[...game.bus.group.position.toArray(),game.bus.group.rotation.y],busDone:game.bus.done,materials:Object.values(net.materials),victory:game.victory,placement:game.playerPlacement,revision:net.revision});
   }else{
    send('input',{type:'frame',seq:inputSeq,yaw:game.camYaw,pitch:game.camPitch,w:!!input.keys.KeyW,a:!!input.keys.KeyA,s:!!input.keys.KeyS,d:!!input.keys.KeyD,crouch:!!input.keys[binds.crouch],fire:input.mouseDown,inv:invOpen,brake:!!input.keys.Space,camera:local.firstPerson});
   }
@@ -167,6 +170,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
 // The reliable setup message is sent before the world. Guest preferences never
 // select the host's terrain or seed; a late duplicate cannot reset the match.
 window.JarvisFriendMultiplayer={connect(options){
+ if(!battleBridgeCompatible())throw Error('Atualize o JARVIS para 2.1.276 antes de jogar.');
  const pref=battlePreferences(),{role,room}=options;let engine=null,closed=false,pending=false;
  const settings={mapId:pref.mapId,hostCharacter:pref.characterId,guestCharacter:'classic'};
  const send=(kind,body)=>options.send(kind,role==='guest'&&body.type==='hello'?{...body,characterId:pref.characterId}:body);

@@ -80,7 +80,7 @@ const binds = {
   pyramid: 'KeyC',
   pickaxe: 'KeyG',  // sacar a picareta
   map: 'KeyM',      // abrir o mapa grande
-  pickup:'KeyF',interact:'KeyE',inventory:'Tab',slot1:'Digit1',slot2:'Digit2',heal:'Digit0',shield:'Digit9',camera:'KeyV',
+  pickup:'KeyF',interact:'KeyE',inventory:'Tab',slot1:'Digit1',slot2:'Digit2',heal:'Digit0',shield:'Digit9',camera:'KeyV',contract:'KeyJ',ping:'KeyB',grenadeCycle:'KeyU',grenade:'KeyT',
 };
 
 const defaultBinds=Object.freeze({...binds});
@@ -152,6 +152,7 @@ window.addEventListener('keydown', (e) => {
   }
   if(bindMatches('inventory',e.code)){e.preventDefault();if(!e.repeat)toggleInventory();return;}
   if(invOpen)return;
+  if(BattleEvents.keys(e)){e.preventDefault();return;}
   if (!e.repeat) handleBindPress(e.code);
   if (bindMatches('interact',e.code) && !e.repeat) input.interactQueued = true;
   if (bindMatches('pickup',e.code) && !e.repeat) input.pickupQueued = true;
@@ -338,7 +339,7 @@ function* buildMatchSteps(options={}) {
   scene.add(sun);
 
   game = {
-    scene,
+    scene,training:options.training===true,
     camYaw: 0,
     camPitch: -0.1,
     flightView: {yaw:0,pitch:0},
@@ -372,14 +373,14 @@ function* buildMatchSteps(options={}) {
   game.zone = new Zone(scene);
   game.build = new BuildSystem(scene);
   game.vehicles=BattleVehicles.spawnAll(game);prepareWorldCollisionIndex(game.worldColliders);
-  game.nCoins=BattleCoins.spawn(game);
+  game.nCoins=game.training?[]:BattleCoins.spawn(game);
 
   game.bus = makeBus(scene);
   game.player = new Player(scene, game.bus.group.position.x, game.bus.group.position.y - 3.2, game.bus.group.position.z,options.characterId||preferences.characterId);
   game.camYaw = game.bus.group.rotation.y + Math.PI; // orientação inicial do salto, independente da câmera do avião
 
   yield 'Preparando adversários';
-  for (let i = 0; i < BATTLE_BOTS; i++) {
+  for (let i = 0; i < (game.training?8:BATTLE_BOTS); i++) {
     if(i>0&&i%8===0)yield `Preparando adversários ${i}/${BATTLE_BOTS}`;
     game.bots.push(new Bot(scene, i, 0.10 + i/BATTLE_BOTS*.78 + Math.random()*.01));
   }
@@ -391,6 +392,7 @@ function* buildMatchSteps(options={}) {
   for (const s of world.chestSpots){game.chests.push(new Chest(scene,s.x,s.z,s.y));if(++count%24===0)yield 'Distribuindo baús';}
   for (const s of world.lootSpots){spawnPickup(game,s.x,s.z,randomLootItem(0),s.y);if(++count%24===0)yield 'Distribuindo itens';}
 
+  BattleEvents.init(game);if(game.training)BattleEvents.training(game);
   if (invOpen) toggleInventory();
   bigMapOpen = false;
   el.bigMap.classList.add('hidden');BattleTacticalMap.reset();
@@ -406,6 +408,7 @@ window.quitToMenu = function () {
     disposeScene(game.scene);
     game = null;
   }
+  for(const id of ['eventTrainingExit','eventSpectateBar','eventCompass','eventInfo'])document.getElementById(id).hidden=true;
   releaseSniper();camera.fov=75;camera.updateProjectionMatrix();document.getElementById('sniperScope').classList.add('hidden');document.getElementById('hud').classList.remove('sniperAiming');
   bigMapOpen=false;el.bigMap.classList.add('hidden');BattleTacticalMap.reset();
   document.exitPointerLock();
@@ -523,7 +526,7 @@ function fireWeapon(owner, muzzle, baseDir, weapon, spreadMult = 1) {
   const mult = pellets > 1 ? Math.max(spreadMult, 0.8) : spreadMult;
   for (let i = 0; i < pellets; i++) {
     const dir = baseDir.clone();
-    applySpread(dir, weapon.spread * mult);
+    applySpread(dir, weapon.spread * mult*(owner instanceof Player&&owner.events?.optic?1-owner.events.optic*.12:1));
     spawnProjectile(owner, muzzle, dir, weapon);
   }
 }
@@ -596,14 +599,16 @@ function updateProjectiles(dt) {
 function jarvisShowBattleStats() {
   let stats;
   try { stats = JSON.parse(localStorage.getItem('br3d_stats') || '{}'); } catch { stats = {}; }
+  const rank=document.getElementById('eventRank');if(rank){const n=BattleEvents.rank();rank.textContent='Patente local: '+BattleEvents.rankName(n)+' · '+n+' RP';}
   document.getElementById('jarvisBattleStats').textContent = `${stats.matches || 0} partidas · ${stats.wins || 0} vitórias${stats.bestPlacement ? ' · melhor colocação: ' + stats.bestPlacement + 'º' : ''}`;
 }
 jarvisShowBattleStats();
 function jarvisRecordBattle(won) {
-  if (!game || game.jarvisRecorded) return;
+  if (!game || game.training || game.jarvisRecorded) return;
   game.jarvisRecorded = true;
   let stats;
   try { stats = JSON.parse(localStorage.getItem('br3d_stats') || '{}'); } catch { stats = {}; }
+  stats.rankPoints=Math.max(0,(Number(stats.rankPoints)||0)+Math.min(75,game.player.matchStats?.kills||0)*10+(won?100:game.playerPlacement<=10?40:5));
   stats.matches = (stats.matches || 0) + 1;
   stats.wins = (stats.wins || 0) + (won ? 1 : 0);
   stats.bestPlacement = Math.min(stats.bestPlacement || 99, won ? 1 : game.playerPlacement);
@@ -611,7 +616,7 @@ function jarvisRecordBattle(won) {
   jarvisShowBattleStats();
 }
 function damageEntity(ent, dmg, source, fx = true, weaponId='pickaxe', head=false,origin=null) {
-  if (!ent.alive) return;
+  if (!ent.alive||game.training&&ent===game.player) return;
   if(friendBattle?.humans.includes(ent)&&friendBattle.humans.includes(source))return;
   const before=Math.max(0,ent.hp)+Math.max(0,ent.shield||0);
   if(source!=='storm'&&ent.armorDamage)dmg=ent.armorDamage(dmg,head);
@@ -735,7 +740,7 @@ function updateInteraction() {
   }
   let bestD = 3;
   for (const c of game.chests) {
-    if (c.opened || input.pickupQueued || Math.abs(c.baseY-p.pos.y)>2.2) continue;
+    if (c.opened || !BattleEvents.active(c) || input.pickupQueued || Math.abs(c.baseY-p.pos.y)>2.2) continue;
     const d = Math.hypot(c.x - p.pos.x, c.z - p.pos.z);
     if (d < bestD) {
       bestD = d;
@@ -754,7 +759,7 @@ function updateInteraction() {
   if (game.interactTarget && (game.interactTarget.kind==='pickup'?input.pickupQueued:input.interactQueued)) {
     const t = game.interactTarget;
     if (t.kind === 'chest') {
-      t.obj.open(game);
+      if(!BattleEvents.chest(p,t.obj)){input.pickupQueued=input.interactQueued=false;return;}
       spawnParticles(t.obj.x, t.obj.baseY + 1, t.obj.z, 0xffd94a, 12, 5);
       AudioSys.play('chest');
     } else if(p.pickupItem(t.obj.item)!==false) {
@@ -884,6 +889,7 @@ function flightCameraOffset(heading,view){
   return new THREE.Vector3(Math.sin(azimuth)*horizontal,radius*Math.sin(elevation),Math.cos(azimuth)*horizontal);
 }
 function updateCamera() {
+  if(BattleEvents.spectatorCamera())return;
   const p = game.player;
   const vehicle=BattleVehicles.current(p),localView=!p.friendRemote;
   const camH = p.crouching && p.phase === 'playing' ? 1.2 : 1.55;
@@ -944,27 +950,28 @@ function updateCamera() {
 
 // ---------- atualização ----------
 function update(dt, t) {
-  if(friendBattle?.role==='guest'){friendBattle.guestStep(dt,t);BattleCoins.animate(dt);const p=game.player;AudioSys.setAmbience({wind:.1,storm:p.alive&&p.phase==='playing'&&!game.zone.contains(p.pos.x,p.pos.z),bus:p.phase==='bus',calm:p.phase==='playing',vehicle:BattleVehicles.current(p)?.speed??null});return;}
+  if(friendBattle?.role==='guest'){friendBattle.guestStep(dt,t);BattleEvents.render(dt);BattleCoins.animate(dt);const p=game.player;AudioSys.setAmbience({wind:.1,storm:p.alive&&p.phase==='playing'&&!game.zone.contains(p.pos.x,p.pos.z),bus:p.phase==='bus',calm:p.phase==='playing',vehicle:BattleVehicles.current(p)?.speed??null});return;}
   game.frameColliders = frameCollisionList(game.worldColliders,game.build.structures);
 
   if (!game.victory) {
+    BattleEvents.advance(dt);
     for(const human of friendBattle?.humans||[game.player])BattleResults.track(human,dt);
     updateBus(dt);
 
     // a zona só começa a fechar depois que o jogador pousa
-    if (game.player.phase === 'playing') game.zone.update(dt);
+    if (!game.training&&game.player.phase === 'playing') game.zone.update(dt);
     game.zone.updateMeshes();
 
     game.player.update(dt);
     friendBattle?.hostStep(dt);
     for(const human of friendBattle?.humans||[game.player])BattleCoins.collect(human);
     BattleCoins.animate(dt);
-    for (const b of game.bots) b.update(dt);
+    if(!game.training)for (const b of game.bots) b.update(dt);
     updateProjectiles(dt);
 
     for (const e of livingEntities()) {
       if (e.phase !== 'playing') continue;
-      if (!game.zone.contains(e.pos.x, e.pos.z)) damageEntity(e, game.zone.dps * dt, 'storm', false);
+      if (!game.training&&!game.zone.contains(e.pos.x, e.pos.z)) damageEntity(e, game.zone.dps * dt, 'storm', false);
     }
 
     for (const c of game.chests) c.update(dt, t);
@@ -972,13 +979,14 @@ function update(dt, t) {
     updateInteraction();
 
     const botsAlive = game.bots.filter((b) => b.alive).length;
-    if ((friendBattle?friendBattle.humans.some(p=>p.alive):game.player.alive) && botsAlive === 0 && !game.victory) {
+    if (!game.training&&(friendBattle?friendBattle.humans.some(p=>p.alive):game.player.alive) && botsAlive === 0 && !game.victory) {
       game.victory = true;
       jarvisRecordBattle(true);
       AudioSys.play('win');
     }
   }
 
+  BattleEvents.render(dt);
   updateParticles(dt);
   updateKillfeed(dt);
   updateCamera();
@@ -1013,7 +1021,7 @@ new ResizeObserver(positionPickupPrompt).observe(combatDock);window.addEventList
 let _lastHotbarKey = '';
 function updateHUD() {
   const p = game.player;
-  BattleResults.updateNotice(p);
+  BattleResults.updateNotice(p);BattleEvents.hud();
   if(bigMapOpen&&(game.victory||!p.alive)){bigMapOpen=false;el.bigMap.classList.add('hidden');}
   if(invOpen&&_dragFrom<0&&_invSignature!==inventorySignature(p))renderInventory();
   if(invOpen)syncInventoryHover();
@@ -1100,7 +1108,7 @@ function updateHUD() {
     el.interactPrompt.classList.remove('hidden');
     el.interactPrompt.textContent =
       t.kind === 'chest'
-        ? `[${keyName(binds.interact)}] Abrir baú 🎁`
+        ? `[${keyName(binds.interact)}] ${BattleEvents.label(t.obj,p)}`
         : `[${keyName(binds.pickup)}] Pegar ${t.obj.item.icon || ''} ${t.obj.item.name}${t.obj.item.rarity ? ' (' + t.obj.item.rarity.name + ')' : ''}`;
   } else {
     el.interactPrompt.classList.add('hidden');
@@ -1108,7 +1116,7 @@ function updateHUD() {
 
   if (game.victory) {
     setOverlay('VITÓRIA ROYALE!', friendBattle?'Sua equipe venceu':'Você é o último sobrevivente', 'win');BattleResults.show(game);
-  } else if (!p.alive) {
+  } else if (!p.alive && !game.events?.spectator) {
     setOverlay('VOCÊ FOI ELIMINADO', 'Confira seu desempenho nesta partida', 'lose');BattleResults.show(game);
   } else {
     el.overlay.classList.add('hidden');
@@ -1159,7 +1167,7 @@ function drawMapOn(mm, S) {
 
   mm.fillStyle = '#ffd94a';
   for (const c of game.chests) {
-    if (c.opened) continue;
+    if (c.opened||!BattleEvents.visible(c)||c.eventKind) continue;
     mm.fillRect(toMap(c.x) - 1.5 * k, toMap(c.z) - 1.5 * k, 3 * k, 3 * k);
   }
 
@@ -1185,7 +1193,7 @@ function drawMapOn(mm, S) {
 }
 
 function drawMinimap() {
-  drawMapOn(minimapCtx, 150);
+  drawMapOn(minimapCtx, 150);BattleEvents.mapDraw(minimapCtx,v=>(v+HALF_WORLD)/WORLD_SIZE*150,1);
   if (bigMapOpen) BattleTacticalMap.draw();
 }
 
@@ -1221,7 +1229,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 function updateBattleLOD(){
- if(!game?.botLOD)return;const matrix=new THREE.Matrix4(),p=game.player.pos;
+ if(!game?.botLOD)return;const matrix=new THREE.Matrix4(),p=game.events?.spectator&&game.events.target?.alive?game.events.target.pos:game.player.pos;
  for(let i=0;i<game.bots.length;i++){const b=game.bots[i],distance=b.pos.distanceToSquared(p),far=b.alive&&b.phase!=='bus'&&distance>100*100;
   b.mesh.visible=b.alive&&b.phase!=='bus'&&!far;b.shadow.visible=b.mesh.visible&&b.phase==='playing';b.tag.sprite.visible=distance<45*45;
   if(far)matrix.compose(b.pos.clone().add(new THREE.Vector3(0,1.05,0)),new THREE.Quaternion(),new THREE.Vector3(1,1,1));else matrix.makeScale(0,0,0);game.botLOD.setMatrixAt(i,matrix);

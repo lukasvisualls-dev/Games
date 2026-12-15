@@ -94,6 +94,30 @@ function makeWindowTexture(baseColor) {
   return tex;
 }
 
+// Sample the complete footprint, including the interior, rather than just nine points.
+function battleFoundationBottom(x,z,w,d,base,heightAt){
+ let low=base-.12;
+ const nx=Math.max(1,Math.ceil(w/1.5)),nz=Math.max(1,Math.ceil(d/1.5));
+ for(let i=0;i<=nx;i++)for(let j=0;j<=nz;j++)low=Math.min(low,heightAt(x-w/2+w*i/nx,z-d/2+d*j/nz)-.12);
+ return low;
+}
+// A visible solid approach, with the same surface for movement and rendering.
+function battleDoorApproach(scene,x,z,floor,heightAt,colliders,owned){
+ const width=2.6,near=z-.04;
+ let far=z+3,outer=heightAt(x,far);
+ for(let i=0;i<8&&Math.abs(floor-outer)>(far-near)*.35;i++){far+=1.5;outer=heightAt(x,far);}
+ if(Math.abs(floor-outer)<.12)return null;
+ const length=far-near,verts=[],indices=[],n=Math.ceil(length/.25);
+ for(let i=0;i<=n;i++){
+  const t=i/n,zz=near+t*length,y=floor+(outer-floor)*t;
+  for(const side of [-1,1]){const xx=x+side*width/2;verts.push(xx,y,zz,xx,Math.min(y-.1,heightAt(xx,zz)-.1),zz);}
+  if(i<n){const a=i*4,b=a+4;indices.push(a,b,a+2,a+2,b,b+2,a,a+1,b,a+1,b+1,b,a+2,b+2,a+3,a+3,b+2,b+3);}
+ }
+ const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setIndex(indices);geo.computeVertexNormals();
+ const mesh=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({color:0x82776a,side:THREE.DoubleSide}));scene.add(mesh);
+ const a={minX:x-width/2,maxX:x+width/2,minZ:near,maxZ:far,bottom:Math.min(floor,outer)-.15,top:Math.max(floor,outer),supportOnly:true,doorApproach:true,surfaceY:(xx,zz)=>floor+(outer-floor)*clamp01((zz-near)/length)};
+ colliders.push(a);owned.push(a);return mesh;
+}
 // ---------- construção do mundo ----------
 function buildWorld(scene) {
   if(activeMapId!=='classic')return buildArenaWorld(scene);
@@ -168,7 +192,7 @@ function buildWorld(scene) {
       )) continue;
 
       const baseY = terrainHeight(bx, bz);
-      const baseBottom=Math.min(baseY-.12,...[-1,0,1].flatMap(a=>[-1,0,1].map(b=>terrainHeight(bx+a*w/2,bz+b*dep/2))));
+      const baseBottom=battleFoundationBottom(bx,bz,w,dep,baseY,terrainHeight);
       if(openHouse){
         const group=new THREE.Group(),walls=[],height=4.25,paint=new THREE.MeshLambertMaterial({color:palettes[i%palettes.length]}),roof=new THREE.MeshLambertMaterial({color:0x555553}),floor=new THREE.MeshLambertMaterial({color:0x92816e});
         const box=(x,y,z,ww,hh,dd,mat)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(ww,hh,dd),mat);m.position.set(x,y,z);group.add(m);};
@@ -181,6 +205,7 @@ function buildWorld(scene) {
         box(bx,baseY+height-.55,bz+dep/2,gap,1.1,.32,paint);solid(bx,bz+dep/2,gap,.32,baseY+height-1.1,baseY+height);
         box(bx,baseY+height+.16,bz,w+.7,.3,dep+.7,roof);solid(bx,bz,w+.7,dep+.7,baseY+height,baseY+height+.31,true);
         box(bx,baseY-.04,bz,w-.32,.14,dep-.32,floor);solid(bx,bz,w-.32,dep-.32,baseY-.11,baseY+.03,true);
+        const approach=battleDoorApproach(scene,bx,bz+dep/2,baseY+.03,terrainHeight,colliders,walls);if(approach)group.add(approach);
         scene.add(group);chestSpots.push({x:bx,z:bz-1.5});lootSpots.push({x:bx+1.5,z:bz+1});
         harvestables.push({kind:'building',aabb:{minX:bx-w/2,maxX:bx+w/2,minZ:bz-dep/2,maxZ:bz+dep/2,top:baseY+height},meshes:[group],hp:600,material:'stone',yield:10,cx:bx,cz:bz,cy:baseY+height/2,onDestroy(){for(const a of walls){const j=colliders.indexOf(a);if(j>=0)colliders.splice(j,1);}}});
         continue;

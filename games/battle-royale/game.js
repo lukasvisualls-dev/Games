@@ -95,7 +95,7 @@ let invOpen = false;
 let bigMapOpen = false;
 
 function handleBindPress(code) {
-  if (code === 'KeyV' && game?.player?.phase === 'playing' && !invOpen) game.player.firstPerson=!game.player.firstPerson;
+
   if (code === binds.jump) input.jumpQueued = true;
   if (code === binds.wall) input.buildQueued = 'wall';
   if (code === binds.ramp) input.buildQueued = 'ramp';
@@ -116,6 +116,16 @@ window.addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
   if (!game) return;
   input.keys[e.code] = true;
+  if(e.code==='KeyV'){
+    e.preventDefault();
+    if(!e.repeat&&!invOpen&&game.player?.alive&&game.player.phase==='playing'){
+      const p=game.player;
+      if(BattleVehicles.current(p))p.vehicleFirstPerson=!p.vehicleFirstPerson;
+      else p.firstPerson=!p.firstPerson;
+      updateCamera();
+    }
+    return;
+  }
   if (!e.repeat) handleBindPress(e.code);
   if (e.code === 'KeyE' && !e.repeat) input.interactQueued = true;
   if (e.code === 'Digit1') input.slotQueued = 0;
@@ -755,7 +765,7 @@ document.getElementById('invClose').addEventListener('click',()=>{if(invOpen)tog
 
 // ---------- câmera em 3ª pessoa ----------
 function updateFirstPersonView(){
- const p=game.player,visible=p.alive&&p.phase==='playing'&&!p.mesh.visible&&!BattleVehicles.current(p);
+ const p=game.player,visible=p.alive&&p.phase==='playing'&&p.firstPerson&&!BattleVehicles.current(p);
  if(!visible){if(game.fpView)game.fpView.group.visible=false;return;}
  const it=p.item,key=it?it.kind+':'+it.name+':'+(it.rarity?.idx??''):'pickaxe';
  if(!game.fpView||game.fpView.key!==key){
@@ -791,7 +801,7 @@ function updateCamera() {
     camera.position.copy(center).add(flightCameraOffset(heading,game.flightView));
     camera.lookAt(center);p.mesh.visible=false;return;
   }
-  if(p.phase==='playing'&&p.firstPerson){
+  if(p.phase==='playing'&&(vehicle?p.vehicleFirstPerson:p.firstPerson)){
     if(localView)p.mesh.visible=false;
     if(vehicle)target.copy(vehicle.group.localToWorld(new THREE.Vector3(0,vehicle.height*.88,vehicle.length*.54)));
     camera.position.copy(target);camera.lookAt(target.clone().addScaledVector(f,10));return;
@@ -822,7 +832,17 @@ function updateCamera() {
   const minY=cameraGround(camPos.x,camPos.z)+.18;
   if(camPos.y<minY)camPos.y=minY;
 
-  if(p.phase==='playing'&&camPos.distanceTo(target)<1.35){if(localView)p.mesh.visible=false;camPos.copy(target);}else p.mesh.visible=p.alive;
+  // Shorten the third-person camera near obstacles without changing its mode.
+  if(p.phase==='playing'&&camPos.distanceTo(target)<1.35){
+    const candidates=[target.clone().addScaledVector(f,-1.65).add(new THREE.Vector3(0,.6,0)),target.clone().addScaledVector(right,1.5).add(new THREE.Vector3(0,.5,0)),target.clone().addScaledVector(right,-1.5).add(new THREE.Vector3(0,.5,0))];
+    for(const candidate of candidates){
+      const ray=candidate.clone().sub(target),count=Math.ceil(ray.length()/.16);
+      let clear=true;for(let i=1;i<=count;i++){if(obstruction(target.clone().addScaledVector(ray,i/count))){clear=false;break;}}
+      if(clear){camPos.copy(candidate);break;}
+    }
+  }
+  // Occlusion may temporarily hide the local model, but never activates FPS.
+  if(localView)p.mesh.visible=p.alive&&camPos.distanceTo(target)>=.8;else p.mesh.visible=p.alive;
   camera.position.copy(camPos);
   camera.lookAt(target.clone().addScaledVector(f, 10));
 }

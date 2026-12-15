@@ -1,6 +1,6 @@
 // Match-only telemetry. Never modifies wallet, persistent wins or game damage.
 const BattleResults=(()=>{
- const fresh=()=>({kills:0,damage:0,received:0,shots:0,hits:0,heads:0,heals:0,seconds:0,distance:0,placement:0,byWeapon:{}});
+ const fresh=()=>({kills:0,damage:0,received:0,shots:0,hits:0,heads:0,heals:0,seconds:0,distance:0,placement:0,byWeapon:{},lastKill:null,death:null});
  const stats=p=>p?.matchStats;
  const weaponName=id=>id==='pickaxe'?'Picareta':WEAPON_TYPES.find(w=>w.id===id)?.name||'Outros';
  const row=(s,id)=>s.byWeapon[id]??=( {damage:0,kills:0} );
@@ -19,13 +19,27 @@ const BattleResults=(()=>{
  function wire(p){return stats(p);}
  function receive(p,s){
   if(!s||typeof s!=='object'||!s.byWeapon||typeof s.byWeapon!=='object')return false;
-  const out=fresh();for(const k of Object.keys(out).filter(k=>k!=='byWeapon')){if(!Number.isFinite(s[k])||s[k]<0||s[k]>1e8)return false;out[k]=s[k];}
+  const out=fresh();for(const k of Object.keys(out).filter(k=>!['byWeapon','lastKill','death'].includes(k))){if(!Number.isFinite(s[k])||s[k]<0||s[k]>1e8)return false;out[k]=s[k];}
   if(out.hits>out.shots||out.heads>out.hits||out.placement>77)return false;
   for(const id of ['pickaxe',...WEAPON_TYPES.map(w=>w.id)]){const w=s.byWeapon[id];if(!w)continue;if(!Number.isFinite(w.damage)||!Number.isFinite(w.kills)||w.damage<0||w.kills<0||w.damage>1e8||w.kills>77)return false;out.byWeapon[id]={damage:w.damage,kills:w.kills};}
+  for(const k of ['lastKill','death']){const v=s[k];if(v&&typeof v.name==='string'&&v.name.length<=100&&typeof v.weapon==='string'&&v.weapon.length<=40&&(v.distance===null||Number.isFinite(v.distance)&&v.distance>=0&&v.distance<=1e6))out[k]={name:v.name,weapon:v.weapon,distance:v.distance};}
   p.matchStats=out;return true;
  }
  const fmt=n=>Math.round(n).toLocaleString('pt-BR'),time=n=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');
- let shownGame=null,shownWon=null,tab='summary';
+ let shownGame=null,shownWon=null,tab='summary',noticePlayer=null,noticeKills=0,noticeUntil=0;
+ function elimination(target,source,id,origin){
+  const distance=source==='storm'?null:Math.round(Math.hypot(target.pos.x-(origin||source.pos).x,target.pos.z-(origin||source.pos).z));
+  if(target.matchStats)target.matchStats.death={name:source==='storm'?'Tempestade':String(source.name),weapon:source==='storm'?'storm':id,distance};
+  if(source?.matchStats)source.matchStats.lastKill={name:String(target.name),weapon:id,distance};
+ }
+ function updateNotice(p){
+  const n=get('personalKillNotice'),s=p.matchStats;
+  if(noticePlayer!==p){noticePlayer=p;noticeKills=0;noticeUntil=0;n.hidden=true;}
+  if(s?.kills>noticeKills){noticeKills=s.kills;if(s.lastKill){get('personalKillName').textContent=s.lastKill.name;get('personalKillMeta').textContent=weaponName(s.lastKill.weapon)+' · '+(s.lastKill.distance===null?'—':s.lastKill.distance+' m');get('personalKillTotal').textContent=s.kills+' KILLS';noticeUntil=performance.now()+3000;}}
+  n.hidden=!p.alive||game.victory||performance.now()>=noticeUntil;
+ }
+ function deathPanel(g){const d=g.player.matchStats?.death;if(g.victory||!d)return null;const panel=node('div','resultDeath');panel.append(node('h3','','DETALHES DA ELIMINAÇÃO'),line('Eliminado por',d.name),line('Arma / causa',d.weapon==='storm'?'Tempestade':weaponName(d.weapon)),line('Distância',d.distance===null?'Não se aplica':d.distance+' m'));return panel;}
+
  const get=id=>document.getElementById(id);
  function node(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e;}
  function metric(label,value,icon){const e=node('div','resultMetric');e.append(node('span','resultIcon',icon),node('strong','',value),node('small','',label));return e;}
@@ -34,7 +48,7 @@ const BattleResults=(()=>{
   const p=g.player,s=p.matchStats||fresh(),won=g.victory,root=get('resultContent');root.replaceChildren();
   for(const b of document.querySelectorAll('[data-result-tab]'))b.setAttribute('aria-pressed',String(b.dataset.resultTab===tab));
   if(tab==='summary'){
-   const grid=node('div','resultGrid');grid.append(metric('Eliminações',fmt(s.kills),'✦'),metric('Dano causado',fmt(s.damage),'⚡'),metric('Sobrevivência',time(s.seconds),'◷'),metric('Precisão',s.shots?fmt(s.hits/s.shots*100)+'%':'—','◎'),metric('Acertos na cabeça',fmt(s.heads),'⊕'),metric('Moedas N',(p.nCoinCollected||0)+'/10','N'));root.append(grid);
+   const grid=node('div','resultGrid');grid.append(metric('Eliminações',fmt(s.kills),'✦'),metric('Dano causado',fmt(s.damage),'⚡'),metric('Sobrevivência',time(s.seconds),'◷'),metric('Precisão',s.shots?fmt(s.hits/s.shots*100)+'%':'—','◎'),metric('Acertos na cabeça',fmt(s.heads),'⊕'),metric('Moedas N',(p.nCoinCollected||0)+'/10','N'));root.append(grid);const death=deathPanel(g);if(death)root.append(death);
   }else if(tab==='combat'){
    const panel=node('div','resultPanel');panel.append(node('h3','','DESEMPENHO DE COMBATE'));
    const entries=Object.entries(s.byWeapon).filter(([,v])=>v.damage||v.kills).sort((a,b)=>b[1].damage-a[1].damage);
@@ -61,5 +75,5 @@ const BattleResults=(()=>{
  function reset(){shownGame=null;shownWon=null;get('resultDetails').hidden=true;get('menuBtn').hidden=false;}
  document.getElementById('resultTabs').addEventListener('click',e=>{const b=e.target.closest('[data-result-tab]');if(b&&shownGame){tab=b.dataset.resultTab;render(shownGame);}});
  document.getElementById('resultReplay').addEventListener('click',()=>{if(game&&!friendBattle&&(game.victory||!game.player.alive))startMatch();});
- return {fresh,shot,impact,track,wire,receive,show,reset};
+ return {fresh,shot,impact,track,wire,receive,show,reset,elimination,updateNotice};
 })();

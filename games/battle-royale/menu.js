@@ -20,7 +20,7 @@
     { act: 'map',     label: '🗺️ Mapa' },
     {act:'pickup',label:'Coletar itens'}, {act:'interact',label:'Interagir / baús / veículos'},
     {act:'inventory',label:'Abrir / fechar inventário'}, {act:'slot1',label:'Arma 1'}, {act:'slot2',label:'Arma 2'},
-    {act:'heal',label:'Usar bandagem / kit médico'}, {act:'shield',label:'Usar escudo'}, {act:'camera',label:'Alternar câmera'},{act:'contract',label:'Aceitar contrato'},{act:'ping',label:'Marcação tática'},{act:'grenadeCycle',label:'Alternar granada'},{act:'grenade',label:'Usar granada especial'},
+    {act:'heal',label:'Usar bandagem / kit médico'}, {act:'shield',label:'Usar escudo'}, {act:'camera',label:'Alternar câmera'},{act:'contract',label:'Aceitar contrato'},{act:'ping',label:'Marcação tática'},{act:'grenadeCycle',label:'Alternar granada'},{act:'grenade',label:'Usar granada especial'},{act:'reload',label:'Recarregar arma'},
   ];
 
   window.captureBind = null;

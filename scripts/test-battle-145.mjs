@@ -298,14 +298,15 @@ try {
  assert(await page.evaluate(()=>game.player.slots[4]===null),'arrastar fora descarta item');
  console.log('PASS: descarte por arraste fora do inventário (eventos DOM)');
  await page.screenshot({path:'battle-1.4.5-inventory.png'});
- await page.evaluate(()=>{game.player.healing=null;if(invOpen)toggleInventory();matchPreparing=false;});
+ await page.evaluate(()=>{game.player.healing=null;if(invOpen)toggleInventory(false);matchPreparing=false;});
  console.log('PASS: hover mostra ações, saída oculta, usar e descartar funcionam');
 
  await page.keyboard.press('m');
  await page.locator('#bigMap').waitFor({state:'visible'});
+ await page.waitForFunction(()=>!document.pointerLockElement);
  const mapCanvas=page.locator('#bigMapCanvas'),rect=await mapCanvas.boundingBox();
  await page.mouse.click(rect.x+rect.width*.6,rect.y+rect.height*.45);
- assert(await page.evaluate(()=>!!BattleTacticalMap.waypoint));
+ await page.waitForFunction(()=>!!BattleTacticalMap.waypoint);
  assert((await page.locator('#tacDestination').textContent()).includes(' m'));
  await page.locator('#tacCenter').click();assert(await page.evaluate(()=>BattleTacticalMap.zoom>=2));
  await page.screenshot({path:'battle-1.4.5-tactical.png'});

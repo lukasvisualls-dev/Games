@@ -31,11 +31,19 @@ function buildArenaWorld(scene){
   roads.push({a:{x:a.x,z:a.z},b:{x:b.x,z:b.z}});
  }
  function house(x,z,variant){
-  const w=7+(variant%5)*1.1,d=8+(Math.floor(variant/5)%5)*.85,h=3.2+(variant%3)*.45,y=arenaHeight(x,z),color=[0xc8b5a0,0xb38b74,0x9caeac,0xe0cda5,0x9ba6b4][variant%5],parts=[],walls=[];
+  const w=10+(variant%5)*.95,d=11+(Math.floor(variant/5)%5)*.9,h=4.0+(variant%3)*.4,y=arenaHeight(x,z),color=[0xc8b5a0,0xb38b74,0x9caeac,0xe0cda5,0x9ba6b4][variant%5],parts=[],walls=[];
   const wall=(cx,cz,ww,dd)=>{parts.push(box(color,cx,y+h/2,cz,ww,h,dd));walls.push(collider(cx,cz,ww,dd,y,y+h));};
   wall(x-w/2,z,.32,d);wall(x+w/2,z,.32,d);wall(x,z-d/2,w,.32);
-  const gap=1.8,segment=(w-gap)/2;wall(x-gap/2-segment/2,z+d/2,segment,.32);wall(x+gap/2+segment/2,z+d/2,segment,.32);
-  parts.push(box(color,x,y+h-.4,z+d/2,gap,.8,.32));
+  const gap=2.8,segment=(w-gap)/2;wall(x-gap/2-segment/2,z+d/2,segment,.32);wall(x+gap/2+segment/2,z+d/2,segment,.32);
+  parts.push(box(color,x,y+h-.55,z+d/2,gap,1.1,.32));
+  walls.push(collider(x,z+d/2,gap,.32,y+h-1.1,y+h));
+  // A solid, unobstructed interior floor, with low furniture at the edges.
+  parts.push(box(0x8d806b,x,y-.04,z,w-.32,.14,d-.32));
+  const floor=collider(x,z,w-.32,d-.32,y-.11,y+.03);floor.supportOnly=true;walls.push(floor);
+  const furniture=(cx,cz,ww,dd,hh,shade)=>{parts.push(box(shade,cx,y+hh/2,cz,ww,hh,dd));walls.push(collider(cx,cz,ww,dd,y,y+hh));};
+  furniture(x-w/2+1.0,z-d/2+2,1.25,2.8,.9,0x61755a);
+  furniture(x+w/2-1.0,z-d/2+1.2,1.2,1.8,1.45,0x665848);
+  parts.push(box(0xe9d8a0,x,y+h-.07,z,2.3,.12,.8));
   const roof=box([0x755b4c,0x505c65,0x7c6c57][variant%3],x,y+h+.16,z,w+.8,.3,d+.8);parts.push(roof);
   const roofSurface=collider(x,z,w+.8,d+.8,y+h,y+h+.32);roofSurface.supportOnly=true;walls.push(roofSurface);
   for(const side of [-1,1])parts.push(box(0x45626a,x+side*(w/2+.18),y+1.7,z, .06,1.25,1.6));
@@ -43,7 +51,7 @@ function buildArenaWorld(scene){
   houses.push({x,z,y,width:w,depth:d,height:h,variant,door:{x,z:z+d/2}});
   harvestables.push({kind:'building',aabb:{minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,top:y+h},meshes:[],hp:600,material:'stone',yield:10,cx:x,cz:z,cy:y+h/2,onDestroy(){removePieces(parts);for(const a of walls){const at=colliders.indexOf(a);if(at>=0)colliders.splice(at,1);}}});
   // The doorway is open, the interior is traversable and contains actual loot.
-  chestSpots.push({x,z});lootSpots.push({x:x+1.5,z:z+1.5});
+  chestSpots.push({x,z:z-1.5});lootSpots.push({x:x+1.5,z:z+1.5});
  }
  function sign(text,x,z){const cv=document.createElement('canvas');cv.width=512;cv.height=96;const ctx=cv.getContext('2d');ctx.fillStyle='#081b25dd';ctx.fillRect(0,0,512,96);ctx.fillStyle='#d5e9db';ctx.font='bold 34px sans-serif';ctx.textAlign='center';ctx.fillText(text,256,60);const t=new THREE.CanvasTexture(cv),s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true}));s.position.set(x,terrainHeight(x,z)+12,z);s.scale.set(20,3.75,1);scene.add(s);}
  function car(x,z,index){

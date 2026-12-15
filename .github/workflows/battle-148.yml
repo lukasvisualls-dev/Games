@@ -1,4 +1,4 @@
-name: Battle Royale 1.4.8 - validar e publicar
+name: Battle Royale 1.4.8 - nivelar estruturas e validar
 on:
   push:
     branches: [battle-royale-1.4.8]
@@ -7,7 +7,7 @@ permissions:
   contents: write
 concurrency:
   group: battle-148-release
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   build:
     if: github.repository == 'lukasvisualls-dev/Games' && github.ref == 'refs/heads/battle-royale-1.4.8'
@@ -101,7 +101,7 @@ jobs:
           set -euo pipefail
           repo="$GITHUB_REPOSITORY"
           test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "web-fluidez-20261215"
-          gh release create battle-royale-1.4.8 --repo "$repo" --target "$GITHUB_SHA" --draft --title "Battle Royale 1.4.8" --notes "Corrige estruturas enterradas, pisos e acessos mantendo a otimização de colisões e o catálogo multiplayer atual." catalog-out/battle-royale.zip catalog-out/catalog-v3.json catalog-out/catalog-v2.json catalog-out/catalog.json
+          gh release create battle-royale-1.4.8 --repo "$repo" --target "$GITHUB_SHA" --draft --title "Battle Royale 1.4.8" --notes "Enterra as bases das estruturas importadas e nivela pisos e acessos mantendo a otimização de colisões e o catálogo multiplayer atual." catalog-out/battle-royale.zip catalog-out/catalog-v3.json catalog-out/catalog-v2.json catalog-out/catalog.json
           id=$(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[] | select(.tag_name=="battle-royale-1.4.8" and .draft) | .id')
           test -n "$id"
           gh api "repos/$repo/releases/$id" > uploaded.json

@@ -59,7 +59,17 @@ function arenaBaseHeight(x,z){
  // Grade imported urban access into the actual rendered height field.
  if(activeMapId==='serra')for(const s of BattleAssets.scans){
   const approach=BattleAssets.approachAt(s,x,z);
-  if(approach)y=Math.max(y,y+(approach.floor-.06-y)*approach.blend);
+  if(approach)y=y+(approach.floor-.12-y)*approach.blend;
+ }
+ // Prevent terrain triangles cutting through doors/interiors. Extend the cut
+ // beyond the model by two mesh cells so interpolation stays below its floors.
+ if(activeMapId==='serra')for(const s of BattleAssets.scans){
+  if(!s.urban||!Number.isFinite(s.urbanTerrainY))continue;
+  const pad=WORLD_SIZE/400*1.5;
+  const edge=Math.max(Math.abs(x-s.x)-s.width/2,Math.abs(z-s.z)-s.depth/2);
+  if(edge>pad+32)continue;
+  const t=smooth01(clamp01((edge-pad)/32));
+  y=Math.min(y,s.urbanTerrainY+(y-s.urbanTerrainY)*t);
  }
  return y;
 }

@@ -88,6 +88,7 @@ const input = {
   mouseDown: false,
   buildQueued: null,
   interactQueued: false,
+  pickupQueued: false,
   slotQueued: -1,
   jumpQueued: false,
   pickaxeQueued: false,
@@ -118,7 +119,7 @@ function toggleBigMap() {
   if (!game||game.victory||!game.player.alive||invOpen) return;
   bigMapOpen = !bigMapOpen;
   el.bigMap.classList.toggle('hidden', !bigMapOpen);
-  releaseSniper();input.keys={};input.mouseDown=false;input.interactQueued=input.jumpQueued=input.pickaxeQueued=false;input.buildQueued=null;input.slotQueued=-1;
+  releaseSniper();input.keys={};input.mouseDown=false;input.pickupQueued=input.interactQueued=input.jumpQueued=input.pickaxeQueued=false;input.buildQueued=null;input.slotQueued=-1;
   if(bigMapOpen){document.exitPointerLock();document.getElementById('lockHint').classList.add('hidden');BattleTacticalMap.draw(true);}
   else if(document.pointerLockElement!==canvas){try{canvas.requestPointerLock()?.catch(()=>{});}catch{}}
 
@@ -130,7 +131,7 @@ window.addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
   if (!game) return;
   if(game.victory||!game.player.alive){if(e.code==='KeyR'&&!e.repeat&&!friendBattle)startMatch();return;}
-  if(e.code===binds.map){e.preventDefault();if(!e.repeat)toggleBigMap();return;}
+  if(e.code===binds.map&&e.code!=='KeyF'&&e.code!=='KeyE'){e.preventDefault();if(!e.repeat)toggleBigMap();return;}
   if(bigMapOpen){if(e.code==='Escape'&&!e.repeat)toggleBigMap();return;}
   input.keys[e.code] = true;
   if(e.code==='KeyV'){
@@ -143,8 +144,9 @@ window.addEventListener('keydown', (e) => {
     }
     return;
   }
-  if (!e.repeat) handleBindPress(e.code);
-  if (e.code === 'KeyE' && !e.repeat) input.interactQueued = true;
+  if (!e.repeat && e.code!=='KeyF' && e.code!=='KeyE') handleBindPress(e.code);
+  if (e.code === 'KeyE' && !e.repeat && !invOpen) input.interactQueued = true;
+  if (e.code === 'KeyF' && !e.repeat && !invOpen) input.pickupQueued = true;
   if (e.code === 'Digit1') input.slotQueued = 0;
   if (e.code === 'Digit2') input.slotQueued = 1;
   if (e.code === 'Digit3') input.slotQueued = 2;
@@ -157,6 +159,7 @@ window.addEventListener('keyup', (e) => {
   input.keys[e.code] = false;
 });
 window.addEventListener('blur', () => {
+  input.pickupQueued=input.interactQueued=false;
   releaseSniper();input.keys = {};
   input.mouseDown = false;
 });
@@ -700,21 +703,21 @@ function renderKillfeed() {
   }
 }
 
-// ---------- interação (E) ----------
+// ---------- interação (E) e coleta (F) ----------
 function updateInteraction() {
   const p = game.player;
   game.interactTarget = null;
-  if (!p.alive || p.phase !== 'playing') {
-    input.interactQueued = false;
+  if (!p.alive || p.phase !== 'playing' || invOpen) {
+    input.pickupQueued = input.interactQueued = false;
     return;
   }
 
-  if(BattleVehicles.current(p)||BattleVehicles.nearby(p)){
-    if(input.interactQueued)BattleVehicles.interact(p);input.interactQueued=false;return;
+  if(BattleVehicles.current(p)||(!input.pickupQueued&&BattleVehicles.nearby(p))){
+    if(input.interactQueued)BattleVehicles.interact(p);input.pickupQueued=input.interactQueued=false;return;
   }
   let bestD = 3;
   for (const c of game.chests) {
-    if (c.opened) continue;
+    if (c.opened || input.pickupQueued) continue;
     const d = Math.hypot(c.x - p.pos.x, c.z - p.pos.z);
     if (d < bestD) {
       bestD = d;
@@ -722,6 +725,7 @@ function updateInteraction() {
     }
   }
   for (const pk of game.pickups) {
+    if(input.interactQueued&&!input.pickupQueued)continue;
     const d = Math.hypot(pk.x - p.pos.x, pk.z - p.pos.z);
     if (d < bestD) {
       bestD = d;
@@ -729,7 +733,7 @@ function updateInteraction() {
     }
   }
 
-  if (input.interactQueued && game.interactTarget) {
+  if (game.interactTarget && (game.interactTarget.kind==='pickup'?input.pickupQueued:input.interactQueued)) {
     const t = game.interactTarget;
     if (t.kind === 'chest') {
       t.obj.open(game);
@@ -742,7 +746,7 @@ function updateInteraction() {
     }
     game.interactTarget = null;
   }
-  input.interactQueued = false;
+  input.pickupQueued = input.interactQueued = false;
 }
 
 // ---------- inventário (TAB) ----------
@@ -1026,7 +1030,7 @@ function updateHUD() {
     el.interactPrompt.textContent =
       t.kind === 'chest'
         ? '[E] Abrir baú 🎁'
-        : `[E] Pegar ${t.obj.item.icon || ''} ${t.obj.item.name}${t.obj.item.rarity ? ' (' + t.obj.item.rarity.name + ')' : ''}`;
+        : `[F] Pegar ${t.obj.item.icon || ''} ${t.obj.item.name}${t.obj.item.rarity ? ' (' + t.obj.item.rarity.name + ')' : ''}`;
   } else {
     el.interactPrompt.classList.add('hidden');
   }

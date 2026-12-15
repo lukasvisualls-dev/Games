@@ -157,7 +157,7 @@ try {
      const valid=items.every(p=>Number.isFinite(p.baseY)&&Math.abs(p.group.position.y-p.baseY)<.01&&arenaGroundBase(p.x,p.z)<=p.baseY+.25&&!BattleAssets.blockedAt(p.x,p.z,p.baseY,.28,1.65));
      const patch=scan.groundPatch,mesh=game.scene.getObjectByName('ground-support-'+scan.id);
      let meshAligned=true;if(mesh&&patch){const pos=mesh.geometry.attributes.position;for(let i=0;i<pos.count;i+=31){const y=BattleAssets.patchHeight(scan,pos.getX(i),pos.getZ(i));if(Math.abs(y+.012-pos.getY(i))>.03)meshAligned=false;}}
-     return {id:scan.id,decorative:scan.decorative,items:items.length,reachable:scan.reachableCells||0,entries:scan.accessCells||0,ramps:scan.accessRamps?.length||0,roads:scan.roadLinks?.length||0,raised:patch?.raised||0,meshAligned,valid};
+     return {id:scan.id,decorative:scan.decorative,items:items.length,interiorSites:scan.interiorSites?.length||0,lights:game.world.lightSpots.filter(p=>p.scan===scan.id).length,reachable:scan.reachableCells||0,entries:scan.accessCells||0,ramps:scan.accessRamps?.length||0,roads:scan.roadLinks?.length||0,raised:patch?.raised||0,meshAligned,valid};
     });
     console.log('SCENERY AUDIT '+JSON.stringify(audit));
     check(audit.every(a=>a.valid&&a.meshAligned),'loot e malha com piso correspondente '+JSON.stringify(audit.filter(a=>!a.valid||!a.meshAligned)));
@@ -208,6 +208,18 @@ try {
    resolveMovement3D(p,away.x*.5,away.z*.5,game.frameColliders);
    check(p.pos.distanceTo(exit)>.25,'andar imediatamente após desembarque');
    pressV();check(p.firstPerson,'V primeira pessoa');pressV();check(!p.firstPerson,'V terceira pessoa');
+   check(game.world.lightSpots.length>0,'iluminação em casas do mapa');
+   check(game.interiorLights.length===4,'limite de luzes dinâmicas');
+   const originalPosition=p.pos.clone(),lamp=game.world.lightSpots[0];
+   p.pos.set(lamp.x,lamp.y-1.5,lamp.z);game.nextInteriorLightUpdate=0;updateInteriorLighting(performance.now());
+   check(game.interiorLights.some(l=>l.intensity>0),'luz próxima ativa');p.pos.copy(originalPosition);
+   if(map==='serra'){
+    for(const id of ['city','abandoned','alley','factory']){
+     const s=BattleAssets.scans.find(s=>s.id===id);
+     check(s.interiorSites?.some(p=>!p.extra),'ambiente interno identificado '+id);
+     check(game.world.lightSpots.some(p=>p.scan===id),'luz interna '+id);
+    }
+   }
    const priorSlots=p.slots.slice(),priorSlot=p.activeSlot;
    const right=()=>canvas.dispatchEvent(new MouseEvent('mousedown',{button:2,bubbles:true,cancelable:true}));
    for(const type of WEAPON_TYPES){

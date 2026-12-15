@@ -339,8 +339,8 @@ try {
   game.victory=true;updateHUD();return {rank:document.getElementById('resultRank').textContent,summary:document.getElementById('resultContent').textContent};
  });
  assert(report.rank.startsWith('#1'));assert(report.summary.includes('60'));assert(report.summary.includes('67%'));
- await page.locator('[data-result-tab="combat"]').click();assert((await page.locator('#resultContent').textContent()).includes('Fuzil'));
- await page.locator('[data-result-tab="rewards"]').click();assert((await page.locator('#resultContent').textContent()).includes('10/10'));
+ await page.waitForFunction(()=>!document.pointerLockElement);await page.locator('[data-result-tab="combat"]').evaluate(b=>b.click());assert((await page.locator('#resultContent').textContent()).includes('Fuzil'));
+ await page.locator('[data-result-tab="rewards"]').evaluate(b=>b.click());assert((await page.locator('#resultContent').textContent()).includes('10/10'));
  await page.screenshot({path:'battle-1.4.5-result.png'});
  // Same-origin iframe and the JARVIS toolbar structure from GameViewport.
  const dockPage=await browser.newPage({viewport:{width:1650,height:920}});

@@ -80,8 +80,11 @@ const binds = {
   pyramid: 'KeyC',
   pickaxe: 'KeyG',  // sacar a picareta
   map: 'KeyM',      // abrir o mapa grande
+  pickup:'KeyF',interact:'KeyE',inventory:'Tab',slot1:'Digit1',slot2:'Digit2',heal:'Digit0',shield:'Digit9',camera:'KeyV',
 };
 
+const defaultBinds=Object.freeze({...binds});
+function bindMatches(action,code){const b=binds[action];return b===code||(b==='Digit0'&&code==='Numpad0')||(b==='Digit9'&&code==='Numpad9');}
 // ---------- entrada ----------
 const input = {
   keys: {},
@@ -127,15 +130,15 @@ function toggleBigMap() {
 
 window.addEventListener('keydown', (e) => {
   if (window.captureBind) return; // menu está capturando uma tecla
-  if(game&&(game.victory||!game.player.alive)&&e.code==='Tab')return;
+  if(game&&(game.victory||!game.player.alive)&&bindMatches('inventory',e.code))return;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
   if (!game || matchPreparing) return;
   if(game.victory||!game.player.alive){if(e.code==='KeyR'&&!e.repeat&&!friendBattle)startMatch();return;}
-  if(['Digit0','Numpad0','Digit9','Numpad9'].includes(e.code)){if(!e.repeat&&!bigMapOpen)useQuickHeal(e.code.endsWith('0')?'hp':'shield');return;}
-  if(e.code===binds.map&&e.code!=='KeyF'&&e.code!=='KeyE'){e.preventDefault();if(!e.repeat)toggleBigMap();return;}
+  if(bindMatches('heal',e.code)||bindMatches('shield',e.code)){e.preventDefault();if(!e.repeat&&!bigMapOpen)useQuickHeal(bindMatches('heal',e.code)?'hp':'shield');return;}
+  if(bindMatches('map',e.code)){e.preventDefault();if(!e.repeat)toggleBigMap();return;}
   if(bigMapOpen){if(e.code==='Escape'&&!e.repeat)toggleBigMap();return;}
   input.keys[e.code] = true;
-  if(e.code==='KeyV'){
+  if(bindMatches('camera',e.code)){
     e.preventDefault();
     if(!e.repeat&&!invOpen&&!sniperAiming()&&!standardAiming()&&game.player?.alive&&game.player.phase==='playing'){
       const p=game.player;
@@ -145,12 +148,13 @@ window.addEventListener('keydown', (e) => {
     }
     return;
   }
-  if (!e.repeat && e.code!=='KeyF' && e.code!=='KeyE') handleBindPress(e.code);
-  if (e.code === 'KeyE' && !e.repeat && !invOpen) input.interactQueued = true;
-  if (e.code === 'KeyF' && !e.repeat && !invOpen) input.pickupQueued = true;
-  if (e.code === 'Digit1') input.slotQueued = 0;
-  if (e.code === 'Digit2') input.slotQueued = 1;
-  if (e.code === 'Tab' && !e.repeat) toggleInventory();
+  if(bindMatches('inventory',e.code)){e.preventDefault();if(!e.repeat)toggleInventory();return;}
+  if(invOpen)return;
+  if (!e.repeat) handleBindPress(e.code);
+  if (bindMatches('interact',e.code) && !e.repeat) input.interactQueued = true;
+  if (bindMatches('pickup',e.code) && !e.repeat) input.pickupQueued = true;
+  if (bindMatches('slot1',e.code)) input.slotQueued = 0;
+  if (bindMatches('slot2',e.code)) input.slotQueued = 1;
   if (e.code === 'KeyR' && !e.repeat && !invOpen) startMatch();
 });
 window.addEventListener('keyup', (e) => {

@@ -232,9 +232,9 @@ function nearbyColliders(list,x,z,r=0){
  if(!list)return [];
  const grid=treeColliderIndexes.get(list);
  if(!grid)return list;
- const out=(treeColliderNonTrees.get(list)||list).slice();
+ const out=(treeColliderNonTrees.get(list)||list).slice(),seen=new Set();
  for(let gx=Math.floor((x-r)/16);gx<=Math.floor((x+r)/16);gx++)for(let gz=Math.floor((z-r)/16);gz<=Math.floor((z+r)/16);gz++){
-  const cell=grid.get(gx+','+gz);if(cell)for(const a of cell)if(!a.removed&&!out.includes(a))out.push(a);
+  const cell=grid.get(gx+','+gz);if(cell)for(const a of cell)if(!a.removed&&!seen.has(a)){seen.add(a);out.push(a);}
  }
  return out;
 }

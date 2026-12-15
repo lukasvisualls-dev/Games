@@ -298,6 +298,12 @@ class Player {
   }
 
   pickupItem(item) {
+    if(['helmet','vest'].includes(item.kind)){
+      const old=this.armor[item.kind];
+      if(old&&old.durability>0&&(old.level>item.level||(old.level===item.level&&old.durability>=item.durability)))return false;
+      if(old&&old.durability>0)spawnPickup(game,this.pos.x+1,this.pos.z+1,old);
+      this.armor[item.kind]=item;this.refreshArmor();return true;
+    }
     if(item.kind==='backpack'){
       if(item.level<=this.backpackLevel)return false;
       const previous=this.backpackLevel;this.backpackLevel=item.level;
@@ -348,7 +354,7 @@ class Player {
   // --- fases aéreas ---
   startFreefall() {
     this.phase = 'freefall';
-    this.vy = -2;
+    this.vy = -2;this.airVX=0;this.airVZ=0;this.airTilt=0;
   }
 
   deployGlider() {
@@ -404,11 +410,16 @@ class Player {
     // ---------- QUEDA LIVRE ----------
     if (this.phase === 'freefall') {
       const priorY=this.pos.y;
-      this.vy = Math.max(-38, this.vy - 30 * dt);
-      if (hasMove) resolveMovement3D(this,mx*13*dt,mz*13*dt,game.frameColliders);
+      const dive=hasMove?Math.max(0,Math.min(1,Math.abs(game.camPitch)/1.1)):0;
+      const terminal=-30-22*dive,forward=hasMove?20-10*dive:0;
+      this.vy+=(terminal-this.vy)*(1-Math.exp(-dt*1.8));
+      const blend=1-Math.exp(-dt*3.5);
+      this.airVX=(this.airVX||0)+(mx*forward-(this.airVX||0))*blend;
+      this.airVZ=(this.airVZ||0)+(mz*forward-(this.airVZ||0))*blend;
+      resolveMovement3D(this,this.airVX*dt,this.airVZ*dt,game.frameColliders);
       const ground = groundAt(this.pos.x, this.pos.z, priorY);
       this.pos.y = Math.max(ground,priorY+this.vy*dt);
-      this.mesh.rotation.x = 0.9; // mergulho estilo skydive
+      this.airTilt=(this.airTilt||0)+(.65+dive*.6-(this.airTilt||0))*(1-Math.exp(-dt*5));this.mesh.rotation.x=this.airTilt;
       if (input.jumpQueued) {
         input.jumpQueued = false;
         this.deployGlider();
@@ -422,10 +433,10 @@ class Player {
     // ---------- PLANANDO ----------
     if (this.phase === 'glider') {
       input.jumpQueued = false; // evita pular sozinho ao pousar
-      this.mesh.rotation.x = 0.15;
+      this.mesh.rotation.x+=(.15-this.mesh.rotation.x)*(1-Math.exp(-dt*5));
       this.vy += (-6 - this.vy) * Math.min(1, dt * 3);
       const priorY=this.pos.y;
-      if (hasMove) resolveMovement3D(this,mx*10*dt,mz*10*dt,game.frameColliders);
+      const blend=1-Math.exp(-dt*2.5);this.airVX=(this.airVX||0)+(mx*10-(this.airVX||0))*blend;this.airVZ=(this.airVZ||0)+(mz*10-(this.airVZ||0))*blend;resolveMovement3D(this,this.airVX*dt,this.airVZ*dt,game.frameColliders);
       const ground = groundAt(this.pos.x, this.pos.z, priorY);
       this.pos.y=priorY+this.vy*dt;
       if (this.pos.y <= ground) {

@@ -73,6 +73,27 @@ try {
   return {blocked:BattleAssets.blockedAt(x,z,s.base+lo,.5,2),solid:BattleAssets.solidAt(x,z,s.base+lo+1),bots:game.bots.length};
  });
  assert(physics.blocked&&physics.solid&&physics.bots===75);
+ const mobility=await page.evaluate(()=>{
+  const saved=BattleAssets.scans,colliders=game.worldColliders,structures=game.build.structures;
+  const checks=[];
+  try{
+   const mk=()=>({id:'test',x:0,z:0,width:8,depth:8,resolution:8,base:1000,terrainScan:false,floors:Array.from({length:64},()=>[3]),walls:Array.from({length:64},()=>[])});
+   const entity=(x,y,z)=>({pos:{x,y,z},radius:.25,height:2,vy:0,phase:'playing'});
+   const check=(condition,label)=>{if(!condition)throw Error(label);checks.push(label)};
+   game.worldColliders=[];game.build.structures=[];
+   let s=mk();BattleAssets.scans=[s];let p=entity(-2.5,1003,-.5);
+   resolveMovement3D(p,2,0,[]);check(Math.abs(p.pos.x+.5)<1e-6,'roof walk');
+   s.walls[36]=[[3,6]];p=entity(-1.5,1003,.5);resolveMovement3D(p,3,0,[]);check(p.pos.x<0,'wall blocks');
+   p=entity(.1,1003,.5);resolveMovement3D(p,-.8,0,[]);check(p.pos.x<-.5,'escape overlap');
+   s=mk();BattleAssets.scans=[s];for(let i=0;i<64;i++)s.floors[i]=[3+(i%8>=4?.4:0)];
+   p=entity(-.6,1003,.5);resolveMovement3D(p,1.4,0,[]);check(p.pos.x>.6&&Math.abs(p.pos.y-1003.4)<1e-6,'small step');
+   s.terrainScan=true;for(let i=0;i<64;i++)s.floors[i]=[3+(i%8)*.3];
+   p=entity(-2.5,BattleAssets.walkSurface(s,-2.5,.5,1004),.5);resolveMovement3D(p,2,0,[]);check(p.pos.x>-.6&&p.pos.y>1003.4,'smooth slope');
+   s=mk();BattleAssets.scans=[s];s.walls[36]=[[0,3]];p=entity(-1.2,1003,.5);resolveMovement3D(p,2.4,0,[]);check(p.pos.x>1,'roof above wall');
+  }finally{BattleAssets.scans=saved;game.worldColliders=colliders;game.build.structures=structures;}
+  return checks;
+ });
+ assert.equal(mobility.length,6);console.log('PASS: caminhada sobre cenários',mobility);
  const results=[];
  for(const map of ['serra','classic','tropical','islands']){
   const result=await page.evaluate(map=>{

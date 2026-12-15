@@ -358,6 +358,10 @@ function startMatch(options={}) {
 
   const world = buildWorld(scene);
   game.mapId=activeMapId;game.world=world;
+  game.interiorLights=[];game.nextInteriorLightUpdate=0;
+  if(world.lightSpots?.length)for(let i=0;i<4;i++){
+    const light=new THREE.PointLight(0xffdf9c,0,15,2);light.castShadow=false;scene.add(light);game.interiorLights.push(light);
+  }
   if(activeMapId!=='classic')game.mapCanvas=buildBattleMapTexture();
   game.worldColliders = world.colliders;
   game.harvestables = world.harvestables;
@@ -1138,7 +1142,7 @@ function frame(now) {
   if (game) {
     update(dt, now / 1000);
     updateHUD();
-    updateBattleLOD();
+    updateBattleLOD();updateInteriorLighting(now);
     renderSniper(dt);updateFirstPersonView();
     renderer.render(game.scene, camera);
   }
@@ -1146,6 +1150,14 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
+function updateInteriorLighting(now){
+ if(!game?.interiorLights?.length||now<game.nextInteriorLightUpdate)return;
+ game.nextInteriorLightUpdate=now+200;
+ const p=game.player.pos,near=[];
+ for(const s of game.world.lightSpots){const d=(s.x-p.x)**2+(s.y-p.y)**2+(s.z-p.z)**2;if(d<26*26)near.push({s,d});}
+ near.sort((a,b)=>a.d-b.d);
+ game.interiorLights.forEach((l,i)=>{const s=near[i]?.s;if(!s){l.intensity=0;return;}l.position.set(s.x,s.y,s.z);l.intensity=1.6;});
+}
 function updateBattleLOD(){
  if(!game?.botLOD)return;const matrix=new THREE.Matrix4(),p=game.player.pos;
  for(let i=0;i<game.bots.length;i++){const b=game.bots[i],distance=b.pos.distanceToSquared(p),far=b.alive&&b.phase!=='bus'&&distance>100*100;

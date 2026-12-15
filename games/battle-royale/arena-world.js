@@ -54,20 +54,12 @@ function buildArenaWorld(scene){
   chestSpots.push({x,z:z-1.5});lootSpots.push({x:x+1.5,z:z+1.5});
  }
  function sign(text,x,z){const cv=document.createElement('canvas');cv.width=512;cv.height=96;const ctx=cv.getContext('2d');ctx.fillStyle='#081b25dd';ctx.fillRect(0,0,512,96);ctx.fillStyle='#d5e9db';ctx.font='bold 34px sans-serif';ctx.textAlign='center';ctx.fillText(text,256,60);const t=new THREE.CanvasTexture(cv),s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true}));s.position.set(x,terrainHeight(x,z)+12,z);s.scale.set(20,3.75,1);scene.add(s);}
- function car(x,z,index){
-  details.cars++;
-  const y=arenaHeight(x,z),parts=[],color=[0x8f3931,0x436b78,0xc5b06a,0x8c9487][index%4];
-  parts.push(box(color,x,y+.7,z,1.9,.8,4));parts.push(box(0x273b43,x,y+1.35,z-.25,1.7,.65,2));
-  for(const side of [-1,1])for(const end of [-1,1])parts.push(box(0x252b2d,x+side*.96,y+.35,z+end*1.15,.2,.6,.7));
-  const a=collider(x,z,2.1,4.2,y,y+1.7);harvestables.push({kind:'car',x,z,r:2.4,collider:a,meshes:[],hp:250,material:'metal',yield:10,cy:y+.8,onDestroy(){removePieces(parts);}});
- }
  for(const [index,c]of CITIES.entries()){
   const n=c.type==='town'?25:c.type==='village'?10:4;
   for(let i=0;i<n;i++){const col=i%5,row=Math.floor(i/5);house(c.x+[-60,-34,18,44,70][col],c.z-54+row*25,i);}
   // Central lanes and a readable, distinct landmark at every settlement.
   for(const axis of [0,1])for(let k=-8;k<=8;k++){const x=c.x+(axis?k*10:0),z=c.z+(axis?0:k*10);box(0x646761,x,arenaHeight(x,z)+.08,z,axis?10:8,.1,axis?8:10);}
   sign(c.name,c.x,c.z);
-  for(let i=0;i<3;i++)car(c.x+7,c.z-32+i*25,index+i);
   const x=c.x,z=c.z,y=arenaHeight(x,z);
   if(c.type==='town'){
    box(0xc2b695,x,y+8,z,5,16,5);collider(x,z,5,5,y,y+16);

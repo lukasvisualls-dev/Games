@@ -43,7 +43,7 @@ function selectBattleMap(id){
 }
 function arenaBaseHeight(x,z){
  const h=HALF_WORLD,nx=x/h,nz=z/h;
- let y=12+4*Math.sin(x*.008)*Math.cos(z*.009)+2*Math.sin(x*.026+z*.014);
+ let y=12+4*Math.sin(x*.008)*Math.cos(z*.009)+1.15*Math.sin(x*.020+z*.012);
  for(const m of MOUNTAINS)y+=m.h*Math.exp(-((x-m.x)**2+(z-m.z)**2)/(m.r*m.r*.5));
  if(activeMapId==='islands'){
   let land=0;for(const c of CITIES)land=Math.max(land,1-Math.hypot(x-c.x,z-c.z)/(h*.48));
@@ -52,7 +52,7 @@ function arenaBaseHeight(x,z){
   const edge=smooth01(clamp01((.96-Math.max(Math.abs(nx),Math.abs(nz)))/.18));y=y*edge-6*(1-edge);
   if(activeMapId==='tropical'){const river=Math.abs(x-Math.sin(z/h*4)*h*.12);const bank=smooth01(clamp01((river-12)/25));y=y*bank-3*(1-bank);}
  }
- for(const c of CITIES){const d=Math.hypot(x-c.x,z-c.z),t=smooth01(clamp01((d-c.r)/32));if(t<1)y=y*t+(c.type==='observatory'?38:5)*(1-t);}
+ for(const c of CITIES){const d=Math.hypot(x-c.x,z-c.z),t=smooth01(clamp01((d-c.r)/55));if(t<1)y=y*t+(c.type==='observatory'?38:5)*(1-t);}
  // Real scans get a flat blend around their border; their baked heightfields
  // supply walkable surfaces inside, instead of a giant invisible bounding box.
  if(activeMapId==='serra')for(const s of BattleAssets.scans){const d=Math.max(Math.abs(x-s.x)/(s.width/2+15),Math.abs(z-s.z)/(s.depth/2+15));if(d<1.25){const t=smooth01(clamp01((d-1)/.25));const support=BattleAssets.supportAt(s,x,z);y=y*t+(support??s.groundBase??s.base)*(1-t);}}
@@ -65,9 +65,22 @@ function arenaMeshHeight(x,z){
  const a=sample(ix,iz),b=sample(ix+1,iz),c=sample(ix,iz+1),d=sample(ix+1,iz+1);
  return fx+fz<=1?a+(b-a)*fx+(c-a)*fz:d+(c-d)*(1-fx)+(b-d)*(1-fz);
 }
-function arenaGroundBase(x,z){const y=arenaMeshHeight(x,z);for(const {a,b}of MAP_ROADS){const dx=b.x-a.x,dz=b.z-a.z,t=clamp01(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz));if(Math.hypot(x-a.x-t*dx,z-a.z-t*dz)<5)return Math.max(y,arenaMeshHeight(x,z),1.4)+.35;}return y;}
+// Shared road and shoulder surface. A bridge remains elevated over water,
+ // but its land approaches merge gradually into the surrounding terrain.
+function arenaRoadDistance(x,z){
+ let nearest=Infinity;
+ for(const {a,b}of MAP_ROADS){const dx=b.x-a.x,dz=b.z-a.z,len2=dx*dx+dz*dz;if(!len2)continue;const t=clamp01(((x-a.x)*dx+(z-a.z)*dz)/len2);nearest=Math.min(nearest,Math.hypot(x-a.x-t*dx,z-a.z-t*dz));}
+ return nearest;
+}
+function arenaGroundBase(x,z){
+ const y=arenaMeshHeight(x,z),d=arenaRoadDistance(x,z);
+ const shoulder=1-smooth01(clamp01((d-5)/7));
+ if(!shoulder)return y;
+ // Minimal pavement lift on dry ground; only water crossings need a deck.
+ return y+(Math.max(y+.04,1.44)-y)*shoulder;
+}
 function arenaHeight(x,z){let y=arenaGroundBase(x,z);if(activeMapId==='serra')for(const s of BattleAssets.scans){const v=BattleAssets.heightAt(s,x,z);if(v!==null)y=Math.max(y,v);}return y;}
-function arenaRoadHeight(x,z){return Math.max(arenaBaseHeight(x,z)+.14,1.4);}
+function arenaRoadHeight(x,z){return arenaGroundBase(x,z)+.025;}
 
 function buildBattleMapTexture(){
  const cv=document.createElement('canvas');cv.width=cv.height=160;const ctx=cv.getContext('2d'),image=ctx.createImageData(160,160);

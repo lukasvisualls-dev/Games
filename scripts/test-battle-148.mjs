@@ -28,9 +28,9 @@ try {
    for(let i=0;i<s.floors.length;i++){
     const x=s.x+((i%s.resolution+.5)/s.resolution-.5)*s.width,z=s.z+((Math.floor(i/s.resolution)+.5)/s.resolution-.5)*s.depth;
     if(s.floors[i].length&&floors<20){const y=s.base+s.floors[i][0];if(!BattleAssets.solidAt(x,z,y))throw Error('Piso sem colisão: '+s.id);floors++;}
-    if(s.urban&&s.floors[i].length&&s.floors[i][0]>=s.floorAnchor-3&&s.floors[i][0]<=s.floorAnchor+4){
-     const y=s.base+s.floors[i][0];
-     if(arenaMeshHeight(x,z)>y+.10)throw Error('Terreno invade piso: '+s.id+' '+x+','+z);
+    if(s.urban&&s.floors[i].length&&s.floors[i].some(v=>Math.abs(v-s.urbanFloorRaw)<=.15)){
+     const y=s.base+s.floors[i].find(v=>Math.abs(v-s.urbanFloorRaw)<=.15);
+     if(arenaMeshHeight(x,z)>y+.20||Math.abs(arenaMeshHeight(x,z)-s.urbanTerrainY)>.10)throw Error('Terreno invade piso: '+s.id+' '+x+','+z);
      clearFloors++;
     }
     const w=s.walls[i].find(([a,b])=>b-a>1.5);

@@ -27,7 +27,7 @@ const BattleCoins=(()=>{
   const material=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(face),transparent:true,side:THREE.DoubleSide}),geometry=new THREE.PlaneGeometry(.9,.9);
   return sites.map((s,id)=>{const mesh=new THREE.Mesh(geometry,material);mesh.name='jarvis-n-coin-native';mesh.position.set(s.x,s.y,s.z);gameRef.scene.add(mesh);return {...s,id,taken:false,mesh};});
  }
- function collect(p){if(!p?.alive||p.phase!=='playing'||p.vehicleId>=0)return;for(const c of game.nCoins){if(!c.taken&&Math.hypot(c.x-p.pos.x,c.z-p.pos.z)<1.4&&Math.abs(c.y-p.pos.y)<2.2){c.taken=true;c.mesh.visible=false;p.nCoinCollected++;AudioSys.play('pickup');}}}
+ function collect(p){if(!p?.alive||p.phase!=='playing'||p.vehicleId>=0)return;for(const c of game.nCoins){if(!c.taken&&Math.hypot(c.x-p.pos.x,c.z-p.pos.z)<1.4&&Math.abs(c.y-p.pos.y)<2.2){c.taken=true;c.mesh.visible=false;p.nCoinCollected++;window.dispatchEvent(new Event('jarvis-battle-coins-change'));AudioSys.play('pickup');}}}
  function animate(dt){for(const c of game.nCoins||[])if(!c.taken)c.mesh.rotation.y+=dt*2.5;}
  function mask(){return (game.nCoins||[]).reduce((m,c)=>c.taken?m|(1<<c.id):m,0);}
  function applyMask(value){if(!Number.isInteger(value)||value<0||value>=1<<TOTAL)return false;for(const c of game.nCoins){c.taken=!!(value&(1<<c.id));c.mesh.visible=!c.taken;}return true;}

@@ -95,7 +95,19 @@ function randomConsumable() {
 const BATTLE_BAG_CAPACITY=Object.freeze([5,15,30,40]);
 function makeBackpack(level){if(!Number.isInteger(level)||level<1||level>3)throw Error('invalid backpack');const colors=[0x73ad78,0x589ed9,0xcda84a];return {kind:'backpack',level,name:'Mochila nível '+level,icon:'🎒',colorHex:colors[level-1],color:'#'+colors[level-1].toString(16),usesLeft:1};}
 function buildBackpackMesh(level){const group=new THREE.Group(),fabric=new THREE.MeshLambertMaterial({color:[0x4b6551,0x415f7b,0x685b39][level-1]}),trim=new THREE.MeshLambertMaterial({color:0xd9b24c});for(const [w,h,d,x,y,z,mat] of [[.48,.62,.29,0,0,0,fabric],[.34,.23,.11,0,-.11,.19,fabric],[.08,.58,.06,-.15,0,.17,trim],[.08,.58,.06,.15,0,.17,trim]]){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);group.add(m);}return group;}
+function makeArmor(kind,level,durability=100){
+ if(!['helmet','vest'].includes(kind)||![1,2,3].includes(level))throw Error('invalid armor');
+ const colorHex=[0x829597,0x539ed9,0xad85dc][level-1];
+ return {kind,level,durability:Math.max(0,Math.min(100,durability)),name:(kind==='helmet'?'Capacete':'Colete')+' nível '+level,icon:kind==='helmet'?'⛑':'🛡',colorHex,color:'#'+colorHex.toString(16),usesLeft:1};
+}
+function buildArmorMesh(item){
+ const g=new THREE.Group(),mat=new THREE.MeshLambertMaterial({color:item.colorHex});
+ if(item.kind==='helmet'){const shell=new THREE.Mesh(new THREE.SphereGeometry(.27,12,8,0,Math.PI*2,0,Math.PI*.62),mat);g.add(shell);}
+ else{const plate=new THREE.Mesh(new THREE.BoxGeometry(.48,.42,.24),mat);g.add(plate);for(const x of [-.16,.16]){const strap=new THREE.Mesh(new THREE.BoxGeometry(.09,.15,.22),mat);strap.position.set(x,.27,0);g.add(strap);}}
+ return g;
+}
 function randomLootItem(luck = 0) {
+  if(Math.random()<.18){const r=Math.random();return makeArmor(Math.random()<.5?'helmet':'vest',r<.12?3:r<.45?2:1);}
   if(Math.random()<.09)return makeBackpack(Math.random()<.12?3:Math.random()<.35?2:1);
   if (Math.random() < 0.45) return randomConsumable();
   return randomWeapon(luck);
@@ -222,7 +234,7 @@ function buildHealMesh(heal) {
 }
 
 function buildItemMesh(item) {
-  return item.kind==='backpack'?buildBackpackMesh(item.level):item.kind === 'weapon' ? buildGunMesh(item) : buildHealMesh(item);
+  return ['helmet','vest'].includes(item.kind)?buildArmorMesh(item):item.kind==='backpack'?buildBackpackMesh(item.level):item.kind === 'weapon' ? buildGunMesh(item) : buildHealMesh(item);
 }
 
 // ---------- item dropado no chão ----------

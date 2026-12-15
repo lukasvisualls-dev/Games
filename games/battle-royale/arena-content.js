@@ -69,7 +69,7 @@ function arenaBaseHeight(x,z){
   const edge=Math.max(Math.abs(x-s.x)-s.width/2,Math.abs(z-s.z)-s.depth/2);
   if(edge>pad+32)continue;
   const t=smooth01(clamp01((edge-pad)/32));
-  y=Math.min(y,s.urbanTerrainY+(y-s.urbanTerrainY)*t);
+  y=s.urbanTerrainY+(y-s.urbanTerrainY)*t;
  }
  return y;
 }

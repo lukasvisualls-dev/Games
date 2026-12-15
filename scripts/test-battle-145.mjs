@@ -40,6 +40,17 @@ try {
  await page.locator('.lobbyNav [data-lobby-tab="characters"]').click();
  await page.locator('[data-character-id="classic"]').click();
  await page.locator('.lobbyNav [data-lobby-tab="settings"]').click();
+ await page.locator('[data-bind="heal"]').click();await page.keyboard.press('KeyH');
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('br3d_binds')).heal),'KeyH');
+ await page.locator('[data-bind="shield"]').click();await page.keyboard.press('KeyH');
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('br3d_binds')).shield),'Digit9');
+ await page.locator('[data-lobby-panel="settings"] .lobbyConfirm').click();
+ await page.reload();await page.waitForFunction(()=>window.BattleAssets&&window.BattleMenu&&!document.querySelector('#playBtn').disabled,null,{timeout:120000});
+ await page.locator('.lobbyNav [data-lobby-tab="settings"]').click();
+ assert.equal(await page.locator('[data-bind="heal"]').textContent(),'H');
+ await page.locator('#resetBinds').click();assert.equal(await page.locator('[data-bind="heal"]').textContent(),'0');
+ await page.locator('.lobbyNav [data-lobby-tab="maps"]').click();await page.locator('[data-map-id="serra"]').click();
+ await page.locator('.lobbyNav [data-lobby-tab="settings"]').click();
  await page.locator('#lobbyCamera').selectOption('first');
  assert.equal(await page.evaluate(()=>localStorage.getItem('br3d_camera')),'first');
  await page.locator('#lobbyCamera').selectOption('third');

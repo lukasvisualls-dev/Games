@@ -143,12 +143,16 @@ class Bot {
 
     const outside = !zone.contains(this.pos.x, this.pos.z);
 
+    const effect=BattleEvents.botEffect(this);
+    if(effect?.kind===1){this.target=null;this.syncMesh(false,dt);return;}
+    if(effect?.kind===0||target&&BattleEvents.obscured(this,target)){target=null;this.target=null;}
     if (outside) {
       const a = Math.atan2(zone.x - this.pos.x, zone.z - this.pos.z);
       moveX = Math.sin(a);
       moveZ = Math.cos(a);
       this.yaw = a;
       speed *= 1.2;
+    } else if(effect?.kind===2&&!target){const a=Math.atan2(effect.x-this.pos.x,effect.z-this.pos.z);this.yaw=a;moveX=Math.sin(a)*.65;moveZ=Math.cos(a)*.65;
     } else if (target && best < this.detect) {
       const a = Math.atan2(target.pos.x - this.pos.x, target.pos.z - this.pos.z);
       this.yaw = a;

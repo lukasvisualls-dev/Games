@@ -43,7 +43,16 @@ BattleAssets.supportAt=(s,x,z)=>{
  }
  const at=BattleAssets.cell(s,x,z);
  if(at<0||!s.floors[at].length)return null;
- return Math.max(s.groundBase,s.base+s.floors[at][0]-.18);
+ const n=s.resolution,w=s.width/n,d=s.depth/n,gx=(x-s.x)/w+n/2-.5,gz=(z-s.z)/d+n/2-.5,ix=Math.floor(gx),iz=Math.floor(gz),u=gx-ix,v=gz-iz;
+ const raw=s.floors[at][0];
+ let h=raw;
+ if(ix>=0&&iz>=0&&ix+1<n&&iz+1<n){
+  const levels=[iz*n+ix,iz*n+ix+1,(iz+1)*n+ix,(iz+1)*n+ix+1].map(i=>s.floors[i][0]);
+  if(levels.every(Number.isFinite)&&Math.max(...levels)-Math.min(...levels)<=Math.hypot(w,d)*.85+.15){
+   const [a,b,c,e]=levels;h=u+v<=1?a+(b-a)*u+(c-a)*v:e+(c-e)*(1-u)+(b-e)*(1-v);
+  }
+ }
+ return Math.max(s.groundBase,s.base+h-.18);
 };
 // Interpolate connected terrain layers rather than treating every baked cell
 // as a rectangular stair. Do not interpolate across missing cells or roofs.

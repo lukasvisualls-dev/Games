@@ -162,6 +162,11 @@ window.addEventListener('auxclick', (e) => e.preventDefault());
 document.addEventListener('mousemove', (e) => {
   if (!game || invOpen || document.pointerLockElement !== canvas) return;
   const sensitivity=clamp(Number(localStorage.getItem('br3d_sensitivity'))||100,25,200)/100;
+  if(game.player?.phase==='bus'){
+    game.flightView.yaw=(game.flightView.yaw-e.movementX*.0026*sensitivity)%(Math.PI*2);
+    game.flightView.pitch=clamp(game.flightView.pitch-e.movementY*.0026*sensitivity,-1.0,1.0);
+    return;
+  }
   game.camYaw -= e.movementX * 0.0026 * sensitivity;
   game.camPitch = clamp(game.camPitch - e.movementY * 0.0026 * sensitivity, -1.15, 1.3);
 });
@@ -296,6 +301,7 @@ function startMatch(options={}) {
     scene,
     camYaw: 0,
     camPitch: -0.1,
+    flightView: {yaw:0,pitch:0},
     build: null,
     zone: null,
     player: null,
@@ -328,7 +334,7 @@ function startMatch(options={}) {
 
   game.bus = makeBus(scene);
   game.player = new Player(scene, game.bus.group.position.x, game.bus.group.position.y - 3.2, game.bus.group.position.z,options.characterId||preferences.characterId);
-  game.camYaw = game.bus.group.rotation.y + Math.PI; // olhando para trás do ônibus
+  game.camYaw = game.bus.group.rotation.y + Math.PI; // orientação inicial do salto, independente da câmera do avião
 
   for (let i = 0; i < BATTLE_BOTS; i++) {
     game.bots.push(new Bot(scene, i, 0.10 + i/BATTLE_BOTS*.78 + Math.random()*.01));
@@ -766,6 +772,13 @@ function updateFirstPersonView(){
  }
  const g=game.fpView.group;g.visible=true;g.position.copy(camera.position);g.quaternion.copy(camera.quaternion);
 }
+// Orbit the aircraft independently of flight and parachute controls.
+function flightCameraOffset(heading,view){
+  const azimuth=heading+Math.atan2(16,-23)+view.yaw;
+  const elevation=clamp(Math.atan2(10,Math.hypot(23,16))+view.pitch,-.75,1.35);
+  const radius=Math.hypot(23,16,10),horizontal=radius*Math.cos(elevation);
+  return new THREE.Vector3(Math.sin(azimuth)*horizontal,radius*Math.sin(elevation),Math.cos(azimuth)*horizontal);
+}
 function updateCamera() {
   const p = game.player;
   const vehicle=BattleVehicles.current(p),localView=!p.friendRemote;
@@ -775,7 +788,7 @@ function updateCamera() {
   const right = new THREE.Vector3().crossVectors(f, UP).normalize();
   if(p.phase==='bus'){
     const heading=game.bus.group.rotation.y,center=game.bus.group.position;
-    camera.position.copy(center).add(new THREE.Vector3(-Math.sin(heading)*23+Math.cos(heading)*16,10,-Math.cos(heading)*23-Math.sin(heading)*16));
+    camera.position.copy(center).add(flightCameraOffset(heading,game.flightView));
     camera.lookAt(center);p.mesh.visible=false;return;
   }
   if(p.phase==='playing'&&p.firstPerson){

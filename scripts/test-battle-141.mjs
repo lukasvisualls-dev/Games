@@ -12,7 +12,7 @@ try {
  browser=await chromium.launch({headless:true,args:['--enable-unsafe-swiftshader','--disable-background-timer-throttling','--no-sandbox']});
  const page=await browser.newPage({viewport:{width:1366,height:900}});
  page.on('pageerror',e=>{errors.push(e.message);console.error('PAGE ERROR:',e.stack||e.message);});
- page.on('console',m=>{if(m.type()==='error')console.error('BROWSER:',m.text());});
+ page.on('console',m=>{if(m.type()==='error'||m.text().startsWith('SCENERY AUDIT'))console.error('BROWSER:',m.text());});
  await page.goto('http://127.0.0.1:'+server.address().port);
  await page.waitForFunction(()=>window.BattleAssets&&window.BattleMenu&&!document.querySelector('#playBtn').disabled,null,{timeout:120000});
  await page.locator('.lobbyNav [data-lobby-tab="maps"]').click();
@@ -157,13 +157,19 @@ try {
      const valid=items.every(p=>Number.isFinite(p.baseY)&&Math.abs(p.group.position.y-p.baseY)<.01&&arenaGroundBase(p.x,p.z)<=p.baseY+.25&&!BattleAssets.blockedAt(p.x,p.z,p.baseY,.28,1.65));
      const patch=scan.groundPatch,mesh=game.scene.getObjectByName('ground-support-'+scan.id);
      let meshAligned=true;if(mesh&&patch){const pos=mesh.geometry.attributes.position;for(let i=0;i<pos.count;i+=31){const y=BattleAssets.patchHeight(scan,pos.getX(i),pos.getZ(i));if(Math.abs(y+.012-pos.getY(i))>.03)meshAligned=false;}}
-     return {id:scan.id,decorative:scan.decorative,items:items.length,reachable:scan.reachableCells||0,entries:scan.accessCells||0,ramps:scan.accessRamps?.length||0,raised:patch?.raised||0,meshAligned,valid};
+     return {id:scan.id,decorative:scan.decorative,items:items.length,reachable:scan.reachableCells||0,entries:scan.accessCells||0,ramps:scan.accessRamps?.length||0,roads:scan.roadLinks?.length||0,raised:patch?.raised||0,meshAligned,valid};
     });
     console.log('SCENERY AUDIT '+JSON.stringify(audit));
-    check(audit.every(a=>a.valid&&a.meshAligned),'loot e malha com piso correspondente');
-    check(audit.filter(a=>!a.decorative&&!['stone-wall'].includes(a.id)).every(a=>a.items>0),'loot em cada cenário explorável');
+    check(audit.every(a=>a.valid&&a.meshAligned),'loot e malha com piso correspondente '+JSON.stringify(audit.filter(a=>!a.valid||!a.meshAligned)));
+    check(audit.filter(a=>!a.decorative&&a.id!=='stone-wall').every(a=>a.items>0),'loot em cada cenário explorável '+JSON.stringify(audit.filter(a=>!a.decorative&&a.id!=='stone-wall'&&!a.items)));
     check(audit.filter(a=>!a.decorative&&['pedra','via','forest-road'].includes(a.id)).every(a=>a.raised>0),'apoio visível dos terrenos importados');
 
+    const disconnected=audit.filter(a=>!a.decorative&&a.id!=='stone-wall'&&!a.roads);
+    check(disconnected.length===0,'cenários conectados à rede de ruas '+JSON.stringify(disconnected));
+    for(const scan of BattleAssets.scans)for(const link of scan.roadLinks||[]){
+     check(link.path.length>=2&&MAP_ROADS.some(r=>r.scenery===scan.id&&r.approach),'ligação de acesso '+scan.id);
+     check(Math.abs(arenaGroundBase(link.entry.x,link.entry.z)-groundAt(link.entry.x,link.entry.z,Infinity))<.8||scan.id==='bridge','entrada próxima ao piso '+scan.id);
+    }
     const kart=game.vehicles.find(v=>v.id==='kart-oopi')||game.vehicles.find(v=>v.id.startsWith('kart'))||testVehicle;
     const probe={length:kart.length,width:kart.width,height:kart.height,model:{rotation:{x:0,z:0}},collider:{}};
     let crossing=null;

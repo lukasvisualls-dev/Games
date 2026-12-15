@@ -115,9 +115,10 @@ function toggleBigMap() {
 
 window.addEventListener('keydown', (e) => {
   if (window.captureBind) return; // menu está capturando uma tecla
+  if(game&&(game.victory||!game.player.alive)&&e.code==='Tab')return;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
   if (!game) return;
-  if(game.victory||(!game.player.alive&&!friendBattle)){if(e.code==='KeyR'&&!e.repeat&&!friendBattle)startMatch();return;}
+  if(game.victory||!game.player.alive){if(e.code==='KeyR'&&!e.repeat&&!friendBattle)startMatch();return;}
   input.keys[e.code] = true;
   if(e.code==='KeyV'){
     e.preventDefault();

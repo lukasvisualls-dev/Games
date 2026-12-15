@@ -118,13 +118,13 @@ function handleBindPress(code) {
   if (code === binds.map) toggleBigMap();
 }
 
-function toggleBigMap() {
+function toggleBigMap(recapture=true) {
   if (!game||game.victory||!game.player.alive||invOpen) return;
   bigMapOpen = !bigMapOpen;
   el.bigMap.classList.toggle('hidden', !bigMapOpen);
   releaseSniper();input.keys={};input.mouseDown=false;input.pickupQueued=input.interactQueued=input.jumpQueued=input.pickaxeQueued=false;input.buildQueued=null;input.slotQueued=-1;
   if(bigMapOpen){document.exitPointerLock();document.getElementById('lockHint').classList.add('hidden');BattleTacticalMap.draw(true);}
-  else if(document.pointerLockElement!==canvas){try{canvas.requestPointerLock()?.catch(()=>{});}catch{}}
+  else if(recapture&&document.pointerLockElement!==canvas){try{canvas.requestPointerLock()?.catch(()=>{});}catch{}}
 
 }
 
@@ -206,7 +206,7 @@ document.addEventListener('mousemove', (e) => {
 });
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === canvas;
-  if(locked&&(invOpen||bigMapOpen)){document.exitPointerLock();return;}
+  if(locked&&(invOpen||bigMapOpen||game?.victory||!game?.player?.alive)){document.exitPointerLock();return;}
   if(!locked)releaseSniper();
   document.getElementById('lockHint').classList.toggle('hidden', locked || !game || invOpen || bigMapOpen || game.victory || !game.player.alive);
 });

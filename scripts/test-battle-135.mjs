@@ -115,6 +115,11 @@ try {
    pressV(true);check(p.vehicleFirstPerson,'V não repete ao segurar');
    check(BattleVehicles.leave(p,true)&&p.vehicleId===-1,'sair do veículo');
    check(!p.firstPerson&&!p.vehicleFirstPerson,'restauração da câmera a pé');
+   check(!circleRectOverlapXZ(p.pos.x,p.pos.z,p.radius,v.collider),'fora da colisão do veículo após sair');
+   check(!BattleVehicles.current(p)&&v.driver!==p&&v.passenger!==p&&p.onGround&&p.height===2,'estado de caminhada restaurado');
+   const exit=p.pos.clone(),away=exit.clone().sub(v.group.position);away.y=0;away.normalize();
+   resolveMovement3D(p,away.x*.5,away.z*.5,game.frameColliders);
+   check(p.pos.distanceTo(exit)>.25,'andar imediatamente após desembarque');
    pressV();check(p.firstPerson,'V primeira pessoa');pressV();check(!p.firstPerson,'V terceira pessoa');
    let painted=0;v.model.traverse(o=>{if(o.isMesh){for(const m of Array.isArray(o.material)?o.material:[o.material])if(m.map?.image||m.vertexColors||m.color?.getHex()!==0xffffff)painted++;}});
    check(painted>0,'materiais coloridos');

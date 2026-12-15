@@ -1,0 +1,167 @@
+// Original JARVIS driving integration. Vehicle meshes: Kenney Car Kit (CC0).
+const BattleVehicles=(()=>{
+ const roster=Object.freeze([
+ ['sedan','Sedã',4.8],['suv','SUV',4.9],['hatchback-sports','Hatch esportivo',4.3],['sedan-sports','Sedã esportivo',4.7],
+ ['police','Viatura',5.1],['suv-luxury','SUV de luxo',5.2],['delivery','Furgão',5.4],['truck','Caminhão',6.8],
+ ['ambulance','Ambulância',5.7],['firetruck','Bombeiros',7.0],['van','Van',5.2],['taxi','Táxi',4.8],
+ ['tractor','Trator',4.5],['tractor-shovel','Trator com pá',5.5],['tractor-police','Trator de serviço',4.8],
+ ['truck-flat','Caminhão plataforma',6.9],['delivery-flat','Utilitário plataforma',5.5],['garbage-truck','Caminhão de coleta',6.6],
+ ['race','Fórmula',4.5],['race-future','Fórmula futurista',4.7],
+ ['kart-oobi','Kart Oobi',3.0],['kart-oodi','Kart Oodi',3.0],['kart-ooli','Kart Ooli',3.0],['kart-oopi','Kart Oopi',3.0],['kart-oozi','Kart Oozi',3.0]
+ ]);
+ const byId=new Map(roster.map(r=>[r[0],r])),templates=new Map();
+ const preferred={military:['police','suv'],factory:['truck','tractor-shovel'],dockyard:['truck-flat','delivery-flat'],harbor:['van','delivery'],shipyard:['truck-flat','garbage-truck'],mill:['tractor','tractor-shovel'],town:['sedan-sports','suv-luxury'],resort:['race','taxi'],observatory:['suv','sedan'],village:['hatchback-sports','sedan']};
+ let ready;
+ function preload(){
+  if(ready)return ready;
+  ready=(async()=>{
+   // Bounded parallelism avoids a burst of 25 GLTF decoders.
+   for(let start=0;start<roster.length;start+=5)await Promise.all(roster.slice(start,start+5).map(async ([id,name,length])=>{
+    const {scene}=await new BattleGLTF.GLTFLoader().loadAsync('assets/vehicles/'+id+'.glb');
+    scene.updateMatrixWorld(true);const box=new THREE.Box3().setFromObject(scene),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());
+    if(!(size.x>0&&size.y>0&&size.z>0))throw Error('Modelo inválido: '+id);
+    const open=/^(kart|race)/.test(id),scale=Math.max(length/size.z,(open?1.45:1.95)/size.x,(open?.9:1.85)/size.y);
+    const model=new THREE.Group();scene.scale.multiplyScalar(scale);scene.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);model.add(scene);model.updateMatrixWorld(true);
+    model.traverse(o=>{if(o.isMesh){o.userData.sharedBattleGeometry=true;o.userData.sharedBattleMaterial=true;}});
+    templates.set(id,{id,name,model,width:size.x*scale,height:size.y*scale,length:size.z*scale,seats:open?1:2,open,heavy:/truck|tractor|delivery|ambulance|van/.test(id)});
+   }));
+   return templates;
+  })().catch(e=>{ready=null;templates.clear();throw e;});
+  return ready;
+ }
+ const ground=(x,z,y=Infinity)=>groundAt(x,z,y);
+ const baseGround=(x,z)=>activeMapId==='serra'?arenaGroundBase(x,z):terrainHeight(x,z);
+ function samples(v,x,z,yaw){
+  const fX=Math.sin(yaw),fZ=Math.cos(yaw),rX=Math.cos(yaw),rZ=-Math.sin(yaw),l=v.length*.34,w=v.width*.35;
+  return [[0,0],[l,0],[-l,0],[0,w],[0,-w]].map(([a,b])=>({x:x+fX*a+rX*b,z:z+fZ*a+rZ*b}));
+ }
+ function footprint(v,x,z,yaw,y,colliders){
+  const r=Math.max(.55,v.width*.49),fX=Math.sin(yaw),fZ=Math.cos(yaw);
+  if(Math.abs(x)+v.length/2>HALF_WORLD-1||Math.abs(z)+v.length/2>HALF_WORLD-1)return false;
+  for(const d of [-v.length*.36,0,v.length*.36]){
+   const sx=x+fX*d,sz=z+fZ*d;
+   if(BattleAssets.blockedAt(sx,sz,y,r,v.height))return false;
+   for(const a of colliders){if(a===v.collider||a.supportOnly||y>=a.top-.08||Number.isFinite(a.bottom)&&y+v.height<a.bottom)continue;if(circleRectOverlapXZ(sx,sz,r,a))return false;}
+  }
+  return true;
+ }
+ function groundFit(v,x,z,yaw,prior,spawn=false){
+  const points=samples(v,x,z,yaw),heights=points.map(p=>spawn?baseGround(p.x,p.z):ground(p.x,p.z,prior));
+  if(heights.some(y=>!Number.isFinite(y)||y<.45))return null;
+  const spread=Math.max(...heights)-Math.min(...heights);
+  if(spread>(spawn?.75:Math.max(.9,v.length*.22)))return null;
+  if(!spawn&&heights.some(h=>h>prior+.65||h<prior-1.1))return null;
+  return {y:heights[0]+.025,pitch:-Math.atan2(heights[1]-heights[2],v.length*.68),roll:Math.atan2(heights[3]-heights[4],v.width*.7)};
+ }
+ function updateCollider(v){
+  const hX=Math.abs(Math.cos(v.yaw))*v.width/2+Math.abs(Math.sin(v.yaw))*v.length/2,hZ=Math.abs(Math.sin(v.yaw))*v.width/2+Math.abs(Math.cos(v.yaw))*v.length/2;
+  Object.assign(v.collider,{minX:v.group.position.x-hX,maxX:v.group.position.x+hX,minZ:v.group.position.z-hZ,maxZ:v.group.position.z+hZ,bottom:v.group.position.y,top:v.group.position.y+v.height});
+ }
+ function setPose(v,x,z,yaw,fit,distance=0,steer=0){
+  v.group.position.set(x,fit.y,z);v.yaw=yaw;v.group.rotation.y=yaw;v.model.rotation.x=fit.pitch;v.model.rotation.z=fit.roll;v.steer=steer;
+  for(const w of v.wheels){w.spin-=distance/w.radius;const turn=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),w.front?steer*.42:0);const spin=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),w.spin);w.node.quaternion.copy(turn).multiply(w.rest).multiply(spin);}
+  updateCollider(v);
+ }
+ function instantiate(id,index,city){
+  const t=templates.get(id);if(!t)throw Error('Veículo não carregado: '+id);
+  const group=new THREE.Group(),model=t.model.clone(true);group.add(model);model.updateMatrixWorld(true);
+  const wheels=[];model.traverse(node=>{if(!/^wheel/i.test(node.name)||/wheel-back$/.test(node.name))return;const b=new THREE.Box3().setFromObject(node),s=b.getSize(new THREE.Vector3());wheels.push({node,rest:node.quaternion.clone(),front:/front/i.test(node.name),radius:Math.max(.15,Math.max(s.y,s.z)/2),spin:0});});
+  const collider={vehicleId:index};return {...t,id,index,city,group,model,wheels,collider,yaw:0,speed:0,steer:0,driver:null,passenger:null};
+ }
+ function spawnAll(gameRef){
+  const vehicles=[],used=new Set();
+  for(const [cityIndex,city]of CITIES.entries()){
+   const pair=[];
+   for(let j=0;j<2;j++){
+    if(used.size===roster.length)used.clear();
+    const wanted=[...(preferred[city.type]||[]),...roster.map(r=>r[0])].find(id=>!used.has(id)&&!pair.includes(id));
+    used.add(wanted);pair.push(wanted);
+    const v=instantiate(wanted,vehicles.length,cityIndex);let found=false;
+    for(let radius=8;radius<=Math.max(70,city.r+35)&&!found;radius+=4){
+     for(let i=0;i<36&&!found;i++){
+      const angle=(i+j*13+cityIndex*3)*Math.PI/18,x=city.x+Math.cos(angle)*radius,z=city.z+Math.sin(angle)*radius,yaw=angle+Math.PI/2;
+      const fit=groundFit(v,x,z,yaw,0,true);
+      if(!fit||!footprint(v,x,z,yaw,fit.y,gameRef.worldColliders))continue;
+      setPose(v,x,z,yaw,fit);gameRef.scene.add(v.group);gameRef.worldColliders.push(v.collider);vehicles.push(v);found=true;
+     }
+    }
+    if(!found)throw Error('Sem vaga segura para veículo na cidade '+cityIndex);
+   }
+  }
+  return vehicles;
+ }
+ function current(p){return Number.isInteger(p.vehicleId)&&p.vehicleId>=0?game?.vehicles?.[p.vehicleId]||null:null;}
+ function nearby(p){
+  let best=null,bestD=Infinity;
+  for(const v of game?.vehicles||[]){if(v.driver&&(v.seats<2||v.passenger))continue;const d=Math.hypot(v.group.position.x-p.pos.x,v.group.position.z-p.pos.z);if(d<Math.max(v.length/2,v.width/2)+1.9&&d<bestD&&Math.abs(v.group.position.y-p.pos.y)<2){best=v;bestD=d;}}
+  return best;
+ }
+ function seatPosition(v,p){
+  const driver=p.vehicleSeat===0,x=(v.seats===1?0:(driver?-.19:.19)*v.width),z=v.heavy?v.length*.24:v.open?-v.length*.10:v.length*.08;
+  const seatY=v.open?Math.max(.42,v.height*.35):Math.max(.55,v.height*.38);
+  return v.group.localToWorld(new THREE.Vector3(x,seatY-.74,z));
+ }
+ function sync(p,v){
+  p.pos.copy(seatPosition(v,p));p.vy=0;p.onGround=true;p.crouching=false;
+  p.mesh.position.copy(p.pos);p.mesh.rotation.set(0,v.yaw,0);p.mesh.scale.setScalar(.82);p.height=1.38;
+  p.char.gunMount.visible=false;p.shadow.visible=false;
+  if(p.char.seatPose)p.char.seatPose(v.steer);
+  else {p.char.legL.rotation.x=-1.3;p.char.legR.rotation.x=-1.3;p.char.armL.rotation.x=-1.0;p.char.armR.rotation.x=-1.0;p.char.animate?.({seated:true,steer:v.steer,phase:'playing'});}
+ }
+ function enter(p,v){
+  if(!p.alive||p.phase!=='playing'||current(p))return false;
+  if(!v.driver){v.driver=p;p.vehicleSeat=0;}else if(v.seats>1&&!v.passenger){v.passenger=p;p.vehicleSeat=1;}else return false;
+  p.vehicleId=v.index;p.healing=null;sync(p,v);if(!p.friendRemote)game.camYaw=v.yaw;return true;
+ }
+ function leave(p,force=false){
+  const v=current(p);if(!v)return false;
+  if(!force&&Math.abs(v.speed)>2.5)return false;
+  let target=null;
+  for(const side of [-1,1])for(const d of [v.width/2+1.05,v.width/2+1.8,v.width/2+2.6]){
+   const x=v.group.position.x+Math.cos(v.yaw)*side*d,z=v.group.position.z-Math.sin(v.yaw)*side*d,y=ground(x,z,v.group.position.y);
+   if(!Number.isFinite(y)||y<.45||Math.abs(y-v.group.position.y)>1.6||BattleAssets.blockedAt(x,z,y,p.radius,2)||game.worldColliders.some(a=>a!==v.collider&&!a.supportOnly&&y<a.top-.2&&(!Number.isFinite(a.bottom)||y+2>=a.bottom)&&circleRectOverlapXZ(x,z,p.radius,a)))continue;
+   target={x,y,z};break;
+  }
+  if(!target&&!force)return false;
+  if(v.driver===p){v.driver=null;v.speed=0;if(v.passenger){v.driver=v.passenger;v.passenger=null;v.driver.vehicleSeat=0;sync(v.driver,v);}}
+  if(v.passenger===p)v.passenger=null;
+  p.vehicleId=-1;p.vehicleSeat=-1;p.mesh.scale.setScalar(1);p.height=2;p.char.gunMount.visible=true;p.shadow.visible=p.alive;
+  if(target)p.pos.set(target.x,target.y,target.z);p.mesh.position.copy(p.pos);return true;
+ }
+ function drive(p,dt,predictionOnly=false){
+  const v=current(p);if(!v)return false;
+  if(predictionOnly){sync(p,v);return true;}
+  if(p.vehicleSeat!==0){sync(p,v);return true;}
+  const throttle=(input.keys.KeyW?1:0)-(input.keys.KeyS?1:0),steer=(input.keys.KeyA?1:0)-(input.keys.KeyD?1:0),brake=!!input.keys.Space||invOpen;
+  const max=v.heavy?21:32,accel=v.heavy?7:12;
+  if(brake)v.speed*=Math.exp(-dt*8);
+  else if(throttle)v.speed=Math.max(-max*.34,Math.min(max,v.speed+throttle*accel*dt));
+  else v.speed*=Math.exp(-dt*1.6);
+  if(Math.abs(v.speed)<.08)v.speed=0;
+  const turn=steer*Math.min(1,Math.abs(v.speed)/4)*1.2*dt*Math.sign(v.speed||1),yaw=v.yaw+turn,dist=v.speed*dt;
+  const n=Math.max(1,Math.ceil(Math.abs(dist)/.22));let moved=0;
+  for(let i=0;i<n;i++){
+   const x=v.group.position.x+Math.sin(yaw)*dist/n,z=v.group.position.z+Math.cos(yaw)*dist/n;
+   const fit=groundFit(v,x,z,yaw,v.group.position.y);
+   if(!fit||!footprint(v,x,z,yaw,fit.y,game.frameColliders)){v.speed=0;break;}
+   setPose(v,x,z,yaw,fit,dist/n,steer);moved+=dist/n;
+  }
+  if(moved!==0&&!p.friendRemote)game.camYaw+=turn;
+  sync(p,v);if(v.passenger)sync(v.passenger,v);
+  input.jumpQueued=input.pickaxeQueued=false;input.buildQueued=null;input.slotQueued=-1;
+  return true;
+ }
+ function interact(p){const v=current(p);if(v)return leave(p);const n=nearby(p);return n?enter(p,n):false;}
+ function prompt(p){const v=current(p);if(v)return Math.abs(v.speed)>2.5?'Reduza a velocidade para sair':'[E] Sair de '+v.name+' · '+Math.round(Math.abs(v.speed)*3.6)+' km/h';const n=nearby(p);return n?'[E] '+(n.driver?'Entrar como passageiro: ':'Dirigir: ')+n.name:null;}
+ function state(){return (game.vehicles||[]).map(v=>[v.group.position.x,v.group.position.y,v.group.position.z,v.yaw,v.speed,v.steer]);}
+ function receiveState(values){
+  if(!Array.isArray(values)||values.length!==game.vehicles.length||!values.every(v=>Array.isArray(v)&&v.length===6&&v.every(Number.isFinite)&&Math.abs(v[0])<HALF_WORLD+10&&Math.abs(v[2])<HALF_WORLD+10&&Math.abs(v[1])<1000&&Math.abs(v[3])<1e7&&Math.abs(v[4])<100&&Math.abs(v[5])<=1))return false;
+  values.forEach((a,i)=>{const v=game.vehicles[i],d=Math.hypot(a[0]-v.group.position.x,a[2]-v.group.position.z)*Math.sign(a[4]);v.speed=a[4];setPose(v,a[0],a[2],a[3],{y:a[1],pitch:0,roll:0},d,a[5]);v.driver=v.passenger=null;});return true;
+ }
+ function assign(p,id,seat){
+  const v=Number.isInteger(id)&&id>=0&&game.vehicles[id];
+  if(v&&(seat===0||seat===1&&v.seats>1)){p.vehicleId=id;p.vehicleSeat=seat;if(seat===0)v.driver=p;else v.passenger=p;sync(p,v);}
+  else if(p.vehicleId>=0){p.vehicleId=-1;p.vehicleSeat=-1;p.mesh.scale.setScalar(1);p.height=2;p.shadow.visible=p.alive;p.char.gunMount.visible=true;}
+ }
+ return {roster,preload,spawnAll,current,nearby,drive,interact,prompt,leave,sync,state,receiveState,assign};
+})();

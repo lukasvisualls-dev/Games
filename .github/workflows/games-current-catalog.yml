@@ -1,0 +1,49 @@
+name: Limpeza do catálogo oficial
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/games-current-catalog.yml']
+permissions:
+  contents: write
+jobs:
+  clean:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Remover somente entradas descontinuadas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          base=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          test "$base" = battle-royale-1.4.7
+          mkdir cleaned
+          gh release download "$base" --repo "$GITHUB_REPOSITORY" --pattern 'catalog*.json' --dir cleaned
+          python - <<'PY'
+          import json, pathlib, copy
+          for p in pathlib.Path('cleaned').glob('catalog*.json'):
+              obj=json.loads(p.read_text())
+              orig=copy.deepcopy(obj)
+              for id in ('cs','vice-city-web','vice-city'):
+                  obj['games'].pop(id,None)
+              assert obj['games']=={k:v for k,v in orig['games'].items() if k not in ('cs','vice-city-web','vice-city')}
+              if p.name=='catalog-v3.json':
+                  assert obj['games']['battle-royale']['version']=='1.4.7'
+                  assert obj['games']['battle-royale']['sha256']=='985a3b11e4929db463f8ec29797210fe572d4d5547e22537219379636425b6da'
+              p.write_text(json.dumps(obj,ensure_ascii=False,indent=2)+'\n')
+          assert len(list(pathlib.Path('cleaned').glob('catalog*.json')))==3
+          PY
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$base"
+          gh release create games-current-20261215 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Jarvis Games - catálogo atual" --notes "Retirada de jogos descontinuados; versões, URLs e hashes dos demais jogos preservados." cleaned/catalog.json cleaned/catalog-v2.json cleaned/catalog-v3.json
+          id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.tag_name=="games-current-20261215" and .draft) | .id')
+          gh api "repos/$GITHUB_REPOSITORY/releases/$id" > uploaded.json
+          python - <<'PY'
+          import json,hashlib,pathlib
+          r=json.load(open('uploaded.json'))
+          assert r['draft'] and len(r['assets'])==3
+          for a in r['assets']:
+              data=(pathlib.Path('cleaned')/a['name']).read_bytes()
+              assert a['size']==len(data) and a['digest']=='sha256:'+hashlib.sha256(data).hexdigest()
+          PY
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=false -F prerelease=false -f make_latest=true
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = games-current-20261215

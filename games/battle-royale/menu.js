@@ -25,7 +25,7 @@
   // carrega configurações salvas
   try {
     const saved = JSON.parse(localStorage.getItem('br3d_binds') || 'null');
-    if (saved) {Object.assign(binds,saved);if(!saved.sprint&&saved.crouch==='ShiftLeft')binds.crouch='ControlLeft';if(binds.crouch===binds.sprint)binds.crouch='ControlLeft';const defaults={jump:'Space',crouch:'ControlLeft',sprint:'ShiftLeft',wall:'KeyQ',ramp:'Mouse3',floor:'Mouse4',pyramid:'KeyC',pickaxe:'KeyG',map:'KeyM'};for(const k of Object.keys(defaults))if(['KeyE','KeyF'].includes(binds[k]))binds[k]=defaults[k];}
+    if (saved) {Object.assign(binds,saved);if(!saved.sprint&&saved.crouch==='ShiftLeft')binds.crouch='ControlLeft';if(binds.crouch===binds.sprint)binds.crouch='ControlLeft';const defaults={jump:'Space',crouch:'ControlLeft',sprint:'ShiftLeft',wall:'KeyQ',ramp:'Mouse3',floor:'Mouse4',pyramid:'KeyC',pickaxe:'KeyG',map:'KeyM'};for(const k of Object.keys(defaults))if(['KeyE','KeyF','Digit0','Digit9','Numpad0','Numpad9'].includes(binds[k]))binds[k]=defaults[k];}
   } catch (e) { /* ignora config corrompida */ }
   let vol = parseFloat(localStorage.getItem('br3d_vol'));
   if (isNaN(vol)) vol = 0.7;
@@ -64,7 +64,7 @@
     if (!window.captureBind) return;
     e.preventDefault();
     e.stopPropagation();
-    if (!['Escape','KeyE','KeyF'].includes(e.code)) {
+    if (!['Escape','KeyE','KeyF','Digit0','Digit9','Numpad0','Numpad9'].includes(e.code)) {
       binds[window.captureBind] = e.code;
       saveBinds();
     }

@@ -811,6 +811,18 @@ function renderInventory(){
   cell.addEventListener('dragend',()=>{_dragFrom=-1;});
   cell.addEventListener('dragover',e=>e.preventDefault());
   cell.addEventListener('drop',e=>{e.preventDefault();if(_dragFrom>=0&&_dragFrom!==i)applyInventoryAction({kind:'swap',from:_dragFrom,to:i});_dragFrom=-1;});
+  if(it?.kind==='heal'){
+    const actions=document.createElement('div');actions.className='invHoverActions';
+    for(const [label,kind] of [['Usar','useHeal'],['Descartar','drop']]){
+      const button=document.createElement('button');button.type='button';button.textContent=label;button.dataset.action=kind;button.draggable=false;
+      button.addEventListener('pointerdown',e=>e.stopPropagation());
+      button.addEventListener('dragstart',e=>e.preventDefault());
+      button.addEventListener('dblclick',e=>e.stopPropagation());
+      button.addEventListener('click',e=>{e.stopPropagation();if(invOpen&&game?.player?.slots[i]===it)applyInventoryAction({kind,from:i});button.blur();});
+      actions.append(button);
+    }
+    cell.append(actions);
+  }
   cell.addEventListener('contextmenu',e=>{e.preventDefault();if(it)showItemMenu(e,i,it);});
   cell.addEventListener('dblclick',()=>{if(!it)return;if(['helmet','vest'].includes(it.kind))applyInventoryAction({kind:'equipArmor',from:i});else if(it.kind==='heal')applyInventoryAction({kind:'useHeal',from:i});else if(i>=2){const empty=p.slots.slice(0,2).findIndex(s=>!s);applyInventoryAction({kind:'swap',from:i,to:empty>=0?empty:Math.max(0,p.activeSlot)});}});
   (i<2?quick:el.invSlots).appendChild(cell);

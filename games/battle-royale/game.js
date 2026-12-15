@@ -129,7 +129,7 @@ window.addEventListener('keydown', (e) => {
   if (window.captureBind) return; // menu está capturando uma tecla
   if(game&&(game.victory||!game.player.alive)&&e.code==='Tab')return;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
-  if (!game) return;
+  if (!game || matchPreparing) return;
   if(game.victory||!game.player.alive){if(e.code==='KeyR'&&!e.repeat&&!friendBattle)startMatch();return;}
   if(e.code===binds.map&&e.code!=='KeyF'&&e.code!=='KeyE'){e.preventDefault();if(!e.repeat)toggleBigMap();return;}
   if(bigMapOpen){if(e.code==='Escape'&&!e.repeat)toggleBigMap();return;}
@@ -315,7 +315,8 @@ function updateBus(dt) {
 }
 
 // ---------- início de partida ----------
-function startMatch(options={}) {
+let matchPreparing=false;
+function* buildMatchSteps(options={}) {
   if(friendBattle||!battleBridgeCompatible())return;
   releaseSniper();camera.fov=75;camera.updateProjectionMatrix();
   if (game){window.dispatchEvent(new Event('jarvis-battle-coins-change'));disposeScene(game.scene);}
@@ -356,7 +357,9 @@ function startMatch(options={}) {
     materials: { wood: 0, stone: 0, metal: 0 },
   };
 
+  yield 'Preparando terreno e colisões';
   const world = buildWorld(scene);
+  yield 'Preparando veículos e recursos';
   game.mapId=activeMapId;game.world=world;
   if(activeMapId!=='classic')game.mapCanvas=buildBattleMapTexture();
   game.worldColliders = world.colliders;
@@ -370,22 +373,28 @@ function startMatch(options={}) {
   game.player = new Player(scene, game.bus.group.position.x, game.bus.group.position.y - 3.2, game.bus.group.position.z,options.characterId||preferences.characterId);
   game.camYaw = game.bus.group.rotation.y + Math.PI; // orientação inicial do salto, independente da câmera do avião
 
+  yield 'Preparando adversários';
   for (let i = 0; i < BATTLE_BOTS; i++) {
+    if(i>0&&i%8===0)yield `Preparando adversários ${i}/${BATTLE_BOTS}`;
     game.bots.push(new Bot(scene, i, 0.10 + i/BATTLE_BOTS*.78 + Math.random()*.01));
   }
   game.botLOD=new THREE.InstancedMesh(new THREE.CapsuleGeometry(.35,1.4,3,5),new THREE.MeshLambertMaterial({color:0xffffff}),BATTLE_BOTS);game.botLOD.frustumCulled=false;
   const empty=new THREE.Matrix4().makeScale(0,0,0);game.bots.forEach((b,i)=>{game.botLOD.setColorAt(i,new THREE.Color(b.colorHex));game.botLOD.setMatrixAt(i,empty);});scene.add(game.botLOD);
 
-  for (const s of world.chestSpots) game.chests.push(new Chest(scene, s.x, s.z));
-  for (const s of world.lootSpots) spawnPickup(game, s.x, s.z, randomLootItem(0));
+  yield 'Distribuindo itens';
+  let count=0;
+  for (const s of world.chestSpots){game.chests.push(new Chest(scene,s.x,s.z));if(++count%24===0)yield 'Distribuindo baús';}
+  for (const s of world.lootSpots){spawnPickup(game,s.x,s.z,randomLootItem(0));if(++count%24===0)yield 'Distribuindo itens';}
 
   if (invOpen) toggleInventory();
   bigMapOpen = false;
   el.bigMap.classList.add('hidden');BattleTacticalMap.reset();
 }
 
-// expõe para o menu
+// Synchronous entry retained for existing multiplayer and engine callers.
+function startMatch(options={}){if(matchPreparing)return;for(const stage of buildMatchSteps(options)){} }
 window.startMatch = startMatch;
+window.startMatchResponsive=async(options,onStage)=>{if(matchPreparing)return;matchPreparing=true;try{for(const stage of buildMatchSteps(options)){onStage(stage);await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));}}finally{matchPreparing=false;}};
 window.quitToMenu = function () {
   if (game) {
     window.dispatchEvent(new Event('jarvis-battle-coins-change'));
@@ -945,6 +954,8 @@ function setOverlay(title, sub, cls) {
   el.overlaySub.textContent = sub;
 }
 
+document.getElementById('hudBag').onclick=()=>{if(game?.player?.alive&&!matchPreparing&&!bigMapOpen)toggleInventory();};
+for(const [id,stat] of [['hudMed','hp'],['hudShield','shield']])document.getElementById(id).onclick=()=>{if(!game?.player?.alive||invOpen||bigMapOpen)return;const i=game.player.slots.slice(0,5).findIndex(w=>w?.kind==='heal'&&w.stat===stat);if(i>=0)input.slotQueued=i;};
 let _lastHotbarKey = '';
 function updateHUD() {
   const p = game.player;
@@ -1003,13 +1014,14 @@ function updateHUD() {
   // hotbar de 5 slots
   const key = `${p.activeSlot}|${p.slots.map((w) => (w ? w.name + (w.usesLeft || '') + (w.rarity ? w.rarity.idx : '') : '-')).join(',')}`;
   if (key !== _lastHotbarKey) {
+    for(const [id,stat]of [['hudMedCount','hp'],['hudShieldCount','shield']])document.getElementById(id).textContent=p.slots.filter(w=>w?.kind==='heal'&&w.stat===stat).reduce((n,w)=>n+(w.usesLeft||0),0);
     _lastHotbarKey = key;
     for (let i = 0; i < 5; i++) {
       const w = p.slots[i];
       const slot = el.slots[i];
       slot.classList.toggle('active', i === p.activeSlot);
       if (w) {
-        slot.innerHTML = `${i + 1}. ${w.icon || ''} ${w.name}<span class="rar" style="color:${w.color}">${
+        slot.innerHTML = `<span class="slotNumber">${i+1}</span><span class="slotIcon">${w.icon||''}</span><span class="slotName">${w.name}</span><span class="rar" style="color:${w.color}">${
           w.kind === 'weapon' ? w.rarity.name : '×' + w.usesLeft
         }</span>`;
         slot.style.borderColor = w.color;
@@ -1137,7 +1149,7 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  if (game) {
+  if (game && !matchPreparing) {
     update(dt, now / 1000);
     updateHUD();
     updateBattleLOD();

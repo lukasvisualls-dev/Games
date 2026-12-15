@@ -111,6 +111,7 @@ const BattleVehicles=(()=>{
  }
  function current(p){const v=Number.isInteger(p.vehicleId)&&p.vehicleId>=0?game?.vehicles?.[p.vehicleId]:null;return v&&!v.destroyed?v:null;}
  function nearby(p){
+  if((p.vehicleExitUntil||0)>performance.now())return null;
   let best=null,bestD=Infinity;
   for(const v of game?.vehicles||[]){if(v.destroyed)continue;if(v.driver&&(v.seats<2||v.passenger))continue;const d=Math.hypot(v.group.position.x-p.pos.x,v.group.position.z-p.pos.z);if(d<Math.max(v.length/2,v.width/2)+1.9&&d<bestD&&Math.abs(v.group.position.y-p.pos.y)<2){best=v;bestD=d;}}
   return best;
@@ -132,20 +133,56 @@ const BattleVehicles=(()=>{
   if(!v.driver){v.driver=p;p.vehicleSeat=0;}else if(v.seats>1&&!v.passenger){v.passenger=p;p.vehicleSeat=1;}else return false;
   p.vehicleId=v.index;p.vehicleFirstPerson=!!p.firstPerson;p.healing=null;sync(p,v);if(!p.friendRemote)game.camYaw=v.yaw;return true;
  }
+ // The vehicle collider is world-aligned: a rotated long car may extend
+ // well beyond its local half-width. Exit beyond the actual collision box.
+ function exitPoint(p,v,force=false){
+  const center=v.group.position,a=v.collider,r=p.radius,clearance=r+.35;
+  const colliders=[...new Set([...game.worldColliders,...(game.frameColliders||[])])];
+  const free=(x,z,y)=>Number.isFinite(y)&&y>=.45&&Math.abs(x)<HALF_WORLD-r-1&&Math.abs(z)<HALF_WORLD-r-1&&
+   !BattleAssets.blockedAt(x,z,y,r+.06,2)&&
+   !colliders.some(b=>!b.supportOnly&&y<b.top-.2&&(!Number.isFinite(b.bottom)||y+2>=b.bottom)&&circleRectOverlapXZ(x,z,r+.06,b));
+  const directions=[-1,1].map(side=>v.yaw+side*Math.PI/2).concat([v.yaw+Math.PI,v.yaw]);
+  for(let i=0;i<16;i++)directions.push(v.yaw+i*Math.PI/8);
+  for(const extra of (force?[0,.5,1,2,4,7,12]:[0,.5,1,2,3.5])){
+   for(const angle of directions){
+    const dx=Math.sin(angle),dz=Math.cos(angle);
+    const tx=Math.abs(dx)<1e-8?Infinity:((dx>0?a.maxX-center.x:center.x-a.minX)+clearance)/Math.abs(dx);
+    const tz=Math.abs(dz)<1e-8?Infinity:((dz>0?a.maxZ-center.z:center.z-a.minZ)+clearance)/Math.abs(dz);
+    const d=Math.min(tx,tz)+extra,x=center.x+dx*d,z=center.z+dz*d,y=ground(x,z,center.y+.6);
+    if(Math.abs(y-center.y)>(force?3:1.6)||!free(x,z,y))continue;
+    // The complete character capsule must be outside the car even if it is
+    // currently below or above a portion of the vehicle collider.
+    if(circleRectOverlapXZ(x,z,r+.15,a))continue;
+    // Reject enclosed pockets: verify a short walking path away from the car.
+    let escape=true;
+    for(const step of [.25,.5,.75]){
+     const nx=x+dx*step,nz=z+dz*step,ny=ground(nx,nz,y);
+     if(Math.abs(ny-y)>.6||!free(nx,nz,ny)){escape=false;break;}
+    }
+    if(escape)return {x,y,z};
+   }
+  }
+  return null;
+ }
+ function restoreOnFoot(p){
+  p.vehicleId=-1;p.vehicleSeat=-1;p.vehicleFirstPerson=false;
+  p.vy=0;p.onGround=true;p.running=false;p.walking=false;p.crouching=false;p.moveBlend=0;
+  p.mesh.scale.setScalar(1);p.mesh.rotation.x=0;p.mesh.rotation.z=0;p.height=2;p.mesh.visible=p.alive;
+  p.char.resetSeatPose?.();p.char.gunMount.visible=true;p.shadow.visible=p.alive;
+  p.mesh.position.copy(p.pos);
+ }
  function leave(p,force=false){
   const v=current(p);if(!v)return false;
   if(!force&&Math.abs(v.speed)>2.5)return false;
-  let target=null;
-  for(const side of [-1,1])for(const d of [v.width/2+1.05,v.width/2+1.8,v.width/2+2.6]){
-   const x=v.group.position.x+Math.cos(v.yaw)*side*d,z=v.group.position.z-Math.sin(v.yaw)*side*d,y=ground(x,z,v.group.position.y);
-   if(!Number.isFinite(y)||y<.45||Math.abs(y-v.group.position.y)>1.6||BattleAssets.blockedAt(x,z,y,p.radius,2)||game.worldColliders.some(a=>a!==v.collider&&!a.supportOnly&&y<a.top-.2&&(!Number.isFinite(a.bottom)||y+2>=a.bottom)&&circleRectOverlapXZ(x,z,p.radius,a)))continue;
-   target={x,y,z};break;
-  }
+  const target=exitPoint(p,v,force);
   if(!target&&!force)return false;
   if(v.driver===p){v.driver=null;v.speed=0;if(v.passenger){v.driver=v.passenger;v.passenger=null;v.driver.vehicleSeat=0;sync(v.driver,v);}}
   if(v.passenger===p)v.passenger=null;
-  p.vehicleId=-1;p.vehicleSeat=-1;p.vehicleFirstPerson=false;p.mesh.scale.setScalar(1);p.height=2;p.mesh.visible=p.alive;p.char.gunMount.visible=true;p.shadow.visible=p.alive;
-  if(target)p.pos.set(target.x,target.y,target.z);p.mesh.position.copy(p.pos);return true;
+  if(target)p.pos.set(target.x,target.y,target.z);
+  restoreOnFoot(p);
+  p.vehicleExitUntil=performance.now()+450;
+  if(!p.friendRemote&&game.player===p){game.camPitch=clamp(game.camPitch,-.65,.65);}
+  return true;
  }
  function drive(p,dt,predictionOnly=false){
   const v=current(p);if(!v)return false;
@@ -180,7 +217,7 @@ const BattleVehicles=(()=>{
  function assign(p,id,seat){
   const v=Number.isInteger(id)&&id>=0&&game.vehicles[id];
   if(v&&!v.destroyed&&(seat===0||seat===1&&v.seats>1)){if(p.vehicleId!==id)p.vehicleFirstPerson=!!p.firstPerson;p.vehicleId=id;p.vehicleSeat=seat;if(seat===0)v.driver=p;else v.passenger=p;sync(p,v);}
-  else if(p.vehicleId>=0){p.vehicleId=-1;p.vehicleSeat=-1;p.vehicleFirstPerson=false;p.mesh.visible=p.alive;p.mesh.scale.setScalar(1);p.height=2;p.shadow.visible=p.alive;p.char.gunMount.visible=true;}
+  else if(p.vehicleId>=0){restoreOnFoot(p);p.vehicleExitUntil=performance.now()+450;}
  }
- return {roster,preload,spawnAll,current,nearby,drive,interact,prompt,leave,sync,state,receiveState,assign};
+ return {roster,preload,spawnAll,current,nearby,drive,interact,prompt,leave,exitPoint,sync,state,receiveState,assign};
 })();

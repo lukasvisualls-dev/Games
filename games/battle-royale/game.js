@@ -277,8 +277,8 @@ function updateBus(dt) {
 
 // ---------- início de partida ----------
 function startMatch(options={}) {
-  if(friendBattle)return;
-  if (game) disposeScene(game.scene);
+  if(friendBattle||!battleBridgeCompatible())return;
+  if (game){window.dispatchEvent(new Event('jarvis-battle-coins-change'));disposeScene(game.scene);}
   const preferences=battlePreferences();selectBattleMap(options.mapId||preferences.mapId);
   el.overlay.classList.add('hidden');
 
@@ -323,6 +323,7 @@ function startMatch(options={}) {
   game.zone = new Zone(scene);
   game.build = new BuildSystem(scene);
   game.vehicles=BattleVehicles.spawnAll(game);
+  game.nCoins=BattleCoins.spawn(game);
 
   game.bus = makeBus(scene);
   game.player = new Player(scene, game.bus.group.position.x, game.bus.group.position.y - 3.2, game.bus.group.position.z,options.characterId||preferences.characterId);
@@ -795,7 +796,7 @@ function updateCamera() {
 
 // ---------- atualização ----------
 function update(dt, t) {
-  if(friendBattle?.role==='guest'){friendBattle.guestStep(dt,t);const p=game.player;AudioSys.setAmbience({wind:.1,storm:p.alive&&p.phase==='playing'&&!game.zone.contains(p.pos.x,p.pos.z),bus:p.phase==='bus',calm:p.phase==='playing',vehicle:BattleVehicles.current(p)?.speed??null});return;}
+  if(friendBattle?.role==='guest'){friendBattle.guestStep(dt,t);BattleCoins.animate(dt);const p=game.player;AudioSys.setAmbience({wind:.1,storm:p.alive&&p.phase==='playing'&&!game.zone.contains(p.pos.x,p.pos.z),bus:p.phase==='bus',calm:p.phase==='playing',vehicle:BattleVehicles.current(p)?.speed??null});return;}
   game.frameColliders = game.worldColliders.concat(
     game.build.structures.filter((s) => s.kind === 'wall').map((s) => s.aabb)
   );
@@ -809,6 +810,8 @@ function update(dt, t) {
 
     game.player.update(dt);
     friendBattle?.hostStep(dt);
+    for(const human of friendBattle?.humans||[game.player])BattleCoins.collect(human);
+    BattleCoins.animate(dt);
     for (const b of game.bots) b.update(dt);
     updateProjectiles(dt);
 

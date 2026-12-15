@@ -149,9 +149,6 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyF' && !e.repeat && !invOpen) input.pickupQueued = true;
   if (e.code === 'Digit1') input.slotQueued = 0;
   if (e.code === 'Digit2') input.slotQueued = 1;
-  if (e.code === 'Digit3') input.slotQueued = 2;
-  if (e.code === 'Digit4') input.slotQueued = 3;
-  if (e.code === 'Digit5') input.slotQueued = 4;
   if (e.code === 'Tab' && !e.repeat) toggleInventory();
   if (e.code === 'KeyR' && !e.repeat && !invOpen) startMatch();
 });
@@ -232,7 +229,7 @@ const el = {
   healFill: document.getElementById('healFill'),
   inventory: document.getElementById('inventory'),
   invSlots: document.getElementById('invSlots'),
-  slots: [0, 1, 2, 3, 4].map((i) => document.getElementById('slot' + i)),
+  slots: [0, 1].map((i) => document.getElementById('slot' + i)),
 };
 const minimapCtx = document.getElementById('minimap').getContext('2d');
 
@@ -607,6 +604,7 @@ function damageEntity(ent, dmg, source, fx = true, weaponId='pickaxe', head=fals
   if (!ent.alive) return;
   if(friendBattle?.humans.includes(ent)&&friendBattle.humans.includes(source))return;
   const before=Math.max(0,ent.hp)+Math.max(0,ent.shield||0);
+  if(source!=='storm'&&ent.armorDamage)dmg=ent.armorDamage(dmg,head);
   // escudo azul absorve o dano primeiro (a tempestade ignora escudo)
   if (source !== 'storm' && (ent.shield || 0) > 0) {
     const absorbed = Math.min(ent.shield, dmg);
@@ -773,21 +771,21 @@ function toggleInventory() {
 }
 
 let _dragFrom=-1,_invSignature='';
-function inventorySignature(p){return JSON.stringify([p.backpackLevel,p.activeSlot,p.slots.map(i=>i?[i.kind,i.name,i.usesLeft]:null)]);}
+function inventorySignature(p){return JSON.stringify([p.backpackLevel,p.activeSlot,p.armor,p.slots.map(i=>i?[i.kind,i.name,i.usesLeft,i.durability]:null)]);}
 function applyInventoryAction(action){
  if(friendBattle?.role==='guest'){friendBattle.sendInventory(action);return;}
  if(game.player.inventoryAction(action))renderInventory();
 }
 function renderInventory(){
- const p=game.player;_invSignature=inventorySignature(p);el.invSlots.replaceChildren();
+ const p=game.player;_invSignature=inventorySignature(p);el.invSlots.replaceChildren();const quick=document.getElementById('invEquipped');quick.replaceChildren();
  const count=p.slots.filter(Boolean).length,bag=document.getElementById('bagInfo');
  bag.querySelector('strong').textContent=p.backpackLevel?'Mochila nível '+p.backpackLevel:'Sem mochila';
  bag.querySelector('small').textContent=count+' / '+p.slots.length+' espaços utilizados';
  const meter=bag.querySelector('progress');meter.max=p.slots.length;meter.value=count;
  for(let i=0;i<p.slots.length;i++){
   const it=p.slots[i],cell=document.createElement('div');
-  cell.className='invCell'+(i===p.activeSlot?' active':'');cell.dataset.idx=i;cell.dataset.quick=String(i<5);cell.draggable=!!it;
-  const tag=document.createElement('span');tag.textContent=i<5?'Acesso '+(i+1):'Mochila '+(i-4);cell.append(tag);
+  cell.className='invCell'+(i===p.activeSlot?' active':'');cell.dataset.idx=i;cell.dataset.quick=String(i<2);cell.draggable=!!it;
+  const tag=document.createElement('span');tag.textContent=i<2?'Arma '+(i+1):'Mochila '+(i-1);cell.append(tag);
   const icon=document.createElement('span');icon.className='invIcon';icon.textContent=it?.icon||'—';cell.append(icon);
   const label=document.createElement('b');label.textContent=it?.name||'Vazio';cell.append(label);
   if(it){cell.style.borderColor=it.color;cell.title=it.name+(it.kind==='heal'?' ×'+it.usesLeft:'');}
@@ -796,9 +794,15 @@ function renderInventory(){
   cell.addEventListener('dragover',e=>e.preventDefault());
   cell.addEventListener('drop',e=>{e.preventDefault();if(_dragFrom>=0&&_dragFrom!==i)applyInventoryAction({kind:'swap',from:_dragFrom,to:i});_dragFrom=-1;});
   cell.addEventListener('contextmenu',e=>{e.preventDefault();if(it)applyInventoryAction({kind:'drop',from:i});});
-  cell.addEventListener('dblclick',()=>{if(i>=5&&it){const empty=p.slots.slice(0,5).findIndex(s=>!s);applyInventoryAction({kind:'swap',from:i,to:empty>=0?empty:Math.max(0,p.activeSlot)});}});
-  el.invSlots.appendChild(cell);
+  cell.addEventListener('dblclick',()=>{if(!it)return;if(['helmet','vest'].includes(it.kind))applyInventoryAction({kind:'equipArmor',from:i});else if(it.kind==='heal')applyInventoryAction({kind:'useHeal',from:i});else if(i>=2){const empty=p.slots.slice(0,2).findIndex(s=>!s);applyInventoryAction({kind:'swap',from:i,to:empty>=0?empty:Math.max(0,p.activeSlot)});}});
+  (i<2?quick:el.invSlots).appendChild(cell);
  }
+ for(const kind of ['helmet','vest']){
+ const target=document.getElementById('inv-'+kind),a=p.armor[kind];target.textContent=(kind==='helmet'?'⛑ Capacete':'🛡 Colete')+(a?' '+a.level+' · '+Math.ceil(a.durability)+'%':' · vazio');
+ target.ondragover=e=>e.preventDefault();target.ondrop=e=>{e.preventDefault();if(_dragFrom>=0&&p.slots[_dragFrom]?.kind===kind)applyInventoryAction({kind:'equipArmor',from:_dragFrom});_dragFrom=-1;};
+ }
+ document.getElementById('invCharacter').dataset.helmet=p.armor.helmet?.durability>0?p.armor.helmet.level:0;
+ document.getElementById('invCharacter').dataset.vest=p.armor.vest?.durability>0?p.armor.vest.level:0;
 }
 document.getElementById('invClose').addEventListener('click',()=>{if(invOpen)toggleInventory();});
 
@@ -955,7 +959,7 @@ function setOverlay(title, sub, cls) {
 }
 
 document.getElementById('hudBag').onclick=()=>{if(game?.player?.alive&&!matchPreparing&&!bigMapOpen)toggleInventory();};
-for(const [id,stat] of [['hudMed','hp'],['hudShield','shield']])document.getElementById(id).onclick=()=>{if(!game?.player?.alive||invOpen||bigMapOpen)return;const i=game.player.slots.slice(0,5).findIndex(w=>w?.kind==='heal'&&w.stat===stat);if(i>=0)input.slotQueued=i;};
+for(const [id,stat] of [['hudMed','hp'],['hudShield','shield']])document.getElementById(id).onclick=()=>{if(!game?.player?.alive||invOpen||bigMapOpen)return;const i=game.player.slots.findIndex(w=>w?.kind==='heal'&&w.stat===stat);if(i>=0)applyInventoryAction({kind:'useHeal',from:i});};
 let _lastHotbarKey = '';
 function updateHUD() {
   const p = game.player;
@@ -972,6 +976,7 @@ function updateHUD() {
   el.shieldText.textContent = Math.round(Math.max(0, p.shield));
 
   el.playersCount.textContent = livingEntities().length;
+  document.getElementById('killsCount').textContent=p.matchStats?.kills||0;
   el.matWood.textContent = game.materials.wood;
   el.matStone.textContent = game.materials.stone;
   el.matMetal.textContent = game.materials.metal;
@@ -1016,7 +1021,7 @@ function updateHUD() {
   if (key !== _lastHotbarKey) {
     for(const [id,stat]of [['hudMedCount','hp'],['hudShieldCount','shield']])document.getElementById(id).textContent=p.slots.filter(w=>w?.kind==='heal'&&w.stat===stat).reduce((n,w)=>n+(w.usesLeft||0),0);
     _lastHotbarKey = key;
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 2; i++) {
       const w = p.slots[i];
       const slot = el.slots[i];
       slot.classList.toggle('active', i === p.activeSlot);

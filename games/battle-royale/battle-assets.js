@@ -78,6 +78,29 @@ BattleAssets.prepareAccess=s=>{
   if(BattleAssets.visitCells(s,p.x,p.z,.28,i=>s.walls[i].some(([a,b])=>b+s.base>floor[k]+.45&&a+s.base<floor[k]+1.65)||s.floors[i].some(v=>v+s.base>floor[k]+.6&&v+s.base<floor[k]+1.65)))continue;
   sites.push({...p,y:floor[k],scan:s.id});if(sites.length>=max)break;
  }
+ // Prioritize each connected roofed interior, not just random points around a city.
+ // Use actual reachable cells, headroom and wall clearance. A sealed model is
+ // not given imaginary interior loot: it must have a real accessible floor.
+ const covered=new Uint8Array(len),visited=new Uint8Array(len),rooms=[];
+ if(!s.terrainScan&&s.id!=='bridge'&&s.id!=='wreck'&&s.id!=='stone-wall'){
+  for(const k of walk){
+   const p=xy(k),y=floor[k];
+   if(s.floors[k].some(v=>v+s.base>=y+2.15&&v+s.base<=y+14)&&!BattleAssets.visitCells(s,p.x,p.z,.42,i=>s.walls[i].some(([a,b])=>b+s.base>y+.45&&a+s.base<y+2.05)))covered[k]=1;
+  }
+  for(const seed of walk)if(covered[seed]&&!visited[seed]){
+   const cells=[seed];visited[seed]=1;
+   for(let q=0;q<cells.length;q++)for(const k of adjacent(cells[q]))if(covered[k]&&!visited[k]&&Math.abs(floor[k]-floor[cells[q]])<=.6){visited[k]=1;cells.push(k);}
+   const cx=cells.reduce((sum,k)=>sum+xy(k).x,0)/cells.length,cz=cells.reduce((sum,k)=>sum+xy(k).z,0)/cells.length;
+   cells.sort((a,b)=>Math.hypot(xy(a).x-cx,xy(a).z-cz)-Math.hypot(xy(b).x-cx,xy(b).z-cz));
+   const k=cells[0],p=xy(k),y=floor[k];
+   const ceiling=Math.min(...s.floors[k].map(v=>v+s.base).filter(v=>v>=y+2.15));
+   rooms.push({...p,y,ceiling,scan:s.id,room:rooms.length,lootType:'weapon'});
+   // Additional equipment in spacious rooms, on separate free floor cells.
+   const extra=cells.find(i=>Math.hypot(xy(i).x-p.x,xy(i).z-p.z)>=2.5);
+   if(extra!==undefined)rooms.push({...xy(extra),y:floor[extra],scan:s.id,room:rooms.at(-1).room,lootType:'heal',extra:true});
+  }
+ }
+ s.interiorSites=rooms;
  s.lootSites=sites;s.accessCells=entries.length;s.reachableCells=walk.length;s.entryPoints=entries.map(k=>({...xy(k),y:floor[k],k}));
  // Entrance strips connect to a real clear floor cell, not a roof.
  // Only traverse empty exterior space. No cutting through existing walls.

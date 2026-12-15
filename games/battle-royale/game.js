@@ -108,9 +108,13 @@ function handleBindPress(code) {
 }
 
 function toggleBigMap() {
-  if (!game) return;
+  if (!game||game.victory||!game.player.alive||invOpen) return;
   bigMapOpen = !bigMapOpen;
   el.bigMap.classList.toggle('hidden', !bigMapOpen);
+  input.keys={};input.mouseDown=false;input.interactQueued=input.jumpQueued=input.pickaxeQueued=false;input.buildQueued=null;input.slotQueued=-1;
+  if(bigMapOpen){document.exitPointerLock();document.getElementById('lockHint').classList.add('hidden');BattleTacticalMap.draw(true);}
+  else if(document.pointerLockElement!==canvas){try{canvas.requestPointerLock()?.catch(()=>{});}catch{}}
+
 }
 
 window.addEventListener('keydown', (e) => {
@@ -119,6 +123,8 @@ window.addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
   if (!game) return;
   if(game.victory||!game.player.alive){if(e.code==='KeyR'&&!e.repeat&&!friendBattle)startMatch();return;}
+  if(e.code===binds.map){e.preventDefault();if(!e.repeat)toggleBigMap();return;}
+  if(bigMapOpen){if(e.code==='Escape'&&!e.repeat)toggleBigMap();return;}
   input.keys[e.code] = true;
   if(e.code==='KeyV'){
     e.preventDefault();
@@ -151,7 +157,7 @@ window.addEventListener('blur', () => {
 canvas.addEventListener('mousedown', (e) => {
   canvas.tabIndex = 0;
   canvas.focus();
-  if (!game || invOpen || game.victory || !game.player.alive) return;
+  if (!game || invOpen || bigMapOpen || game.victory || !game.player.alive) return;
   if (document.pointerLockElement !== canvas) {
     try { canvas.requestPointerLock()?.catch(() => {}); } catch {}
   }
@@ -174,7 +180,7 @@ window.addEventListener('auxclick', (e) => e.preventDefault());
 // mouse na MESMA direção da câmera (não invertido):
 // mouse p/ direita gira a câmera p/ direita
 document.addEventListener('mousemove', (e) => {
-  if (!game || invOpen || document.pointerLockElement !== canvas) return;
+  if (!game || invOpen || bigMapOpen || document.pointerLockElement !== canvas) return;
   const sensitivity=clamp(Number(localStorage.getItem('br3d_sensitivity'))||100,25,200)/100;
   if(game.player?.phase==='bus'){
     game.flightView.yaw=(game.flightView.yaw-e.movementX*.0026*sensitivity)%(Math.PI*2);
@@ -186,7 +192,7 @@ document.addEventListener('mousemove', (e) => {
 });
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === canvas;
-  document.getElementById('lockHint').classList.toggle('hidden', locked || !game || invOpen || game.victory || !game.player.alive);
+  document.getElementById('lockHint').classList.toggle('hidden', locked || !game || invOpen || bigMapOpen || game.victory || !game.player.alive);
 });
 
 // ---------- HUD (elementos do DOM) ----------
@@ -216,7 +222,7 @@ const el = {
   slots: [0, 1, 2, 3, 4].map((i) => document.getElementById('slot' + i)),
 };
 const minimapCtx = document.getElementById('minimap').getContext('2d');
-const bigMapCtx = document.getElementById('bigMapCanvas').getContext('2d');
+
 
 // ---------- estado do jogo ----------
 let game = null;
@@ -361,7 +367,7 @@ function startMatch(options={}) {
 
   if (invOpen) toggleInventory();
   bigMapOpen = false;
-  el.bigMap.classList.add('hidden');
+  el.bigMap.classList.add('hidden');BattleTacticalMap.reset();
 }
 
 // expõe para o menu
@@ -372,6 +378,7 @@ window.quitToMenu = function () {
     disposeScene(game.scene);
     game = null;
   }
+  bigMapOpen=false;el.bigMap.classList.add('hidden');BattleTacticalMap.reset();
   document.exitPointerLock();
   el.overlay.classList.add('hidden');
   document.getElementById('menu').classList.remove('hidden');
@@ -922,6 +929,7 @@ function setOverlay(title, sub, cls) {
 let _lastHotbarKey = '';
 function updateHUD() {
   const p = game.player;
+  if(bigMapOpen&&(game.victory||!p.alive)){bigMapOpen=false;el.bigMap.classList.add('hidden');}
   if(invOpen&&_dragFrom<0&&_invSignature!==inventorySignature(p))renderInventory();
 
   const frac = clamp(p.hp / p.maxHp, 0, 1);
@@ -1087,7 +1095,7 @@ function drawMapOn(mm, S) {
 
 function drawMinimap() {
   drawMapOn(minimapCtx, 150);
-  if (bigMapOpen) drawMapOn(bigMapCtx, 520);
+  if (bigMapOpen) BattleTacticalMap.draw();
 }
 
 // nome amigável de uma tecla (usado também pelo menu)

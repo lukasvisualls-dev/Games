@@ -52,7 +52,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
   input.keys={KeyW:!!action.w,KeyA:!!action.a,KeyS:!!action.s,KeyD:!!action.d,Space:!!action.brake,[binds.crouch]:!!action.crouch};
   Object.assign(input,{mouseDown:!!action.fire,jumpQueued:!!action.jump,interactQueued:!!action.interact,buildQueued:action.build||null,slotQueued:action.slot??-1,pickaxeQueued:!!action.pickaxe});
   try{
-   remote.firstPerson=action.camera===true;
+   remote.firstPerson=action.camera===true;remote.vehicleFirstPerson=action.vehicleCamera===true;
    if(game.bus.done&&remote.phase==='bus')remote.startFreefall();
    updateCamera();remote.update(dt);updateInteraction();
    net.ack=net.inputSeq||0;
@@ -121,7 +121,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
    }
    if(body.type!=='frame'||!Number.isFinite(body.yaw)||Math.abs(body.yaw)>1e9||!Number.isFinite(body.pitch))return;
    const prior=net.input||{};
-   net.input={w:body.w===true,a:body.a===true,s:body.s===true,d:body.d===true,fire:body.fire===true,crouch:body.crouch===true,inv:body.inv===true,brake:body.brake===true,camera:body.camera===true,jump:prior.jump||body.jump===true,interact:prior.interact||body.interact===true,pickaxe:prior.pickaxe||body.pickaxe===true,build:['wall','ramp','floor','pyramid'].includes(body.build)?body.build:prior.build,slot:Number.isInteger(body.slot)&&body.slot>=0&&body.slot<5?body.slot:prior.slot};
+   net.input={w:body.w===true,a:body.a===true,s:body.s===true,d:body.d===true,fire:body.fire===true,crouch:body.crouch===true,inv:body.inv===true,brake:body.brake===true,camera:body.camera===true,vehicleCamera:body.vehicleCamera===true,jump:prior.jump||body.jump===true,interact:prior.interact||body.interact===true,pickaxe:prior.pickaxe||body.pickaxe===true,build:['wall','ramp','floor','pyramid'].includes(body.build)?body.build:prior.build,slot:Number.isInteger(body.slot)&&body.slot>=0&&body.slot<5?body.slot:prior.slot};
    net.yaw=body.yaw;net.pitch=clamp(body.pitch,-1.15,1.3);net.lastInput=performance.now();
    if(Number.isSafeInteger(body.seq)&&body.seq>0)net.inputSeq=body.seq;
   }else if(role==='guest'&&packet.kind==='state'){
@@ -160,7 +160,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
    const z=game.zone;
    send('state',{type:'frame',ack:net.ack||0,own:entityOut(remote,net.yaw),other:entityOut(local,game.camYaw),bots:game.bots.map(botOut),vehicles:BattleVehicles.state(),coinMask:BattleCoins.mask(),shots:game.projectiles.slice(0,512).map(p=>[...p.mesh.position.toArray(),p.mesh.material.color.getHex()]),zone:{x:z.x,z:z.z,radius:z.radius,targetX:z.targetX,targetZ:z.targetZ,targetRadius:z.targetRadius,timer:z.timer,phaseIndex:z.phaseIndex,state:z.state},bus:[...game.bus.group.position.toArray(),game.bus.group.rotation.y],busDone:game.bus.done,materials:Object.values(net.materials),victory:game.victory,placement:game.playerPlacement,revision:net.revision});
   }else{
-   send('input',{type:'frame',seq:inputSeq,yaw:game.camYaw,pitch:game.camPitch,w:!!input.keys.KeyW,a:!!input.keys.KeyA,s:!!input.keys.KeyS,d:!!input.keys.KeyD,crouch:!!input.keys[binds.crouch],fire:input.mouseDown,inv:invOpen,brake:!!input.keys.Space,camera:local.firstPerson});
+   send('input',{type:'frame',seq:inputSeq,yaw:game.camYaw,pitch:game.camPitch,w:!!input.keys.KeyW,a:!!input.keys.KeyA,s:!!input.keys.KeyS,d:!!input.keys.KeyD,crouch:!!input.keys[binds.crouch],fire:input.mouseDown,inv:invOpen,brake:!!input.keys.Space,camera:local.firstPerson,vehicleCamera:!!local.vehicleFirstPerson});
   }
  },role==='host'?50:33);
  if(role==='guest')send('input',{type:'hello'});

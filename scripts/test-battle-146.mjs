@@ -124,7 +124,7 @@ try {
    check(circleRectOverlapXZ(tree.x,tree.z,.25,a),'tronco sólido');
    const walker={pos:{x:a.minX-2,y:a.bottom+.3,z:tree.z},radius:.25,height:2,vy:0,phase:'playing'};
    resolveMovement3D(walker,4,0,[a]);check(walker.pos.x<a.minX,'personagem bloqueado pelo tronco');
-   const v=game.vehicles[0];check(!BattleVehicles.footprint(v,tree.x,tree.z,0,a.bottom+.3,[a]),'veículo bloqueado pelo tronco');
+   const treeVehicle=game.vehicles[0];check(!BattleVehicles.footprint(treeVehicle,tree.x,tree.z,0,a.bottom+.3,[a]),'veículo bloqueado pelo tronco');
    const muzzle=new THREE.Vector3(a.minX-.4,a.bottom+1,tree.z);spawnProjectile(p,muzzle,new THREE.Vector3(1,0,0),makeWeapon('fuzil',RARITIES[0]));const projectile=game.projectiles.at(-1);updateProjectiles(.03);check(!game.projectiles.includes(projectile),'projétil bloqueado pela árvore');
    destroyHarvestable(tree);check(!game.worldColliders.includes(a),'colisão removida ao destruir árvore');
    p.phase='playing';game.frameColliders=game.worldColliders.slice();

@@ -57,7 +57,7 @@ function aimRaycast() {
     for (const st of game.build.structures) {
       if (st.hitTest(p.x, p.y, p.z)) return p;
     }
-    for (const a of game.worldColliders) {
+    for (const a of nearbyColliders(game.worldColliders,p.x,p.z)) {
       if (p.y <= a.top && (!Number.isFinite(a.bottom)||p.y>=a.bottom) && p.x >= a.minX && p.x <= a.maxX && p.z >= a.minZ && p.z <= a.maxZ) return p;
     }
     for (const e of livingEntities()) {
@@ -369,7 +369,7 @@ function* buildMatchSteps(options={}) {
   game.harvestables = world.harvestables;
   game.zone = new Zone(scene);
   game.build = new BuildSystem(scene);
-  game.vehicles=BattleVehicles.spawnAll(game);
+  game.vehicles=BattleVehicles.spawnAll(game);prepareWorldCollisionIndex(game.worldColliders);
   game.nCoins=BattleCoins.spawn(game);
 
   game.bus = makeBus(scene);
@@ -474,12 +474,14 @@ function matColor(mat) {
 }
 
 function destroyHarvestable(h) {
+  if(h.collider?.tree)h.collider.removed=true;
   h.onDestroy?.();
   for (const m of h.meshes) game.scene.remove(m);
   if (h.collider) {
     const i = game.worldColliders.indexOf(h.collider);
     if (i >= 0) game.worldColliders.splice(i, 1);
   }
+  prepareWorldCollisionIndex(game.worldColliders);
   const j = game.harvestables.indexOf(h);
   if (j >= 0) game.harvestables.splice(j, 1);
   const cx = h.aabb ? (h.aabb.minX + h.aabb.maxX) / 2 : h.x;
@@ -555,7 +557,7 @@ function updateProjectiles(dt) {
       }
       if (dead) break;
 
-      for (const a of game.worldColliders) {
+      for (const a of nearbyColliders(game.worldColliders,px,pz,.15)) {
         if (py <= a.top && (!Number.isFinite(a.bottom)||py>=a.bottom) && circleRectOverlapXZ(px, pz, 0.15, a)) {
           spawnParticles(px, py, pz, a.tree?0x92704b:0x999999, 4, 4);
           dead = true;
@@ -910,7 +912,7 @@ function updateCamera() {
   const cameraGround=(x,z)=>activeMapId==='serra'?arenaGroundBase(x,z):terrainHeight(x,z);
   const obstruction=(v)=>{
     if(v.y<cameraGround(v.x,v.z)+.18||BattleAssets.solidAt(v.x,v.z,v.y,.18))return true;
-    for(const a of game.worldColliders)if(a.vehicleId!==p.vehicleId&&v.y<=a.top+.14&&(!Number.isFinite(a.bottom)||v.y>=a.bottom-.14)&&circleRectOverlapXZ(v.x,v.z,.18,a))return true;
+    for(const a of nearbyColliders(game.worldColliders,v.x,v.z,.18))if(a.vehicleId!==p.vehicleId&&v.y<=a.top+.14&&(!Number.isFinite(a.bottom)||v.y>=a.bottom-.14)&&circleRectOverlapXZ(v.x,v.z,.18,a))return true;
     for(const s of game.build.structures)if(s.hitTest(v.x,v.y,v.z))return true;
     return false;
   };
@@ -941,9 +943,7 @@ function updateCamera() {
 // ---------- atualização ----------
 function update(dt, t) {
   if(friendBattle?.role==='guest'){friendBattle.guestStep(dt,t);BattleCoins.animate(dt);const p=game.player;AudioSys.setAmbience({wind:.1,storm:p.alive&&p.phase==='playing'&&!game.zone.contains(p.pos.x,p.pos.z),bus:p.phase==='bus',calm:p.phase==='playing',vehicle:BattleVehicles.current(p)?.speed??null});return;}
-  game.frameColliders = game.worldColliders.concat(
-    game.build.structures.filter((s) => s.kind === 'wall').map((s) => s.aabb)
-  );
+  game.frameColliders = frameCollisionList(game.worldColliders,game.build.structures);
 
   if (!game.victory) {
     for(const human of friendBattle?.humans||[game.player])BattleResults.track(human,dt);

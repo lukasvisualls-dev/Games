@@ -388,8 +388,8 @@ function* buildMatchSteps(options={}) {
 
   yield 'Distribuindo itens';
   let count=0;
-  for (const s of world.chestSpots){game.chests.push(new Chest(scene,s.x,s.z));if(++count%24===0)yield 'Distribuindo baús';}
-  for (const s of world.lootSpots){spawnPickup(game,s.x,s.z,randomLootItem(0));if(++count%24===0)yield 'Distribuindo itens';}
+  for (const s of world.chestSpots){game.chests.push(new Chest(scene,s.x,s.z,s.y));if(++count%24===0)yield 'Distribuindo baús';}
+  for (const s of world.lootSpots){spawnPickup(game,s.x,s.z,randomLootItem(0),s.y);if(++count%24===0)yield 'Distribuindo itens';}
 
   if (invOpen) toggleInventory();
   bigMapOpen = false;
@@ -735,7 +735,7 @@ function updateInteraction() {
   }
   let bestD = 3;
   for (const c of game.chests) {
-    if (c.opened || input.pickupQueued) continue;
+    if (c.opened || input.pickupQueued || Math.abs(c.baseY-p.pos.y)>2.2) continue;
     const d = Math.hypot(c.x - p.pos.x, c.z - p.pos.z);
     if (d < bestD) {
       bestD = d;
@@ -743,7 +743,7 @@ function updateInteraction() {
     }
   }
   for (const pk of game.pickups) {
-    if(input.interactQueued&&!input.pickupQueued)continue;
+    if(input.interactQueued&&!input.pickupQueued||Math.abs(pk.baseY-p.pos.y)>2.2)continue;
     const d = Math.hypot(pk.x - p.pos.x, pk.z - p.pos.z);
     if (d < bestD) {
       bestD = d;
@@ -755,7 +755,7 @@ function updateInteraction() {
     const t = game.interactTarget;
     if (t.kind === 'chest') {
       t.obj.open(game);
-      spawnParticles(t.obj.x, terrainHeight(t.obj.x, t.obj.z) + 1, t.obj.z, 0xffd94a, 12, 5);
+      spawnParticles(t.obj.x, t.obj.baseY + 1, t.obj.z, 0xffd94a, 12, 5);
       AudioSys.play('chest');
     } else if(p.pickupItem(t.obj.item)!==false) {
       t.obj.remove(game.scene);

@@ -101,6 +101,7 @@ function buildWorld(scene) {
   const harvestables = [];
   const chestSpots = [];
   const lootSpots = [];
+  const lightSpots = [];
 
   // --- terreno com cores por altura ---
   const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, 170, 170);
@@ -181,8 +182,9 @@ function buildWorld(scene) {
         box(bx,baseY+height-.55,bz+dep/2,gap,1.1,.32,paint);solid(bx,bz+dep/2,gap,.32,baseY+height-1.1,baseY+height);
         box(bx,baseY+height+.16,bz,w+.7,.3,dep+.7,roof);solid(bx,bz,w+.7,dep+.7,baseY+height,baseY+height+.31,true);
         box(bx,baseY-.04,bz,w-.32,.14,dep-.32,floor);solid(bx,bz,w-.32,dep-.32,baseY-.11,baseY+.03,true);
-        scene.add(group);chestSpots.push({x:bx,z:bz-1.5});lootSpots.push({x:bx+1.5,z:bz+1});
-        harvestables.push({kind:'building',aabb:{minX:bx-w/2,maxX:bx+w/2,minZ:bz-dep/2,maxZ:bz+dep/2,top:baseY+height},meshes:[group],hp:600,material:'stone',yield:10,cx:bx,cz:bz,cy:baseY+height/2,onDestroy(){for(const a of walls){const j=colliders.indexOf(a);if(j>=0)colliders.splice(j,1);}}});
+        const lightSpot={x:bx,y:baseY+height-.24,z:bz};lightSpots.push(lightSpot);box(bx,lightSpot.y+.1,bz,.65,.1,.22,new THREE.MeshBasicMaterial({color:0xffe6a3}));
+        scene.add(group);chestSpots.push({x:bx,z:bz-1.5,y:baseY+.03});lootSpots.push({x:bx+1.5,z:bz+1,y:baseY+.03,lootType:'weapon'},{x:bx-1.5,z:bz+1,y:baseY+.03,lootType:'heal'});
+        harvestables.push({kind:'building',aabb:{minX:bx-w/2,maxX:bx+w/2,minZ:bz-dep/2,maxZ:bz+dep/2,top:baseY+height},meshes:[group],hp:600,material:'stone',yield:10,cx:bx,cz:bz,cy:baseY+height/2,onDestroy(){lightSpot.disabled=true;for(const a of walls){const j=colliders.indexOf(a);if(j>=0)colliders.splice(j,1);}}});
         continue;
       }
       const winMat = new THREE.MeshLambertMaterial({
@@ -268,7 +270,7 @@ function buildWorld(scene) {
     });
   }
 
-  return { colliders, harvestables, chestSpots, lootSpots };
+  return { colliders, harvestables, chestSpots, lootSpots,lightSpots };
 }
 
 function randomSpotInCircle(cx, cz, r, colliders, grassOnly = false) {

@@ -112,7 +112,7 @@ const BattleVehicles=(()=>{
  function enter(p,v){
   if(!p.alive||p.phase!=='playing'||current(p)||v.destroyed)return false;
   if(!v.driver){v.driver=p;p.vehicleSeat=0;}else if(v.seats>1&&!v.passenger){v.passenger=p;p.vehicleSeat=1;}else return false;
-  p.vehicleId=v.index;p.healing=null;sync(p,v);if(!p.friendRemote)game.camYaw=v.yaw;return true;
+  p.vehicleId=v.index;p.vehicleFirstPerson=!!p.firstPerson;p.healing=null;sync(p,v);if(!p.friendRemote)game.camYaw=v.yaw;return true;
  }
  function leave(p,force=false){
   const v=current(p);if(!v)return false;
@@ -126,7 +126,7 @@ const BattleVehicles=(()=>{
   if(!target&&!force)return false;
   if(v.driver===p){v.driver=null;v.speed=0;if(v.passenger){v.driver=v.passenger;v.passenger=null;v.driver.vehicleSeat=0;sync(v.driver,v);}}
   if(v.passenger===p)v.passenger=null;
-  p.vehicleId=-1;p.vehicleSeat=-1;p.mesh.scale.setScalar(1);p.height=2;p.char.gunMount.visible=true;p.shadow.visible=p.alive;
+  p.vehicleId=-1;p.vehicleSeat=-1;p.vehicleFirstPerson=false;p.mesh.scale.setScalar(1);p.height=2;p.mesh.visible=p.alive;p.char.gunMount.visible=true;p.shadow.visible=p.alive;
   if(target)p.pos.set(target.x,target.y,target.z);p.mesh.position.copy(p.pos);return true;
  }
  function drive(p,dt,predictionOnly=false){
@@ -161,8 +161,8 @@ const BattleVehicles=(()=>{
  }
  function assign(p,id,seat){
   const v=Number.isInteger(id)&&id>=0&&game.vehicles[id];
-  if(v&&!v.destroyed&&(seat===0||seat===1&&v.seats>1)){p.vehicleId=id;p.vehicleSeat=seat;if(seat===0)v.driver=p;else v.passenger=p;sync(p,v);}
-  else if(p.vehicleId>=0){p.vehicleId=-1;p.vehicleSeat=-1;p.mesh.scale.setScalar(1);p.height=2;p.shadow.visible=p.alive;p.char.gunMount.visible=true;}
+  if(v&&!v.destroyed&&(seat===0||seat===1&&v.seats>1)){if(p.vehicleId!==id)p.vehicleFirstPerson=!!p.firstPerson;p.vehicleId=id;p.vehicleSeat=seat;if(seat===0)v.driver=p;else v.passenger=p;sync(p,v);}
+  else if(p.vehicleId>=0){p.vehicleId=-1;p.vehicleSeat=-1;p.vehicleFirstPerson=false;p.mesh.visible=p.alive;p.mesh.scale.setScalar(1);p.height=2;p.shadow.visible=p.alive;p.char.gunMount.visible=true;}
  }
  return {roster,preload,spawnAll,current,nearby,drive,interact,prompt,leave,sync,state,receiveState,assign};
 })();

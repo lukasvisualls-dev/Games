@@ -60,7 +60,7 @@ const BattleVehicles=(()=>{
    const sx=x+fX*d,sz=z+fZ*d;
    const feet=y-(fit?Math.tan(fit.pitch)*d:0);
    if(activeMapId==='serra'&&BattleAssets.walkContacts(sx,sz,feet,r,v.height).size)return false;
-   for(const a of colliders){if(a===v.collider||a.supportOnly||feet>=a.top-.08||Number.isFinite(a.bottom)&&feet+v.height<a.bottom)continue;if(circleRectOverlapXZ(sx,sz,r,a))return false;}
+   for(const a of nearbyColliders(colliders,sx,sz,r)){if(a===v.collider||a.supportOnly||feet>=a.top-.08||Number.isFinite(a.bottom)&&feet+v.height<a.bottom)continue;if(circleRectOverlapXZ(sx,sz,r,a))return false;}
   }
   return true;
  }
@@ -87,7 +87,7 @@ const BattleVehicles=(()=>{
     if(scan.decorative)continue;
     y=Math.max(y,BattleAssets.walkSurface(scan,p.x,p.z,prior+offsets[i]+.35));
    }
-   if(!spawn)for(const a of game.worldColliders){
+   if(!spawn)for(const a of nearbyColliders(game.worldColliders,p.x,p.z)){
     if(!a.supportOnly||a===v.collider||p.x<a.minX||p.x>a.maxX||p.z<a.minZ||p.z>a.maxZ)continue;
     if(a.top<=prior+offsets[i]+.85)y=Math.max(y,a.top);
    }
@@ -165,10 +165,10 @@ const BattleVehicles=(()=>{
  // well beyond its local half-width. Exit beyond the actual collision box.
  function exitPoint(p,v,force=false){
   const center=v.group.position,a=v.collider,r=p.radius,clearance=r+.35;
-  const colliders=[...new Set([...game.worldColliders,...(game.frameColliders||[])])];
+  const colliders=frameCollisionList(game.worldColliders,game.build.structures);
   const free=(x,z,y)=>Number.isFinite(y)&&y>=.45&&Math.abs(x)<HALF_WORLD-r-1&&Math.abs(z)<HALF_WORLD-r-1&&
    !BattleAssets.blockedAt(x,z,y,r+.06,2)&&
-   !colliders.some(b=>!b.supportOnly&&y<b.top-.2&&(!Number.isFinite(b.bottom)||y+2>=b.bottom)&&circleRectOverlapXZ(x,z,r+.06,b));
+   !nearbyColliders(colliders,x,z,r+.06).some(b=>!b.supportOnly&&y<b.top-.2&&(!Number.isFinite(b.bottom)||y+2>=b.bottom)&&circleRectOverlapXZ(x,z,r+.06,b));
   const directions=[-1,1].map(side=>v.yaw+side*Math.PI/2).concat([v.yaw+Math.PI,v.yaw]);
   for(let i=0;i<16;i++)directions.push(v.yaw+i*Math.PI/8);
   for(const extra of (force?[0,.5,1,2,4,7,12]:[0,.5,1,2,3.5])){

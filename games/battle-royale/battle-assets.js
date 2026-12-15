@@ -66,26 +66,44 @@ BattleAssets.fitTerrainPatch=(s,data,root)=>{
  };
  s.surfacePatch=true;s.terrainScan=true;s.floorAnchor=median;s.base=data.base-median;
  s.patchTarget=(x,z)=>data.base+sample(target,x-s.x,z-s.z);
- // The visual mesh uses exactly the same triangular interpolation as the
- // 400x400 world mesh, avoiding floating edges between coarse terrain cells.
- const step=WORLD_SIZE/400;
- const meshGround=(x,z)=>{const gx=(x+HALF_WORLD)/step,gz=(z+HALF_WORLD)/step,i=Math.floor(gx),j=Math.floor(gz),u=gx-i,v=gz-j,at=(a,b)=>s.patchTarget(a*step-HALF_WORLD,b*step-HALF_WORLD),a=at(i,j),b=at(i+1,j),c=at(i,j+1),d=at(i+1,j+1);return u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v);};
+ // Store original relief once. Final fitting must happen after map selection,
+ // when the actual world size, roads, settlement and scan blends are known.
  root.traverse(o=>{
   if(!o.isMesh)return;
-  const g=o.geometry,p=g.attributes.position;
+  const p=o.geometry.attributes.position,detail=new Float32Array(p.count);
   for(let i=0;i<p.count;i++){
    const lx=(p.getX(i)-data.center[0])*data.scale,lz=(p.getZ(i)-data.center[1])*data.scale,old=(p.getY(i)-data.minY)*data.scale;
-   // Keep surface textures and shallow detail above ground; the scan's
-   // underside, arches and any dangling ground fragments are buried.
-   const detail=Math.max(-25,Math.min(.20,(old-sample(raw,lx,lz))*.25));
-   const y=meshGround(s.x+lx,s.z+lz)+.07+detail;
-   p.setY(i,data.minY+(y-s.base)/data.scale);
+   detail[i]=Math.max(-25,Math.min(.12,(old-sample(raw,lx,lz))*.25));
   }
-  p.needsUpdate=true;g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
+  o.userData.terrainDetail=detail;
  });
- // Single walkable floor per cell. No obsolete vertical base colliders.
- s.floors=Array.from({length:total},(_,i)=>{const x=s.x+((i%n+.5)/n-.5)*s.width,z=s.z+((Math.floor(i/n)+.5)/n-.5)*s.depth;return [meshGround(x,z)+.07-s.base];});
+ s.floors=Array.from({length:total},(_,i)=>[data.base+target[i]-s.base]);
  s.heights=s.floors.map(f=>f[0]);s.walls=s.floors.map(()=>[]);
+
+};
+// Once per map layout, use the actual terrain mesh, not an approximation
+// from the loading screen. Physics and rendering share the final height.
+BattleAssets.alignTerrainPatches=()=>{
+ for(const s of BattleAssets.scans){
+  if(!s.surfacePatch||s.finalAligned)continue;
+  const v=new THREE.Vector3();
+  s.root.updateMatrixWorld(true);
+  s.root.traverse(o=>{
+   if(!o.isMesh)return;
+   const g=o.geometry,p=g.attributes.position,detail=o.userData.terrainDetail;
+   const inv=o.matrixWorld.clone().invert();
+   for(let i=0;i<p.count;i++){
+    v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld);
+    v.y=arenaMeshHeight(v.x,v.z)+.07+(detail?.[i]??0);
+    v.applyMatrix4(inv);p.setXYZ(i,v.x,v.y,v.z);
+   }
+   p.needsUpdate=true;g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
+   delete o.userData.terrainDetail;
+  });
+  const n=s.resolution;
+  s.floors=Array.from({length:n*n},(_,i)=>{const x=s.x+((i%n+.5)/n-.5)*s.width,z=s.z+((Math.floor(i/n)+.5)/n-.5)*s.depth;return [arenaMeshHeight(x,z)+.07-s.base];});
+  s.heights=s.floors.map(f=>f[0]);s.finalAligned=true;
+ }
 };
 BattleAssets.heightAt=(s,x,z)=>{
  const u=(x-s.x)/s.width+.5,v=(z-s.z)/s.depth+.5;if(u<0||u>1||v<0||v>1)return null;
@@ -153,7 +171,7 @@ BattleAssets.approachAt=(s,x,z)=>{
 };
 BattleAssets.walkSurface=(s,x,z,curY)=>{
  const at=BattleAssets.cell(s,x,z);if(at<0)return -Infinity;
- if(s.surfacePatch)return arenaGroundBase(x,z)+.07;
+ if(s.surfacePatch&&s.patchTarget)return arenaMeshHeight(x,z)+.07;
  let floor=-Infinity;for(const h of s.floors[at])if(h+s.base<=curY+.6)floor=Math.max(floor,h+s.base);
  if(!s.terrainScan||!Number.isFinite(curY))return floor;
  const n=s.resolution,w=s.width/n,d=s.depth/n,gx=(x-s.x)/w+n/2-.5,gz=(z-s.z)/d+n/2-.5,ix=Math.floor(gx),iz=Math.floor(gz),fx=gx-ix,fz=gz-iz;

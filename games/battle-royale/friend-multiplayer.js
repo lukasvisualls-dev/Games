@@ -122,7 +122,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
    }
    if(body.type!=='frame'||!Number.isFinite(body.yaw)||Math.abs(body.yaw)>1e9||!Number.isFinite(body.pitch))return;
    const prior=net.input||{};
-   net.input={w:body.w===true,a:body.a===true,s:body.s===true,d:body.d===true,fire:body.fire===true,crouch:body.crouch===true,sprint:body.sprint===true,inv:body.inv===true,brake:body.brake===true,camera:body.camera===true,vehicleCamera:body.vehicleCamera===true,jump:prior.jump||body.jump===true,interact:prior.interact||body.interact===true,pickaxe:prior.pickaxe||body.pickaxe===true,build:['wall','ramp','floor','pyramid'].includes(body.build)?body.build:prior.build,slot:Number.isInteger(body.slot)&&body.slot>=0&&body.slot<5?body.slot:prior.slot};
+   net.input={w:body.w===true,a:body.a===true,s:body.s===true,d:body.d===true,fire:body.fire===true,crouch:body.crouch===true,sprint:body.sprint===true,inv:body.inv===true,brake:body.brake===true,camera:body.camera===true,vehicleCamera:body.vehicleCamera===true,scope:body.scope===true,jump:prior.jump||body.jump===true,interact:prior.interact||body.interact===true,pickaxe:prior.pickaxe||body.pickaxe===true,build:['wall','ramp','floor','pyramid'].includes(body.build)?body.build:prior.build,slot:Number.isInteger(body.slot)&&body.slot>=0&&body.slot<5?body.slot:prior.slot};
    net.yaw=body.yaw;net.pitch=clamp(body.pitch,-1.15,1.3);net.lastInput=performance.now();
    if(Number.isSafeInteger(body.seq)&&body.seq>0)net.inputSeq=body.seq;
   }else if(role==='guest'&&packet.kind==='state'){

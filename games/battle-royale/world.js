@@ -183,31 +183,6 @@ function buildWorld(scene) {
       });
     }
 
-    // carros na cidade (dão FERRO)
-    for (let i = 0; i < 4; i++) {
-      const s = randomSpotInCircle(city.x, city.z, city.r * 0.85, colliders);
-      if (!s) continue;
-      const baseY = terrainHeight(s.x, s.z);
-      const carColor = [0xd04a3a, 0x3a6ed0, 0xd0b83a, 0x48b060][Math.floor(Math.random() * 4)];
-      const car = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.BoxGeometry(4, 1.1, 1.9), new THREE.MeshLambertMaterial({ color: carColor }));
-      body.position.y = 0.75;
-      const cab = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.9, 1.7), new THREE.MeshLambertMaterial({ color: 0x222b33 }));
-      cab.position.set(-0.2, 1.7, 0);
-      car.add(body);
-      car.add(cab);
-      car.position.set(s.x, baseY, s.z);
-      car.rotation.y = Math.random() * Math.PI * 2;
-      scene.add(car);
-
-      const collider = { minX: s.x - 2.2, maxX: s.x + 2.2, minZ: s.z - 2.2, maxZ: s.z + 2.2, top: baseY + 2.2 };
-      colliders.push(collider);
-      harvestables.push({
-        kind: 'car', x: s.x, z: s.z, r: 2.4, collider, meshes: [car],
-        hp: 250, material: 'metal', yield: 10, cy: baseY + 1,
-      });
-    }
-
     for (let i = 0; i < 5; i++) {
       const s = randomSpotInCircle(city.x, city.z, city.r * 0.8, colliders);
       if (s) chestSpots.push(s);

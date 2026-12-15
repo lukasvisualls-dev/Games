@@ -117,3 +117,5 @@ jobs:
           PY
           gh api --method PATCH "repos/$repo/releases/$id" -F draft=false -F prerelease=false -f make_latest=true --jq .html_url
           test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "battle-royale-1.5.1"
+
+# Revalidation: align to final terrain after all map blends, not the loading screen.

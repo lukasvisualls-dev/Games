@@ -39,7 +39,7 @@ jobs:
                   assert target.is_relative_to(root) and not stat.S_ISLNK(i.external_attr>>16)
               assert sum(i.file_size for i in z.infolist())<2_000_000_000
               z.extractall(root)
-          names=['game.js','friend-multiplayer.js','multiplayer.json','index.html','style.css','player.js','menu.js','battle-lobby.js','battle-tactical-map.js']
+          names=['game.js','friend-multiplayer.js','multiplayer.json','index.html','style.css','player.js','menu.js','battle-lobby.js','battle-tactical-map.js','battle-results.js']
           for name in names:
               shutil.copyfile(pathlib.Path('games/battle-royale')/name,root/name)
           meta=json.loads((root/'vehicle-assets-133.json').read_text())
@@ -60,7 +60,7 @@ jobs:
           old=json.loads(pathlib.Path('catalog-out/catalog-v3.json').read_text())['games']['battle-royale']
           assert old['version']=='1.4.4' and old['sha256']=='1a7b59f64183a9103ca3e5e6f724f997eae6e290537834f89282bc95268cf122'
           PY
-      - name: Testar mapas, controles, inventário e marcador tático
+      - name: Testar mapas, controles, inventário, marcador tático e resultados
         run: |
           set -euo pipefail
           for file in battle-package/*.js; do node --check "$file"; done

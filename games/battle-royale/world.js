@@ -269,8 +269,9 @@ function buildWorld(scene) {
     leaves.position.set(x, y + 1.8 * s + 1.6 * s, z);
     scene.add(trunk);
     scene.add(leaves);
+    const solid={minX:x-.35*s,maxX:x+.35*s,minZ:z-.35*s,maxZ:z+.35*s,bottom:y-.3,top:y+1.8*s,tree:true};colliders.push(solid);
     harvestables.push({
-      kind: 'tree', x, z, r: 1.2, meshes: [trunk, leaves],
+      kind: 'tree', x, z, r: 1.2, collider:solid, meshes: [trunk, leaves],
       hp: 150, material: 'wood', yield: 10, cy: y + 2,
     });
   }

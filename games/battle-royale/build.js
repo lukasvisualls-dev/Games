@@ -251,14 +251,27 @@ function circleRectOverlapXZ(x, z, r, aabb) {
 // move uma entidade resolvendo colisão eixo a eixo (permite deslizar)
 function resolveMovement3D(ent, dx, dz, colliders) {
   const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.24)),sx=dx/steps,sz=dz/steps;
-  const blocked=(x,z)=>{
-    if(BattleAssets.blockedAt(x,z,ent.pos.y,ent.radius,ent.height)||ent.phase==='playing'&&groundAt(x,z,ent.pos.y)>ent.pos.y+.6)return true;
-    return colliders.some(a=>ent.pos.y<a.top-.2&&!a.supportOnly&&(!Number.isFinite(a.bottom)||ent.pos.y+ent.height>=a.bottom)&&circleRectOverlapXZ(x,z,ent.radius,a));
-  };
   const edge=HALF_WORLD-1;
+  const tryMove=(x,z)=>{
+    const p=ent.pos,oldY=p.y;
+    const currentGround=groundAt(p.x,p.z,oldY);
+    const grounded=ent.phase==='playing'&&Math.abs(oldY-currentGround)<.24&&!(ent.vy>.1);
+    const nextGround=groundAt(x,z,oldY);
+    if(ent.phase==='playing'&&nextGround>oldY+.6+1e-6)return;
+    const feet=grounded?Math.max(oldY,nextGround):oldY;
+    if(activeMapId==='serra'){
+      const before=BattleAssets.walkContacts(p.x,p.z,oldY,ent.radius,ent.height);
+      const after=BattleAssets.walkContacts(x,z,feet,ent.radius,ent.height);
+      if(!BattleAssets.canWalk(before,after))return;
+    }
+    if(colliders.some(a=>feet<a.top-.2&&!a.supportOnly&&(!Number.isFinite(a.bottom)||feet+ent.height>=a.bottom)&&circleRectOverlapXZ(x,z,ent.radius,a)))return;
+    p.x=x;p.z=z;
+    // Step onto accessible surfaces before testing the following substep.
+    if(grounded&&feet>oldY)p.y=feet;
+  };
   for(let i=0;i<steps;i++){
     const x=Math.max(-edge,Math.min(edge,ent.pos.x+sx)),z=Math.max(-edge,Math.min(edge,ent.pos.z+sz));
-    if(!blocked(x,ent.pos.z))ent.pos.x=x;
-    if(!blocked(ent.pos.x,z))ent.pos.z=z;
+    if(sx)tryMove(x,ent.pos.z);
+    if(sz)tryMove(ent.pos.x,z);
   }
 }

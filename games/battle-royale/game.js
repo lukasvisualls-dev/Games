@@ -526,7 +526,7 @@ function fireWeapon(owner, muzzle, baseDir, weapon, spreadMult = 1) {
   const mult = pellets > 1 ? Math.max(spreadMult, 0.8) : spreadMult;
   for (let i = 0; i < pellets; i++) {
     const dir = baseDir.clone();
-    applySpread(dir, weapon.spread * mult*(weapon.attachments&1?.82:1)*(weapon.attachments&4?.85:1));
+    applySpread(dir, weapon.spread * mult*((weapon.attachments&1) ? .82 : 1)*((weapon.attachments&4) ? .85 : 1));
     spawnProjectile(owner, muzzle, dir, weapon);
   }
 }
@@ -600,6 +600,7 @@ function jarvisShowBattleStats() {
   let stats;
   try { stats = JSON.parse(localStorage.getItem('br3d_stats') || '{}'); } catch { stats = {}; }
   const rank=document.getElementById('eventRank');if(rank){const n=BattleEvents.rank();rank.textContent='Patente local: '+BattleEvents.rankName(n)+' · '+n+' RP';}
+  const history=document.getElementById('rankHistoryRows');if(history){history.replaceChildren();for(const h of (Array.isArray(stats.rankHistory)?stats.rankHistory:[]).slice(0,10)){const row=document.createElement('p');row.textContent='#'+h.placement+' · '+h.kills+' eliminações · '+h.rp+' RP · '+h.mode;history.append(row);}if(!history.children.length)history.textContent='Nenhuma partida classificada registrada.';}
   document.getElementById('jarvisBattleStats').textContent = `${stats.matches || 0} partidas · ${stats.wins || 0} vitórias${stats.bestPlacement ? ' · melhor colocação: ' + stats.bestPlacement + 'º' : ''}`;
 }
 jarvisShowBattleStats();
@@ -609,6 +610,7 @@ function jarvisRecordBattle(won) {
   let stats;
   try { stats = JSON.parse(localStorage.getItem('br3d_stats') || '{}'); } catch { stats = {}; }
   stats.rankPoints=Math.max(0,(Number(stats.rankPoints)||0)+Math.min(75,game.player.matchStats?.kills||0)*10+(won?100:game.playerPlacement<=10?40:5));
+  const rankEntry={placement:won?1:game.playerPlacement,kills:game.player.matchStats?.kills||0,rp:stats.rankPoints,mode:friendBattle?'Dupla':'Solo'};stats.rankHistory=[rankEntry,...(Array.isArray(stats.rankHistory)?stats.rankHistory:[])].slice(0,10);
   stats.matches = (stats.matches || 0) + 1;
   stats.wins = (stats.wins || 0) + (won ? 1 : 0);
   stats.bestPlacement = Math.min(stats.bestPlacement || 99, won ? 1 : game.playerPlacement);

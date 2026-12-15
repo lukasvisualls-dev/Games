@@ -19,15 +19,16 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
  const initialHarvest=[...game.harvestables];
  initialHarvest.forEach((h,i)=>h.netId=i);
  const finite=(v,n,limit=100000)=>Array.isArray(v)&&v.length===n&&v.every(x=>Number.isFinite(x)&&Math.abs(x)<limit);
- const itemOut=i=>!i?null:i.kind==='weapon'?['w',i.typeId,i.rarity.idx]:['h',i.id,i.usesLeft];
+ const itemOut=i=>!i?null:i.kind==='weapon'?['w',i.typeId,i.rarity.idx]:i.kind==='backpack'?['b',i.level,0]:['h',i.id,i.usesLeft];
  const itemIn=i=>{
   if(i===null)return null;
   if(!Array.isArray(i)||i.length!==3)return null;
+  if(i[0]==='b'&&Number.isInteger(i[1])&&i[1]>=1&&i[1]<=3)return makeBackpack(i[1]);
   if(i[0]==='w'&&WEAPON_TYPES.some(w=>w.id===i[1])&&Number.isInteger(i[2])&&RARITIES[i[2]])return makeWeapon(i[1],RARITIES[i[2]]);
   if(i[0]==='h'&&HEAL_TYPES.some(h=>h.id===i[1])&&Number.isInteger(i[2])&&i[2]>=0&&i[2]<=3)return {...makeHeal(i[1]),usesLeft:i[2]};
   return null;
  };
- const entityOut=(p,yaw)=>({p:p.pos.toArray(),vy:p.vy||0,onGround:p.onGround===true,yaw,hp:p.hp,shield:p.shield,alive:p.alive,phase:p.phase,crouching:p.crouching,slots:p.slots?.map(itemOut),slot:p.activeSlot??-1});
+ const entityOut=(p,yaw)=>({p:p.pos.toArray(),vy:p.vy||0,onGround:p.onGround===true,yaw,hp:p.hp,shield:p.shield,alive:p.alive,phase:p.phase,crouching:p.crouching,bag:p.backpackLevel,slots:p.slots?.map(itemOut),slot:p.activeSlot??-1});
  const round=(v,n=100)=>Math.round(v*n)/n;
  const botOut=b=>[round(b.pos.x),round(b.pos.y),round(b.pos.z),round(b.yaw,1000),round(b.hp,10),round(b.shield,10),b.alive?1:0,['bus','air','playing'].indexOf(b.phase)];
  const entityIn=(p,v)=>{
@@ -36,7 +37,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
   if(Number.isFinite(v.vy))p.vy=clamp(v.vy,-50,20);p.onGround=v.onGround===true;
   if(p instanceof Player){
    if(p.glider&&p.phase!=='glider'){p.mesh.remove(p.glider);p.glider=null;}
-   if(Array.isArray(v.slots)&&v.slots.length===5){const before=JSON.stringify(p.slots.map(itemOut));p.slots=v.slots.map(itemIn);p.activeSlot=Number.isInteger(v.slot)?clamp(v.slot,-1,4):-1;if(before!==JSON.stringify(v.slots)||p.netSlot!==p.activeSlot){p.refreshHeld();p.netSlot=p.activeSlot;}}
+   if(Number.isInteger(v.bag)&&v.bag>=0&&v.bag<=3&&Array.isArray(v.slots)&&v.slots.length===BATTLE_BAG_CAPACITY[v.bag]&&v.slots.every(i=>i===null||itemIn(i))){p.backpackLevel=v.bag;const before=JSON.stringify(p.slots.map(itemOut));p.slots=v.slots.map(itemIn);p.activeSlot=Number.isInteger(v.slot)?clamp(v.slot,-1,4):-1;if(before!==JSON.stringify(v.slots)||p.netSlot!==p.activeSlot){p.refreshHeld();p.netSlot=p.activeSlot;}}
    const yaw=game.camYaw,pitch=game.camPitch;if(p!==local){game.camYaw=v.yaw;game.camPitch=0;}p.syncMesh(false);game.camYaw=yaw;game.camPitch=pitch;
   }else{p.yaw=v.yaw;p.syncMesh(false,.05);}
   return true;
@@ -58,6 +59,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
   }
  };
  let inputSeq=0,history=[];
+ net.sendInventory=action=>send('input',{type:'inventory',action});
  net.guestStep=(dt,t)=>{
   // Respond on this render frame, without waiting for the round trip.
   const before=local.pos.clone(),phase=local.phase;
@@ -105,6 +107,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
   if(closed||packet.room!==room)return;const body=packet.body;if(!body||typeof body!=='object')return;
   if(role==='host'&&packet.kind==='input'){
    if(body.type==='hello'){send('state',worldOut());return;}
+   if(body.type==='inventory'){remote.inventoryAction(body.action);return;}
    if(body.type==='action'){
     const action=net.input ||= {};
     if(body.jump===true)action.jump=true;if(body.interact===true)action.interact=true;if(body.pickaxe===true)action.pickaxe=true;

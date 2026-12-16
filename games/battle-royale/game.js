@@ -629,15 +629,18 @@ function jarvisShowBattleStats() {
   try { stats = JSON.parse(localStorage.getItem('br3d_stats') || '{}'); } catch { stats = {}; }
   const rank=document.getElementById('eventRank');if(rank){const n=BattleEvents.rank();BattleEvents.rankBadge(n);rank.textContent='Patente local: '+BattleEvents.rankName(n)+' · '+n+' RP';}
   const history=document.getElementById('rankHistoryRows');if(history){history.replaceChildren();for(const h of (Array.isArray(stats.rankHistory)?stats.rankHistory:[]).slice(0,10)){const row=document.createElement('p');row.textContent='#'+h.placement+' · '+h.kills+' eliminações · '+h.rp+' RP · '+h.mode;history.append(row);}if(!history.children.length)history.textContent='Nenhuma partida classificada registrada.';}
+  BattleProfile.refresh();
   document.getElementById('jarvisBattleStats').textContent = `${stats.matches || 0} partidas · ${stats.wins || 0} vitórias${stats.bestPlacement ? ' · melhor colocação: ' + stats.bestPlacement + 'º' : ''}`;
 }
-jarvisShowBattleStats();
+BattleProfile.init();jarvisShowBattleStats();
 function jarvisRecordBattle(won) {
   if (!game || game.training || game.jarvisRecorded) return;
   game.jarvisRecorded = true;
   let stats;
   try { stats = JSON.parse(localStorage.getItem('br3d_stats') || '{}'); } catch { stats = {}; }
-  stats.rankPoints=Math.max(0,(Number(stats.rankPoints)||0)+Math.min(75,game.player.matchStats?.kills||0)*10+(won?100:game.playerPlacement<=10?40:5));
+  const rpGain=Math.min(75,game.player.matchStats?.kills||0)*10+(won?100:game.playerPlacement<=10?40:5);
+  BattleProfile.record(stats,won,game.player.matchStats,game.playerPlacement,rpGain);
+  stats.rankPoints=Math.max(0,(Number(stats.rankPoints)||0)+rpGain);
   const rankEntry={placement:won?1:game.playerPlacement,kills:game.player.matchStats?.kills||0,rp:stats.rankPoints,mode:friendBattle?'Rivais':'Solo'};stats.rankHistory=[rankEntry,...(Array.isArray(stats.rankHistory)?stats.rankHistory:[])].slice(0,10);
   stats.matches = (stats.matches || 0) + 1;
   stats.wins = (stats.wins || 0) + (won ? 1 : 0);

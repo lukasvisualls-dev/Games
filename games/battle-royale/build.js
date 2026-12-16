@@ -283,7 +283,17 @@ function resolveMovement3D(ent, dx, dz, colliders) {
       const after=BattleAssets.walkContacts(x,z,feet,ent.radius,ent.height);
       if(!BattleAssets.canWalk(before,after))return;
     }
-    if(nearbyColliders(colliders,x,z,ent.radius).some(a=>feet<a.top-.2&&!a.supportOnly&&(!Number.isFinite(a.bottom)||feet+ent.height>=a.bottom)&&circleRectOverlapXZ(x,z,ent.radius,a)))return;
+    // Allow an already overlapping capsule to escape, never enter a new solid.
+    const penetration=(px,pz,py,a)=>{
+      if(a.removed||a.supportOnly||py>=a.top-.2||(Number.isFinite(a.bottom)&&py+ent.height<a.bottom))return 0;
+      const ex=Math.max(a.minX-px,0,px-a.maxX),ez=Math.max(a.minZ-pz,0,pz-a.maxZ);
+      if(ex||ez)return Math.max(0,ent.radius-Math.hypot(ex,ez));
+      return ent.radius+Math.min(px-a.minX,a.maxX-px,pz-a.minZ,a.maxZ-pz);
+    };
+    for(const a of nearbyColliders(colliders,x,z,ent.radius)){
+      const after=penetration(x,z,feet,a);
+      if(after>0&&after>penetration(p.x,p.z,oldY,a)+1e-7)return;
+    }
     p.x=x;p.z=z;
     // Step onto accessible surfaces before testing the following substep.
     if(grounded&&feet>oldY)p.y=feet;

@@ -123,9 +123,51 @@ const BattleEvents=(()=>{
    node.hidden=!onScreen;if(onScreen){node.style.left=(projected.x*.5+.5)*100+'%';node.style.top=(-projected.y*.5+.5)*100+'%';node.style.setProperty('--marker-color',m.color);node.textContent='◆ '+m.label+' · '+distance(m).toLocaleString('pt-BR')+' m';}
   }
  }
+ // North follows the tactical map: -Z = N, +X = L, +Z = S.
+ const compassVector=new THREE.Vector3();
+ const compassDirs=['N','NE','L','SE','S','SO','O','NO'];
+ const wrapHeading=n=>((n%360)+360)%360;
+ const signedHeading=n=>wrapHeading(n+180)-180;
+ function compassHud(e,p,s){
+  const root=ui('eventCompass'),cv=ui('eventCompassScale'),ctx=cv.getContext('2d');
+  root.hidden=invOpen||bigMapOpen||game.victory||game.matchEnded||(!p.alive&&!e.spectator);
+  if(root.hidden)return;
+  camera.getWorldDirection(compassVector);
+  const horizontal=Math.hypot(compassVector.x,compassVector.z);
+  const heading=horizontal>.00001?wrapHeading(Math.atan2(compassVector.x,-compassVector.z)*180/Math.PI):(e.compassHeading??wrapHeading(180-game.camYaw*180/Math.PI));
+  e.compassHeading=heading;
+  const origin=p.phase==='bus'?game.bus.group.position:e.spectator&&e.target?.alive?e.target.pos:p.pos;
+  const rounded=Math.round(heading)%360,dir=compassDirs[Math.round(heading/45)%8];
+  const detail=dir+' '+String(rounded).padStart(3,'0')+'° · X '+Math.round(origin.x)+' / Z '+Math.round(origin.z);
+  if(ui('eventCompassReadout').textContent!==detail)ui('eventCompassReadout').textContent=detail;
+  root.dataset.heading=String(rounded);
+  const width=Math.max(1,Math.round(cv.clientWidth||360)),height=48,dpr=Math.min(2,window.devicePixelRatio||1);
+  if(cv.width!==Math.round(width*dpr)||cv.height!==Math.round(height*dpr)){cv.width=Math.round(width*dpr);cv.height=Math.round(height*dpr);}
+  const marks=markers().map(m=>({...m})); // only actual event/own ping positions
+  if(s.key>0&&!game.training)for(const c of e.vaults){if(!c.opened)marks.push({id:'vault'+c.eventIndex,x:c.x,z:c.z,color:'#c8a5ff',label:'COFRE',vault:true});}
+  const projected=marks.map(m=>({...m,distance:Math.round(Math.hypot(m.x-origin.x,m.z-origin.z)),offset:signedHeading(Math.atan2(m.x-origin.x,-(m.z-origin.z))*180/Math.PI-heading)})).filter(m=>m.distance>0&&Math.abs(m.offset)<=60);
+  const stamp=[width,dpr,Math.round(heading*10),...projected.map(m=>[m.id,m.label,m.distance,Math.round(m.offset*10)].join(':'))].join('|');
+  if(e.compassStamp===stamp)return;e.compassStamp=stamp;
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,width,height);
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.shadowColor='#07111d';ctx.shadowBlur=3;
+  const center=width/2,scale=width/126,xFor=d=>center+d*scale;
+  const opacity=x=>Math.max(.15,Math.min(1,(1-Math.abs(x-center)/center)*2.5));
+  for(let tick=Math.floor((heading-63)/5)*5;tick<=heading+63;tick+=5){
+   const x=xFor(tick-heading),n=wrapHeading(tick),major=n%45===0,label=major||n%15===0;
+   ctx.globalAlpha=opacity(x);ctx.fillStyle='#f5f9ff';
+   if(label){ctx.font=(major?'700 13px':'600 10px')+' system-ui';ctx.fillText(major?compassDirs[n/45]:String(n),x,10);}
+   ctx.fillRect(Math.round(x),20,major?1.5:1,major?10:label?7:4);
+  }
+  ctx.globalAlpha=1;ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(center-4,0);ctx.lineTo(center+4,0);ctx.lineTo(center,5);ctx.closePath();ctx.fill();
+  const used=[];const visibleMarks=[];
+  for(const m of projected.sort((a,b)=>(a.id==='ping'?0:1)-(b.id==='ping'?0:1)||a.distance-b.distance)){
+   const x=xFor(m.offset);ctx.fillStyle=m.color;ctx.beginPath();ctx.moveTo(x,28);ctx.lineTo(x+4,32);ctx.lineTo(x,36);ctx.lineTo(x-4,32);ctx.closePath();ctx.fill();visibleMarks.push(m.id);
+   if(used.some(v=>Math.abs(v-x)<48))continue;used.push(x);ctx.font='700 10px system-ui';ctx.fillText(m.distance.toLocaleString('pt-BR')+' m',Math.max(23,Math.min(width-23,x)),43);
+  }
+  root.dataset.markers=visibleMarks.join(',');
+ }
  function hud(){const e=state();if(!e)return;const p=game.player,s=playerState(p);
-  const deg=(Math.round(180-game.camYaw*180/Math.PI)%360+360)%360,dir=['N','NE','L','SE','S','SO','O','NO'][Math.round(deg/45)%8];
-  ui('eventCompass').textContent=dir+' '+String(deg).padStart(3,'0')+'° · X '+Math.round(p.pos.x)+' / Z '+Math.round(p.pos.z);
+  compassHud(e,p,s);
   ui('eventInfo').textContent=(game.training?'TREINAMENTO · sem recompensas':s.contract===0?'['+keyName(binds.contract)+'] Contrato: abra 3 baús':s.contract===4?'Contrato concluído · chaves '+s.key:'Contrato '+(s.contract-1)+'/3')+' · '+(grenades[s.grenade])+' ×'+s.grenades+' ['+keyName(binds.grenade) +']';
   markerHud(e,p,s);
   ui('eventSpectate').hidden=p.alive||game.victory||game.training||!livingEntities().some(a=>a!==p);

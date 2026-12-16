@@ -55,7 +55,7 @@ class Bot {
     this.mesh = char.group;
     this.mesh.visible = false; // dentro do ônibus
     scene.add(this.mesh);
-    char.gunMount.add(buildGunMesh(this.weapon));
+    char.gunMount.add(buildGunMesh(this.weapon,'original',false));
 
     this.tag = makeNameTag(this.name);
     this.mesh.add(this.tag.sprite);
@@ -176,7 +176,7 @@ class Bot {
         const dir = aimAt.sub(muzzle).normalize();
         applySpread(dir, this.aimErr); // bots ruins erram MUITO
         fireWeapon(this, muzzle, dir, this.weapon);
-        AudioSys.shot(this.weapon.typeId);
+        AudioSys.shot(weaponClass(this.weapon));
       }
 
       // bots médios levantam uma parede quando estão apanhando

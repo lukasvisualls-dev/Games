@@ -12,9 +12,6 @@
  {"id":"factory","file":"original-factory.glb","name":"Fábrica JARVIS","span":100,"x":650,"z":-100},
  {"id":"forest-road","file":"forest-road.glb","name":"Floresta com estrada","span":300,"x":-1250,"z":-900},
  {"id":"stone-wall","file":"original-wall.glb","name":"Muro de alvenaria JARVIS","span":55,"x":-420,"z":500},
- {"id":"grass-chunks","file":"grass-chunks.glb","name":"Clareira","span":12,"x":-520,"z":620,"decorative":true},
- {"id":"grass-patches","file":"grass-patches.glb","name":"Vegetação rasteira","span":14,"x":-850,"z":50,"decorative":true},
- {"id":"plants","file":"plants.glb","name":"Jardim silvestre","span":16,"x":-650,"z":620,"decorative":true},
  {"id":"complex","file":"complex.glb","name":"Complexo 77","span":400,"x":1200,"z":-1250},
  {"id":"complex-73","file":"complex-73.glb","name":"Distrito 73","span":360,"x":1200,"z":1100}
 ]

@@ -219,6 +219,21 @@ try {
    startMatch({mapId:map,characterId:'soldier-male'});
    check(typeof BattleGroundCover==='undefined'&&!game.groundCover,'dynamic vegetation removed');
    check(!game.scene.children.some(o=>/^fortzone-ground-(grass|shrubs)$/.test(o.name)),'no unwanted vegetation instances');
+   // Synthetic wall, away from the existing city geometry. Verify escape, prevention and landing recovery.
+   let spot=null;
+   for(let x=-HALF_WORLD*.65;x<HALF_WORLD*.65&&!spot;x+=WORLD_SIZE/12)for(let z=-HALF_WORLD*.65;z<HALF_WORLD*.65&&!spot;z+=WORLD_SIZE/12){
+     const y=groundAt(x,z,1000);
+     if(nearbyColliders(game.worldColliders,x,z,4).some(a=>!a.supportOnly&&circleRectOverlapXZ(x,z,4,a)))continue;
+     if(BattleAssets.blockedAt(x,z,y,4,2)||Math.abs(groundAt(x-1,z,y)-y)>.3||Math.abs(groundAt(x+1,z,y)-y)>.3)continue;
+     spot={x,y,z};
+   }
+   check(spot,'open site for collision regression');
+   const {x,y,z}=spot,wall={minX:x,maxX:x+.35,minZ:z-2,maxZ:z+2,bottom:y-1,top:y+4};
+   const make=(px)=>({pos:{x:px,y,z},radius:.45,height:2,phase:'playing',vy:0});
+   const stuck=make(x-.1);resolveMovement3D(stuck,-1,0,[wall]);check(stuck.pos.x<x-.45,'escape existing overlap');
+   const outside=make(x-.6);resolveMovement3D(outside,1,0,[wall]);check(outside.pos.x<=x-.45+1e-6,'no wall traversal');
+   const landed=make(x-.1);check(recoverLandingOverlap(landed,[wall])&&!circleRectOverlapXZ(landed.pos.x,landed.pos.z,.45,wall),'safe parachute landing');
+   const clear=make(x-1);check(!recoverLandingOverlap(clear,[wall])&&clear.pos.x===x-1,'no relocation for clear landing');
    const p=game.player;check(game.mapId===map,'mapa');const labels=game.scene.children.filter(o=>o.name==='battle-location-label');check(labels.length>=CITIES.length,'all settlements labeled');for(const label of labels){const cv=label.material.map.image,ctx=cv.getContext('2d'),pixels=ctx.getImageData(0,0,cv.width,cv.height).data;check(label.material.transparent&&label.material.depthWrite===false&&pixels[3]===0&&pixels[(cv.width-1)*4+3]===0&&pixels[(cv.width*(cv.height-1))*4+3]===0&&pixels.some((v,i)=>i%4===3&&v>0),'text-only transparent location '+label.userData.locationName);}
    if(map==='serra'){
     const office=game.world.houses.find(h=>h.source==='office');check(office,'rebuilt office present');

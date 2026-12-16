@@ -231,6 +231,8 @@ function makeBlobShadow(scene) {
   return m;
 }
 
+// Weapon slots are reserved; storage combines the backpack tier and intact vest.
+function battleInventoryCapacity(bag,vest){return BATTLE_BAG_CAPACITY[bag]+([0,2,5,6][vest]||0);}
 class Player {
   constructor(scene, x, y, z, characterId='soldier-male') {
     this.name = 'Você';
@@ -338,15 +340,16 @@ class Player {
     if(item.kind==='grenade')return BattleEvents.grant(this,item.id);
     if(['helmet','vest'].includes(item.kind)){
       const old=this.armor[item.kind];
+      if(![1,2,3].includes(item.level)||!(item.durability>0))return false;
       if(old&&old.durability>0&&(old.level>item.level||(old.level===item.level&&old.durability>=item.durability)))return false;
-      if(old&&old.durability>0)spawnPickup(game,this.pos.x+1,this.pos.z+1,old);
+      if(old&&old.durability>0)this.dropInventoryItem(old);
       this.armor[item.kind]=item;if(item.kind==='vest')this.resizeInventory();this.refreshArmor();return true;
     }
     if(item.kind==='backpack'){
-      if(item.level<=this.backpackLevel)return false;
+      if(![1,2,3].includes(item.level)||item.level<=this.backpackLevel)return false;
       const previous=this.backpackLevel;this.backpackLevel=item.level;
       this.resizeInventory();
-      if(previous)spawnPickup(game,this.pos.x+1,this.pos.z+1,makeBackpack(previous));
+      if(previous)this.dropInventoryItem(makeBackpack(previous));
       this.refreshArmor();return true;
     }
     const idx=this.slots.findIndex((s,i)=>!s&&(i>=2||item.kind==='weapon'));
@@ -372,11 +375,16 @@ class Player {
     if(kind==='backpack')return this.backpackLevel;
     return ['helmet','vest'].includes(kind)&&this.armor[kind]?.durability>0?this.armor[kind].level:0;
   }
+  dropInventoryItem(item){
+    // Spread overflow on the current floor, with distinct pickup coordinates.
+    let x,z,y;for(let i=0;i<96;i++){const angle=game.camYaw+i*2.399963229728653,r=1.2+.12*Math.floor(i/12);x=this.pos.x+Math.sin(angle)*r;z=this.pos.z+Math.cos(angle)*r;y=groundAt(x,z,this.pos.y);if(!game.pickups.some(pk=>Math.abs(pk.baseY-y)<.3&&Math.hypot(pk.x-x,pk.z-z)<.12))break;}
+    spawnPickup(game,x,z,item,y);
+  }
   resizeInventory(){
-    const capacity=BATTLE_BAG_CAPACITY[this.backpackLevel]+([0,2,5,6][this.equipmentLevel('vest')]||0);
+    const capacity=battleInventoryCapacity(this.backpackLevel,this.equipmentLevel('vest'));
     if(this.slots.length>capacity){
       const held=this.slots.slice(0,2),stored=this.slots.slice(2).filter(Boolean);
-      for(const item of stored.slice(capacity-2))spawnPickup(game,this.pos.x+1,this.pos.z+1,item);
+      for(const item of stored.slice(capacity-2))this.dropInventoryItem(item);
       this.slots=held.concat(stored.slice(0,capacity-2));this.healing=null;
     }
     while(this.slots.length<capacity)this.slots.push(null);
@@ -391,7 +399,7 @@ class Player {
       const kind=action.equipment,level=this.equipmentLevel(kind);
       if(!['helmet','vest','backpack'].includes(kind)||!Number.isInteger(action.level)||level!==action.level||!this.canDropEquipment(kind))return false;
       const item=kind==='backpack'?makeBackpack(level):this.armor[kind];
-      spawnPickup(game,this.pos.x+Math.sin(game.camYaw)*1.6,this.pos.z+Math.cos(game.camYaw)*1.6,item);
+      this.dropInventoryItem(item);
       this.healing=null;
       if(kind==='backpack'){
         this.backpackLevel=0;
@@ -405,16 +413,19 @@ class Player {
       const w=this.slots[from],bit=attachmentBit(action.id);
       if(from>1||w?.kind!=='weapon'||!bit||!(w.attachments&bit))return false;
       const to=action.to===undefined?this.slots.findIndex((item,i)=>i>=2&&!item):action.to;
-      if(!Number.isInteger(to)||to<2||to>=this.slots.length||this.slots[to])return false;
-      this.slots[to]=makeAttachment(action.id);w.attachments&=~bit;w.ammo=Math.min(w.ammo,magazineSize(w));this.refreshHeld();return true;
+      if(action.ground===true&&action.to!==undefined)return false;
+      const ground=action.ground===true||(action.to===undefined&&to===-1);
+      if(!ground&&(!Number.isInteger(to)||to<2||to>=this.slots.length||this.slots[to]))return false;
+      const part=makeAttachment(action.id);if(ground)this.dropInventoryItem(part);else this.slots[to]=part;
+      w.attachments&=~bit;w.ammo=Math.min(w.ammo,magazineSize(w));this.refreshHeld();return true;
     }else if(action.kind==='attach'){
       const part=this.slots[from],to=action.to,w=this.slots[to],bit=attachmentBit(part?.id);
       if(part?.kind!=='attachment'||!Number.isInteger(to)||to<0||to>1||w?.kind!=='weapon'||!bit||w.attachments&bit)return false;
       if(bit===2&&['revolver','escopeta'].includes(weaponClass(w)))return false;
       w.attachments|=bit;this.slots[from]=null;this.refreshHeld();return true;
     }else if(action.kind==='equipArmor'){
-      const item=this.slots[from];if(!item||!['helmet','vest'].includes(item.kind))return false;
-      const old=this.armor[item.kind];this.armor[item.kind]=item;this.slots[from]=old;this.refreshArmor();return true;
+      const item=this.slots[from];if(from<2||!item||!['helmet','vest'].includes(item.kind)||![1,2,3].includes(item.level)||!(item.durability>0))return false;
+      const old=this.armor[item.kind];this.armor[item.kind]=item;this.slots[from]=old?.durability>0?old:null;this.healing=null;if(item.kind==='vest')this.resizeInventory();this.refreshArmor();return true;
     }else if(action.kind==='useHeal'){
       const item=this.slots[from];if(item?.kind!=='heal'||this.healing||item.usesLeft<=0)return false;
       const cur=item.stat==='shield'?this.shield:this.hp;if(cur>=item.cap)return false;
@@ -425,7 +436,7 @@ class Player {
       [this.slots[from],this.slots[to]]=[this.slots[to],this.slots[from]];
     }else if(action.kind==='drop'){
       if(!this.slots[from])return false;
-      spawnPickup(game,this.pos.x+Math.sin(game.camYaw)*1.6,this.pos.z+Math.cos(game.camYaw)*1.6,this.slots[from]);this.slots[from]=null;
+      this.dropInventoryItem(this.slots[from]);this.slots[from]=null;
     }else return false;
     this.healing=null;this.refreshHeld();return true;
   }

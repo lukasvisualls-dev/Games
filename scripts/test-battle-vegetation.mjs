@@ -23,7 +23,7 @@ try {
   assert(await page.evaluate(()=>{const s=document.querySelector('#lobbyStatusSlot'),b=document.querySelector('.lobbyCharacter [data-lobby-tab="characters"]'),r=s.getBoundingClientRect(),q=b.getBoundingClientRect();return s.parentElement===b.parentElement&&r.top>=q.bottom&&Math.abs((r.left+r.right)-(q.left+q.right))<=2&&r.bottom<=innerHeight+1;}),'status below character button '+width+'x'+height);
   await page.locator('[data-lobby-mode="duo"]').click();assert(await page.locator('#lobbyModeHint').isVisible()&&await page.locator('#playBtn').isDisabled(),'rivals behavior preserved');assert(await page.locator('#eventTraining').evaluate(e=>e.getBoundingClientRect().bottom<=innerHeight+1),'training visible in rivals');
   await page.locator('[data-lobby-mode="solo"]').click();assert(await page.locator('#playBtn').isEnabled());
-  if(width===1180)await page.screenshot({timeout:120000,path:'battle-1.5.33-dell.png'});
+  if(width===1180)await page.screenshot({timeout:120000,path:'battle-1.5.34-dell.png'});
  }
  await page.setViewportSize({width:1366,height:900});
  assert.equal(await page.title(),'FORTZONE');
@@ -42,7 +42,7 @@ try {
  await page.locator('.lobbyCharacter [data-lobby-tab="characters"]').click();await page.locator('#weaponSkin').selectOption('neon');await page.locator('#gliderSkin').selectOption('sand');await page.locator('#vehicleSkin').selectOption('urban');await page.locator('#emoteChoice').selectOption('dance');
  assert(await page.evaluate(()=>{const p=battlePreferences();return p.weaponSkin==='neon'&&p.gliderSkin==='sand'&&p.vehicleSkin==='urban'&&p.emote==='dance';}),'wardrobe saves all four choices');
  assert(await page.evaluate(()=>{const g=new THREE.Group(),m=new THREE.MeshLambertMaterial({color:0xffffff}),a=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),m),b=new THREE.Mesh(a.geometry,m);a.name='body';b.name='wheel';a.userData.sharedBattleMaterial=b.userData.sharedBattleMaterial=true;g.add(a,b);const changes=BattleVehicles.paintModel(g,'neon');const ok=changes.length===1&&a.material!==m&&a.material.color.getHex()!==m.color.getHex()&&b.material===m;BattleVehicles.clearPaint(changes);const restored=a.material===m&&a.userData.sharedBattleMaterial===true;disposeScene(g);m.dispose();return ok&&restored;}),'vehicle paint is isolated from shared materials and wheels');
- for(const [width,height] of [[1366,900],[1180,600],[1024,560]]){await page.setViewportSize({width,height});assert(await page.evaluate(()=>{const panel=document.querySelector('.characterPanel'),opts=panel.querySelector('.wardrobeOptions'),preview=panel.querySelector('.wardrobePreview'),canvas=panel.querySelector('#characterPreview'),a=opts.getBoundingClientRect(),b=preview.getBoundingClientRect(),c=canvas.getBoundingClientRect();return panel.children.length===2&&document.querySelector('#wardrobeStatusSlot #assetStatus')&&b.right<=a.left+1&&c.width>200&&c.height>=240&&c.top>=0&&c.bottom<=innerHeight&&c.left>=b.left-1&&c.right<=b.right+1;}),'wardrobe full preview '+width+'x'+height);}await page.setViewportSize({width:1366,height:900});await page.screenshot({timeout:120000,path:'battle-1.5.33-wardrobe.png'});
+ for(const [width,height] of [[1366,900],[1180,600],[1024,560]]){await page.setViewportSize({width,height});assert(await page.evaluate(()=>{const panel=document.querySelector('.characterPanel'),opts=panel.querySelector('.wardrobeOptions'),preview=panel.querySelector('.wardrobePreview'),canvas=panel.querySelector('#characterPreview'),a=opts.getBoundingClientRect(),b=preview.getBoundingClientRect(),c=canvas.getBoundingClientRect();return panel.children.length===2&&document.querySelector('#wardrobeStatusSlot #assetStatus')&&b.right<=a.left+1&&c.width>200&&c.height>=240&&c.top>=0&&c.bottom<=innerHeight&&c.left>=b.left-1&&c.right<=b.right+1;}),'wardrobe full preview '+width+'x'+height);}await page.setViewportSize({width:1366,height:900});await page.screenshot({timeout:120000,path:'battle-1.5.34-wardrobe.png'});
  assert.deepEqual(await page.locator('#characterChoices [data-character-id]').evaluateAll(a=>a.map(x=>x.dataset.characterId)),['soldier-male','soldier-female']);
  assert(await page.evaluate(()=>{const old=localStorage.getItem('br3d_setup');localStorage.setItem('br3d_setup',JSON.stringify({characterId:'swat',mapId:'serra',weaponSkin:'sand'}));const p=battlePreferences();if(old===null)localStorage.removeItem('br3d_setup');else localStorage.setItem('br3d_setup',old);return p.characterId==='soldier-male'&&p.mapId==='serra'&&p.weaponSkin==='sand';}),'legacy avatar migration preserves map and skin');
  await page.locator('#cosmeticPreview').selectOption('glider');await page.locator('#cosmeticPreview').selectOption('weapon');await page.locator('#cosmeticPreview').selectOption('character');
@@ -69,9 +69,9 @@ try {
  await page.waitForFunction(()=>BattleAssets.scans.length===15&&!document.querySelector('#playBtn').disabled,null,{timeout:240000});
  assert(await page.locator('[data-lobby-panel="home"]').evaluate(e=>e.style.getPropertyValue('--lobby-scene').includes('serra.webp')));
  await page.locator('.lobbyNav [data-lobby-tab="home"]').click();
- await page.screenshot({timeout:120000,path:'battle-1.5.33-lobby.png'});
+ await page.screenshot({timeout:120000,path:'battle-1.5.34-lobby.png'});
  if(!(await page.locator('[data-lobby-panel="home"]').isVisible()))await page.locator('.lobbyNav [data-lobby-tab="home"]').click();await page.locator('.lobbyCard [data-lobby-tab="maps"]').click();
- await page.screenshot({timeout:120000,path:'battle-1.5.33-maps.png'});
+ await page.screenshot({timeout:120000,path:'battle-1.5.34-maps.png'});
  const checks=await page.evaluate(()=>{
   selectBattleMap('serra');
   return BattleAssets.scans.map(s=>{
@@ -101,7 +101,7 @@ try {
  await page.locator('[data-character-id="soldier-male"]').click();
  await page.locator('.lobbyNav [data-lobby-tab="settings"]').click();
  assert.equal(await page.locator('.fixedControlsList').filter({hasText:'Soltar paraquedas'}).locator('kbd').textContent(),'F');
- await page.screenshot({timeout:120000,path:'battle-1.5.33-settings.png'});
+ await page.screenshot({timeout:120000,path:'battle-1.5.34-settings.png'});
  await page.locator('[data-bind="heal"]').click();await page.keyboard.press('KeyH');
  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('br3d_binds')).heal),'KeyH');
  await page.locator('[data-bind="shield"]').click();await page.keyboard.press('KeyH');
@@ -119,7 +119,7 @@ try {
  await page.locator('.lobbyNav [data-lobby-tab="home"]').click();
  assert.equal(await page.locator('#lobbyMapName').textContent(),'Vale dos cenários');
  assert.equal(await page.locator('#lobbyCharacterName').textContent(),'Soldado realista · masculino');
- await page.screenshot({timeout:120000,path:'battle-1.5.33-lobby.png'});
+ await page.screenshot({timeout:120000,path:'battle-1.5.34-lobby.png'});
  await page.locator('#playBtn').click();
  await page.locator('#menu').waitFor({state:'hidden',timeout:180000});
  if(await page.locator('#menu').isVisible())throw Error(await page.locator('#assetStatus').textContent());
@@ -253,7 +253,7 @@ try {
       check(socket.children.length===1&&socket.children[0].userData.equipmentLevel===level,'visible armor '+kind+' '+level);
       p.armor[kind].durability=0;p.refreshArmor();
       check(socket.children.length===0,'broken armor disappears '+kind);
-      p.armor[kind]=null;p.refreshArmor();
+      p.armor[kind]=null;p.resizeInventory();p.refreshArmor();
      }
    }
 const labels=game.scene.children.filter(o=>o.name==='battle-location-label');check(labels.length>=CITIES.length,'all settlements labeled');for(const label of labels){const cv=label.material.map.image,ctx=cv.getContext('2d'),pixels=ctx.getImageData(0,0,cv.width,cv.height).data;check(label.material.transparent&&label.material.depthWrite===false&&pixels[3]===0&&pixels[(cv.width-1)*4+3]===0&&pixels[(cv.width*(cv.height-1))*4+3]===0&&pixels.some((v,i)=>i%4===3&&v>0),'text-only transparent location '+label.userData.locationName);}
@@ -320,7 +320,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
    destroyHarvestable(tree);check(!game.worldColliders.includes(a),'colisão removida ao destruir árvore');
    p.phase='playing';game.frameColliders=game.worldColliders.slice();
    check(document.querySelector('#combatDock #hotbar')!==null&&document.querySelector('#combatDock #healthBar')!==null&&document.querySelector('#hudBag')!==null,'HUD central');
-   check(document.querySelector('.lobbyVersion').textContent.includes('1.5.33'),'versão lobby');
+   check(document.querySelector('.lobbyVersion').textContent.includes('1.5.34'),'versão lobby');
    input.pickupQueued=input.interactQueued=false;
    window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyF',key:'f',bubbles:true}));check(input.pickupQueued&&!input.interactQueued,'F coleta');input.pickupQueued=false;
    window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyE',key:'e',bubbles:true}));check(input.interactQueued&&!input.pickupQueued,'E interage');input.interactQueued=false;
@@ -341,7 +341,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
    for(const kind of ['helmet','vest']){
      check(p.pickupItem(makeArmor(kind,3))&&p.armor[kind]?.level===3,'autoequipar '+kind);
      check(!p.pickupItem(makeArmor(kind,1)),'preservar proteção superior');
-     p.armor[kind]=null;p.refreshArmor();
+     p.armor[kind]=null;p.resizeInventory();p.refreshArmor();
    }
    for(const id of WEAPON_TYPES.map(w=>w.id))check(itemArt(makeWeapon(id,RARITIES[0])).includes('<svg'),'arte '+id);
    for(const h of HEAL_TYPES)check(itemArt(makeHeal(h.id)).includes('<svg'),'arte '+h.id);
@@ -498,12 +498,12 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
  await page.evaluate(()=>{game.player.slots[4]=makeHeal('medkit');renderInventory();const row=document.querySelector('#invSlots [data-idx="4"]');const dt=new DataTransfer();row.dispatchEvent(new DragEvent('dragstart',{bubbles:true,cancelable:true,dataTransfer:dt}));const target=document.elementFromPoint(12,12);target.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,clientX:12,clientY:12,dataTransfer:dt}));});
  assert(await page.evaluate(()=>game.player.slots[4]===null),'arrastar fora descarta item');
  console.log('PASS: descarte por arraste fora do inventário (eventos DOM)');
- await page.screenshot({timeout:120000,path:'battle-1.5.33-inventory.png'});
+ await page.screenshot({timeout:120000,path:'battle-1.5.34-inventory.png'});
  await page.evaluate(()=>{game.player.healing=null;if(invOpen)toggleInventory(false);matchPreparing=false;});
  console.log('PASS: hover mostra ações, saída oculta, usar e descartar funcionam');
  await page.evaluate(()=>{matchPreparing=true;const p=game.player;p.phase='playing';p.alive=true;p.pickupItem(makeArmor('helmet',3,64));p.pickupItem(makeArmor('vest',2,81));p.slots.fill(null);p.slots[0]=makeWeapon('fuzil',RARITIES[0]);p.slots[39]=makeHeal('medkit');p.refreshArmor();if(!invOpen)toggleInventory();document.exitPointerLock();renderInventory();});
  assert(await page.evaluate(()=>BattleInventoryArt.equipment.join(',')==='3,2,3'&&game.player.char.helmetMount.children[0]?.userData.equipmentLevel===3&&game.player.char.vestMount.children[0]?.userData.equipmentLevel===2),'actual inventory meshes match gameplay equipment');
- await page.screenshot({timeout:120000,path:'battle-1.5.33-equipped.png'});
+ await page.screenshot({timeout:120000,path:'battle-1.5.34-equipped.png'});
  assert(await page.evaluate(()=>BattleInventoryArt.id===game.player.characterId&&document.querySelectorAll('.invGearStack .gearModel').length===3&&[...document.querySelectorAll('.invGearStack .gearModel')].every(i=>i.src.startsWith('data:image/png'))),'inventory uses selected real model and 3D equipment images');
  const rot=await page.evaluate(()=>{const before=BattleInventoryArt.rotation;document.getElementById('invRotate').click();return BattleInventoryArt.rotation-before;});assert(Math.abs(rot-Math.PI)<.001,'inventory rotate');
  await move({x:1,y:1});await page.locator('#inv-helmet .equipmentActions').waitFor({state:'hidden'});
@@ -511,12 +511,11 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
  assert(await page.evaluate(()=>!game.player.armor.helmet&&game.player.char.helmetMount.children.length===0&&BattleInventoryArt.equipment[0]===0&&game.pickups.some(pk=>pk.item.kind==='helmet'&&pk.item.level===3&&pk.item.durability===64)),'helmet hover discard retains durability');
  const dragGear=async selector=>page.evaluate(selector=>{const row=document.querySelector(selector),dt=new DataTransfer();row.dispatchEvent(new DragEvent('dragstart',{bubbles:true,cancelable:true,dataTransfer:dt}));const r=document.getElementById('inventory').getBoundingClientRect(),x=Math.max(1,r.left/2),y=Math.max(1,r.top/2);document.elementFromPoint(x,y).dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,clientX:x,clientY:y,dataTransfer:dt}));},selector);
  await dragGear('#inv-vest');assert(await page.evaluate(()=>!game.player.armor.vest&&game.player.char.vestMount.children.length===0&&BattleInventoryArt.equipment[1]===0&&game.pickups.some(pk=>pk.item.kind==='vest'&&pk.item.level===2&&pk.item.durability===81)),'vest drag discard');
- await page.evaluate(()=>{const p=game.player;for(let i=2;i<6;i++)p.slots[i]=makeHeal('mini');renderInventory();});
- await dragGear('#bagInfo');assert(await page.evaluate(()=>game.player.backpackLevel===3&&game.player.slots[39]?.id==='medkit'),'full backpack protected');
- await page.evaluate(()=>{const p=game.player;for(let i=2;i<6;i++)p.slots[i]=null;renderInventory();});
- await dragGear('#bagInfo');assert(await page.evaluate(()=>{const p=game.player;return p.backpackLevel===0&&p.slots.length===5&&p.slots[0]?.kind==='weapon'&&p.slots[2]?.id==='medkit'&&p.char.packMount.children.length===0&&game.pickups.some(pk=>pk.item.kind==='backpack'&&pk.item.level===3);}), 'bag discard compacts slots without item loss');
+ await page.evaluate(()=>{const p=game.player,medkit=p.slots.find(it=>it?.id==='medkit');p.slots.fill(null,2);p.slots[39]=medkit;for(let i=2;i<6;i++)p.slots[i]=makeHeal('mini');renderInventory();});
+ await page.evaluate(()=>{window.inventoryOverflowMedkit=game.player.slots[39];window.inventoryOverflowMini=game.player.slots[5];});
+ await dragGear('#bagInfo');assert(await page.evaluate(()=>{const p=game.player;return p.backpackLevel===0&&p.slots.length===5&&p.slots[0]?.kind==='weapon'&&p.slots.slice(2).every(i=>i?.id==='mini')&&p.char.packMount.children.length===0&&game.pickups.some(pk=>pk.item.kind==='backpack'&&pk.item.level===3)&&game.pickups.some(pk=>pk.item===window.inventoryOverflowMedkit)&&game.pickups.some(pk=>pk.item===window.inventoryOverflowMini);}), 'bag discard compacts and drops overflow without item loss');
  await page.evaluate(()=>{const p=game.player;p.pickupItem(makeBackpack(3));p.refreshArmor();if(invOpen)toggleInventory(false);matchPreparing=false;});
- console.log('PASS: discard equipment by hover and drag, capacity protection, durable drops and backpack removal');
+ console.log('PASS: discard equipment by hover and drag, capacity overflow, durable drops and backpack removal');
 
  await page.keyboard.press('m');
  await page.locator('#bigMap').waitFor({state:'visible'});
@@ -528,12 +527,12 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
  assert(await page.evaluate(()=>!!BattleTacticalMap.waypoint),'map waypoint via DOM pointer events');
  assert((await page.locator('#tacDestination').textContent()).includes(' m'));
  await page.locator('#tacCenter').evaluate(b=>b.click());assert(await page.evaluate(()=>BattleTacticalMap.zoom>=2));
- await page.screenshot({timeout:120000,path:'battle-1.5.33-tactical.png'});
+ await page.screenshot({timeout:120000,path:'battle-1.5.34-tactical.png'});
  await page.locator('#tacClear').evaluate(b=>b.click());assert.equal(await page.evaluate(()=>BattleTacticalMap.waypoint),null);
  await page.locator('#tacClose').evaluate(b=>b.click());await page.locator('#bigMap').waitFor({state:'hidden'});
  console.log('PASS: mapa M, marcador, distância, centralização e limpeza');
 
- await page.screenshot({timeout:120000,path:'battle-1.5.33-smoke.png'});
+ await page.screenshot({timeout:120000,path:'battle-1.5.34-smoke.png'});
  const aimVisual=await page.evaluate(()=>{const scene=new THREE.Scene(),guide=BattleEvents.makeAimGuide(scene),points=Array.from({length:25},(_,i)=>new THREE.Vector3(i*.1,Math.sin(i/24*Math.PI),i*.15));BattleEvents.drawAimGuide(guide,points);const matrix=new THREE.Matrix4();guide.tube.getMatrixAt(12,matrix);const result={visible:guide.root.visible,segments:guide.tube.count,color:guide.tube.material.color.getHex(),ring:guide.marker.children.some(o=>o.geometry.type==='RingGeometry'),endpoint:guide.marker.position.distanceTo(points[24]),finite:matrix.elements.every(Number.isFinite)};disposeScene(scene);return result;});
  assert(aimVisual.visible&&aimVisual.segments===24&&aimVisual.color===0xff303d&&aimVisual.ring&&aimVisual.endpoint<.04&&aimVisual.finite,'red 3D visual guide and ground ring');
  console.log('PASS: red throwable guide and ground ring');
@@ -641,7 +640,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
  assert(report.rank.startsWith('#1'));assert(report.summary.includes('60'));assert(report.summary.includes('67%'));
  await page.waitForFunction(()=>!document.pointerLockElement);await page.locator('[data-result-tab="combat"]').evaluate(b=>b.click());assert((await page.locator('#resultContent').textContent()).includes('Fuzil'));
  await page.locator('[data-result-tab="rewards"]').evaluate(b=>b.click());assert((await page.locator('#resultContent').textContent()).includes('10/10'));
- await page.screenshot({timeout:120000,path:'battle-1.5.33-result.png'});
+ await page.screenshot({timeout:120000,path:'battle-1.5.34-result.png'});
  // Same-origin iframe and the JARVIS toolbar structure from GameViewport.
  const dockPage=await browser.newPage({viewport:{width:1650,height:920}});
  const origin='http://127.0.0.1:'+server.address().port;
@@ -655,7 +654,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
  await dockPage.waitForFunction(()=>document.querySelector('[data-battle-coin-dock]')?.textContent.includes('7 / 10'));
  await dockPage.evaluate(()=>{const b=document.querySelector('button[aria-label="Sair da tela cheia"]');b.setAttribute('aria-label','Tela cheia');b.textContent='Tela cheia';});
  await dockPage.waitForFunction(()=>{const a=document.querySelector('[data-battle-coin-dock]')?.getBoundingClientRect(),b=document.querySelector('button[aria-label="Tela cheia"]').getBoundingClientRect();return a&&Math.abs(b.left-a.right-12)<1;});
- await dockPage.screenshot({timeout:120000,path:'battle-1.5.33-toolbar.png'});
+ await dockPage.screenshot({timeout:120000,path:'battle-1.5.34-toolbar.png'});
  await dockPage.setViewportSize({width:850,height:600});
  await dockPage.waitForFunction(()=>{const s=document.querySelector('iframe').contentDocument.querySelector('[data-n-game-hud]');return s.style.visibility==='visible'&&s.style.bottom==='auto'&&!document.querySelector('[data-battle-coin-dock]');});
  await dockPage.setViewportSize({width:1650,height:920});
@@ -763,19 +762,45 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
   return true;
  });
  await page.evaluate(()=>{game.player.activeSlot=0;game.player.slots[0]=makeWeapon('lmg',RARITIES[3]);game.player.slots[0].ammo=47;game.player.slots[1]=makeWeapon('sniper',RARITIES[0]);game.player.slots[1].attachments=2;updateHUD();});
+ await page.evaluate(()=>{
+  const p=game.player,check=(v,msg)=>{if(!v)throw Error(msg);};
+  p.phase='playing';p.alive=true;p.slots.fill(null);p.inventoryAction({kind:'dropEquipment',equipment:'backpack',level:3});
+  for(const [level,capacity] of [[0,3],[1,5],[2,8],[3,9]]){
+   if(level)p.pickupItem(makeArmor('vest',level));
+   updateHUD();renderInventory();
+   check(p.slots.length-2===capacity&&document.querySelectorAll('#invSlots .invCell').length===capacity,'vest bonus '+level);
+   check(document.querySelector('#hudBag [data-bag-count]').textContent==='0 / '+capacity,'HUD capacity '+level);
+  }
+  const prior=p.armor.vest;p.slots[8]=makeHeal('medkit');const spill=p.slots[8];p.armorDamage(1000,false);
+  check(p.slots.length===5&&game.pickups.some(pk=>pk.item===spill)&&prior.durability===0,'destroyed vest spills overflow');
+  const images=[];
+  for(const level of [1,2,3]){p.pickupItem(makeBackpack(level));updateHUD();const hud=document.getElementById('hudBag');check(hud.dataset.level===String(level)&&hud.querySelector('strong').textContent==='Mochila '+level,'actual bag level '+level);images.push(hud.querySelector('img').src);}
+  check(new Set(images).size===3&&images.every(src=>src.startsWith('data:image/png')),'three genuine backpack model thumbnails');
+  p.pickupItem(makeArmor('helmet',2,84));p.pickupItem(makeArmor('vest',2,41));updateHUD();
+  check(document.querySelector('#hudArmor-helmet b').textContent==='2 · 84%'&&document.querySelector('#hudArmor-vest b').textContent==='2 · 41%'&&[...document.querySelectorAll('.hudArmorStatus img')].every(i=>i.src.startsWith('data:image/png')),'durability and equipment HUD art');
+  const w=makeWeapon('fuzil',RARITIES[0]);w.attachments=7;p.slots[0]=w;p.activeSlot=0;p.slots[2]=null;
+  check(p.inventoryAction({kind:'detach',from:0,id:'optic',to:2})&&p.slots[2].id==='optic'&&!(w.attachments&1),'detach to specific storage cell');
+  check(p.inventoryAction({kind:'attach',from:2,to:0})&&(w.attachments&1),'reattach');
+  check(p.inventoryAction({kind:'detach',from:0,id:'grip',ground:true})&&game.pickups.some(pk=>pk.item.id==='grip'),'detach to floor');
+  p.slots.fill(makeHeal('mini'),2);const before=game.pickups.length;
+  check(p.inventoryAction({kind:'detach',from:0,id:'magazine'})&&game.pickups.length===before+1&&game.pickups.at(-1).item.id==='magazine'&&!(w.attachments&2),'full bag drops attachment');
+  p.slots.fill(null,2);p.slots[0]=makeWeapon('lmg',RARITIES[3]);p.slots[0].ammo=47;p.slots[1]=makeWeapon('sniper',RARITIES[0]);p.slots[1].attachments=2;updateHUD();
+ });
  const hudStyle=await page.evaluate(()=>{const slots=[...document.querySelectorAll('#hotbar .slot')],active=slots.find(s=>s.classList.contains('active')),inactive=slots.find(s=>!s.classList.contains('active'));if(!active||!inactive)throw Error('expected selected and unselected weapon cards');return {activeColor:getComputedStyle(active).backgroundColor,activeGradient:getComputedStyle(active).backgroundImage,inactiveColor:getComputedStyle(inactive).backgroundColor,rarity:Math.min(...slots.map(s=>parseFloat(getComputedStyle(s.querySelector('.rar')).fontSize))),shield:getComputedStyle(document.querySelector('#shieldBar')).height,health:getComputedStyle(document.querySelector('#healthBar')).height};});
  const gradientStops=[...hudStyle.activeGradient.matchAll(/rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([\d.]+)\s*\)/g)].map(m=>Number(m[1]));
  const alpha=color=>Number(color.match(/^rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([\d.]+)\s*\)$/)?.[1]);
  assert(hudStyle.activeGradient.startsWith('linear-gradient(')&&gradientStops.length===2&&gradientStops.every(a=>Math.abs(a-.2)<.005)&&alpha(hudStyle.activeColor)===0&&Math.abs(alpha(hudStyle.inactiveColor)-.2)<.005&&hudStyle.rarity>=11&&hudStyle.shield==='21px'&&hudStyle.health==='24px','approved HUD opacity and thickness: '+JSON.stringify(hudStyle));
- await page.screenshot({timeout:120000,path:'battle-1.5.33-ammo-hud.png'});
+ await page.screenshot({timeout:120000,path:'battle-1.5.34-ammo-hud.png'});
  await page.evaluate(()=>toggleInventory(false));
- await page.screenshot({timeout:120000,path:'battle-1.5.33-inventory.png'});
+ await page.screenshot({timeout:120000,path:'battle-1.5.34-inventory.png'});
  await page.evaluate(()=>toggleInventory(false));
  for(const width of [1366,850,480]){
   await page.setViewportSize({width,height:900});
   assert(await page.evaluate(()=>{const cards=[...document.querySelectorAll('#hotbar .slot')];return cards.every(s=>{const a=s.getBoundingClientRect(),b=s.querySelector('.slotAmmoCount').getBoundingClientRect();return a.left>=0&&a.right<=innerWidth+1&&b.left>=a.left&&b.right<=a.right+1;});}),'ammo cards fit '+width);
+  assert(await page.evaluate(()=>{const rect=q=>document.querySelector(q).getBoundingClientRect(),overlap=(a,b)=>a.left<b.right-1&&a.right>b.left+1&&a.top<b.bottom-1&&a.bottom>b.top+1;const bag=rect('#hudBag'),hotbar=rect('#hotbar'),health=rect('#healthRow'),shield=rect('#shieldRow'),helmet=rect('#hudArmor-helmet'),vest=rect('#hudArmor-vest');const throwables=[...document.querySelectorAll('#throwableDock .throwableCard:not([data-empty=true])')].map(e=>e.getBoundingClientRect());const bounds=r=>r.left>=-1&&r.right<=innerWidth+1&&r.top>=-1&&r.bottom<=innerHeight+1;return [bag,hotbar,health,shield,helmet,vest,...throwables].every(bounds)&&[hotbar,health,shield,helmet,vest,...throwables].every(r=>!overlap(bag,r))&&throwables.every(r=>![hotbar,health,shield,helmet,vest].some(b=>overlap(r,b)))&&getComputedStyle(document.getElementById('hudBag')).backgroundColor==='rgba(0, 0, 0, 0)';}),'equipment HUD no clipping or overlaps '+width);
+
  }
- await page.screenshot({timeout:120000,path:'battle-1.5.33-ammo-compact.png'});
+ await page.screenshot({timeout:120000,path:'battle-1.5.34-ammo-compact.png'});
  await page.evaluate(()=>quitToMenu());
  assert(events);console.log('PASS: survival events, contract key, locked cache, drop landing, three special effects, lighting, compass, wire validation, spectator and isolated training');
  await page.evaluate(()=>{const before=localStorage.getItem('br3d_stats');startMatch({mapId:'classic',customRules:{bots:10,storm:false,building:false}});if(game.bots.length!==10||game.nCoins.length!==0||game.customRules.storm!==false||game.customRules.building!==false)throw Error('custom rules not applied');jarvisRecordBattle(true);if(localStorage.getItem('br3d_stats')!==before)throw Error('custom match changes competitive progress');const r=replayBattleOptions();if(r.customRules.bots!==10||r.mapId!=='classic')throw Error('custom replay lost rules');quitToMenu();});
@@ -819,7 +844,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
   await guest.evaluate(body=>window.rivalSession.receive({room:'rival-test',kind:'state',body}),frame);
   assert.deepEqual(await guest.evaluate(()=>[game.player.hp,game.player.matchStats.damage,game.player.matchStats.received]),[75,40,50]);
   if(!guestWins)assert(await guest.evaluate(()=>friendBattle.humans.every((p,i)=>p.backpackLevel===i+2&&p.char.packMount.children.some(c=>c.userData.equipmentKind==='backpack'&&c.userData.equipmentLevel===i+2&&typeof c.userData.equipmentSkin==='string'&&c.userData.equipmentSkin.length>0))),'modular backpacks synchronize to both rival soldiers');
-  if(!guestWins){await host.evaluate(()=>{const p=friendBattle.humans[1];p.phase='playing';p.slots.fill(null);p.pickupItem(makeArmor('helmet',2,72));window.rivalSession.receive({room:'rival-test',kind:'input',body:{type:'inventory',action:{kind:'dropEquipment',equipment:'helmet',level:2}}});window.rivalSession.receive({room:'rival-test',kind:'input',body:{type:'inventory',action:{kind:'dropEquipment',equipment:'backpack',level:3}}});window.rivalFrames=[];});await host.waitForFunction(()=>window.rivalFrames.length===1);const gearFrame=await host.evaluate(()=>window.rivalFrames[0]);await guest.evaluate(body=>window.rivalSession.receive({room:'rival-test',kind:'state',body}),gearFrame);assert(await guest.evaluate(()=>game.player.backpackLevel===0&&game.player.slots.length===5&&!game.player.armor.helmet&&game.player.char.helmetMount.children.length===0&&game.player.char.packMount.children.length===0),'guest discard authorized by host and synchronized');}
+  if(!guestWins){await host.evaluate(()=>{const p=friendBattle.humans[1];p.phase='playing';p.slots.fill(null);p.pickupItem(makeArmor('helmet',2,72));p.pickupItem(makeArmor('vest',2,81));p.slots[9]=makeHeal('medkit');window.rivalSession.receive({room:'rival-test',kind:'input',body:{type:'inventory',action:{kind:'dropEquipment',equipment:'helmet',level:2}}});window.rivalSession.receive({room:'rival-test',kind:'input',body:{type:'inventory',action:{kind:'dropEquipment',equipment:'backpack',level:3}}});window.rivalFrames=[];});await host.waitForFunction(()=>window.rivalFrames.length===1);const gearFrame=await host.evaluate(()=>window.rivalFrames[0]);await guest.evaluate(body=>window.rivalSession.receive({room:'rival-test',kind:'state',body}),gearFrame);assert(await guest.evaluate(()=>game.player.backpackLevel===0&&game.player.slots.length===10&&game.player.armor.vest?.level===2&&game.player.slots.slice(2).some(it=>it?.id==='medkit')&&!game.player.armor.helmet&&game.player.char.helmetMount.children.length===0&&game.player.char.packMount.children.length===0),'guest discard authorized by host and synchronized');}
   assert(await guest.evaluate(()=>friendBattle.humans[0].cosmetics.weaponSkin==='neon'&&friendBattle.humans[0].cosmetics.gliderSkin==='sand'&&friendBattle.humans[0].cosmetics.vehicleSkin==='urban'),'remote cosmetics received');
   assert(await host.evaluate(()=>{const p=friendBattle.humans[1],old=p.cosmetics,priorCharacter=p.characterId;p.setCharacter('soldier-female');p.phase='playing';p.onGround=true;p.walking=p.running=p.crouching=false;window.rivalSession.receive({room:'rival-test',kind:'input',body:{type:'emote'}});const ok=p.emoteUntil>performance.now()&&p.cosmetics.emote==='hands'&&p.cosmetics.helmetSkin2==='ember'&&p.cosmetics.shirtSkin==='blue';p.emoteUntil=0;p.setCharacter(priorCharacter);return ok;}),'guest emote accepted by host');
   await host.evaluate(guestWins=>{

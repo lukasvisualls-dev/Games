@@ -130,7 +130,7 @@ function randomConsumable() {
 
 // loot geral: 55% arma, 45% consumível
 const BATTLE_BAG_CAPACITY=Object.freeze([5,15,30,40]);
-function makeBackpack(level){if(!Number.isInteger(level)||level<1||level>3)throw Error('invalid backpack');const colors=[0x73ad78,0x589ed9,0xcda84a];return {kind:'backpack',level,name:'Mochila nível '+level,icon:'🎒',colorHex:colors[level-1],color:'#'+colors[level-1].toString(16),usesLeft:1};}
+function makeBackpack(level){if(!Number.isInteger(level)||level<1||level>3)throw Error('invalid backpack');const colors=[0x73ad78,0x589ed9,0xcda84a];return {kind:'backpack',level,name:'Mochila '+level,icon:'🎒',colorHex:colors[level-1],color:'#'+colors[level-1].toString(16),usesLeft:1};}
 // Same original geometry used in loot, wardrobe, inventory and gameplay.
 function buildBackpackMesh(level,skin='original'){return FortzoneModels.gear('backpack',level,skin);}
 function makeArmor(kind,level,durability=100){

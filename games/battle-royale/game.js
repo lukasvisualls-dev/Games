@@ -488,7 +488,7 @@ function doPickaxeHit(pl) {
     if (!hit) continue;
 
     h.hp -= 50;
-    addMaterial(h.material, h.yield);BattleEvents.credit(pl,'harvest',h.yield);
+    const before=game.materials[h.material];addMaterial(h.material,h.yield);BattleEvents.credit(pl,'harvest',game.materials[h.material]-before);
     spawnParticles(hx, hy, hz, matColor(h.material), 6, 5);
     AudioSys.play('hit');
     if (h.hp <= 0) destroyHarvestable(h);
@@ -1015,13 +1015,13 @@ function update(dt, t) {
   game.frameColliders = frameCollisionList(game.worldColliders,game.build.structures);
 
   if (!game.matchEnded && !game.victory) {
-    BattleEvents.advance(dt);
     for(const human of friendBattle?.humans||[game.player])BattleResults.track(human,dt);
     updateBus(dt);
 
     // a zona só começa a fechar depois que o jogador pousa
     if (!game.training&&(friendBattle?friendBattle.humans.some(p=>p.alive&&p.phase==='playing'):game.player.phase==='playing')) game.zone.update(dt);
     game.zone.updateMeshes();
+    BattleEvents.advance(dt);
 
     game.player.update(dt);
     friendBattle?.hostStep(dt);

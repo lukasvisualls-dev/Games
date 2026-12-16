@@ -17,7 +17,7 @@ const BattleEvents=(()=>{
   if(!p?.alive||game.training||game.matchEnded||game.victory||p.phase!=='playing'||friendBattle?.role==='guest'||!Number.isFinite(amount)||amount<=0)return;
   const s=playerState(p),m=missions[s.mission];if(!s.contract||s.contract===4||m[4]!==kind)return;
   s.progress=Math.min(m[2],s.progress+amount);
-  if(s.progress>=m[2]){s.contract=4;s.key=Math.min(3,s.key+1);addMaterial('wood',100);}
+  if(s.progress>=m[2]){s.contract=4;s.key=Math.min(3,s.key+1);const materials=friendBattle?.role==='host'&&p===friendBattle.humans[1]?friendBattle.materials:game.materials;materials.wood=Math.min(MAT_MAX,materials.wood+100);}
   else if(s.mission===0)s.contract=1+s.progress;
  }
  function trackContracts(dt){for(const p of friendBattle?.humans||[game.player]){if(!p?.alive||p.phase!=='playing')continue;const prior=p.contractPos;p.contractPos={x:p.pos.x,z:p.pos.z};credit(p,'survive',dt);if(prior){const d=Math.hypot(prior.x-p.pos.x,prior.z-p.pos.z);if(d<=Math.max(2,dt*100))credit(p,p.vehicleId>=0?'drive':'walk',d);}}}
@@ -51,18 +51,24 @@ const BattleEvents=(()=>{
  function active(c){return c.eventKind!=='drop'||!!c.site&&!c.skipped&&(state()?.time??0)>=c.eventAt+12;}
  function visible(c){return c.eventKind!=='drop'||!!c.site&&!c.skipped&&(state()?.time??0)>=c.eventAt;}
  function setSite(c,v){c.site=v;c.x=v.x;c.z=v.z;c.baseY=v.y;c.group.position.set(v.x,v.y,v.z);}
- function chooseSite(c){
-  const z=game.zone;if(!z||z.state==='done'||z.radius<=1)return null;
-  // A shrinking circle stays inside its predecessor; use its next positive target
-  // with a margin, and do not schedule a landing when the final safe will close.
-  if(z.targetRadius===0&&z.state==='shrinking'&&z.timer<=13)return null;
-  if(z.targetRadius===0&&z.state==='waiting'&&z.timer+z.phases[z.phaseIndex].shrink<=13)return null;
-  const r=z.targetRadius>0?z.targetRadius:z.state==='shrinking'?Math.max(0,z.radius*(z.timer-13)/Math.max(1,z.timer)):z.radius;
-  const x=z.targetRadius>0?z.targetX:z.x,zz=z.targetRadius>0?z.targetZ:z.z;
-  const usable=r*.65;if(usable<2)return null;
+ // Forecast the known next circle at touchdown, including the final moving center.
+ function landingCircle(z,seconds){
+  if(!z||z.state==='done'||z.radius<=0)return null;
+  const f=z.phases[z.phaseIndex],duration=z.state==='shrinking'?z.timer:f.shrink;
+  const travel=z.state==='shrinking'?seconds:Math.max(0,seconds-z.timer);
+  const k=clamp(travel/Math.max(.001,duration),0,1);
+  const x=z.x+(z.targetX-z.x)*k,zz=z.z+(z.targetZ-z.z)*k,r=z.radius+(z.targetRadius-z.radius)*k;
+  if(r<4)return null;
+  // Prefer the nested future circle if it is nonzero: more useful after landing.
+  return z.targetRadius>=4?{x:z.targetX,z:z.targetZ,r:z.targetRadius}:{x,z:zz,r};
+ }
+ function fits(c,z,seconds){const f=landingCircle(z,seconds);return !!(c.site&&f&&z.contains(c.x,c.z)&&Math.hypot(c.x-f.x,c.z-f.z)<=f.r*.8);}
+ function chooseSite(c,seconds){
+  const z=game.zone,f=landingCircle(z,seconds);if(!f)return null;
+  const usable=f.r*.65;
   for(let i=0;i<160;i++){
-   const angle=i*2.399963229728653+c.eventIndex*1.7,dist=usable*Math.sqrt(i/160);
-   const px=x+Math.cos(angle)*dist,pz=zz+Math.sin(angle)*dist;
+   const angle=i*2.399963229728653+c.eventIndex*1.7,dist=usable*Math.sqrt(((i+37*c.eventIndex)%160)/160);
+   const px=f.x+Math.cos(angle)*dist,pz=f.z+Math.sin(angle)*dist;
    if(!validPoint(px,pz)||Math.abs(px)>HALF_WORLD-5||Math.abs(pz)>HALF_WORLD-5||!z.contains(px,pz))continue;
    const y=groundAt(px,pz,terrainHeight(px,pz)+3);
    if(!Number.isFinite(y)||y<0||[1,4,10,20].some(d=>BattleAssets.solidAt(px,pz,y+d))||nearbyColliders(game.worldColliders,px,pz).some(a=>px>=a.minX-3&&px<=a.maxX+3&&pz>=a.minZ-3&&pz<=a.maxZ+3&&a.top>y+1))continue;
@@ -70,11 +76,15 @@ const BattleEvents=(()=>{
   }return null;
  }
  function prepareDrops(){const e=state();if(!e||friendBattle?.role==='guest')return;
-  for(const c of e.drops){if(c.opened||c.skipped||e.time>c.eventAt+12)continue;
-   if(!c.site||e.time<c.eventAt&&(!game.zone.contains(c.x,c.z)||game.zone.targetRadius>0&&Math.hypot(c.x-game.zone.targetX,c.z-game.zone.targetZ)>game.zone.targetRadius*.8)){
-    const site=chooseSite(c);if(site)setSite(c,site);else if(e.time>=c.eventAt)c.skipped=true;
+  for(const c of e.drops){
+   if(c.opened||c.skipped||c.landed)continue;
+   const left=Math.max(0,c.eventAt+12-e.time);
+   if(!c.released){
+    if(!fits(c,game.zone,Math.min(13,left+1))){const site=chooseSite(c,Math.min(13,left+1));if(site)setSite(c,site);else c.site=null;}
+    if(e.time>=c.eventAt){if(!fits(c,game.zone,left+1)){c.skipped=true;continue;}c.released=true;}
    }
-   if(e.time>=c.eventAt&&e.time<c.eventAt+12&&c.site&&!game.zone.contains(c.x,c.z)){c.skipped=true;}
+   if(c.released&&(!game.zone.contains(c.x,c.z)||game.zone.radius<=0)){c.skipped=true;continue;}
+   if(c.released&&e.time>=c.eventAt+12)c.landed=true;
   }
  }
  function advance(dt){const e=state();if(!e)return;e.time=Math.min(36000,e.time+dt);prepareDrops();trackContracts(dt);for(const f of e.effects)f.left-=dt;e.effects=e.effects.filter(f=>f.left>0);}
@@ -155,7 +165,7 @@ const BattleEvents=(()=>{
   if(v.ping!==null&&(!v.ping||!types.includes(v.ping.type)||!validPoint(v.ping.x,v.ping.z)))return false;
   if(!Number.isInteger(v.mission??0)||(v.mission??0)<0||(v.mission??0)>=missions.length||!Number.isFinite(v.progress??Math.max(0,v.contract-1))||(v.progress??0)<0||(v.progress??0)>missions[v.mission??0][2])return false;p.events={contract:v.contract,mission:v.mission??0,progress:v.progress??Math.max(0,v.contract-1),key:v.key,grenades:v.grenades,grenade:v.grenade,ping:v.ping?{...v.ping}:null};return true;}
  function wire(){const e=state();return {time:e.time,effects:e.effects,drops:e.drops.map(c=>({site:c.site,skipped:c.skipped}))};}
- function receive(v){if(!v||!Number.isFinite(v.time)||v.time<0||v.time>36000||!Array.isArray(v.effects)||v.effects.length>12||!v.effects.every(f=>f&&Number.isSafeInteger(f.id)&&[0,1,2].includes(f.kind)&&validPoint(f.x,f.z)&&Number.isFinite(f.y)&&Math.abs(f.y)<10000&&Number.isFinite(f.left)&&f.left>0&&f.left<=10))return false;if(v.drops!==undefined&&(!Array.isArray(v.drops)||v.drops.length!==state().drops.length||!v.drops.every(d=>d&&typeof d.skipped==='boolean'&&(d.site===null||d.site&&validPoint(d.site.x,d.site.z)&&Number.isFinite(d.site.y)&&Math.abs(d.site.y)<10000))))return false;if(v.drops)v.drops.forEach((d,i)=>{const c=state().drops[i];if(d.site)setSite(c,d.site);c.skipped=d.skipped;});state().time=v.time;state().effects=v.effects;return true;}
+ function receive(v){if(!v||!Number.isFinite(v.time)||v.time<0||v.time>36000||!Array.isArray(v.effects)||v.effects.length>12||!v.effects.every(f=>f&&Number.isSafeInteger(f.id)&&[0,1,2].includes(f.kind)&&validPoint(f.x,f.z)&&Number.isFinite(f.y)&&Math.abs(f.y)<10000&&Number.isFinite(f.left)&&f.left>0&&f.left<=10))return false;if(v.drops!==undefined&&(!Array.isArray(v.drops)||v.drops.length!==state().drops.length||!v.drops.every(d=>d&&typeof d.skipped==='boolean'&&(d.site===null||d.site&&validPoint(d.site.x,d.site.z)&&Number.isFinite(d.site.y)&&Math.abs(d.site.y)<10000))))return false;if(v.drops)v.drops.forEach((d,i)=>{const c=state().drops[i];if(d.site)setSite(c,d.site);else c.site=null;c.skipped=d.skipped;});state().time=v.time;state().effects=v.effects;return true;}
  function botEffect(b){const e=state();if(!e)return null;return e.effects.find(f=>Math.hypot(f.x-b.pos.x,f.z-b.pos.z)<(f.kind===2?18:7));}
  function obscured(b,target){return state()?.effects.some(f=>f.kind===0&&(Math.hypot(f.x-target.pos.x,f.z-target.pos.z)<6||Math.hypot(f.x-b.pos.x,f.z-b.pos.z)<6));}
  function markers(){const e=state();if(!e)return [];

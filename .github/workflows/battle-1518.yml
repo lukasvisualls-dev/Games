@@ -125,3 +125,5 @@ jobs:
 # Group right-side instructions and emphasize the contract acceptance key.
 # Remove redundant numeric coordinate readout; keep compass and marker validation.
 # Re-run with an explicit post-damage snapshot boundary; all assertions retained.
+
+# Validate safe forecast at release and separate remote contract rewards.

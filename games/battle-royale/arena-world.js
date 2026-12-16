@@ -82,13 +82,13 @@ function buildArenaWorld(scene){
   // The doorway is open, the interior is traversable and contains actual loot.
   chestSpots.push({x,z:z-1.5});lootSpots.push({x:x+1.5,z:z+1.5});if(office){chestSpots.push({x:x-w*.22,z:z-d*.22});lootSpots.push({x:x+w*.22,z:z-d*.22});}
  }
- function sign(text,x,z){const cv=document.createElement('canvas');cv.width=512;cv.height=96;const ctx=cv.getContext('2d');ctx.fillStyle='#081b25dd';ctx.fillRect(0,0,512,96);ctx.fillStyle='#d5e9db';ctx.font='bold 34px sans-serif';ctx.textAlign='center';ctx.fillText(text,256,60);const t=new THREE.CanvasTexture(cv),s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true}));s.position.set(x,terrainHeight(x,z)+12,z);s.scale.set(20,3.75,1);scene.add(s);}
+
  for(const [index,c]of CITIES.entries()){
   const n=c.type==='town'?25:c.type==='village'?10:4;
   for(let i=0;i<n;i++){const col=i%5,row=Math.floor(i/5);house(c.x+[-60,-34,18,44,70][col],c.z-54+row*25,i);}
   // Central lanes and a readable, distinct landmark at every settlement.
   for(const axis of [0,1])roadStrip({x:c.x-(axis?80:0),z:c.z-(axis?0:80)},{x:c.x+(axis?80:0),z:c.z+(axis?0:80)},4,false);
-  sign(c.name,c.x,c.z);
+  addBattleLocationLabel(scene,c.name,c.x,c.z);
   const x=c.x,z=c.z,y=arenaHeight(x,z);
   if(c.type==='town'){
    box(0xc2b695,x,y+8,z,5,16,5);collider(x,z,5,5,y,y+16);
@@ -149,7 +149,7 @@ function buildArenaWorld(scene){
   const mesh=new THREE.InstancedMesh(geometry,lambert({color:b.color,side:b.shape==='grass'?THREE.DoubleSide:THREE.FrontSide}),b.items.length);b.items.forEach((m,i)=>mesh.setMatrixAt(i,m));mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere?.();mesh.frustumCulled=false;b.mesh=mesh;scene.add(mesh);
  }
  if(activeMapId==='serra'){
-  for(const scan of BattleAssets.scans){if(scan.rebuiltOffice){house(scan.x,scan.z,0,scan);sign('office',scan.x,scan.z);continue;}const copy=scan.root.clone(true);copy.userData.sceneryCenter={x:scan.x,z:scan.z};copy.traverse(o=>{if(o.isMesh){o.userData.sharedBattleGeometry=true;o.userData.sharedBattleMaterial=true;}});scene.add(copy);sign(scan.id,scan.x,scan.z);lootSpots.push({x:scan.x+scan.width/2+4,z:scan.z});}
+  for(const scan of BattleAssets.scans){if(scan.rebuiltOffice){house(scan.x,scan.z,0,scan);addBattleLocationLabel(scene,'Escritório',scan.x,scan.z);continue;}const copy=scan.root.clone(true);copy.userData.sceneryCenter={x:scan.x,z:scan.z};copy.traverse(o=>{if(o.isMesh){o.userData.sharedBattleGeometry=true;o.userData.sharedBattleMaterial=true;}});scene.add(copy);addBattleLocationLabel(scene,scan.id,scan.x,scan.z);lootSpots.push({x:scan.x+scan.width/2+4,z:scan.z});}
   // All imported urban zones: choose deterministic, level, unobstructed
   // positions for street/interior loot and rooftop supplies, with a fixed cap.
   for(const city of BattleAssets.scans.filter(s=>s.urban&&!s.rebuiltOffice)){

@@ -126,6 +126,15 @@ function battleDoorApproach(scene,x,z,floor,heightAt,colliders,owned){
  colliders.push(a);owned.push(a);return mesh;
 }
 // ---------- construção do mundo ----------
+// One transparent text sprite for every named place, shared by all maps.
+function addBattleLocationLabel(scene,text,x,z,height=12){
+ const cv=document.createElement('canvas');cv.width=512;cv.height=96;const ctx=cv.getContext('2d');
+ ctx.clearRect(0,0,cv.width,cv.height);ctx.font='700 34px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+ ctx.lineJoin='round';ctx.lineWidth=3;ctx.strokeStyle='rgba(12,23,32,.82)';ctx.shadowColor='rgba(0,0,0,.45)';ctx.shadowBlur=3;ctx.shadowOffsetY=2;
+ ctx.strokeText(String(text),256,48,484);ctx.shadowBlur=0;ctx.shadowOffsetY=0;ctx.fillStyle='#ffffff';ctx.fillText(String(text),256,48,484);
+ const texture=new THREE.CanvasTexture(cv),material=new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false,toneMapped:false}),sprite=new THREE.Sprite(material);
+ sprite.name='battle-location-label';sprite.userData.locationName=String(text);sprite.userData.ownedLocationTexture=true;sprite.position.set(x,terrainHeight(x,z)+height,z);sprite.scale.set(20,3.75,1);scene.add(sprite);return sprite;
+}
 function buildWorld(scene) {
   if(activeMapId!=='classic')return buildArenaWorld(scene);
   const colliders = [];
@@ -176,7 +185,8 @@ function buildWorld(scene) {
   const palettes = ['#d9b8a3', '#c46a4f', '#9fb4c7', '#e0d6b8', '#b8a3d9'];
   const roofMat = new THREE.MeshLambertMaterial({ color: 0x3c4148 });
 
-  for (const city of CITIES) {
+  for (const [cityIndex,city] of CITIES.entries()) {
+    addBattleLocationLabel(scene,city.name||'Vila '+(cityIndex+1),city.x,city.z);
     const count = Math.round(city.r / 3.2); // cidades mais densas
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;

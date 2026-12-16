@@ -278,7 +278,7 @@ function disposeScene(scene) {
     if(obj.isSkinnedMesh)obj.skeleton.dispose();
     if (obj.material&&!obj.userData.sharedBattleMaterial) {
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-      for (const m of mats) m.dispose();
+      for (const m of mats) {if(obj.userData.ownedLocationTexture)m.map?.dispose();m.dispose();}
     }
   });
 }

@@ -347,7 +347,7 @@ class Player {
       const previous=this.backpackLevel;this.backpackLevel=item.level;
       while(this.slots.length<BATTLE_BAG_CAPACITY[item.level])this.slots.push(null);
       if(previous)spawnPickup(game,this.pos.x+1,this.pos.z+1,makeBackpack(previous));
-      return true;
+      this.refreshArmor();return true;
     }
     const idx=this.slots.findIndex((s,i)=>!s&&(i>=2||item.kind==='weapon'));
     if(idx<0)return false;
@@ -368,8 +368,30 @@ class Player {
     const absorbed=Math.min(a.durability,damage*[0,.2,.35,.5][a.level]);
     a.durability=Math.max(0,a.durability-absorbed);this.refreshArmor();return damage-absorbed;
   }
+  equipmentLevel(kind){
+    if(kind==='backpack')return this.backpackLevel;
+    return ['helmet','vest'].includes(kind)&&this.armor[kind]?.durability>0?this.armor[kind].level:0;
+  }
+  canDropEquipment(kind){
+    if(!this.equipmentLevel(kind))return false;
+    return kind!=='backpack'||this.slots.slice(2).filter(Boolean).length<=BATTLE_BAG_CAPACITY[0]-2;
+  }
   inventoryAction(action){
-    if(!this.alive||this.phase!=='playing'||!action||!Number.isInteger(action.from)||action.from<0||action.from>=this.slots.length)return false;
+    if(!this.alive||this.phase!=='playing'||!action)return false;
+    if(action.kind==='dropEquipment'){
+      const kind=action.equipment,level=this.equipmentLevel(kind);
+      if(!['helmet','vest','backpack'].includes(kind)||!Number.isInteger(action.level)||level!==action.level||!this.canDropEquipment(kind))return false;
+      const item=kind==='backpack'?makeBackpack(level):this.armor[kind];
+      spawnPickup(game,this.pos.x+Math.sin(game.camYaw)*1.6,this.pos.z+Math.cos(game.camYaw)*1.6,item);
+      this.healing=null;
+      if(kind==='backpack'){
+        const held=this.slots.slice(0,2),stored=this.slots.slice(2).filter(Boolean);
+        this.backpackLevel=0;this.slots=held.concat(stored);
+        while(this.slots.length<BATTLE_BAG_CAPACITY[0])this.slots.push(null);
+      }else this.armor[kind]=null;
+      this.refreshArmor();return true;
+    }
+    if(!Number.isInteger(action.from)||action.from<0||action.from>=this.slots.length)return false;
     const from=action.from;
     if(action.kind==='attach'){
       const part=this.slots[from],to=action.to,w=this.slots[to],bit=attachmentBit(part?.id);

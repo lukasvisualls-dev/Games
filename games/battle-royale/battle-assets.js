@@ -286,7 +286,7 @@ function buildImportedCharacter(id){
  const packMount=realistic?new THREE.Group():null;if(packMount)group.add(packMount);
  const mixer=realistic?new THREE.AnimationMixer(model):null;let nativeAction=null,nativeName='';const actions={};
  if(realistic)for(const clip of asset.animations){if(!['walk','run'].includes(clip.name))continue;const tracks=clip.tracks.filter(t=>/^(Hips|Spine\d*|Left(UpLeg|Leg|Foot|ToeBase)|Right(UpLeg|Leg|Foot|ToeBase))\.quaternion$/.test(t.name));if(!tracks.length)throw Error('Clipes incompatíveis: '+clip.name);actions[clip.name]=mixer.clipAction(new THREE.AnimationClip(clip.name,clip.duration,tracks));}
- function packSocket(){if(!packMount)return;group.updateMatrixWorld(true);packMount.position.copy(group.worldToLocal(rig.spine.getWorldPosition(new THREE.Vector3())));packMount.position.y-=.12;packMount.position.z-=.19;}
+ function packSocket(){if(!packMount)return;group.updateMatrixWorld(true);packMount.position.copy(group.worldToLocal(rig.spine.getWorldPosition(new THREE.Vector3())));packMount.position.y+=.08;packMount.position.z-=.19;}
  function stopNative(){if(nativeAction){nativeAction.stop();nativeAction=null;nativeName='';}}
  const result={group,model,rig,bones,mats,gunMount,packMount,bakedArmor:realistic,nativeClips:Object.keys(actions),legL:dummy(),legR:dummy(),armL:dummy(),armR:dummy(),characterId:id,animate({moving=false,dt=0,phase='playing',pitch=0,crouch=false,swing=0,weapon=false,seated=false,steer=0,running=false,grounded=true,vy=0,emote=null}={}){
   const prior=new Map(bones.map(b=>[b,b.quaternion.clone()]));const useNative=realistic&&moving&&grounded&&!crouch&&!seated&&phase==='playing';if(!useNative)stopNative();for(const [b,r]of rest)b.quaternion.copy(r.q);

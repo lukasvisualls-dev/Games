@@ -837,13 +837,19 @@ function toggleInventory(recapture=true) {
   syncGameMouse();
 }
 
-let _dragFrom=-1,_dragItem=null,_dragPlayer=null,_invSignature='';
-function clearInventoryDrag(){_dragFrom=-1;_dragItem=null;_dragPlayer=null;el.inventory.classList.remove('dragging-item');}
+let _dragFrom=-1,_dragItem=null,_dragPlayer=null,_dragEquipment=null,_invSignature='';
+function clearInventoryDrag(){_dragFrom=-1;_dragItem=null;_dragPlayer=null;_dragEquipment=null;el.inventory.classList.remove('dragging-item');}
 function outsideInventory(e){const b=el.inventory.getBoundingClientRect();return e.clientX>=0&&e.clientY>=0&&e.clientX<innerWidth&&e.clientY<innerHeight&&(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom);}
-document.addEventListener('dragover',e=>{if(invOpen&&_dragFrom>=0){e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect='move';}});
-document.addEventListener('drop',e=>{if(!invOpen||_dragFrom<0)return;e.preventDefault();const from=_dragFrom,valid=game?.player===_dragPlayer&&game.player.slots[from]===_dragItem&&outsideInventory(e);clearInventoryDrag();if(valid)applyInventoryAction({kind:'drop',from});});
+document.addEventListener('dragover',e=>{if(invOpen&&(_dragFrom>=0||_dragEquipment)){e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect='move';}});
+document.addEventListener('drop',e=>{
+ if(!invOpen||(_dragFrom<0&&!_dragEquipment))return;
+ e.preventDefault();const from=_dragFrom,gear=_dragEquipment,p=game?.player;
+ const valid=p&&p===_dragPlayer&&outsideInventory(e)&&(gear?p.equipmentLevel(gear.equipment)===gear.level:p.slots[from]===_dragItem);
+ clearInventoryDrag();if(valid)applyInventoryAction(gear?{kind:'dropEquipment',...gear}:{kind:'drop',from});
+});
 function inventorySignature(p){return JSON.stringify([p.backpackLevel,p.activeSlot,p.armor,p.slots.map(i=>i?[i.kind,i.name,i.usesLeft,i.durability,i.attachments]:null)]);}
 function applyInventoryAction(action){
+ if(action.kind==='dropEquipment'&&action.equipment==='backpack'&&!game.player.canDropEquipment('backpack')){const hint=document.getElementById('bagInfo').querySelector('small');hint.textContent='Mochila cheia: deixe apenas 3 itens guardados (além das 2 armas) para descartar.';return;}
  if(friendBattle?.role==='guest'){friendBattle.sendInventory(action);return;}
  if(game.player.inventoryAction(action))renderInventory();
 }
@@ -864,10 +870,10 @@ function itemArt(it){
 }
 function showItemMenu(e,i,it){const m=document.getElementById('invItemMenu');m.replaceChildren();const add=(label,action)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{m.hidden=true;if(game.player.slots[i]===it||friendBattle?.role==='guest')applyInventoryAction(action);};m.append(b);};if(it.kind==='heal')add('Usar',{kind:'useHeal',from:i});if(it.kind==='attachment'){add('Instalar na arma 1',{kind:'attach',from:i,to:0});add('Instalar na arma 2',{kind:'attach',from:i,to:1});}if(it.kind==='weapon'&&i>=2){add('Equipar no 1',{kind:'swap',from:i,to:0});add('Equipar no 2',{kind:'swap',from:i,to:1});}add('Descartar',{kind:'drop',from:i});m.hidden=false;m.style.left=Math.max(0,Math.min(e.clientX,innerWidth-m.offsetWidth-8))+'px';m.style.top=Math.max(0,Math.min(e.clientY,innerHeight-m.offsetHeight-8))+'px';}
 let invPointer=null;
-function syncInventoryHover(){if(!invOpen||!invPointer)return;const cell=document.elementFromPoint(invPointer.x,invPointer.y)?.closest('#invSlots .invCell');for(const prev of el.invSlots.querySelectorAll('.item-hover'))if(prev!==cell)prev.classList.remove('item-hover');if(cell)cell.classList.add('item-hover');}
+function syncInventoryHover(){if(!invOpen||!invPointer)return;const cell=document.elementFromPoint(invPointer.x,invPointer.y)?.closest('#invSlots .invCell,#bagInfo,.armorTarget');for(const prev of el.inventory.querySelectorAll('.item-hover'))if(prev!==cell)prev.classList.remove('item-hover');if(cell)cell.classList.add('item-hover');}
 function trackInventoryPointer(e){if(!invOpen)return;invPointer={x:e.clientX,y:e.clientY};syncInventoryHover();}
 document.addEventListener('pointermove',trackInventoryPointer,true);document.addEventListener('mousemove',trackInventoryPointer,true);
-document.addEventListener('mouseleave',()=>{invPointer=null;for(const prev of el.invSlots.querySelectorAll('.item-hover'))prev.classList.remove('item-hover');});
+document.addEventListener('mouseleave',()=>{invPointer=null;for(const prev of el.inventory.querySelectorAll('.item-hover'))prev.classList.remove('item-hover');});
 document.addEventListener('pointerdown',e=>{const m=document.getElementById('invItemMenu');if(!m.contains(e.target))m.hidden=true;});
 function createWeaponAmmo(){
 const ammo=document.createElement('div');ammo.className='slotAmmo';
@@ -883,12 +889,29 @@ function syncWeaponAmmo(ammo,w){
     ammo.style.setProperty('--reload-progress',reloading?Math.round(clamp(1-w.reload/1.3,0,1)*100)+'%':'0%');
     const hint=ammo.querySelector('kbd'),binding=keyName(binds.reload);if(hint.textContent!==binding)hint.textContent=binding;
 }
+function equipmentInventoryControls(target,p,kind){
+ target.querySelector('.equipmentActions')?.remove();
+ const level=p.equipmentLevel(kind);target.draggable=level>0;target.dataset.equipment=kind;target.dataset.equipped=String(level>0);
+ target.ondragstart=e=>{
+   if(!invOpen||!level||e.target.closest('button')){e.preventDefault();return;}
+   if(!p.canDropEquipment(kind)){e.preventDefault();applyInventoryAction({kind:'dropEquipment',equipment:kind,level});return;}
+   clearInventoryDrag();_dragEquipment={equipment:kind,level};_dragPlayer=p;el.inventory.classList.add('dragging-item');document.getElementById('invItemMenu').hidden=true;
+   if(e.dataTransfer){e.dataTransfer.setData('text/plain','equipment:'+kind);e.dataTransfer.effectAllowed='move';}
+ };
+ target.ondragend=clearInventoryDrag;
+ if(!level)return;
+ const actions=document.createElement('div');actions.className='invHoverActions equipmentActions';
+ const button=document.createElement('button');button.type='button';button.textContent='Descartar';button.dataset.action='drop';button.draggable=false;
+ button.title=kind==='backpack'&&!p.canDropEquipment(kind)?'Libere espaço antes de remover a mochila':'Soltar equipamento no chão';
+ button.onpointerdown=e=>e.stopPropagation();button.ondragstart=e=>e.preventDefault();button.onclick=e=>{e.stopPropagation();if(invOpen&&game?.player===p&&p.equipmentLevel(kind)===level)applyInventoryAction({kind:'dropEquipment',equipment:kind,level});button.blur();};
+ actions.append(button);target.append(actions);
+}
 function renderInventory(){
  const p=game.player;_invSignature=inventorySignature(p);el.invSlots.replaceChildren();const quick=document.getElementById('invEquipped');quick.replaceChildren();
  const count=p.slots.filter(Boolean).length,bag=document.getElementById('bagInfo');
  bag.querySelector('strong').textContent=p.backpackLevel?'Mochila nível '+p.backpackLevel:'Sem mochila';
  bag.querySelector('small').textContent=count+' / '+p.slots.length+' espaços utilizados';
- const meter=bag.querySelector('progress');meter.max=p.slots.length;meter.value=count;
+ const meter=bag.querySelector('progress');meter.max=p.slots.length;meter.value=count;equipmentInventoryControls(bag,p,'backpack');
  for(let i=0;i<p.slots.length;i++){
   const it=p.slots[i],cell=document.createElement('div');
   cell.className='invCell'+(i===p.activeSlot?' active':'');cell.dataset.idx=i;cell.dataset.quick=String(i<2);cell.draggable=!!it;
@@ -924,7 +947,8 @@ function renderInventory(){
   (i<2?quick:el.invSlots).appendChild(cell);
  }
  for(const kind of ['helmet','vest']){
- const target=document.getElementById('inv-'+kind),a=p.armor[kind];target.innerHTML=itemArt(a||{kind,color:'#465c66'})+'<div><b>'+(kind==='helmet'?'Capacete':'Colete')+(a?' '+a.level:' · vazio')+'</b><small>Durabilidade '+Math.ceil(a?.durability||0)+'%</small><progress max="100" value="'+(a?.durability||0)+'"></progress></div>';
+ const target=document.getElementById('inv-'+kind),a=p.armor[kind]?.durability>0?p.armor[kind]:null;target.innerHTML=itemArt(a||{kind,color:'#465c66'})+'<div><b>'+(kind==='helmet'?'Capacete':'Colete')+(a?' '+a.level:' · vazio')+'</b><small>Durabilidade '+Math.ceil(a?.durability||0)+'%</small><progress max="100" value="'+(a?.durability||0)+'"></progress></div>';
+ equipmentInventoryControls(target,p,kind);
  target.ondragover=e=>e.preventDefault();target.ondrop=e=>{e.preventDefault();e.stopPropagation();const from=_dragFrom,valid=from>=0&&game?.player===_dragPlayer&&p.slots[from]===_dragItem&&_dragItem?.kind===kind;clearInventoryDrag();if(valid)applyInventoryAction({kind:'equipArmor',from});};
  }
  document.getElementById('invCharacter').dataset.helmet=p.armor.helmet?.durability>0?p.armor.helmet.level:0;
@@ -1118,7 +1142,7 @@ function updateHUD() {
   BattleVehicles.updatePaint(friendBattle?.humans||[p]);
   BattleResults.updateNotice(p);BattleResults.renderFeedback(p);BattleEvents.hud();if(friendBattle&&(game.victory||!p.alive)){game.playerPlacement=p.matchStats?.placement||game.playerPlacement||1;jarvisRecordBattle(game.victory&&p.alive);}
   if(bigMapOpen&&(game.victory||!p.alive)){bigMapOpen=false;el.bigMap.classList.add('hidden');}
-  if(invOpen&&_dragFrom<0&&_invSignature!==inventorySignature(p))renderInventory();
+  if(invOpen&&_dragFrom<0&&!_dragEquipment&&_invSignature!==inventorySignature(p))renderInventory();
   if(invOpen)syncInventoryHover();
 
   const frac = clamp(p.hp / p.maxHp, 0, 1);

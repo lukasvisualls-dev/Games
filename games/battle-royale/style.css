@@ -644,3 +644,5 @@ html.fortzone-mouse-locked,html.fortzone-mouse-locked #game,html.fortzone-mouse-
 #previewClipLabel[hidden]{display:none!important}
 
 #battlePerformance{position:absolute;left:12px;top:12px;max-width:calc(100% - 24px);padding:5px 9px;border:1px solid #375d69;border-radius:5px;background:#071218d9;color:#a9ecf6;font:600 11px/1.4 system-ui;pointer-events:none;z-index:20}#battlePerformance[hidden]{display:none!important}
+
+#inventory #bagInfo,#inventory .armorTarget{position:relative}#inventory [data-equipped=true]{cursor:grab}#inventory [data-equipped=true]:active{cursor:grabbing}#inventory #bagInfo .equipmentActions,#inventory .armorTarget .equipmentActions{flex:none;width:auto;min-width:0;right:5px}#inventory #bagInfo:hover>.equipmentActions,#inventory #bagInfo.item-hover>.equipmentActions,#inventory #bagInfo:focus-within>.equipmentActions,#inventory .armorTarget:hover>.equipmentActions,#inventory .armorTarget.item-hover>.equipmentActions,#inventory .armorTarget:focus-within>.equipmentActions{display:flex}#inventory [data-equipped=false]>.equipmentActions{display:none!important}

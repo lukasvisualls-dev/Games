@@ -577,7 +577,7 @@ class Player {
       const kind = input.buildQueued;
       input.buildQueued = null;
       if (game.build.tryPlace(kind, this.pos.x, this.pos.y, this.pos.z, game.camYaw, livingEntities())) {
-        AudioSys.play('build');
+        BattleEvents.credit(this,'build',1);AudioSys.play('build');
       }
     } else {
       input.buildQueued = null;

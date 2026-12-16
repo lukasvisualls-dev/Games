@@ -285,7 +285,7 @@ function disposeScene(scene) {
 }
 
 // ---------- ônibus de batalha ----------
-function makeBus(scene) {
+function makeBus(scene,modelOnly=false) {
   const group = new THREE.Group();
   // Original low-poly transport airplane; flight state and route are unchanged.
   const paint=new THREE.MeshLambertMaterial({color:0x4a535e});
@@ -310,6 +310,7 @@ function makeBus(scene) {
   }
   scene.add(group);
 
+  if(modelOnly)return group;
   // rota: atravessa o mapa em linha reta numa direção aleatória
   const ang = Math.random() * Math.PI * 2;
   const dir = new THREE.Vector3(Math.cos(ang), 0, Math.sin(ang));
@@ -487,7 +488,7 @@ function doPickaxeHit(pl) {
     if (!hit) continue;
 
     h.hp -= 50;
-    addMaterial(h.material, h.yield);
+    addMaterial(h.material, h.yield);BattleEvents.credit(pl,'harvest',h.yield);
     spawnParticles(hx, hy, hz, matColor(h.material), 6, 5);
     AudioSys.play('hit');
     if (h.hp <= 0) destroyHarvestable(h);
@@ -622,7 +623,7 @@ function updateProjectiles(dt) {
 function jarvisShowBattleStats() {
   let stats;
   try { stats = JSON.parse(localStorage.getItem('br3d_stats') || '{}'); } catch { stats = {}; }
-  const rank=document.getElementById('eventRank');if(rank){const n=BattleEvents.rank();rank.textContent='Patente local: '+BattleEvents.rankName(n)+' · '+n+' RP';}
+  const rank=document.getElementById('eventRank');if(rank){const n=BattleEvents.rank();BattleEvents.rankBadge(n);rank.textContent='Patente local: '+BattleEvents.rankName(n)+' · '+n+' RP';}
   const history=document.getElementById('rankHistoryRows');if(history){history.replaceChildren();for(const h of (Array.isArray(stats.rankHistory)?stats.rankHistory:[]).slice(0,10)){const row=document.createElement('p');row.textContent='#'+h.placement+' · '+h.kills+' eliminações · '+h.rp+' RP · '+h.mode;history.append(row);}if(!history.children.length)history.textContent='Nenhuma partida classificada registrada.';}
   document.getElementById('jarvisBattleStats').textContent = `${stats.matches || 0} partidas · ${stats.wins || 0} vitórias${stats.bestPlacement ? ' · melhor colocação: ' + stats.bestPlacement + 'º' : ''}`;
 }
@@ -661,7 +662,7 @@ function damageEntity(ent, dmg, source, fx = true, weaponId='pickaxe', head=fals
   }
   if (ent.hp <= 0) {
     ent.hp = 0;
-    BattleResults.elimination(ent,source,weaponId,origin);
+    BattleResults.elimination(ent,source,weaponId,origin);if(source?.matchStats)BattleEvents.credit(source,'kill',1);
     spawnParticles(ent.pos.x, ent.pos.y + 1, ent.pos.z, ent.colorHex || 0x3fa7ff, 20, 8);
     ent.die();if(ent.matchStats)ent.matchStats.placement=1+livingEntities().length;
     addKillfeed(
@@ -1010,7 +1011,7 @@ function resolveRivalWinner(){
 
 // ---------- atualização ----------
 function update(dt, t) {
-  if(friendBattle?.role==='guest'){friendBattle.guestStep(dt,t);BattleEvents.render(dt);BattleCoins.animate(dt);const p=game.player;AudioSys.setAmbience({wind:.1,storm:p.alive&&p.phase==='playing'&&!game.zone.contains(p.pos.x,p.pos.z),bus:p.phase==='bus',calm:p.phase==='playing',vehicle:BattleVehicles.current(p)?.speed??null});return;}
+  if(friendBattle?.role==='guest'){friendBattle.guestStep(dt,t);BattleEvents.render(dt);BattleCoins.animate(dt);const p=game.player;AudioSys.setAmbience({wind:.1,storm:p.alive&&p.phase==='playing'&&!game.zone.contains(p.pos.x,p.pos.z),bus:p.phase==='bus'||BattleEvents.supplySound(),calm:p.phase==='playing',vehicle:BattleVehicles.current(p)?.speed??null});return;}
   game.frameColliders = frameCollisionList(game.worldColliders,game.build.structures);
 
   if (!game.matchEnded && !game.victory) {
@@ -1059,7 +1060,7 @@ function update(dt, t) {
   AudioSys.setAmbience({
     wind: inAir ? 0.45 : 0.1,
     storm: p.alive && p.phase === 'playing' && !game.zone.contains(p.pos.x, p.pos.z),
-    bus: p.phase === 'bus',
+    bus: p.phase === 'bus'||BattleEvents.supplySound(),
     vehicle: BattleVehicles.current(p)?.speed ?? null,
     calm: p.phase === 'playing' && game.zone.contains(p.pos.x, p.pos.z),
   });

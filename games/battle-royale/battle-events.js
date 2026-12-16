@@ -3,7 +3,25 @@ const BattleEvents=(()=>{
  const colors={destino:0x58ddff,inimigo:0xff6575,loot:0xffd367,veiculo:0x8ff0a5};
  const types=Object.keys(colors),grenades=['fumaça','luz','distração'];
  const ui=id=>document.getElementById(id);
- const playerState=p=>p.events??={contract:0,key:0,grenades:0,grenade:0,ping:null};
+ const missions=[
+ ['Busca por suprimentos','Abra 3 baús durante a partida.',3,'baús','chest'],
+ ['Eliminação','Elimine 3 adversários.',3,'eliminações','kill'],
+ ['Sobrevivência','Sobreviva 90 segundos após aceitar.',90,'s','survive'],
+ ['Exploração','Percorra 300 m a pé.',300,'m','walk'],
+ ['Construção','Construa 5 estruturas.',5,'estruturas','build'],
+ ['Coleta de materiais','Colete 100 materiais do cenário.',100,'materiais','harvest'],
+ ['Piloto','Percorra 300 m em um veículo.',300,'m','drive']
+ ];
+ const playerState=p=>p.events??={contract:0,mission:0,progress:0,key:0,grenades:0,grenade:0,ping:null};
+ function credit(p,kind,amount){
+  if(!p?.alive||game.training||game.matchEnded||game.victory||p.phase!=='playing'||friendBattle?.role==='guest'||!Number.isFinite(amount)||amount<=0)return;
+  const s=playerState(p),m=missions[s.mission];if(!s.contract||s.contract===4||m[4]!==kind)return;
+  s.progress=Math.min(m[2],s.progress+amount);
+  if(s.progress>=m[2]){s.contract=4;s.key=Math.min(3,s.key+1);addMaterial('wood',100);}
+  else if(s.mission===0)s.contract=1+s.progress;
+ }
+ function trackContracts(dt){for(const p of friendBattle?.humans||[game.player]){if(!p?.alive||p.phase!=='playing')continue;const prior=p.contractPos;p.contractPos={x:p.pos.x,z:p.pos.z};credit(p,'survive',dt);if(prior){const d=Math.hypot(prior.x-p.pos.x,prior.z-p.pos.z);if(d<=Math.max(2,dt*100))credit(p,p.vehicleId>=0?'drive':'walk',d);}}}
+
  const validPoint=(x,z)=>Number.isFinite(x)&&Number.isFinite(z)&&Math.abs(x)<=HALF_WORLD&&Math.abs(z)<=HALF_WORLD;
  const state=()=>game?.events;
  function init(g){
@@ -23,15 +41,45 @@ const BattleEvents=(()=>{
    chosen.forEach((c,i)=>{
     c.eventKind=i<2?'drop':'vault';c.eventIndex=i;c.eventAt=45+i*115;
     c.mat.color.setHex(i<2?0x43a9de:0x8560b3);
-    if(i<2){e.drops.push(c);c.group.visible=false;c.canopy=makeGlider(0xf6c451);c.canopy.position.y=3;c.group.add(c.canopy);c.supplySmoke=new THREE.Group();c.supplySmoke.visible=false;for(let n=0;n<10;n++){const puff=new THREE.Mesh(new THREE.SphereGeometry(1,8,6),new THREE.MeshBasicMaterial({color:n%2?0xe83b35:0xc51e26,transparent:true,opacity:0,depthWrite:false}));c.supplySmoke.add(puff);}c.group.add(c.supplySmoke);}
+    if(i<2){e.drops.push(c);c.group.visible=false;c.site=null;c.skipped=false;c.plane=makeBus(g.scene,true);c.plane.visible=false;c.canopy=makeGlider(0xf6c451);c.canopy.position.y=3;c.group.add(c.canopy);c.supplySmoke=new THREE.Group();c.supplySmoke.visible=false;for(let n=0;n<10;n++){const puff=new THREE.Mesh(new THREE.SphereGeometry(1,8,6),new THREE.MeshBasicMaterial({color:n%2?0xe83b35:0xc51e26,transparent:true,opacity:0,depthWrite:false}));c.supplySmoke.add(puff);}c.group.add(c.supplySmoke);}
     else e.vaults.push(c);
    });
   }
+  if(!g.training)prepareDrops();
   ui('eventCompass').hidden=false;ui('eventInfo').hidden=false;ui('eventDropStatus').hidden=g.training;ui('eventPingStatus').hidden=false;ui('eventWorldMarkers').replaceChildren();ui('eventSpectate').hidden=true;ui('eventTrainingExit').hidden=!g.training;ui('eventSpectateBar').hidden=true;
  }
- function active(c){return c.eventKind!=='drop'||(state()?.time??0)>=c.eventAt+12;}
- function visible(c){return c.eventKind!=='drop'||(state()?.time??0)>=c.eventAt;}
- function advance(dt){const e=state();if(!e)return;e.time=Math.min(36000,e.time+dt);for(const f of e.effects)f.left-=dt;e.effects=e.effects.filter(f=>f.left>0);}
+ function active(c){return c.eventKind!=='drop'||!!c.site&&!c.skipped&&(state()?.time??0)>=c.eventAt+12;}
+ function visible(c){return c.eventKind!=='drop'||!!c.site&&!c.skipped&&(state()?.time??0)>=c.eventAt;}
+ function setSite(c,v){c.site=v;c.x=v.x;c.z=v.z;c.baseY=v.y;c.group.position.set(v.x,v.y,v.z);}
+ function chooseSite(c){
+  const z=game.zone;if(!z||z.state==='done'||z.radius<=1)return null;
+  // A shrinking circle stays inside its predecessor; use its next positive target
+  // with a margin, and do not schedule a landing when the final safe will close.
+  if(z.targetRadius===0&&z.state==='shrinking'&&z.timer<=13)return null;
+  if(z.targetRadius===0&&z.state==='waiting'&&z.timer+z.phases[z.phaseIndex].shrink<=13)return null;
+  const r=z.targetRadius>0?z.targetRadius:z.state==='shrinking'?Math.max(0,z.radius*(z.timer-13)/Math.max(1,z.timer)):z.radius;
+  const x=z.targetRadius>0?z.targetX:z.x,zz=z.targetRadius>0?z.targetZ:z.z;
+  const usable=r*.65;if(usable<2)return null;
+  for(let i=0;i<160;i++){
+   const angle=i*2.399963229728653+c.eventIndex*1.7,dist=usable*Math.sqrt(i/160);
+   const px=x+Math.cos(angle)*dist,pz=zz+Math.sin(angle)*dist;
+   if(!validPoint(px,pz)||Math.abs(px)>HALF_WORLD-5||Math.abs(pz)>HALF_WORLD-5||!z.contains(px,pz))continue;
+   const y=groundAt(px,pz,terrainHeight(px,pz)+3);
+   if(!Number.isFinite(y)||y<0||[1,4,10,20].some(d=>BattleAssets.solidAt(px,pz,y+d))||nearbyColliders(game.worldColliders,px,pz).some(a=>px>=a.minX-3&&px<=a.maxX+3&&pz>=a.minZ-3&&pz<=a.maxZ+3&&a.top>y+1))continue;
+   return {x:px,z:pz,y};
+  }return null;
+ }
+ function prepareDrops(){const e=state();if(!e||friendBattle?.role==='guest')return;
+  for(const c of e.drops){if(c.opened||c.skipped||e.time>c.eventAt+12)continue;
+   if(!c.site||e.time<c.eventAt&&(!game.zone.contains(c.x,c.z)||game.zone.targetRadius>0&&Math.hypot(c.x-game.zone.targetX,c.z-game.zone.targetZ)>game.zone.targetRadius*.8)){
+    const site=chooseSite(c);if(site)setSite(c,site);else if(e.time>=c.eventAt)c.skipped=true;
+   }
+   if(e.time>=c.eventAt&&e.time<c.eventAt+12&&c.site&&!game.zone.contains(c.x,c.z)){c.skipped=true;}
+  }
+ }
+ function advance(dt){const e=state();if(!e)return;e.time=Math.min(36000,e.time+dt);prepareDrops();trackContracts(dt);for(const f of e.effects)f.left-=dt;e.effects=e.effects.filter(f=>f.left>0);}
+ function supplySound(){return !!state()?.drops.some(c=>c.plane.visible&&Math.hypot(c.plane.position.x-game.player.pos.x,c.plane.position.z-game.player.pos.z)<Math.max(260,WORLD_SIZE*.15));}
+
  // Small bounded red plume, driven by the same authoritative clock on both peers.
  function supplySmoke(c,t){
   if(!c.supplySmoke)return;
@@ -51,7 +99,7 @@ const BattleEvents=(()=>{
   const dark=game.training?0:(1-Math.cos(e.time/480*Math.PI*2))*.5;
   if(e.hemi)e.hemi.intensity=.85-dark*.40;if(e.sun)e.sun.intensity=.9-dark*.72;
   e.sky??=new THREE.Color();e.sky.copy(e.day).lerp(e.night,dark);renderer.setClearColor(e.sky);if(game.scene.fog)game.scene.fog.color.copy(e.sky);
-  for(const c of e.drops){const t=e.time-c.eventAt;c.group.visible=t>=0;c.group.position.y=c.baseY+(t>=0?Math.max(0,12-t)*6:0);if(c.canopy)c.canopy.visible=t>=0&&t<12&&!c.opened;supplySmoke(c,t);}
+  for(const c of e.drops){const t=e.time-c.eventAt,show=!!c.site&&!c.skipped;c.group.visible=show&&t>=0;c.group.position.y=c.baseY+(t>=0?Math.max(0,12-t)*6:0);if(c.canopy)c.canopy.visible=show&&t>=0&&t<12&&!c.opened;supplySmoke(c,show?t:-1);const dir=c.eventIndex%2?-1:1;c.plane.visible=show&&t>=-18&&t<=18;c.plane.position.set(c.x+dir*t*WORLD_SIZE/800*25,c.baseY+72,c.z);c.plane.rotation.y=dir*Math.PI/2;}
   // Bounded effects, no per-frame allocation of geometry.
   e.visuals??=new Map();
   for(const f of e.effects){
@@ -72,7 +120,7 @@ const BattleEvents=(()=>{
    const list=[makeWeapon('fuzil',RARITIES[3]),makeHeal('medkit'),makeHeal('escudo'),makeBackpack(c.eventKind==='vault'?3:2)];
    list.forEach((it,i)=>{const a=i*Math.PI/2,x=c.x+Math.cos(a)*1.6,z=c.z+Math.sin(a)*1.6;spawnPickup(game,x,z,it,groundAt(x,z,c.baseY));});
    s.grenades=Math.min(6,s.grenades+3);const part=makeAttachment(c.eventKind==='vault'?'magazine':'optic');spawnPickup(game,c.x,c.z+2,part,groundAt(c.x,c.z+2,c.baseY));
-  }else{c.open(game);if(s.contract>0&&s.contract<4){s.contract++;if(s.contract===4){s.key=Math.min(3,s.key+1);addMaterial('wood',100);}}}
+  }else{c.open(game);credit(p,'chest',1);}
   return true;
  }
  function label(c,p){if(c.eventKind==='vault')return playerState(p).key?'Abrir cofre secreto':'Cofre trancado · complete um contrato';return c.eventKind==='drop'?'Abrir suprimento aéreo':'Abrir baú 🎁';}
@@ -82,7 +130,7 @@ const BattleEvents=(()=>{
   // Map waypoints are valid even before landing; other event actions remain ground-only.
   if(a.kind==='ping'){if(a.clear===true){s.ping=null;return true;}if(!types.includes(a.type)||!validPoint(a.x,a.z))return false;s.ping={type:a.type,x:a.x,z:a.z};return true;}
   if(p.phase!=='playing')return false;
-  if(a.kind==='contract'){if(s.contract>0&&s.contract<4)return false;s.contract=1;return true;}
+  if(a.kind==='contract'){if(game.training||s.contract>0&&s.contract<4)return false;if(s.contract===4)s.mission=(s.mission+1)%missions.length;s.contract=1;s.progress=0;p.contractPos={x:p.pos.x,z:p.pos.z};return true;}
   if(a.kind==='reload'){const w=p.weapon;if(!w||w.reload>0||w.ammo>=magazineSize(w))return false;w.reload=1.3;return true;}
   if(a.kind==='cycle'){s.grenade=(s.grenade+1)%3;return true;}
   if(a.kind==='grenade'){if(!s.grenades||state().effects.length>=12||p.vehicleId>=0)return false;
@@ -93,9 +141,10 @@ const BattleEvents=(()=>{
  function request(a){if(friendBattle?.role==='guest'){friendBattle.sendEvent(a);return true;}return action(game.player,a);}
  function bAvailable(){return !Object.entries(binds).some(([act,code])=>act!=='ping'&&code==='KeyB');}
  function pingHint(){return [...new Set([keyName(binds.ping),'clique da roda',...(bAvailable()?['B']:[])])].join(' / ');}
- function keys(e){if(!game?.player?.alive||game.player.phase!=='playing'||invOpen||bigMapOpen||e.repeat)return false;
-  if(bindMatches('contract',e.code))request({kind:'contract'});
-  else if(bindMatches('ping',e.code)||e.code==='Mouse1'||(e.code==='KeyB'&&bAvailable())){const v=aimRaycast();request({kind:'ping',type:types[Number(ui('eventPingType').value)||0],x:clamp(v.x,-HALF_WORLD,HALF_WORLD),z:clamp(v.z,-HALF_WORLD,HALF_WORLD)});}
+ function keys(e){if(!game?.player?.alive||invOpen||bigMapOpen||e.repeat)return false;
+  if(bindMatches('ping',e.code)||e.code==='Mouse1'||(e.code==='KeyB'&&bAvailable())){let v;if(game.player.phase==='playing')v=aimRaycast();else{const d=camera.getWorldDirection(new THREE.Vector3()),o=camera.position;const ground=terrainHeight(o.x,o.z),length=d.y<-.03?clamp((ground-o.y)/d.y,0,WORLD_SIZE):WORLD_SIZE*.2;v=o.clone().addScaledVector(d,length);}request({kind:'ping',type:types[Number(ui('eventPingType').value)||0],x:clamp(v.x,-HALF_WORLD,HALF_WORLD),z:clamp(v.z,-HALF_WORLD,HALF_WORLD)});}
+  else if(game.player.phase!=='playing')return false;
+  else if(bindMatches('contract',e.code))request({kind:'contract'});
   else if(bindMatches('reload',e.code))request({kind:'reload'});
   else if(bindMatches('grenadeCycle',e.code))request({kind:'cycle'});
   else if(bindMatches('grenade',e.code))request({kind:'grenade'});
@@ -104,13 +153,13 @@ const BattleEvents=(()=>{
  function wirePlayer(p){return playerState(p);}
  function readPlayer(p,v){if(!v||![v.contract,v.key,v.grenades,v.grenade].every(Number.isInteger)||v.contract<0||v.contract>4||v.key<0||v.key>3||v.grenades<0||v.grenades>6||v.grenade<0||v.grenade>2)return false;
   if(v.ping!==null&&(!v.ping||!types.includes(v.ping.type)||!validPoint(v.ping.x,v.ping.z)))return false;
-  p.events={contract:v.contract,key:v.key,grenades:v.grenades,grenade:v.grenade,ping:v.ping?{...v.ping}:null};return true;}
- function wire(){const e=state();return {time:e.time,effects:e.effects};}
- function receive(v){if(!v||!Number.isFinite(v.time)||v.time<0||v.time>36000||!Array.isArray(v.effects)||v.effects.length>12||!v.effects.every(f=>f&&Number.isSafeInteger(f.id)&&[0,1,2].includes(f.kind)&&validPoint(f.x,f.z)&&Number.isFinite(f.y)&&Math.abs(f.y)<10000&&Number.isFinite(f.left)&&f.left>0&&f.left<=10))return false;state().time=v.time;state().effects=v.effects;return true;}
+  if(!Number.isInteger(v.mission??0)||(v.mission??0)<0||(v.mission??0)>=missions.length||!Number.isFinite(v.progress??Math.max(0,v.contract-1))||(v.progress??0)<0||(v.progress??0)>missions[v.mission??0][2])return false;p.events={contract:v.contract,mission:v.mission??0,progress:v.progress??Math.max(0,v.contract-1),key:v.key,grenades:v.grenades,grenade:v.grenade,ping:v.ping?{...v.ping}:null};return true;}
+ function wire(){const e=state();return {time:e.time,effects:e.effects,drops:e.drops.map(c=>({site:c.site,skipped:c.skipped}))};}
+ function receive(v){if(!v||!Number.isFinite(v.time)||v.time<0||v.time>36000||!Array.isArray(v.effects)||v.effects.length>12||!v.effects.every(f=>f&&Number.isSafeInteger(f.id)&&[0,1,2].includes(f.kind)&&validPoint(f.x,f.z)&&Number.isFinite(f.y)&&Math.abs(f.y)<10000&&Number.isFinite(f.left)&&f.left>0&&f.left<=10))return false;if(v.drops!==undefined&&(!Array.isArray(v.drops)||v.drops.length!==state().drops.length||!v.drops.every(d=>d&&typeof d.skipped==='boolean'&&(d.site===null||d.site&&validPoint(d.site.x,d.site.z)&&Number.isFinite(d.site.y)&&Math.abs(d.site.y)<10000))))return false;if(v.drops)v.drops.forEach((d,i)=>{const c=state().drops[i];if(d.site)setSite(c,d.site);c.skipped=d.skipped;});state().time=v.time;state().effects=v.effects;return true;}
  function botEffect(b){const e=state();if(!e)return null;return e.effects.find(f=>Math.hypot(f.x-b.pos.x,f.z-b.pos.z)<(f.kind===2?18:7));}
  function obscured(b,target){return state()?.effects.some(f=>f.kind===0&&(Math.hypot(f.x-target.pos.x,f.z-target.pos.z)<6||Math.hypot(f.x-b.pos.x,f.z-b.pos.z)<6));}
  function markers(){const e=state();if(!e)return [];
-  const out=e.drops.filter(c=>!c.opened&&e.time>=c.eventAt-45).map(c=>({id:'drop'+c.eventIndex,x:c.x,z:c.z,y:c.group.position.y+5,color:'#ffd367',label:e.time<c.eventAt?'SUPRIMENTO PREVISTO':active(c)?'SUPRIMENTO':'SUPRIMENTO DESCENDO',drop:true,arrived:visible(c)}));
+  const out=e.drops.filter(c=>c.site&&!c.skipped&&!c.opened&&e.time>=c.eventAt-45).map(c=>({id:'drop'+c.eventIndex,x:c.x,z:c.z,y:c.group.position.y+5,color:'#ffd367',label:e.time<c.eventAt?'SUPRIMENTO PREVISTO':active(c)?'SUPRIMENTO':'SUPRIMENTO DESCENDO',drop:true,arrived:visible(c)}));
   const m=playerState(game.player).ping;if(m){
    const key=m.x+':'+m.z;
    if(e.pingGround?.key!==key)e.pingGround={key,y:groundAt(m.x,m.z,activeMapId==='serra'?arenaMeshHeight(m.x,m.z):terrainHeight(m.x,m.z))+3};
@@ -123,9 +172,9 @@ const BattleEvents=(()=>{
   root.hidden=!active;dropStatus.hidden=!active||game.training;pingStatus.hidden=!active;
   if(!active)return;
   const distance=m=>Math.round(Math.hypot(m.x-p.pos.x,m.z-p.pos.z));
-  const next=e.drops.filter(c=>!c.opened).sort((a,b)=>{const phase=c=>visible(c)?0:1;return phase(a)-phase(b)||(visible(a)?distance(a)-distance(b):a.eventAt-b.eventAt);})[0];
+  const next=e.drops.filter(c=>c.site&&!c.skipped&&!c.opened).sort((a,b)=>{const phase=c=>visible(c)?0:1;return phase(a)-phase(b)||(visible(a)?distance(a)-distance(b):a.eventAt-b.eventAt);})[0];
   if(next){const eta=Math.max(0,Math.ceil(next.eventAt-e.time)),landing=Math.max(0,Math.ceil(next.eventAt+12-e.time));dropStatus.textContent=(eta?'SUPRIMENTO AÉREO · chegada em '+eta+'s':landing?'SUPRIMENTO AÉREO · descendo '+landing+'s':'SUPRIMENTO AÉREO · disponível')+' · '+distance(next).toLocaleString('pt-BR')+' m · mapa ['+keyName(binds.map)+']';}
-  else dropStatus.textContent='Suprimentos coletados';
+  else dropStatus.textContent='Sem suprimento disponível na safe';
   const tip=ui('eventPingText'),detail=ui('eventPingDetail');
   const message=s.ping?s.ping.type.toUpperCase()+' · '+distance(s.ping).toLocaleString('pt-BR')+' m':'Aponte e clique na bolinha do mouse';
   if(tip.textContent!==message)tip.textContent=message;
@@ -189,21 +238,21 @@ const BattleEvents=(()=>{
   root.dataset.markers=visibleMarks.join(',');
  }
  function contractHud(p,s){
-  const root=ui('eventInfo'),training=game.training,complete=s.contract===4,started=s.contract>0,progress=Math.max(0,Math.min(3,s.contract-1));
+  const root=ui('eventInfo'),training=game.training,complete=s.contract===4,started=s.contract>0,m=missions[s.mission],progress=Math.floor(s.progress);
   root.hidden=!!(invOpen||bigMapOpen||game.victory||game.matchEnded||!p.alive);
   if(root.hidden)return;
   const set=(id,value)=>{const el=ui(id);if(el.textContent!==value)el.textContent=value;};
   root.dataset.state=training?'training':complete?'complete':started?'active':'available';
   set('contractState',training?'TREINO':complete?'CONCLUÍDO':started?'ATIVO':'DISPONÍVEL');
-  set('contractTitle',training?'Campo de treinamento':'Busca por suprimentos');
-  set('contractDescription',training?'Pratique sem recompensas de classificação.':complete?'3 baús abertos. Missão cumprida.':'Abra 3 baús durante a partida.');
-  ui('contractProgress').value=training?0:progress;ui('contractProgress').parentElement.hidden=!!training;
-  set('contractCount',progress+'/3');
+  set('contractTitle',training?'Campo de treinamento':m[0]);
+  set('contractDescription',training?'Pratique sem recompensas de classificação.':complete?'Missão cumprida.':m[1]);
+  ui('contractProgress').max=m[2];ui('contractProgress').value=training?0:progress;ui('contractProgress').parentElement.hidden=!!training;
+  set('contractCount',progress+'/'+m[2]);
   set('contractReward',training?'Sem recompensa competitiva':complete?'Recebido: chave de cofre + 100 madeira':'Recompensa: chave de cofre + 100 madeira');
   ui('contractAction').hidden=!!training;
   const keyButton=ui('contractKey');keyButton.hidden=!!(started&&!complete);keyButton.disabled=p.phase!=='playing'||training;keyButton.setAttribute('aria-label',complete?'Novo contrato':'Aceitar contrato');keyButton.title=p.phase!=='playing'?'Disponível após pousar':'Clique ou pressione '+keyName(binds.contract);
   set('contractKey',keyName(binds.contract));
-  set('contractActionText',complete?'Novo contrato':started?'Faltam '+(3-progress)+' baú(s)':'Aceitar contrato');
+  set('contractActionText',complete?'Novo contrato':started?'Faltam '+(m[2]-progress)+' '+m[3]:'Aceitar contrato');
   ui('contractKeyReward').hidden=!complete||training;
   set('contractKeyReward',complete?(s.key?'Chaves: '+s.key+' · abra um cofre com ['+keyName(binds.interact)+']':'Chave utilizada ou indisponível'):'');
  }
@@ -217,12 +266,12 @@ const BattleEvents=(()=>{
  function spectatorNext(){const e=state();if(!e||game.player.alive||game.victory)return;const list=livingEntities().filter(p=>p!==game.player&&p.phase!=='bus');if(!list.length){e.spectator=false;return;}const i=list.indexOf(e.target);e.target=list[(i+1)%list.length];e.spectator=true;ui('eventSpectateName').textContent='Assistindo: '+e.target.name;}
  function spectatorCamera(){const e=state();if(!e?.spectator||game.player.friendRemote||game.player.alive||game.victory)return false;if(!e.target?.alive)spectatorNext();if(!e.target?.alive)return false;const p=e.target,yaw=p.yaw??game.camYaw;camera.position.set(p.pos.x-Math.sin(yaw)*7,p.pos.y+4,p.pos.z-Math.cos(yaw)*7);camera.lookAt(p.pos.x,p.pos.y+1,p.pos.z);return true;}
  function rank(){try{return Math.max(0,Number(JSON.parse(localStorage.getItem('br3d_stats')||'{}').rankPoints)||0);}catch{return 0;}}
- function rankName(n){return n>=4000?'Diamante':n>=2500?'Platina':n>=1500?'Ouro':n>=700?'Prata':'Bronze';}
+ const ranks=[[0,'Bronze','#b98362'],[700,'Prata','#bac8d4'],[1500,'Ouro','#eac260'],[2500,'Platina','#79c8d5'],[4000,'Diamante','#b7a3f5'],[6000,'Coroa','#e6b851'],[8500,'Ás','#ffd679'],[12000,'Conquistador','#ffe58f']];function rankTier(n){return ranks.reduce((a,b,i)=>n>=b[0]?i:a,0);}function rankName(n){return ranks[rankTier(n)][1];}function rankBadge(n){const i=rankTier(n),r=ranks[i],el=ui('lobbyRankBadge');if(!el)return;el.style.setProperty('--rank-color',r[2]);el.dataset.tier=String(i);ui('lobbyRankName').textContent=r[1]+' · '+n+' RP';el.setAttribute('aria-label','Patente local '+r[1]);}
  function training(g){const p=g.player,site=g.chests.find(c=>c.baseY>=0)||{x:0,z:0,baseY:terrainHeight(0,0)};p.pos.set(site.x+3,groundAt(site.x+3,site.z,site.baseY+3),site.z);p.land();p.onGround=true;g.bus.done=true;g.bus.group.visible=false;g.materials={wood:300,stone:300,metal:300};p.pickupItem(makeBackpack(3));p.pickupItem(makeWeapon('fuzil',RARITIES[2]));p.pickupItem(makeWeapon('sniper',RARITIES[2]));playerState(p).grenades=6;p.pickupItem(makeAttachment('optic'));p.pickupItem(makeAttachment('magazine'));p.pickupItem(makeAttachment('grip'));
   g.bots.forEach((b,i)=>{const x=site.x+Math.sin(i*Math.PI/4)*18,z=site.z+Math.cos(i*Math.PI/4)*18;b.pos.set(x,groundAt(x,z,site.baseY+10),z);b.phase='playing';b.syncMesh(false,.05);});
  }
  ui('contractKey').addEventListener('click',ev=>{ev.stopPropagation();const p=game?.player;if(!p?.alive||game.training||invOpen||bigMapOpen||p.phase!=='playing'||game.matchEnded||game.victory)return;request({kind:'contract'});ui('contractKey').blur();hud();});
  ui('eventSpectate').onclick=spectatorNext;ui('eventSpectateNext').onclick=spectatorNext;ui('eventSpectateBack').onclick=()=>{if(state())state().spectator=false;};
  ui('eventTrainingExit').onclick=()=>{if(game?.training)window.quitToMenu();};
- return {init,advance,render,active,visible,chest,label,action,request,keys,wirePlayer,readPlayer,wire,receive,botEffect,obscured,markers,mapDraw,hud,spectatorCamera,rank,rankName,training};
+ return {init,advance,render,active,visible,chest,label,action,request,keys,wirePlayer,readPlayer,wire,receive,botEffect,obscured,markers,mapDraw,hud,spectatorCamera,rank,rankName,rankBadge,training,credit,supplySound};
 })();

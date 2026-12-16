@@ -573,7 +573,7 @@ html.fortzone-mouse-locked,html.fortzone-mouse-locked #game,html.fortzone-mouse-
 #lobbyStatusSlot #assetStatus{margin:0;width:100%}
 @media(max-height:650px){#lobbyStatusSlot #assetStatus{padding:6px 9px;font-size:11px}}
 @media(max-width:650px){#lobbyStatusSlot{margin-top:2px}}
-#eventPingStatus .grenadeTutorial{padding-bottom:7px;border-bottom:1px solid #52778566;margin-bottom:7px}.grenadeSummary{display:flex;align-items:center;gap:6px;margin:5px 0}.grenadeSummary #grenadeCount{margin-left:auto;color:#e3f6fc}#grenadeIcon{font-size:16px;color:#b9d0d9}#eventPingStatus[data-grenade="1"] #grenadeIcon{color:#ffe8a1}#eventPingStatus[data-grenade="2"] #grenadeIcon{color:#efb16e}.hudKeyRow{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:5px 7px}.hudKeyRow kbd{justify-self:start}.hudKeyRow span{font-size:11px}@media(max-height:600px){#eventPingStatus{bottom:10px;padding:5px 7px}.pingTutorialRow svg{height:27px;width:20px}#controls{font-size:9px;line-height:1.2}#eventPingStatus .grenadeTutorial{padding-bottom:4px;margin-bottom:4px}.grenadeSummary{margin:3px 0}}.sniperAiming #eventPingStatus{z-index:16}
+#eventPingStatus .grenadeTutorial{padding-bottom:7px;border-bottom:1px solid #52778566;margin-bottom:7px}.hudKeyRow{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:5px 7px}.hudKeyRow kbd{justify-self:start}.hudKeyRow span{font-size:11px}@media(max-height:600px){#eventPingStatus{bottom:10px;padding:5px 7px}.pingTutorialRow svg{height:27px;width:20px}#controls{font-size:9px;line-height:1.2}#eventPingStatus .grenadeTutorial{padding-bottom:4px;margin-bottom:4px}}.sniperAiming #eventPingStatus{z-index:16}
 
 /* Compact header navigation: no duplicate map/character tabs. */
 .lobbyHeader{padding:10px clamp(12px,2vw,28px)}
@@ -584,6 +584,21 @@ html.fortzone-mouse-locked,html.fortzone-mouse-locked #game,html.fortzone-mouse-
 
 #lobbyRankBadge{color:var(--rank-color,#b98362);display:flex;align-items:center;justify-content:center;gap:6px;font:850 12px system-ui;text-shadow:0 2px 6px #000}#lobbyRankBadge svg{width:42px;height:38px;filter:drop-shadow(0 2px 4px #0009)}#lobbyRankBadge[data-tier='0'] .rankWings,#lobbyRankBadge[data-tier='1'] .rankWings,#lobbyRankBadge:not([data-tier='5']):not([data-tier='6']):not([data-tier='7']) .rankCrown{display:none}@media(max-height:650px){#lobbyRankBadge svg{width:30px;height:27px}.cinematicLobby .lobbyCharacter #lobbyPreviewHome{height:clamp(65px,25vh,155px)}}
 
-#grenadeFlash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:10;transition:opacity .13s linear}#grenadeMode{display:block;color:#9aeaf5;font-size:10px;margin-top:4px}#eventPingStatus[data-grenade='3'] #grenadeIcon{color:#b9c68b}
+#grenadeFlash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:10;transition:opacity .13s linear}#grenadeMode{display:block;color:#9aeaf5;font-size:10px;margin-top:4px}
 
 #menu .lobbyGameTitle{font-size:clamp(25px,3.1vw,48px);font-weight:950;line-height:1.04;margin:0;white-space:nowrap;text-shadow:0 2px 15px #000;letter-spacing:1px}#combatDock button{margin-bottom:0}@media(max-height:650px){#menu .lobbyGameTitle{font-size:clamp(22px,3vw,34px)}#rankHistory summary{padding:6px 9px}.lobbyPersonal{padding:7px}}@media(max-width:650px){#menu .lobbyGameTitle{font-size:clamp(15px,4vw,25px)}#menu [data-lobby-panel="home"] .lobbyIntro{width:100%}.lobbyPersonal{padding:6px}.lobbyMatchInfo{display:none}}
+
+
+/* Separate right-aligned throwable strip below weapon 2. */
+#combatDock{--weapon-dock-width:min(790px,max(380px,48vw),92vw)}
+#combatDock #throwableDock{grid-row:2;grid-column:1/5;justify-self:end;transform:translateX(calc((var(--weapon-dock-width) - min(380px,82vw))/2));width:min(100%,clamp(240px,23vw,350px));display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;pointer-events:none}
+#combatDock .throwableCard{min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:1px solid #3b5663;border-radius:7px;padding:4px 2px;background:#10232eee;color:#e3f4fc;box-sizing:border-box;line-height:1.12}
+#combatDock .throwableCard svg{width:clamp(25px,2.4vw,40px);height:clamp(25px,2.4vw,40px);display:block}
+#combatDock .throwableCard b{font-size:clamp(12px,1.05vw,16px);font-weight:800;font-variant-numeric:tabular-nums}
+#combatDock .throwableCard span{font-size:clamp(10px,.9vw,14px);white-space:nowrap;letter-spacing:-.25px}
+#combatDock .throwableCard[data-empty="true"] svg{opacity:.4}
+#combatDock .throwableCard[data-empty="true"] b{color:#9eb0b9}
+#combatDock .throwableCard[data-equipped="true"]{border-color:#65eaff;box-shadow:0 0 9px #24e0ff70;background:#193e4b}
+#combatDock #bottomLeft,#combatDock #hudBag,#combatDock #hudMed,#combatDock #hudShield{grid-row:3}
+#interactPrompt{bottom:245px}#healBar{bottom:280px}
+@media(max-height:600px){#combatDock .throwableCard svg{width:24px;height:24px}#combatDock .throwableCard span{font-size:10px}#combatDock .throwableCard{padding:2px}#interactPrompt{bottom:190px}#healBar{bottom:220px}}

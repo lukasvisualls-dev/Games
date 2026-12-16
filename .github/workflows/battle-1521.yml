@@ -39,7 +39,7 @@ jobs:
                   assert target.is_relative_to(root) and not stat.S_ISLNK(i.external_attr>>16)
               assert sum(i.file_size for i in z.infolist())<2_000_000_000
               z.extractall(root)
-          names=["game.js","index.html","style.css","weapons.js","multiplayer.json"]
+          names=["game.js","index.html","style.css","weapons.js","battle-events.js","multiplayer.json"]
           for name in names:
               shutil.copyfile(pathlib.Path('games/battle-royale')/name,root/name)
           assert hashlib.sha256((root/'fortzone-cover.webp').read_bytes()).hexdigest()=='b131fba42ae38b9816ca4e10f4378f5f79811bfda38b6b3e485f87ca7b53d2ce'
@@ -102,7 +102,7 @@ jobs:
           set -euo pipefail
           repo="$GITHUB_REPOSITORY"
           test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "fortzone-1.5.20"
-          gh release create fortzone-1.5.21 --repo "$repo" --target "$GITHUB_SHA" --draft --title "FORTZONE 1.5.21" --notes "FORTZONE: lobby reorganizado, histórico recolhível acima do mapa, título central, remoção dos contadores de materiais do HUD e mais granadas de todos os tipos no loot. Mantém construção e demais controles." catalog-out/battle-royale.zip catalog-out/catalog-v3.json catalog-out/catalog-v2.json catalog-out/catalog.json
+          gh release create fortzone-1.5.21 --repo "$repo" --target "$GITHUB_SHA" --draft --title "FORTZONE 1.5.21" --notes "FORTZONE: lobby reorganizado, histórico recolhível acima do mapa, título central, remoção dos contadores de materiais do HUD e mais granadas de todos os tipos no loot, quatro ícones SVG e contadores no HUD abaixo das armas. Mantém construção e demais controles." catalog-out/battle-royale.zip catalog-out/catalog-v3.json catalog-out/catalog-v2.json catalog-out/catalog.json
           id=$(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[] | select(.tag_name=="fortzone-1.5.21" and .draft) | .id')
           test -n "$id"
           gh api "repos/$repo/releases/$id" > uploaded.json

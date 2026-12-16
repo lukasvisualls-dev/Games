@@ -210,10 +210,8 @@ const BattleEvents=(()=>{
   if(detail.textContent!==controls)detail.textContent=controls;
   pingStatus.dataset.marked=String(!!s.ping);
   const update=(id,value)=>{const node=ui(id);if(node.textContent!==value)node.textContent=value;};
-  update('grenadeType',grenades[s.grenade][0].toUpperCase()+grenades[s.grenade].slice(1));
-  update('grenadeCount','×'+s.counts[s.grenade]);update('grenadeMode',s.equipped?'NA MÃO · direito mira · esquerdo lança':keyName(binds.grenade)+' equipa · '+keyName(binds.grenadeCycle)+' troca');
+  for(let i=0;i<4;i++){const node=ui('throwableCount'+i),card=node.parentElement;update('throwableCount'+i,'×'+s.counts[i]);card.dataset.empty=String(!s.counts[i]);card.dataset.equipped=String(s.equipped&&s.grenade===i);}update('grenadeMode',s.equipped?'NA MÃO · direito mira · esquerdo lança':keyName(binds.grenade)+' equipa · '+keyName(binds.grenadeCycle)+' troca');
   update('grenadeThrowKey',keyName(binds.grenade));update('grenadeCycleKey',keyName(binds.grenadeCycle));
-  pingStatus.dataset.grenade=String(s.grenade);
   const list=markers().filter(m=>!m.drop||m.arrived);const ids=new Set(list.map(m=>m.id));
   for(const node of Array.from(root.children))if(!ids.has(node.dataset.marker))node.remove();
   camera.updateMatrixWorld();

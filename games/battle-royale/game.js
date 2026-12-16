@@ -409,7 +409,7 @@ function* buildMatchSteps(options={}) {
   game.harvestables = world.harvestables;
   game.zone = new Zone(scene);
   game.build = new BuildSystem(scene);
-  game.vehicles=BattleVehicles.spawnAll(game);prepareWorldCollisionIndex(game.worldColliders);
+  game.vehicles=BattleVehicles.spawnAll(game);prepareWorldCollisionIndex(game.worldColliders);game.groundCover=BattleGroundCover.create(scene);
   game.nCoins=game.training||game.customRules?[]:BattleCoins.spawn(game);
 
   game.bus = makeBus(scene);
@@ -1322,6 +1322,7 @@ function frame(now) {
     update(dt, now / 1000);
     updateHUD();
     updateBattleLOD();
+    if(game.player.phase==='playing')BattleGroundCover.update(game.groundCover,game.events?.spectator&&game.events.target?.alive?game.events.target.pos:game.player.pos,game.worldColliders);
     renderSniper(dt);updateFirstPersonView(dt);
     renderer.render(game.scene, camera);
   }

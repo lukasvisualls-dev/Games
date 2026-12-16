@@ -8,6 +8,8 @@ BattleAssets.ready=(async()=>{
   catch(e){console.warn('Modelo realista indisponível:',id,e);}
  }
  try{const r=await fetch('assets/weapon-previews/catalog.json');if(r.ok){const rows=await r.json();if(Array.isArray(rows))BattleAssets.weaponPreviews=rows.filter(a=>/^28[0-9]{3}$/.test(a.id)&&a.file===a.id+'.glb'&&a.previewOnly===true&&a.license==='CC0-1.0');}}catch(e){console.warn('Prévia alternativa indisponível',e);}
+ // Reuse the original licensed grass patch in all maps.
+ try{const gltf=await loader.loadAsync('assets/grass-pack.glb'),root=flattenBattleScenery(gltf.scene),box=new THREE.Box3().setFromObject(root),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3()),scale=3/Math.max(size.x,size.z);root.scale.setScalar(scale);root.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);root.updateMatrixWorld(true);BattleAssets.grassTemplate=root;}catch(e){console.warn('Vegetação original indisponível',e);}
  // Scenery is deliberately loaded on demand when its map is selected.
 })();
 BattleAssets.createWeaponPreview=async id=>{
@@ -52,7 +54,7 @@ BattleAssets.prepareScenery=async()=>{
   const scale=data.scale;root.scale.multiplyScalar(scale);root.position.set(data.x-data.center[0]*scale,scan.base-data.minY*scale,data.z-data.center[1]*scale);root.updateMatrixWorld(true);
   scan.rebuiltOffice=id==='office';
   scans.push(scan);
- }BattleAssets.foliage=[];for(const [file,span,count]of [['tree.glb',8,160],['grass-pack.glb',3,90]]){const gltf=await new BattleGLTF.GLTFLoader().loadAsync('assets/'+file),root=flattenBattleScenery(gltf.scene),box=new THREE.Box3().setFromObject(root),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3()),scale=span/(file==='tree.glb'?size.y:Math.max(size.x,size.z));root.scale.setScalar(scale);root.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);root.updateMatrixWorld(true);BattleAssets.foliage.push({file,root,count});}return scans;}).then(scans=>{BattleAssets.scans=scans;return scans;}).catch(e=>{BattleAssets.sceneryReady=null;throw e;});
+ }BattleAssets.foliage=[];for(const [file,span,count]of [['tree.glb',8,160]]){const gltf=await new BattleGLTF.GLTFLoader().loadAsync('assets/'+file),root=flattenBattleScenery(gltf.scene),box=new THREE.Box3().setFromObject(root),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3()),scale=span/(file==='tree.glb'?size.y:Math.max(size.x,size.z));root.scale.setScalar(scale);root.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);root.updateMatrixWorld(true);BattleAssets.foliage.push({file,root,count});}return scans;}).then(scans=>{BattleAssets.scans=scans;return scans;}).catch(e=>{BattleAssets.sceneryReady=null;throw e;});
  return BattleAssets.sceneryReady;
 };
 // A filled grid eliminates missing scan cells and abrupt slab borders.

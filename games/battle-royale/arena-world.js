@@ -137,16 +137,14 @@ function buildArenaWorld(scene){
    if(y<3||isInCity(x,z)||onRoad(x,z)||isBlockedAt(x,z,2,colliders))continue;
    if(activeMapId==='serra'&&BattleAssets.scans.some(s=>Math.abs(x-s.x)<s.width/2+6&&Math.abs(z-s.z)<s.depth/2+6))continue;
    const dry=activeMapId==='serra'&&x>80,w=1.4+Math.random()*2;
-   piece('grass',dry?0x82794a:0x466b36,x,y+.35,z,w,.7,w,Math.random()*Math.PI);details.grass++;
-   if(n===0){piece('sphere',dry?0x7d7654:0x3f6140,x+2,y+.65,z,2.8,1.3,2.4);details.shrubs++;}
+   // Grass and shrubs are now distributed by the reusable local ground-cover field.
    if(n%4===0){piece('rock',dry?0x958166:0x71796b,x-2,y+.2,z,1.1,.55,1.4,Math.random()*Math.PI);details.pebbles++;}
   }
  }
   for(const b of batches.values()){
   let geometry;
-  if(b.shape==='grass'){geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute([-.5,-.5,0,.5,-.5,0,0,.5,0,0,-.5,-.5,0,-.5,.5,0,.5,0],3));geometry.computeVertexNormals();}
-  else geometry=b.shape==='box'?new THREE.BoxGeometry(1,1,1):b.shape==='cone'?new THREE.ConeGeometry(.5,1,6):b.shape==='trunk'?new THREE.CylinderGeometry(.45,.5,1,6):b.shape==='rock'?new THREE.DodecahedronGeometry(.5):new THREE.SphereGeometry(.5,8,5);
-  const mesh=new THREE.InstancedMesh(geometry,lambert({color:b.color,side:b.shape==='grass'?THREE.DoubleSide:THREE.FrontSide}),b.items.length);b.items.forEach((m,i)=>mesh.setMatrixAt(i,m));mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere?.();mesh.frustumCulled=false;b.mesh=mesh;scene.add(mesh);
+  geometry=b.shape==='box'?new THREE.BoxGeometry(1,1,1):b.shape==='cone'?new THREE.ConeGeometry(.5,1,6):b.shape==='trunk'?new THREE.CylinderGeometry(.45,.5,1,6):b.shape==='rock'?new THREE.DodecahedronGeometry(.5):new THREE.SphereGeometry(.5,8,5);
+  const mesh=new THREE.InstancedMesh(geometry,lambert({color:b.color}),b.items.length);b.items.forEach((m,i)=>mesh.setMatrixAt(i,m));mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere?.();mesh.frustumCulled=false;b.mesh=mesh;scene.add(mesh);
  }
  if(activeMapId==='serra'){
   for(const scan of BattleAssets.scans){if(scan.rebuiltOffice){house(scan.x,scan.z,0,scan);addBattleLocationLabel(scene,'Escritório',scan.x,scan.z);continue;}const copy=scan.root.clone(true);copy.userData.sceneryCenter={x:scan.x,z:scan.z};copy.traverse(o=>{if(o.isMesh){o.userData.sharedBattleGeometry=true;o.userData.sharedBattleMaterial=true;}});scene.add(copy);addBattleLocationLabel(scene,scan.id,scan.x,scan.z);lootSpots.push({x:scan.x+scan.width/2+4,z:scan.z});}
@@ -188,3 +186,56 @@ function buildArenaWorld(scene){
  }
  return {colliders,harvestables,chestSpots,lootSpots,houses,roads,details};
 }
+
+// Local, deterministic decoration: same positions for both clients, no network traffic.
+const BattleGroundCover=(()=>{
+ const step=7,range=9,grassLimit=320,shrubLimit=48;
+ function rand(x,z,k){let n=Math.imul(x+10007,374761393)^Math.imul(z+20011,668265263)^Math.imul(k+1,1274126177);n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967296;}
+ function allowed(x,z,colliders,r){
+  if(Math.abs(x)>HALF_WORLD-8||Math.abs(z)>HALF_WORLD-8||isInCity(x,z)||(activeMapId==='serra'&&x>0))return false;
+  if(activeMapId!=='classic'&&arenaRoadDistance(x,z)<8+r)return false;
+  if(activeMapId==='serra'&&BattleAssets.scans.some(s=>Math.abs(x-s.x)<s.width/2+3+r&&Math.abs(z-s.z)<s.depth/2+3+r))return false;
+  const y=terrainHeight(x,z);if(y<3||y>50||Math.abs(terrainHeight(x+r,z)-y)>.9||Math.abs(terrainHeight(x,z+r)-y)>.9)return false;
+  return !nearbyColliders(colliders,x,z,r).some(c=>!c.removed&&circleRectOverlapXZ(x,z,r,c));
+ }
+ function shrubGeometry(){
+  const positions=[],colors=[],col=new THREE.Color();
+  for(let i=0;i<160;i++){
+   const t=rand(i,2,0)*Math.PI*2,u=rand(i,2,1),v=rand(i,2,2),rad=Math.sqrt(u);
+   const x=Math.cos(t)*rad*.95,z=Math.sin(t)*rad*.76,y=.14+Math.sqrt(1-u)*(.45+v*.6),a=.12+rand(i,3,0)*.15,b=.08+rand(i,3,1)*.12,angle=rand(i,3,2)*Math.PI*2;
+   const dx=Math.cos(angle)*a,dz=Math.sin(angle)*a,ex=-Math.sin(angle)*b,ez=Math.cos(angle)*b;
+   const pts=[[x-dx,y-.03,z-dz],[x+ex,y+.05,z+ez],[x+dx,y+.12,z+dz],[x-ex,y+.04,z-ez]];
+   col.setHSL(.24+rand(i,4,0)*.08,.42+rand(i,4,1)*.22,.20+v*.17);
+   for(const k of [0,1,2,0,2,3]){positions.push(...pts[k]);colors.push(col.r,col.g,col.b);}
+  }
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();return g;
+ }
+ function create(scene){
+  const g={key:null,grass:[],shrubs:null,grassCap:0,spots:[],bushSpots:[]};
+  const root=BattleAssets.grassTemplate;
+  if(root){let tris=0;root.traverse(o=>{if(o.isMesh)tris+=(o.geometry.index?.count||o.geometry.attributes.position.count)/3;});g.grassCap=Math.max(1,Math.min(grassLimit,Math.floor(500000/Math.max(1,tris))));
+   root.traverse(o=>{if(!o.isMesh)return;const mesh=new THREE.InstancedMesh(o.geometry,o.material,g.grassCap);mesh.count=0;mesh.frustumCulled=false;mesh.userData.sharedBattleGeometry=true;mesh.userData.sharedBattleMaterial=true;mesh.name='fortzone-ground-grass';scene.add(mesh);g.grass.push({mesh,transform:o.matrixWorld.clone()});});
+  }
+  const bush=new THREE.InstancedMesh(shrubGeometry(),new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}),shrubLimit);bush.count=0;bush.frustumCulled=false;bush.name='fortzone-ground-shrubs';scene.add(bush);g.shrubs=bush;return g;
+ }
+ function update(g,pos,colliders,force=false){
+  if(!g||!pos)return;const cx=Math.floor(pos.x/step),cz=Math.floor(pos.z/step),key=cx+':'+cz;
+  if(!force&&g.key===key)return;g.key=key;
+  const candidates=[],bushes=[];
+  for(let i=cx-range;i<=cx+range;i++)for(let j=cz-range;j<=cz+range;j++){
+   const x=(i+.1+.8*rand(i,j,0))*step,z=(j+.1+.8*rand(i,j,1))*step;
+   if(Math.hypot(x-pos.x,z-pos.z)>range*step||!allowed(x,z,colliders,1.6))continue;
+   const y=terrainHeight(x,z),rotation=rand(i,j,2)*Math.PI*2,scale=.75+rand(i,j,3)*.65;
+   const d=(x-pos.x)**2+(z-pos.z)**2;
+   candidates.push({x,y,z,rotation,scale,d});
+   if(rand(i,j,4)<.16&&allowed(x,z,colliders,2.2))bushes.push({x,y,z,rotation,scale:1+rand(i,j,5)*.65,d});
+  }
+  candidates.sort((a,b)=>a.d-b.d);bushes.sort((a,b)=>a.d-b.d);
+  g.spots=candidates.slice(0,g.grassCap);g.bushSpots=bushes.slice(0,shrubLimit);
+  const matrix=new THREE.Matrix4(),q=new THREE.Quaternion(),axis=new THREE.Vector3(0,1,0),v=new THREE.Vector3(),s=new THREE.Vector3();
+  const pose=p=>matrix.compose(v.set(p.x,p.y+.015,p.z),q.setFromAxisAngle(axis,p.rotation),s.setScalar(p.scale));
+  for(const {mesh,transform}of g.grass){g.spots.forEach((p,i)=>mesh.setMatrixAt(i,pose(p).multiply(transform)));mesh.count=g.spots.length;mesh.instanceMatrix.needsUpdate=true;}
+  g.bushSpots.forEach((p,i)=>g.shrubs.setMatrixAt(i,pose(p)));g.shrubs.count=g.bushSpots.length;g.shrubs.instanceMatrix.needsUpdate=true;
+ }
+ return {create,update,allowed};
+})();

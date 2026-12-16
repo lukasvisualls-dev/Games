@@ -151,10 +151,10 @@ function makeGlider(colorHex,skin='original') {
  const cloth=new THREE.MeshLambertMaterial({color:id==='original'?colorHex:pal.canopy,side:THREE.DoubleSide});
  const stripe=new THREE.MeshLambertMaterial({color:pal.stripe,side:THREE.DoubleSide});
  const shape=(u,v)=>new THREE.Vector3(u*1.95,3.35+.42*(1-u*u)+.12*Math.sin(v*Math.PI), (v-.5)*1.65);
- const positions=[],indices=[];const geo=new THREE.BufferGeometry();
+ const positions=[],sections=[[],[]];const geo=new THREE.BufferGeometry();
  for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){const q=shape(i/cols*2-1,j/rows);positions.push(q.x,q.y,q.z);}
- for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){const a=j*(cols+1)+i,b=a+cols+1;const k=indices.length;indices.push(a,b,a+1,a+1,b,b+1);geo.addGroup(k,6,(i===0||i===cols-1||i===5||i===6)?1:0);}
- geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setIndex(indices);geo.computeVertexNormals();g.add(new THREE.Mesh(geo,[cloth,stripe]));
+ for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){const a=j*(cols+1)+i,b=a+cols+1;sections[(i===0||i===cols-1||i===5||i===6)?1:0].push(a,b,a+1,a+1,b,b+1);}
+ geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setIndex(sections.flat());geo.addGroup(0,sections[0].length,0);geo.addGroup(sections[0].length,sections[1].length,1);geo.computeVertexNormals();g.add(new THREE.Mesh(geo,[cloth,stripe]));
  const lineMat=new THREE.LineBasicMaterial({color:0x222a32}),line=[];
  for(const side of [-1,1])for(const u of [.35,.65,.95])for(const v of [0,1]){const a=shape(side*u,v),b=new THREE.Vector3(side*.25,1.75,.10);line.push(a.x,a.y,a.z,b.x,b.y,b.z);}
  const lines=new THREE.BufferGeometry();lines.setAttribute('position',new THREE.Float32BufferAttribute(line,3));g.add(new THREE.LineSegments(lines,lineMat));return g;

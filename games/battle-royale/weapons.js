@@ -152,6 +152,16 @@ function buildArmorMesh(item){
  else{const plate=new THREE.Mesh(new THREE.BoxGeometry(.48,.42,.24),mat);g.add(plate);for(const x of [-.16,.16]){const strap=new THREE.Mesh(new THREE.BoxGeometry(.09,.15,.22),mat);strap.position.set(x,.27,0);g.add(strap);}}
  return g;
 }
+// Single equipment renderer shared by gameplay and inventory.
+function attachCharacterEquipment(char,kind,level){
+ if(![1,2,3].includes(level))return null;
+ const socket=kind==='helmet'?char.helmetMount:kind==='vest'?char.vestMount:kind==='backpack'?char.packMount:null;
+ if(!socket)return null;
+ const mesh=kind==='backpack'?buildBackpackMesh(level):buildArmorMesh(makeArmor(kind,level));
+ mesh.scale.setScalar(kind==='helmet'?.64:kind==='vest'?1.03:.9);
+ if(kind==='backpack'&&mesh.userData.realisticAsset)mesh.rotation.y=Math.PI;
+ mesh.userData.equipmentKind=kind;mesh.userData.equipmentLevel=level;socket.add(mesh);return mesh;
+}
 function makeGrenade(id){return {kind:'grenade',id,name:['Smoke','Flashbang','Distração','Explosiva'][id],colorHex:[0x809c8a,0xd6c28b,0xc58e56,0x526846][id]};}
 function randomLootItem(luck = 0) {
   if(Math.random()<.22)return makeGrenade(Math.floor(Math.random()*4));

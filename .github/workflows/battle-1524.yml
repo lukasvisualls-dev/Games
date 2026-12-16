@@ -39,7 +39,7 @@ jobs:
                   assert target.is_relative_to(root) and not stat.S_ISLNK(i.external_attr>>16)
               assert sum(i.file_size for i in z.infolist())<2_000_000_000
               z.extractall(root)
-          names=["battle-results.js","game.js","friend-multiplayer.js","battle-events.js","index.html","style.css","player.js","menu.js","battle-lobby.js"]
+          names=["battle-results.js","game.js","friend-multiplayer.js","battle-events.js","index.html","style.css","player.js","menu.js","battle-lobby.js","battle-vehicles.js"]
           for name in names:
               shutil.copyfile(pathlib.Path('games/battle-royale')/name,root/name)
           assert hashlib.sha256((root/'fortzone-cover.webp').read_bytes()).hexdigest()=='b131fba42ae38b9816ca4e10f4378f5f79811bfda38b6b3e485f87ca7b53d2ce'
@@ -77,3 +77,5 @@ jobs:
           if-no-files-found: ignore
 
 # Validate custom solo rules and reward isolation.
+
+# Validate fuel bounds, station placement, dashboard and authoritative vehicle snapshot.

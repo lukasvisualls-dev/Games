@@ -254,7 +254,7 @@ try {
      check([...chests,...items].every(o=>Number.isFinite(o.baseY)&&Math.abs(o.group.position.y-o.baseY)<.001),'altura do loot '+id);
      console.log('LOOT '+id+': '+chests.length+' baús, '+items.length+' itens');
     }
-   }check(game.vehicles.length===CITIES.length*2,'dois veículos por cidade');
+   }check(game.vehicles.length===CITIES.length*2,'dois veículos por cidade');check(game.fuelStations.length===CITIES.length&&game.vehicles.every(v=>v.fuel===100),'fuel stations and full tanks');check(BattleVehicles.fuelAfter(50,100,0,false)===48&&BattleVehicles.fuelAfter(90,0,1,true)===100&&BattleVehicles.fuelAfter(1,100,0,false)===0,'fuel consumption and capped refill');const vehicleWire=BattleVehicles.state();check(vehicleWire.every(v=>v.length===9&&v[8]===100),'fuel wire');const invalid=vehicleWire.map(v=>[...v]);invalid[0][8]=101;check(!BattleVehicles.receiveState(invalid),'reject invalid fuel');
    check(game.nCoins.length===10,'dez moedas');
    check(game.vehicles.every(v=>[v.width,v.height,v.length,v.group.position.y].every(Number.isFinite)&&game.worldColliders.includes(v.collider)),'veículos físicos');
    check(game.vehicles.every((v,i)=>i%2===0||v.id!==game.vehicles[i-1].id),'modelos distintos por cidade');

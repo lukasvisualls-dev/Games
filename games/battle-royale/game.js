@@ -1180,6 +1180,8 @@ function updateHUD() {
 
   }
 
+  const vehicle=p.phase==='playing'&&p.alive?BattleVehicles.current(p):null,driverPanel=document.getElementById('driverPanel');driverPanel.hidden=!vehicle||invOpen||bigMapOpen||game.matchEnded||game.victory;
+  if(!driverPanel.hidden){document.getElementById('driverName').textContent=vehicle.name;document.getElementById('driverSpeed').textContent=Math.round(Math.abs(vehicle.speed)*3.6);document.getElementById('driverFuelText').textContent=Math.ceil(vehicle.fuel)+'%';document.getElementById('driverFuelBar').value=vehicle.fuel;document.getElementById('driverStatus').textContent=BattleVehicles.fuelStation(vehicle)?'Posto · pare para abastecer':vehicle.fuel<=0?'Sem combustível':' ' ;}
   const vehiclePrompt=p.phase==='playing'&&p.alive?BattleVehicles.prompt(p):null;
   if(vehiclePrompt){el.interactPrompt.classList.remove('hidden');el.interactPrompt.textContent=vehiclePrompt.replace(/\[E\]/g,'['+keyName(binds.interact)+']');}
   else if (game.interactTarget && p.phase === 'playing') {

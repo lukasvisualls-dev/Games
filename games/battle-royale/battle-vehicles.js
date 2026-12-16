@@ -112,10 +112,10 @@ const BattleVehicles=(()=>{
   const t=templates.get(id);if(!t)throw Error('Veículo não carregado: '+id);
   const group=new THREE.Group(),model=t.model.clone(true);group.add(model);model.updateMatrixWorld(true);
   const wheels=[];model.traverse(node=>{if(!/^wheel/i.test(node.name)||/wheel-back$/.test(node.name))return;const b=new THREE.Box3().setFromObject(node),s=b.getSize(new THREE.Vector3());wheels.push({node,rest:node.quaternion.clone(),front:/front/i.test(node.name),radius:Math.max(.15,Math.max(s.y,s.z)/2),spin:0});});
-  const collider={vehicleId:index};return {...t,id,index,city,group,model,wheels,collider,yaw:0,speed:0,steer:0,driver:null,passenger:null};
+  const collider={vehicleId:index};return {...t,id,index,city,group,model,wheels,collider,yaw:0,speed:0,steer:0,fuel:100,driver:null,passenger:null};
  }
  function spawnAll(gameRef){
-  const vehicles=[],used=new Set();
+  const vehicles=[],used=new Set();gameRef.fuelStations=[];
   for(const [cityIndex,city]of CITIES.entries()){
    const pair=[];
    for(let j=0;j<2;j++){
@@ -132,6 +132,7 @@ const BattleVehicles=(()=>{
      }
     }
     if(!found)throw Error('Sem vaga segura para veículo na cidade '+cityIndex);
+    if(j===0){const p=v.group.position,station={x:p.x,z:p.z,y:p.y};gameRef.fuelStations.push(station);const sign=addBattleLocationLabel(gameRef.scene,'Abastecimento',p.x,p.z,5);sign.name='battle-fuel-station';sign.scale.set(10,1.875,1);}
     v.harvest={kind:'car',aabb:v.collider,collider:v.collider,meshes:[v.group],hp:250,material:'metal',yield:10,cy:v.group.position.y+v.height*.5,onDestroy(){if(v.driver)leave(v.driver,true);if(v.passenger)leave(v.passenger,true);v.destroyed=true;v.speed=0;v.group.visible=false;}};gameRef.harvestables.push(v.harvest);
    }
   }
@@ -212,6 +213,8 @@ const BattleVehicles=(()=>{
   if(!p.friendRemote&&game.player===p){game.camPitch=clamp(game.camPitch,-.65,.65);}
   return true;
  }
+ function fuelStation(v){return (game.fuelStations||[]).some(s=>Math.hypot(v.group.position.x-s.x,v.group.position.z-s.z)<8&&Math.abs(v.group.position.y-s.y)<3);}
+ function fuelAfter(value,distance,dt,refill){return Math.max(0,Math.min(100,value-Math.abs(distance)*.02+(refill?Math.max(0,dt)*25:0)));}
  function drive(p,dt,predictionOnly=false){
   const v=current(p);if(!v)return false;
   if(predictionOnly){sync(p,v);return true;}
@@ -219,7 +222,7 @@ const BattleVehicles=(()=>{
   const throttle=(input.keys.KeyW?1:0)-(input.keys.KeyS?1:0),steer=(input.keys.KeyA?1:0)-(input.keys.KeyD?1:0),brake=!!input.keys.Space||invOpen;
   const max=v.heavy?21:32,accel=v.heavy?7:12;
   if(brake)v.speed*=Math.exp(-dt*8);
-  else if(throttle)v.speed=Math.max(-max*.34,Math.min(max,v.speed+throttle*accel*dt));
+  else if(throttle&&v.fuel>0)v.speed=Math.max(-max*.34,Math.min(max,v.speed+throttle*accel*dt));
   else v.speed*=Math.exp(-dt*1.6);
   if(Math.abs(v.speed)<.08)v.speed=0;
   const turn=steer*Math.min(1,Math.abs(v.speed)/4)*1.2*dt*Math.sign(v.speed||1),yaw=v.yaw+turn,dist=v.speed*dt;
@@ -230,6 +233,7 @@ const BattleVehicles=(()=>{
    if(!fit||!footprint(v,x,z,yaw,fit.y,game.frameColliders,fit)){v.speed=0;break;}
    setPose(v,x,z,yaw,fit,dist/n,steer);moved+=dist/n;
   }
+  v.fuel=fuelAfter(v.fuel,moved,dt,!throttle&&Math.abs(v.speed)<.25&&fuelStation(v));
   if(moved!==0&&!p.friendRemote)game.camYaw+=turn;
   sync(p,v);if(v.passenger)sync(v.passenger,v);
   input.jumpQueued=input.pickaxeQueued=false;input.buildQueued=null;input.slotQueued=-1;
@@ -237,10 +241,10 @@ const BattleVehicles=(()=>{
  }
  function interact(p){const v=current(p);if(v)return leave(p);const n=nearby(p);return n?enter(p,n):false;}
  function prompt(p){const v=current(p);if(v)return Math.abs(v.speed)>2.5?'Reduza a velocidade para sair':'[E] Sair de '+v.name+' · '+Math.round(Math.abs(v.speed)*3.6)+' km/h';const n=nearby(p);return n?'[E] '+(n.driver?'Entrar como passageiro: ':'Dirigir: ')+n.name:null;}
- function state(){return (game.vehicles||[]).map(v=>[v.group.position.x,v.group.position.y,v.group.position.z,v.yaw,v.speed,v.steer,v.model.rotation.x,v.model.rotation.z]);}
+ function state(){return (game.vehicles||[]).map(v=>[v.group.position.x,v.group.position.y,v.group.position.z,v.yaw,v.speed,v.steer,v.model.rotation.x,v.model.rotation.z,v.fuel]);}
  function receiveState(values){
-  if(!Array.isArray(values)||values.length!==game.vehicles.length||!values.every(v=>Array.isArray(v)&&v.length===8&&v.every(Number.isFinite)&&Math.abs(v[0])<HALF_WORLD+10&&Math.abs(v[2])<HALF_WORLD+10&&Math.abs(v[1])<1000&&Math.abs(v[3])<1e7&&Math.abs(v[4])<100&&Math.abs(v[5])<=1&&Math.abs(v[6])<1.6&&Math.abs(v[7])<1.6))return false;
-  values.forEach((a,i)=>{const v=game.vehicles[i],d=Math.hypot(a[0]-v.group.position.x,a[2]-v.group.position.z)*Math.sign(a[4]);v.speed=a[4];setPose(v,a[0],a[2],a[3],{y:a[1],pitch:a[6],roll:a[7]},d,a[5]);v.driver=v.passenger=null;});return true;
+  if(!Array.isArray(values)||values.length!==game.vehicles.length||!values.every(v=>Array.isArray(v)&&v.length===9&&v.every(Number.isFinite)&&v[8]>=0&&v[8]<=100&&Math.abs(v[0])<HALF_WORLD+10&&Math.abs(v[2])<HALF_WORLD+10&&Math.abs(v[1])<1000&&Math.abs(v[3])<1e7&&Math.abs(v[4])<100&&Math.abs(v[5])<=1&&Math.abs(v[6])<1.6&&Math.abs(v[7])<1.6))return false;
+  values.forEach((a,i)=>{const v=game.vehicles[i],d=Math.hypot(a[0]-v.group.position.x,a[2]-v.group.position.z)*Math.sign(a[4]);v.speed=a[4];v.fuel=a[8];setPose(v,a[0],a[2],a[3],{y:a[1],pitch:a[6],roll:a[7]},d,a[5]);v.driver=v.passenger=null;});return true;
  }
  function assign(p,id,seat){
   const v=Number.isInteger(id)&&id>=0&&game.vehicles[id];
@@ -252,5 +256,5 @@ const BattleVehicles=(()=>{
  function clearPaint(changes){for(const {o,old,shared} of changes){for(const m of Array.isArray(o.material)?o.material:[o.material])m.dispose();o.material=old;o.userData.sharedBattleMaterial=shared;}}
  function updatePaint(players){if(paintGame!==game){activePaint.clear();paintGame=game;}const wanted=new Map();for(const p of players){const v=p?.alive&&p.vehicleSeat===0?current(p):null,id=battleCosmeticId(p?.cosmetics?.vehicleSkin);if(v&&id!=='original')wanted.set(v,id);}for(const [v,entry] of activePaint)if(wanted.get(v)!==entry.id){clearPaint(entry.changes);activePaint.delete(v);}for(const [v,id] of wanted)if(!activePaint.has(v))activePaint.set(v,{id,changes:paintModel(v.model,id)});}
  async function previewVehicle(id,skin){await preload();const t=templates.get(id)||templates.get('sedan'),model=t.model.clone(true);paintModel(model,skin);return model;}
- return {roster,preload,paintModel,clearPaint,updatePaint,previewVehicle,spawnAll,current,nearby,drive,interact,prompt,leave,exitPoint,sync,state,receiveState,assign,fitTerrain,groundFit,footprint};
+ return {fuelStation,fuelAfter,roster,preload,paintModel,clearPaint,updatePaint,previewVehicle,spawnAll,current,nearby,drive,interact,prompt,leave,exitPoint,sync,state,receiveState,assign,fitTerrain,groundFit,footprint};
 })();

@@ -1019,8 +1019,8 @@ function renderInventory(){
     const rarity=document.createElement('small');rarity.className='invWeaponRarity';rarity.textContent=it.rarity.name;rarity.style.color=it.color;identity.append(rarity);
     const ammo=createWeaponAmmo();syncWeaponAmmo(ammo,it);cell.append(identity,ammo);
     const sockets=document.createElement('div');sockets.className='invAttachmentSlots';
-    for(const [bit,name,symbol] of [[1,'Mira','⊕'],[2,'Carregador','▥'],[4,'Empunhadura','┴']]){
-      const socket=document.createElement('span');socket.className='invAttachmentSlot';socket.dataset.filled=String(!!(it.attachments&bit));socket.title=name+(it.attachments&bit?' · instalado':' · vazio');socket.textContent=symbol;socket.setAttribute('aria-label',socket.title);
+    for(const [bit,name] of [[1,'Mira'],[2,'Carregador'],[4,'Empunhadura']]){
+      const socket=document.createElement('span');socket.className='invAttachmentSlot';socket.dataset.filled=String(!!(it.attachments&bit));socket.title=name+(it.attachments&bit?' · instalado':' · vazio');socket.innerHTML='<svg viewBox="0 0 48 48" aria-hidden="true" fill="currentColor" fill-opacity=".18" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">'+({1:'<path d="M5 17h10l4 5h10l5-7h8v20h-8l-5-7H19l-4 5H5z"/><ellipse cx="6" cy="25" rx="3" ry="8"/><path d="M20 28v9h12v-9M19 17v-4h9v7"/>',2:'<path d="M13 6h20v6H13zM15 12h16c-2 13 1 21 9 28l-13 5C17 35 13 25 15 12z"/><path d="M20 14c-1 12 3 21 10 28M25 14c-1 11 3 19 10 26"/>',4:'<path d="M9 7h30v9H9zM17 16h14v24q0 5-7 5t-7-5z"/><path d="M18 22h12M18 28h12M18 34h12M18 40h12"/>'}[bit])+'</svg>';socket.setAttribute('aria-label',socket.title);
       const id={1:'optic',2:'magazine',4:'grip'}[bit];
       if(it.attachments&bit){
         socket.draggable=true;socket.tabIndex=0;socket.setAttribute('role','button');

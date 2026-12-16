@@ -217,18 +217,8 @@ try {
   const result=await page.evaluate(map=>{
    const check=(condition,label)=>{if(!condition)throw Error(map+': '+label)};
    startMatch({mapId:map,characterId:'soldier-male'});
-   const cover=game.groundCover;if(!cover||cover.grass.length!==1||cover.grassCap<1)throw Error('procedural grass missing '+map);
-   const grassGeometry=cover.grass[0].mesh.geometry;grassGeometry.computeBoundingBox();
-   const grassBox=grassGeometry.boundingBox,grassVertices=grassGeometry.attributes.position;
-   if(grassBox.min.y<0||grassBox.max.y>.45||grassVertices.count!==126||grassGeometry.index)throw Error('grass contains unexpected geometry '+map);
-   for(let i=0;i<grassVertices.count;i+=3){if(grassVertices.getY(i)!==0||grassVertices.getY(i+1)!==0||grassVertices.getY(i+2)<=0)throw Error('grass contains non-blade geometry '+map);}
-   let found=false;
-   for(let x=-HALF_WORLD*.72;x<HALF_WORLD*.72&&!found;x+=WORLD_SIZE/8)for(let z=-HALF_WORLD*.72;z<HALF_WORLD*.72&&!found;z+=WORLD_SIZE/8){
-    BattleGroundCover.update(cover,{x,z},game.worldColliders,true);
-    if(cover.spots.length>0&&cover.bushSpots.length>0){found=true;const before=JSON.stringify(cover.spots);BattleGroundCover.update(cover,{x,z},game.worldColliders,true);if(before!==JSON.stringify(cover.spots))throw Error('cover not deterministic');
-    if(!cover.spots.every(p=>BattleGroundCover.allowed(p.x,p.z,game.worldColliders,1.6))||!cover.bushSpots.every(p=>BattleGroundCover.allowed(p.x,p.z,game.worldColliders,2.2))||cover.shrubs.count>48||cover.grass.some(o=>o.mesh.count>cover.grassCap))throw Error('invalid cover '+map);}
-   }
-   if(!found)throw Error('no grass and bushes in green terrain '+map);
+   check(typeof BattleGroundCover==='undefined'&&!game.groundCover,'dynamic vegetation removed');
+   check(!game.scene.children.some(o=>/^fortzone-ground-(grass|shrubs)$/.test(o.name)),'no unwanted vegetation instances');
    const p=game.player;check(game.mapId===map,'mapa');const labels=game.scene.children.filter(o=>o.name==='battle-location-label');check(labels.length>=CITIES.length,'all settlements labeled');for(const label of labels){const cv=label.material.map.image,ctx=cv.getContext('2d'),pixels=ctx.getImageData(0,0,cv.width,cv.height).data;check(label.material.transparent&&label.material.depthWrite===false&&pixels[3]===0&&pixels[(cv.width-1)*4+3]===0&&pixels[(cv.width*(cv.height-1))*4+3]===0&&pixels.some((v,i)=>i%4===3&&v>0),'text-only transparent location '+label.userData.locationName);}
    if(map==='serra'){
     const office=game.world.houses.find(h=>h.source==='office');check(office,'rebuilt office present');

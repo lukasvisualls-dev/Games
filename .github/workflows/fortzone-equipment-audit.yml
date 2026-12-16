@@ -1,0 +1,19 @@
+name: FORTZONE - auditoria de equipamentos (sem publicação)
+on:
+  push:
+    branches: [fortzone-1.5.24]
+    paths: ['.github/workflows/fortzone-equipment-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/audit-fortzone-equipment.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: equipment-metadata-audit
+          path: equipment-audit.json

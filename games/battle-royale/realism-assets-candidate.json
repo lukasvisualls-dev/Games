@@ -33,27 +33,45 @@
   "pendingManual": [
     {
       "type": "helmet",
-      "source": "https://sketchfab.com/3d-models/pbr-tactical-helmet-ad5de2de22af429cbcaf2a96e3520b80"
+      "source": "https://sketchfab.com/3d-models/pbr-tactical-helmet-ad5de2de22af429cbcaf2a96e3520b80",
+      "id": "helmet-pbr",
+      "uid": "ad5de2de22af429cbcaf2a96e3520b80",
+      "status": "awaiting-license-and-authorized-file"
     },
     {
       "type": "helmet",
-      "source": "https://sketchfab.com/3d-models/tactical-helmet-06175b71f7254e409598bce7469b006b"
+      "source": "https://sketchfab.com/3d-models/tactical-helmet-06175b71f7254e409598bce7469b006b",
+      "id": "helmet-hd",
+      "uid": "06175b71f7254e409598bce7469b006b",
+      "status": "awaiting-license-and-authorized-file"
     },
     {
       "type": "vest",
-      "source": "https://sketchfab.com/3d-models/modern-tactical-vest-plate-carrier-abe8e567ae72431384ee7535845b6f45"
+      "source": "https://sketchfab.com/3d-models/modern-tactical-vest-plate-carrier-abe8e567ae72431384ee7535845b6f45",
+      "id": "vest-modern",
+      "uid": "abe8e567ae72431384ee7535845b6f45",
+      "status": "awaiting-license-and-authorized-file"
     },
     {
       "type": "vest",
-      "source": "https://sketchfab.com/3d-models/tactical-plate-carrier-vest-game-ready-3b51e6329dbb4b0aa14e43f12eb6c42a"
+      "source": "https://sketchfab.com/3d-models/tactical-plate-carrier-vest-game-ready-3b51e6329dbb4b0aa14e43f12eb6c42a",
+      "id": "vest-game-ready",
+      "uid": "3b51e6329dbb4b0aa14e43f12eb6c42a",
+      "status": "awaiting-license-and-authorized-file"
     },
     {
       "type": "backpack-2",
-      "source": "https://sketchfab.com/3d-models/low-poly-game-ready-military-tactical-backpack-95a4fc7300584384b56ce3add58dbc9f"
+      "source": "https://sketchfab.com/3d-models/low-poly-game-ready-military-tactical-backpack-95a4fc7300584384b56ce3add58dbc9f",
+      "id": "backpack-2",
+      "uid": "95a4fc7300584384b56ce3add58dbc9f",
+      "status": "awaiting-license-and-authorized-file"
     },
     {
       "type": "backpack-3",
-      "source": "https://sketchfab.com/3d-models/tactical-military-survival-backpack-3d-model-92061a6382ea47269193e133a4950492"
+      "source": "https://sketchfab.com/3d-models/tactical-military-survival-backpack-3d-model-92061a6382ea47269193e133a4950492",
+      "id": "backpack-3",
+      "uid": "92061a6382ea47269193e133a4950492",
+      "status": "awaiting-license-and-authorized-file"
     }
   ]
 }

@@ -523,8 +523,8 @@ try {
  const aimVisual=await page.evaluate(()=>{const scene=new THREE.Scene(),guide=BattleEvents.makeAimGuide(scene),points=Array.from({length:25},(_,i)=>new THREE.Vector3(i*.1,Math.sin(i/24*Math.PI),i*.15));BattleEvents.drawAimGuide(guide,points);const matrix=new THREE.Matrix4();guide.tube.getMatrixAt(12,matrix);const result={visible:guide.root.visible,segments:guide.tube.count,color:guide.tube.material.color.getHex(),ring:guide.marker.children.some(o=>o.geometry.type==='RingGeometry'),endpoint:guide.marker.position.distanceTo(points[24]),finite:matrix.elements.every(Number.isFinite)};disposeScene(scene);return result;});
  assert(aimVisual.visible&&aimVisual.segments===24&&aimVisual.color===0xff303d&&aimVisual.ring&&aimVisual.endpoint<.04&&aimVisual.finite,'red 3D visual guide and ground ring');
  console.log('PASS: red throwable guide and ground ring');
- const perf=await page.evaluate(()=>{const original=document.getElementById('battleResolution'),saved=original.value;original.value='0.75';original.dispatchEvent(new Event('change'));const pixelRatio=renderer.getPixelRatio();original.value=saved;original.dispatchEvent(new Event('change'));const toggle=document.getElementById('battlePerformanceToggle');toggle.checked=true;toggle.dispatchEvent(new Event('change'));BattlePerformance.sample(performance.now()+2000,16.667,true);const visible=!document.getElementById('battlePerformance').hidden;toggle.checked=false;toggle.dispatchEvent(new Event('change'));return {pixelRatio,visible,summary:BattlePerformance.summary(Array(60).fill(1000/60)),invalid:BattlePerformance.summary([0,NaN,Infinity]),restored:renderer.getPixelRatio()===BattlePerformance.ratio(saved,devicePixelRatio)};});
- assert(perf.pixelRatio===.75&&perf.visible&&perf.summary.fps===60&&perf.summary.meanMs===16.7&&perf.invalid===null&&perf.restored,'FPS monitor and render-scale setting');
+ const perf=await page.evaluate(()=>{const original=document.getElementById('battleResolution'),saved=original.value;original.value='0.75';original.dispatchEvent(new Event('change'));const pixelRatio=renderer.getPixelRatio();original.value=saved;original.dispatchEvent(new Event('change'));const toggle=document.getElementById('battlePerformanceToggle');toggle.checked=true;toggle.dispatchEvent(new Event('change'));BattlePerformance.sample(performance.now()+2000,16.667,true);const meter=document.getElementById('battlePerformance'),visible=!meter.hidden;const compact=/^\d+ FPS · \d+(?:\.\d+)? ms$/.test(meter.textContent),translucent=getComputedStyle(meter).backgroundColor==='rgba(5, 15, 23, 0.2)';toggle.checked=false;toggle.dispatchEvent(new Event('change'));return {pixelRatio,visible,compact,translucent,summary:BattlePerformance.summary(Array(60).fill(1000/60)),invalid:BattlePerformance.summary([0,NaN,Infinity]),restored:renderer.getPixelRatio()===BattlePerformance.ratio(saved,devicePixelRatio)};});
+ assert(perf.pixelRatio===.75&&perf.visible&&perf.compact&&perf.translucent&&perf.summary.fps===60&&perf.summary.meanMs===16.7&&perf.invalid===null&&perf.restored,'FPS monitor and render-scale setting');
  console.log('PASS: performance diagnostics and render scale',perf);
  const viewMotion=await page.evaluate(()=>{const state={ads:0,raise:0};const samples=[];for(let i=0;i<90;i++)samples.push(battleViewPose(state,{dt:1/60,aim:true}));const aimed=samples.at(-1);const reload=battleViewPose(state,{dt:1/60,aim:true,reload:.65});let normal;for(let i=0;i<90;i++)normal=battleViewPose(state,{dt:1/60,aim:false});return {first:samples[0].x,aimed,reload,normal};});
  assert(viewMotion.first<0&&viewMotion.first>-.26&&Math.abs(viewMotion.aimed.x+.26)<.001,'smooth ADS');assert(viewMotion.reload.y<viewMotion.aimed.y-.1&&Math.abs(viewMotion.normal.x)<.001,'reload visual and ADS recovery');
@@ -557,11 +557,20 @@ try {
    if(p.char.gunMount.children[0]?.userData.importedWeapon!==id.slice(9))throw Error('held imported '+id);
    w.ammo=0;w.reload=.001;input.mouseDown=false;p.update(.016);
    if(w.ammo!==magazineSize(w))throw Error('reload '+id);
+   // Exercise the actual player firing path, not just the item definition.
+   const beforeAmmo=w.ammo,beforeProjectiles=game.projectiles.length,oldCooldown=p.fireCooldown,oldMouse=input.mouseDown;
+   const oldInv=invOpen,oldHealing=p.healing;
+   try{
+    invOpen=false;p.healing=null;p.fireCooldown=0;input.mouseDown=true;
+    p.update(.016);
+    if(w.ammo!==beforeAmmo-1||game.projectiles.length<=beforeProjectiles||!game.projectiles.slice(beforeProjectiles).some(q=>q.weaponId===id))throw Error('fire '+id);
+   }finally{input.mouseDown=oldMouse;invOpen=oldInv;p.healing=oldHealing;p.fireCooldown=oldCooldown;}
+
    if(!p.inventoryAction({kind:'drop',from:0})||!game.pickups.some(pk=>pk.item.typeId===id))throw Error('drop '+id);
   }
   p.slots=old;p.activeSlot=active;p.phase=phase;p.refreshHeld();return ids.length;
  });
- assert.equal(importedUse,12,'all imported weapons collectible, held, reloadable and droppable');
+ assert.equal(importedUse,12,'all imported weapons collectible, held, fired, reloadable and droppable');
  const thirdMotion=await page.evaluate(()=>{
   const p=new Player(game.scene,0,0,0,'soldier-male');p.slots[0]=makeWeapon('fuzil',RARITIES[0]);p.activeSlot=0;p.refreshHeld();
   const mesh=p.char.gunMount.children[0],base=mesh.quaternion.clone(),pos=mesh.position.clone();

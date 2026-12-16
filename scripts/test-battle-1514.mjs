@@ -539,11 +539,11 @@ try {
   check(e.effects.length===3&&p.events.grenades===3,'three special effects');BattleEvents.render(0);
   const snap=JSON.parse(JSON.stringify(BattleEvents.wire())),copy={};check(BattleEvents.receive(snap)&&BattleEvents.readPlayer(copy,BattleEvents.wirePlayer(p))&&copy.events.grenades===3,'wire state');
   e.time=0;BattleEvents.render(0);const light=e.sun.intensity;e.time=240;BattleEvents.render(0);check(e.sun.intensity<light,'day-night');
-  BattleEvents.hud();check(document.getElementById('eventCompass').textContent.includes('°'),'compass');
+  BattleEvents.hud();check(!!document.getElementById('eventCompassScale')&&!document.getElementById('eventCompassReadout'),'compass without coordinate readout');
   const compassRoot=document.getElementById('eventCompass'),compassCanvas=document.getElementById('eventCompassScale'),originalCamera=camera.quaternion.clone();
   const look=(x,z)=>{camera.lookAt(camera.position.clone().add(new THREE.Vector3(x,0,z)));BattleEvents.hud();};
-  look(0,-1);check(compassRoot.dataset.heading==='0'&&compassRoot.textContent.includes('N 000°'),'north aligns with map');
-  look(1,0);check(compassRoot.dataset.heading==='90'&&compassRoot.textContent.includes('L 090°'),'east aligns with map');
+  look(0,-1);check(compassRoot.dataset.heading==='0','north aligns with map');
+  look(1,0);check(compassRoot.dataset.heading==='90','east aligns with map');
   look(-1,0);check(compassRoot.dataset.heading==='270','west');
   look(-.001,-1);check(compassRoot.dataset.heading==='0','wrap at 360');
   look(0,-1);BattleEvents.action(p,{kind:'ping',type:'inimigo',x:p.pos.x,z:p.pos.z-20});BattleEvents.hud();
@@ -577,7 +577,7 @@ try {
   check(readAmmo(0)==='16/45'&&readAmmo(1)==='3/5'&&slots[0].querySelector('.slotAmmo')===stable,'live ammo updates without rebuilding');
   check(slots.every(s=>s.querySelector('.slotReload kbd').textContent==='R'),'reload hint both cards');
   check(!document.getElementById('eventInfo').textContent.includes('16/45'),'no ammo duplicated at top');
-  check(document.getElementById('eventCompass').textContent.includes('°'),'compass preserved');
+  check(!!document.getElementById('eventCompassScale')&&!document.getElementById('eventCompassReadout'),'compass preserved');
   trainee.activeSlot=1;updateHUD();check(slots[1].classList.contains('active')&&!slots[0].classList.contains('active'),'selection highlight');
   trainee.activeSlot=0;updateHUD();
   const oldGame=game;w.ammo=1;w.reload=0;

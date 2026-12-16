@@ -156,9 +156,7 @@ const BattleEvents=(()=>{
   const heading=horizontal>.00001?wrapHeading(Math.atan2(compassVector.x,-compassVector.z)*180/Math.PI):(e.compassHeading??wrapHeading(180-game.camYaw*180/Math.PI));
   e.compassHeading=heading;
   const origin=p.phase==='bus'?game.bus.group.position:e.spectator&&e.target?.alive?e.target.pos:p.pos;
-  const rounded=Math.round(heading)%360,dir=compassDirs[Math.round(heading/45)%8];
-  const detail=dir+' '+String(rounded).padStart(3,'0')+'° · X '+Math.round(origin.x)+' / Z '+Math.round(origin.z);
-  if(ui('eventCompassReadout').textContent!==detail)ui('eventCompassReadout').textContent=detail;
+  const rounded=Math.round(heading)%360;
   root.dataset.heading=String(rounded);
   const width=Math.max(1,Math.round(cv.clientWidth||360)),height=48,dpr=Math.min(2,window.devicePixelRatio||1);
   if(cv.width!==Math.round(width*dpr)||cv.height!==Math.round(height*dpr)){cv.width=Math.round(width*dpr);cv.height=Math.round(height*dpr);}

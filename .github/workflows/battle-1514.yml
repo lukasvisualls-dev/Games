@@ -102,7 +102,7 @@ jobs:
           set -euo pipefail
           repo="$GITHUB_REPOSITORY"
           test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "fortzone-1.5.13"
-          gh release create fortzone-1.5.14 --repo "$repo" --target "$GITHUB_SHA" --draft --title "FORTZONE 1.5.14" --notes "FORTZONE: fumaça vermelha animada nos suprimentos após o pouso até a coleta, tutorial do botão central do mouse no canto inferior direito. Mantém a bússola acima do aviso da zona e os contratos à esquerda. Somente atualização do jogo." catalog-out/battle-royale.zip catalog-out/catalog-v3.json catalog-out/catalog-v2.json catalog-out/catalog.json
+          gh release create fortzone-1.5.14 --repo "$repo" --target "$GITHUB_SHA" --draft --title "FORTZONE 1.5.14" --notes "FORTZONE: fumaça vermelha animada nos suprimentos após o pouso até a coleta, tutorial do botão central do mouse no canto inferior direito. Mantém a bússola sem a linha redundante de coordenadas, acima do aviso da zona, e os contratos à esquerda. Somente atualização do jogo." catalog-out/battle-royale.zip catalog-out/catalog-v3.json catalog-out/catalog-v2.json catalog-out/catalog.json
           id=$(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[] | select(.tag_name=="fortzone-1.5.14" and .draft) | .id')
           test -n "$id"
           gh api "repos/$repo/releases/$id" > uploaded.json
@@ -122,4 +122,5 @@ jobs:
           gh api --method PUT "repos/$repo/contents/catalog-v3.json" -f branch=main -f sha="$sha" -f message="Sync official FORTZONE 1.5.14 catalog for all users" -f content="$(base64 -w0 catalog-out/catalog-v3.json)" --jq .commit.sha
 
 # Publication is gated by all regression and rival tests.
+# Remove redundant numeric coordinate readout; keep compass and marker validation.
 # Re-run with an explicit post-damage snapshot boundary; all assertions retained.

@@ -138,7 +138,7 @@ document.addEventListener('pointerlockerror',syncGameMouse);
 let scopeHeld=false,scopeItem=null;
 function sniperEligible(p=game?.player){return !!(p?.alive&&p.phase==='playing'&&weaponClass(p.weapon)==='sniper'&&!game.victory&&!invOpen&&(p.friendRemote||!bigMapOpen)&&!BattleVehicles.current(p));}
 function sniperAiming(){const p=game?.player;return sniperEligible(p)&&(p.friendRemote?!!input.remoteScope:scopeHeld&&p.weapon===scopeItem);}
-function standardAimEligible(p=game?.player){return !!(p?.alive&&p.phase==='playing'&&['fuzil','lmg','pistola'].includes(weaponClass(p.weapon))&&!game.victory&&!invOpen&&(p.friendRemote||!bigMapOpen)&&!BattleVehicles.current(p));}
+function standardAimEligible(p=game?.player){return !!(p?.alive&&p.phase==='playing'&&p.weapon?.kind==='weapon'&&weaponClass(p.weapon)!=='sniper'&&!game.victory&&!invOpen&&(p.friendRemote||!bigMapOpen)&&!BattleVehicles.current(p));}
 function standardAiming(){const p=game?.player;return standardAimEligible(p)&&(p.friendRemote?!!input.remoteScope:scopeHeld&&p.weapon===scopeItem);}
 function releaseSniper(){scopeHeld=false;scopeItem=null;}
 function renderSniper(dt){if((!sniperEligible()&&!standardAimEligible())||game.player.weapon!==scopeItem)releaseSniper();const active=sniperAiming();const fov=active?27:standardAiming()?(weaponClass(game.player.weapon)==='pistola'?60:49):75;if(camera.fov!==fov){camera.fov+=(fov-camera.fov)*(1-Math.exp(-dt*22));if(Math.abs(fov-camera.fov)<.05)camera.fov=fov;camera.updateProjectionMatrix();}document.getElementById('sniperScope').classList.toggle('hidden',!active);document.getElementById('hud').classList.toggle('sniperAiming',active);}
@@ -1027,17 +1027,18 @@ function battleViewPose(state,opt={}){
 function updateFirstPersonView(dt=.016){
  const p=game.player,visible=p.alive&&p.phase==='playing'&&(p.firstPerson||standardAiming())&&!sniperAiming()&&!BattleVehicles.current(p);
  if(!visible){if(game.fpView)game.fpView.group.visible=false;return;}
- const it=BattleEvents.heldItem(p)||p.item,key=it?it.kind+':'+it.name+':'+(it.rarity?.idx??'')+':'+(p.cosmetics?.weaponSkin||'original'):'pickaxe';
+ const it=BattleEvents.heldItem(p)||p.item,key=it?it.kind+':'+(it.typeId||it.id||it.name)+':'+(it.attachments||0)+':'+(it.rarity?.idx??'')+':'+(p.cosmetics?.weaponSkin||'original'):'pickaxe';
  if(!game.fpView||game.fpView.key!==key){
   if(game.fpView){game.scene.remove(game.fpView.group);disposeScene(game.fpView.group);}
   const group=new THREE.Group(),held=it?(it.kind==='weapon'?buildGunMesh(it,p.cosmetics?.weaponSkin):buildItemMesh(it)):buildPickaxeMesh();
   held.rotation.y=Math.PI;held.scale.setScalar(.65);held.position.set(.26,-.29,-.58);group.add(held);
-  const cloth=new THREE.MeshLambertMaterial({color:0x415141}),glove=new THREE.MeshLambertMaterial({color:0x242e29});
-  for(const side of [-1,1]){
-   const arm=new THREE.Mesh(new THREE.CapsuleGeometry(.077,.24,3,6),cloth);arm.rotation.x=-1.03;arm.position.set(.26+side*.085,-.38,-.42);group.add(arm);
-   const hand=new THREE.Mesh(new THREE.BoxGeometry(.12,.12,.13),glove);hand.position.set(.26+side*.085,-.29,-.57);group.add(hand);
-  }
-  group.traverse(o=>{if(o.isMesh){o.renderOrder=1000;for(const m of Array.isArray(o.material)?o.material:[o.material]){m.depthTest=false;m.depthWrite=false;}}});
+  // First-person weapon only: remove the oversized old arm and hand meshes.
+  // Own the viewmodel materials; imported weapon templates also serve world pickups.
+  held.traverse(o=>{if(!o.isMesh)return;const shared=o.userData.sharedBattleMaterial;
+   if(shared){o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();o.userData.sharedBattleMaterial=false;}
+   o.renderOrder=1000;
+   for(const m of Array.isArray(o.material)?o.material:[o.material]){m.depthTest=true;m.depthWrite=true;}
+  });
   game.scene.add(group);game.fpView={group,key,motion:{ads:standardAiming()?1:0,raise:1}};
  }
  const g=game.fpView.group;g.visible=true;g.position.copy(camera.position);g.quaternion.copy(camera.quaternion);

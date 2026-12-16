@@ -821,6 +821,20 @@ function trackInventoryPointer(e){if(!invOpen)return;invPointer={x:e.clientX,y:e
 document.addEventListener('pointermove',trackInventoryPointer,true);document.addEventListener('mousemove',trackInventoryPointer,true);
 document.addEventListener('mouseleave',()=>{invPointer=null;for(const prev of el.invSlots.querySelectorAll('.item-hover'))prev.classList.remove('item-hover');});
 document.addEventListener('pointerdown',e=>{const m=document.getElementById('invItemMenu');if(!m.contains(e.target))m.hidden=true;});
+function createWeaponAmmo(){
+const ammo=document.createElement('div');ammo.className='slotAmmo';
+        ammo.innerHTML='<div class="slotAmmoCount"><svg viewBox="0 0 16 20" aria-hidden="true"><path d="M5 8V4L8 1L11 4V8L13 9V17H3V9Z" fill="currentColor"/><path d="M3 19H13" stroke="currentColor" stroke-width="2"/></svg><strong data-ammo-count></strong></div><div class="slotReload"><kbd></kbd><span data-reload-label>recarregar</span></div><span class="slotReloadProgress" aria-hidden="true"></span>';
+        ammo.querySelector('kbd').textContent=keyName(binds.reload);return ammo;
+}
+function syncWeaponAmmo(ammo,w){
+    const capacity=magazineSize(w),count=Number.isFinite(w.ammo)?w.ammo:capacity,reloading=w.reload>0;
+    const countLabel=count+'/'+capacity,countNode=ammo.querySelector('[data-ammo-count]'),status=ammo.querySelector('[data-reload-label]');
+    if(countNode.textContent!==countLabel)countNode.textContent=countLabel;
+    const message=reloading?'recarregando…':'recarregar';if(status.textContent!==message)status.textContent=message;
+    ammo.classList.toggle('isReloading',reloading);ammo.classList.toggle('lowAmmo',count<=Math.ceil(capacity*.2));
+    ammo.style.setProperty('--reload-progress',reloading?Math.round(clamp(1-w.reload/1.3,0,1)*100)+'%':'0%');
+    const hint=ammo.querySelector('kbd'),binding=keyName(binds.reload);if(hint.textContent!==binding)hint.textContent=binding;
+}
 function renderInventory(){
  const p=game.player;_invSignature=inventorySignature(p);el.invSlots.replaceChildren();const quick=document.getElementById('invEquipped');quick.replaceChildren();
  const count=p.slots.filter(Boolean).length,bag=document.getElementById('bagInfo');
@@ -834,6 +848,13 @@ function renderInventory(){
   const icon=document.createElement('span');icon.className='invIcon';icon.innerHTML=itemArt(it);cell.append(icon);
   const label=document.createElement('b');label.textContent=it?.name||'Vazio';cell.append(label);
   if(it){cell.style.borderColor=it.color;cell.title=it.name+(it.kind==='heal'?' ×'+it.usesLeft:'');if(it.kind==='weapon'&&it.attachments){const a=document.createElement('small');a.textContent=[it.attachments&1?'Mira':'',it.attachments&2?'Pente+':'',it.attachments&4?'Empunhadura':''].filter(Boolean).join(' · ');cell.append(a);}}
+  if(i<2&&it?.kind==='weapon'){
+    cell.classList.add('invWeaponCard');
+    const identity=document.createElement('div');identity.className='invWeaponIdentity';
+    while(cell.firstChild)identity.append(cell.firstChild);
+    const rarity=document.createElement('small');rarity.className='invWeaponRarity';rarity.textContent=it.rarity.name;rarity.style.color=it.color;identity.append(rarity);
+    const ammo=createWeaponAmmo();syncWeaponAmmo(ammo,it);cell.append(identity,ammo);
+  }
   cell.addEventListener('dragstart',e=>{if(!it||!invOpen){e.preventDefault();return;} _dragFrom=i;_dragItem=it;_dragPlayer=p;el.inventory.classList.add('dragging-item');document.getElementById('invItemMenu').hidden=true;if(e.dataTransfer){e.dataTransfer.setData('text/plain',String(i));e.dataTransfer.effectAllowed='move';}});
   cell.addEventListener('dragend',clearInventoryDrag);
   cell.addEventListener('dragover',e=>e.preventDefault());
@@ -1100,20 +1121,15 @@ function updateHUD() {
       const rarity=document.createElement('span');rarity.className='rar';rarity.textContent=w?.rarity?.name||'';if(w?.color){rarity.style.color=w.color;rarity.style.backgroundColor=w.color+'24';}
       label.append(name,rarity);identity.append(number,icon,label);slot.append(identity);
       if(w?.kind==='weapon'){
-        const ammo=document.createElement('div');ammo.className='slotAmmo';
-        ammo.innerHTML='<div class="slotAmmoCount"><svg viewBox="0 0 16 20" aria-hidden="true"><path d="M5 8V4L8 1L11 4V8L13 9V17H3V9Z" fill="currentColor"/><path d="M3 19H13" stroke="currentColor" stroke-width="2"/></svg><strong data-ammo-count></strong></div><div class="slotReload"><kbd></kbd><span data-reload-label>recarregar</span></div><span class="slotReloadProgress" aria-hidden="true"></span>';
-        ammo.querySelector('kbd').textContent=keyName(binds.reload);slot.append(ammo);
+        slot.append(createWeaponAmmo());
       }
     }
   }
   for(let i=0;i<2;i++){
     const w=p.slots[i],slot=el.slots[i],ammo=slot.querySelector('.slotAmmo');if(w?.kind!=='weapon'||!ammo)continue;
-    const capacity=magazineSize(w),count=Number.isFinite(w.ammo)?w.ammo:capacity,reloading=w.reload>0;
-    const countLabel=count+'/'+capacity,countNode=ammo.querySelector('[data-ammo-count]'),status=ammo.querySelector('[data-reload-label]');
-    if(countNode.textContent!==countLabel)countNode.textContent=countLabel;
-    const message=reloading?'recarregando…':'recarregar';if(status.textContent!==message)status.textContent=message;
-    ammo.classList.toggle('isReloading',reloading);ammo.classList.toggle('lowAmmo',count<=Math.ceil(capacity*.2));
-    ammo.style.setProperty('--reload-progress',reloading?Math.round(clamp(1-w.reload/1.3,0,1)*100)+'%':'0%');
+    syncWeaponAmmo(ammo,w);
+    if(invOpen){const invAmmo=document.querySelector('#invEquipped [data-idx="'+i+'"] .slotAmmo');if(invAmmo)syncWeaponAmmo(invAmmo,w);}
+
   }
 
   const vehiclePrompt=p.phase==='playing'&&p.alive?BattleVehicles.prompt(p):null;

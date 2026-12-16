@@ -969,10 +969,23 @@ function nearbyInventoryItems(p){
  if(!p.alive||p.phase!=='playing'||BattleVehicles.current(p))return [];
  return game.pickups.filter(pk=>Math.abs(pk.baseY-p.pos.y)<=2.2&&Math.hypot(pk.x-p.pos.x,pk.z-p.pos.z)<3).sort((a,b)=>Math.hypot(a.x-p.pos.x,a.z-p.pos.z)-Math.hypot(b.x-p.pos.x,b.z-p.pos.z));
 }
+function collectNearbyInventory(p,x,z,y,name){
+ if(![x,z,y].every(Number.isFinite)||typeof name!=='string')return false;
+ const pk=nearbyInventoryItems(p).find(k=>k.x===x&&k.z===z&&k.baseY===y&&k.item.name===name);
+ if(!pk||p.pickupItem(pk.item)===false)return false;
+ pk.remove(game.scene);game.pickups.splice(game.pickups.indexOf(pk),1);AudioSys.play('pickup');return true;
+}
+let nearbyDrag=null,nearbySignature='';
+function nearbyInventorySignature(p){return JSON.stringify(nearbyInventoryItems(p).map(k=>[k.x,k.z,k.baseY,k.item.name]));}
+function requestNearbyPickup(p,key){
+ if(!invOpen||game.player!==p)return;
+ if(friendBattle?.role==='guest'){friendBattle.sendInventory({kind:'nearbyPickup',key});return;}
+ if(collectNearbyInventory(p,...key))renderInventory();
+}
 function renderNearbyInventory(p){
  const list=document.getElementById('invNearby');if(!list)return;
  list.replaceChildren();
- const items=nearbyInventoryItems(p);
+ const items=nearbyInventoryItems(p);nearbySignature=nearbyInventorySignature(p);
  if(!items.length){list.textContent='Nenhum item próximo';return;}
  for(const pk of items){
   const button=document.createElement('button');button.type='button';button.className='invCell';button.style.width='100%';
@@ -980,10 +993,9 @@ function renderNearbyInventory(p){
   const label=document.createElement('b');label.textContent=pk.item.name;
   const distance=document.createElement('small');distance.textContent=Math.hypot(pk.x-p.pos.x,pk.z-p.pos.z).toFixed(1)+' m';
   button.append(icon,label,distance);
-  button.onclick=()=>{if(!invOpen||game.player!==p||!nearbyInventoryItems(p).includes(pk))return;
-   if(p.pickupItem(pk.item)===false)return;
-   pk.remove(game.scene);game.pickups.splice(game.pickups.indexOf(pk),1);AudioSys.play('pickup');renderInventory();
-  };
+  const key=[pk.x,pk.z,pk.baseY,pk.item.name];
+  button.onclick=()=>requestNearbyPickup(p,key);
+  button.draggable=true;button.ondragstart=e=>{nearbyDrag={p,key};e.dataTransfer?.setData('text/plain','nearby');};button.ondragend=()=>{nearbyDrag=null;};
   list.append(button);
  }
 }
@@ -1035,6 +1047,10 @@ function renderInventory(){
  document.getElementById('invCharacter').dataset.helmet=p.armor.helmet?.durability>0?p.armor.helmet.level:0;
  document.getElementById('invCharacter').dataset.vest=p.armor.vest?.durability>0?p.armor.vest.level:0;
  BattleInventoryArt.sync(p);
+}
+for(const target of [el.invSlots,document.getElementById('invEquipped')]){
+ target.addEventListener('dragover',e=>{if(nearbyDrag)e.preventDefault();},true);
+ target.addEventListener('drop',e=>{if(!nearbyDrag)return;e.preventDefault();e.stopPropagation();const {p,key}=nearbyDrag;nearbyDrag=null;requestNearbyPickup(p,key);},true);
 }
 document.getElementById('invClose').addEventListener('click',()=>{if(invOpen)toggleInventory();});
 
@@ -1229,6 +1245,7 @@ function updateHUD() {
   BattleResults.updateNotice(p);BattleResults.renderFeedback(p);BattleEvents.hud();if(friendBattle&&(game.victory||!p.alive)){game.playerPlacement=p.matchStats?.placement||game.playerPlacement||1;jarvisRecordBattle(game.victory&&p.alive);}
   if(bigMapOpen&&(game.victory||!p.alive)){bigMapOpen=false;el.bigMap.classList.add('hidden');}
   if(invOpen&&_dragFrom<0&&!_dragEquipment&&_invSignature!==inventorySignature(p))renderInventory();
+  if(invOpen&&!nearbyDrag&&nearbySignature!==nearbyInventorySignature(p))renderNearbyInventory(p);
   if(invOpen)syncInventoryHover();
 
   const frac = clamp(p.hp / p.maxHp, 0, 1);

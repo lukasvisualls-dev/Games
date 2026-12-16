@@ -178,7 +178,7 @@ window.addEventListener('keydown', (e) => {
   if(bindMatches('inventory',e.code)){e.preventDefault();if(!e.repeat)toggleInventory();return;}
   if(invOpen)return;
   if(BattleEvents.keys(e)){e.preventDefault();return;}
-  if(e.code==='KeyN'&&!Object.values(binds).includes(e.code)&&!e.repeat&&game.player.phase==='playing'&&game.player.onGround&&!BattleVehicles.current(game.player)&&game.player.characterId.startsWith('operator')){e.preventDefault();game.player.emoteUntil=performance.now()+4000;return;}
+  if(e.code==='KeyN'&&!Object.values(binds).includes(e.code)&&!e.repeat&&game.player.phase==='playing'&&game.player.onGround&&!BattleVehicles.current(game.player)&&game.player.characterId.startsWith('operator')){e.preventDefault();if(game.player.playEmote()&&friendBattle?.role==='guest')friendBattle.sendEmote();return;}
   if (!e.repeat) handleBindPress(e.code);
   if (bindMatches('interact',e.code) && !e.repeat) input.interactQueued = true;
   if (bindMatches('pickup',e.code) && !e.repeat) input.pickupQueued = true;
@@ -921,7 +921,7 @@ document.getElementById('invClose').addEventListener('click',()=>{if(invOpen)tog
 function updateFirstPersonView(){
  const p=game.player,visible=p.alive&&p.phase==='playing'&&(p.firstPerson||standardAiming())&&!sniperAiming()&&!BattleVehicles.current(p);
  if(!visible){if(game.fpView)game.fpView.group.visible=false;return;}
- const it=BattleEvents.heldItem(p)||p.item,key=it?it.kind+':'+it.name+':'+(it.rarity?.idx??''):'pickaxe';
+ const it=BattleEvents.heldItem(p)||p.item,key=it?it.kind+':'+it.name+':'+(it.rarity?.idx??'')+':'+(p.cosmetics?.weaponSkin||'original'):'pickaxe';
  if(!game.fpView||game.fpView.key!==key){
   if(game.fpView){game.scene.remove(game.fpView.group);disposeScene(game.fpView.group);}
   const group=new THREE.Group(),held=it?(it.kind==='weapon'?buildGunMesh(it,p.cosmetics?.weaponSkin):buildItemMesh(it)):buildPickaxeMesh();
@@ -1092,7 +1092,7 @@ let _lastHotbarKey = '';
 function updateHUD() {
   syncGameMouse();
   const p = game.player;
-  BattleVehicles.updateLocalPaint(p);
+  BattleVehicles.updatePaint(friendBattle?.humans||[p]);
   BattleResults.updateNotice(p);BattleEvents.hud();if(friendBattle&&(game.victory||!p.alive)){game.playerPlacement=p.matchStats?.placement||game.playerPlacement||1;jarvisRecordBattle(game.victory&&p.alive);}
   if(bigMapOpen&&(game.victory||!p.alive)){bigMapOpen=false;el.bigMap.classList.add('hidden');}
   if(invOpen&&_dragFrom<0&&_invSignature!==inventorySignature(p))renderInventory();

@@ -242,7 +242,7 @@ class Player {
     this.swingT = 0;
     this.healing = null; // { left, total, item }
 
-    this.characterId=characterId;this.cosmetics=battlePreferences();
+    this.characterId=characterId;this.cosmetics=battleCosmetics(battlePreferences());
     const char = buildImportedCharacter(characterId)||buildCharacter({ shirt: 0x3fa7ff, pants: 0x2b3a52 });
     this.char = char;
     this.mesh = char.group;
@@ -277,6 +277,8 @@ class Player {
     this.refreshHeld();
   }
 
+  setCosmetics(value){const next=battleCosmetics(value),old=this.cosmetics||{};if(Object.keys(next).every(k=>next[k]===old[k]))return false;this.cosmetics=next;if(old.weaponSkin!==next.weaponSkin)this.refreshHeld();if(this.glider&&old.gliderSkin!==next.gliderSkin){this.mesh.remove(this.glider);disposeScene(this.glider);this.glider=makeGlider(0x3fa7ff,next.gliderSkin);this.mesh.add(this.glider);}return true;}
+  playEmote(){if(!this.alive||this.phase!=='playing'||!this.onGround||this.crouching||this.walking||this.running||this.vehicleId>=0||!this.characterId.startsWith('operator'))return false;this.emoteUntil=performance.now()+4000;return true;}
   refreshHeld() {
     while (this.char.gunMount.children.length) {
       const old=this.char.gunMount.children[0];this.char.gunMount.remove(old);disposeScene(old);
@@ -604,7 +606,7 @@ class Player {
     this.mesh.scale.y=1;
     this.height=this.crouching&&this.phase==='playing'?1.45:2;
 
-    const emote=this.phase==='playing'&&!walking&&!this.running&&this.onGround&&!this.crouching&&!input.mouseDown&&performance.now()<(this.emoteUntil||0)?this.cosmetics?.emote:null;
+    const emote=this.phase==='playing'&&!walking&&!this.running&&this.onGround&&!this.crouching&&(!input.mouseDown||this!==game.player)&&performance.now()<(this.emoteUntil||0)?this.cosmetics?.emote:null;
     if(!emote)this.emoteUntil=0;
     if(emote)this.char.gunMount.visible=false;
     this.char.animate?.({moving:walking,running:this.running,grounded:this.onGround,vy:this.vy,dt,phase:this.phase,pitch:game.camPitch,crouch:this.crouching,swing:this.swingT,weapon:!emote&&(!!this.weapon||BattleEvents.equipped(this)),emote});

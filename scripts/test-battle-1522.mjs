@@ -651,8 +651,10 @@ try {
    window.rivalFrames=[];
    window.rivalSession=connectBattleSession({role,room:'rival-test',name:role,remoteName:role==='host'?'guest':'host',settings:{mapId:'classic',hostCharacter:'classic',guestCharacter:'classic'},send:(kind,body)=>{if(kind==='state'&&body.type==='frame')window.rivalFrames=[JSON.parse(JSON.stringify(body))];}});
   },role);
+  await host.evaluate(()=>window.rivalSession.receive({room:'rival-test',kind:'input',body:{type:'hello',cosmetics:{weaponSkin:'sand',gliderSkin:'neon',vehicleSkin:'urban',emote:'hands'}}}));
   const initial=await host.evaluate(()=>{
    const [a,b]=friendBattle.humans;
+   a.setCosmetics({weaponSkin:'neon',gliderSkin:'sand',vehicleSkin:'urban',emote:'dance'});
    a.hp=b.hp=100;a.shield=b.shield=25;
    damageEntity(b,50,a,false);damageEntity(a,40,b,false);
    const dmg=[a.hp,b.hp,a.shield,b.shield,a.matchStats.damage,b.matchStats.damage];
@@ -667,9 +669,12 @@ try {
   assert.deepEqual(initial,[85,75,0,0,50,40]);
   await host.waitForFunction(()=>window.rivalFrames.length===1);
   const frame=await host.evaluate(()=>window.rivalFrames[0]);
+  assert.equal(frame.own.cosmetics.weaponSkin,'sand');assert.equal(frame.other.cosmetics.weaponSkin,'neon');assert.equal(frame.other.cosmetics.gliderSkin,'sand');
   assert.deepEqual([frame.own.hp,frame.own.matchStats.damage,frame.own.matchStats.received],[75,40,50],'first host frame after damage must encode current authoritative state');
   await guest.evaluate(body=>window.rivalSession.receive({room:'rival-test',kind:'state',body}),frame);
   assert.deepEqual(await guest.evaluate(()=>[game.player.hp,game.player.matchStats.damage,game.player.matchStats.received]),[75,40,50]);
+  assert(await guest.evaluate(()=>friendBattle.humans[0].cosmetics.weaponSkin==='neon'&&friendBattle.humans[0].cosmetics.gliderSkin==='sand'&&friendBattle.humans[0].cosmetics.vehicleSkin==='urban'),'remote cosmetics received');
+  assert(await host.evaluate(()=>{const p=friendBattle.humans[1],old=p.cosmetics;p.setCharacter('operator');p.phase='playing';p.onGround=true;p.walking=p.running=p.crouching=false;window.rivalSession.receive({room:'rival-test',kind:'input',body:{type:'emote'}});const ok=p.emoteUntil>performance.now()&&p.cosmetics.emote==='hands';p.emoteUntil=0;p.setCharacter('classic');return ok;}),'guest emote accepted by host');
   await host.evaluate(guestWins=>{
    const [a,b]=friendBattle.humans,loser=guestWins?a:b,winner=guestWins?b:a;
    game.bots[0].alive=true;

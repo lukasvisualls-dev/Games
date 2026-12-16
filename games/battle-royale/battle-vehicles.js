@@ -247,10 +247,10 @@ const BattleVehicles=(()=>{
   if(v&&!v.destroyed&&(seat===0||seat===1&&v.seats>1)){if(p.vehicleId!==id)p.vehicleFirstPerson=!!p.firstPerson;p.vehicleId=id;p.vehicleSeat=seat;if(seat===0)v.driver=p;else v.passenger=p;sync(p,v);}
   else if(p.vehicleId>=0){restoreOnFoot(p);p.vehicleExitUntil=performance.now()+450;}
  }
- let localPaint=null;
+ let paintGame=null;const activePaint=new Map();
  function paintModel(model,id){const changes=[],palette=BATTLE_COSMETIC_PALETTES[battleCosmeticId(id)];if(id==='original')return changes;model.traverse(o=>{if(!o.isMesh||/wheel|tire|tyre|glass|window|windshield/i.test(o.name))return;const old=o.material,shared=o.userData.sharedBattleMaterial;const tint=m=>{const n=m.clone();n.color?.multiply(new THREE.Color(palette.vehicle));return n;};o.material=Array.isArray(old)?old.map(tint):tint(old);o.userData.sharedBattleMaterial=false;changes.push({o,old,shared});});return changes;}
  function clearPaint(changes){for(const {o,old,shared} of changes){for(const m of Array.isArray(o.material)?o.material:[o.material])m.dispose();o.material=old;o.userData.sharedBattleMaterial=shared;}}
- function updateLocalPaint(p){const v=p?.alive&&p.vehicleSeat===0?current(p):null,id=battleCosmeticId(p?.cosmetics?.vehicleSkin);if(localPaint?.v===v&&localPaint.id===id)return;if(localPaint){clearPaint(localPaint.changes);localPaint=null;}if(v&&id!=='original')localPaint={v,id,changes:paintModel(v.model,id)};}
+ function updatePaint(players){if(paintGame!==game){activePaint.clear();paintGame=game;}const wanted=new Map();for(const p of players){const v=p?.alive&&p.vehicleSeat===0?current(p):null,id=battleCosmeticId(p?.cosmetics?.vehicleSkin);if(v&&id!=='original')wanted.set(v,id);}for(const [v,entry] of activePaint)if(wanted.get(v)!==entry.id){clearPaint(entry.changes);activePaint.delete(v);}for(const [v,id] of wanted)if(!activePaint.has(v))activePaint.set(v,{id,changes:paintModel(v.model,id)});}
  async function previewVehicle(id,skin){await preload();const t=templates.get(id)||templates.get('sedan'),model=t.model.clone(true);paintModel(model,skin);return model;}
- return {roster,preload,paintModel,clearPaint,updateLocalPaint,previewVehicle,spawnAll,current,nearby,drive,interact,prompt,leave,exitPoint,sync,state,receiveState,assign,fitTerrain,groundFit,footprint};
+ return {roster,preload,paintModel,clearPaint,updatePaint,previewVehicle,spawnAll,current,nearby,drive,interact,prompt,leave,exitPoint,sync,state,receiveState,assign,fitTerrain,groundFit,footprint};
 })();

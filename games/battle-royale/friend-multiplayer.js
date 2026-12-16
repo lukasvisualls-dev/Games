@@ -12,7 +12,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
  document.getElementById('menuBtn').hidden=true;
  const local=game.player,remote=new Player(game.scene,...game.player.pos.toArray());
  local.setCharacter(role==='host'?settings.hostCharacter:settings.guestCharacter);remote.setCharacter(role==='host'?settings.guestCharacter:settings.hostCharacter);
- local.name=String(name||'Você').slice(0,24);remote.name=String(remoteName||'Amigo').slice(0,24);remote.friendRemote=true;remote.cosmetics={weaponSkin:'original',gliderSkin:'original',vehicleSkin:'original',emote:'wave'};remote.refreshHeld();
+ local.name=String(name||'Você').slice(0,24);remote.name=String(remoteName||'Amigo').slice(0,24);remote.friendRemote=true;local.setCosmetics(role==='host'?(settings.hostCosmetics||battlePreferences()):(settings.guestCosmetics||battlePreferences()));remote.setCosmetics(role==='host'?settings.guestCosmetics:settings.hostCosmetics);
  const humans=role==='host'?[local,remote]:[remote,local];
  const net={role,humans,lastInput:0,input:null,materials:{wood:0,stone:0,metal:0},yaw:game.camYaw,pitch:game.camPitch,revision:0};
  friendBattle=net;
@@ -31,7 +31,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
   if(i[0]==='h'&&HEAL_TYPES.some(h=>h.id===i[1])&&Number.isInteger(i[2])&&i[2]>=0&&i[2]<=3)return {...makeHeal(i[1]),usesLeft:i[2]};
   return null;
  };
- const entityOut=(p,yaw)=>({p:p.pos.toArray(),vy:p.vy||0,onGround:p.onGround===true,yaw,hp:p.hp,shield:p.shield,alive:p.alive,phase:p.phase,gliderCut:p.gliderCut===true,crouching:p.crouching,running:!!p.running,walking:!!p.walking,matchStats:BattleResults.wire(p),events:BattleEvents.wirePlayer(p),coins:p.nCoinCollected,vehicle:p.vehicleId,seat:p.vehicleSeat,bag:p.backpackLevel,armor:[itemOut(p.armor?.helmet),itemOut(p.armor?.vest)],slots:p.slots?.map(itemOut),slot:p.activeSlot??-1});
+ const entityOut=(p,yaw)=>({p:p.pos.toArray(),vy:p.vy||0,onGround:p.onGround===true,yaw,hp:p.hp,shield:p.shield,alive:p.alive,phase:p.phase,gliderCut:p.gliderCut===true,crouching:p.crouching,running:!!p.running,walking:!!p.walking,matchStats:BattleResults.wire(p),events:BattleEvents.wirePlayer(p),coins:p.nCoinCollected,vehicle:p.vehicleId,seat:p.vehicleSeat,bag:p.backpackLevel,armor:[itemOut(p.armor?.helmet),itemOut(p.armor?.vest)],slots:p.slots?.map(itemOut),slot:p.activeSlot??-1,cosmetics:battleCosmetics(p.cosmetics),emoteMs:Math.max(0,Math.min(4000,Math.round((p.emoteUntil||0)-performance.now())))});
  const round=(v,n=100)=>Math.round(v*n)/n;
  const botOut=b=>[round(b.pos.x),round(b.pos.y),round(b.pos.z),round(b.yaw,1000),round(b.hp,10),round(b.shield,10),b.alive?1:0,['bus','air','playing'].indexOf(b.phase)];
  const entityIn=(p,v)=>{
@@ -44,6 +44,8 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
   p.pos.fromArray(v.p);p.hp=clamp(v.hp,0,100);p.shield=clamp(v.shield,0,100);p.alive=v.alive===true;p.phase=v.phase;p.gliderCut=v.gliderCut===true&&v.phase==='freefall';p.crouching=v.crouching===true;p.mesh.visible=p.shadow.visible=p.alive;
   if(Number.isFinite(v.vy))p.vy=clamp(v.vy,-50,20);p.onGround=v.onGround===true;
   if(p instanceof Player){
+   if(p!==local&&v.cosmetics)p.setCosmetics(v.cosmetics);
+   if(p!==local&&Number.isFinite(v.emoteMs)&&v.emoteMs>=0&&v.emoteMs<=4000)p.emoteUntil=v.emoteMs?performance.now()+v.emoteMs:0;
    if(p.glider&&p.phase!=='glider'){p.mesh.remove(p.glider);disposeScene(p.glider);p.glider=null;}
    if(!p.glider&&p.phase==='glider'){p.glider=makeGlider(0x3fa7ff,p.cosmetics?.gliderSkin);p.mesh.add(p.glider);}
    if(Number.isInteger(v.bag)&&v.bag>=0&&v.bag<=3&&Array.isArray(v.slots)&&v.slots.length===BATTLE_BAG_CAPACITY[v.bag]&&v.slots.every(i=>i===null||itemIn(i))){p.backpackLevel=v.bag;const appearance=slots=>JSON.stringify(slots.map(i=>i?.[0]==='w'?i.slice(0,4):i));const before=appearance(p.slots.map(itemOut));p.slots=v.slots.map(itemIn);p.activeSlot=Number.isInteger(v.slot)?clamp(v.slot,-1,1):-1;if(before!==appearance(v.slots)||p.netSlot!==p.activeSlot){p.refreshHeld();p.netSlot=p.activeSlot;}}
@@ -73,6 +75,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
  let inputSeq=0,history=[];
  net.sendEvent=action=>send('input',{type:'event',action});
  net.sendInventory=action=>send('input',{type:'inventory',action});
+ net.sendEmote=()=>send('input',{type:'emote'});
  net.guestStep=(dt,t)=>{
   // Respond on this render frame, without waiting for the round trip.
   const before=local.pos.clone(),phase=local.phase,vehicle=local.vehicleId;
@@ -119,7 +122,8 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
  const receive=packet=>{
   if(closed||packet.room!==room)return;const body=packet.body;if(!body||typeof body!=='object')return;
   if(role==='host'&&packet.kind==='input'){
-   if(body.type==='hello'){send('state',worldOut());return;}
+   if(body.type==='hello'){if(body.cosmetics)remote.setCosmetics(body.cosmetics);send('state',worldOut());return;}
+   if(body.type==='emote'){const now=performance.now();if(now-(net.lastEmote??-10000)>=4000&&remote.playEmote())net.lastEmote=now;return;}
    if(body.type==='event'){const now=performance.now();if(body.action?.kind!=='grenade'&&body.action?.kind!=='equip'&&now-(net.lastEvent||0)<100)return;net.lastEvent=now;BattleEvents.action(remote,body.action,net.yaw,net.pitch);return;}
    if(body.type==='inventory'){remote.inventoryAction(body.action);return;}
    if(body.type==='action'){
@@ -130,6 +134,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
     return;
    }
    if(body.type!=='frame'||!Number.isFinite(body.yaw)||Math.abs(body.yaw)>1e9||!Number.isFinite(body.pitch))return;
+   if(body.cosmetics)remote.setCosmetics(body.cosmetics);
    const prior=net.input||{};
    net.input={w:body.w===true,a:body.a===true,s:body.s===true,d:body.d===true,fire:body.fire===true,crouch:body.crouch===true,sprint:body.sprint===true,inv:body.inv===true,brake:body.brake===true,camera:body.camera===true,vehicleCamera:body.vehicleCamera===true,scope:body.scope===true,jump:prior.jump||body.jump===true,cutGlider:prior.cutGlider===true,interact:prior.interact||body.interact===true,pickup:prior.pickup||body.pickup===true,pickaxe:prior.pickaxe||body.pickaxe===true,build:['wall','ramp','floor','pyramid'].includes(body.build)?body.build:prior.build,slot:Number.isInteger(body.slot)&&body.slot>=0&&body.slot<2?body.slot:prior.slot};
    net.yaw=body.yaw;net.pitch=clamp(body.pitch,-1.15,1.3);net.lastInput=performance.now();
@@ -173,26 +178,26 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
    const z=game.zone;
    send('state',{type:'frame',events:BattleEvents.wire(),ack:net.ack||0,own:entityOut(remote,net.yaw),other:entityOut(local,game.camYaw),bots:game.bots.map(botOut),vehicles:BattleVehicles.state(),coinMask:BattleCoins.mask(),shots:game.projectiles.slice(0,512).map(p=>[...p.mesh.position.toArray(),p.mesh.material.color.getHex()]),zone:{x:z.x,z:z.z,radius:z.radius,targetX:z.targetX,targetZ:z.targetZ,targetRadius:z.targetRadius,timer:z.timer,phaseIndex:z.phaseIndex,state:z.state},bus:[...game.bus.group.position.toArray(),game.bus.group.rotation.y],busDone:game.bus.done,materials:Object.values(net.materials),victory:game.matchEnded===true&&remote.alive&&remote.matchStats?.placement===1,matchEnded:game.matchEnded===true,placement:remote.matchStats?.placement||0,revision:net.revision});
   }else{
-   send('input',{type:'frame',seq:inputSeq,yaw:game.camYaw,pitch:game.camPitch,w:!!input.keys.KeyW,a:!!input.keys.KeyA,s:!!input.keys.KeyS,d:!!input.keys.KeyD,crouch:heldBind('crouch'),sprint:heldBind('sprint'),fire:input.mouseDown,inv:invOpen,brake:!!input.keys.Space,camera:local.firstPerson,vehicleCamera:!!local.vehicleFirstPerson,scope:sniperAiming()||standardAiming()});
+   send('input',{type:'frame',seq:inputSeq,yaw:game.camYaw,pitch:game.camPitch,w:!!input.keys.KeyW,a:!!input.keys.KeyA,s:!!input.keys.KeyS,d:!!input.keys.KeyD,crouch:heldBind('crouch'),sprint:heldBind('sprint'),fire:input.mouseDown,inv:invOpen,brake:!!input.keys.Space,camera:local.firstPerson,vehicleCamera:!!local.vehicleFirstPerson,scope:sniperAiming()||standardAiming(),cosmetics:battleCosmetics(local.cosmetics)});
   }
  },role==='host'?50:33);
  if(role==='guest')send('input',{type:'hello'});
  window.__jarvisFriendDebug={get own(){return entityOut(local,game.camYaw);},get remote(){return entityOut(remote,net.yaw);},get mapId(){return game?.mapId;},get characters(){return [local.characterId,remote.characterId];},get world(){return {harvest:game.harvestables.length,chests:game.chests.length,loot:game.pickups.length,structures:game.build.structures.length};},get lastState(){return net.lastState;}};
- return {receive,setRemoteCharacter:id=>remote.setCharacter(id),close(){if(closed)return;closed=true;clearInterval(timer);document.exitPointerLock();if(game){disposeScene(game.scene);game=null;}friendBattle=null;syncGameMouse();}};
+ return {receive,setRemoteCharacter:id=>remote.setCharacter(id),setRemoteCosmetics:value=>remote.setCosmetics(value),close(){if(closed)return;closed=true;clearInterval(timer);document.exitPointerLock();if(game){disposeScene(game.scene);game=null;}friendBattle=null;syncGameMouse();}};
 }
 // The reliable setup message is sent before the world. Guest preferences never
 // select the host's terrain or seed; a late duplicate cannot reset the match.
 window.JarvisFriendMultiplayer={connect(options){
  if(!battleBridgeCompatible())throw Error('Atualize o JARVIS para 2.1.276 antes de jogar.');
  const pref=battlePreferences(),{role,room}=options;let engine=null,closed=false,pending=false;
- const settings={mapId:pref.mapId,hostCharacter:pref.characterId,guestCharacter:'classic'};
- const send=(kind,body)=>options.send(kind,role==='guest'&&body.type==='hello'?{...body,characterId:pref.characterId}:body);
+ const settings={mapId:pref.mapId,hostCharacter:pref.characterId,guestCharacter:'classic',hostCosmetics:battleCosmetics(pref),guestCosmetics:battleCosmetics(null)};
+ const send=(kind,body)=>options.send(kind,role==='guest'&&body.type==='hello'?{...body,characterId:pref.characterId,cosmetics:battleCosmetics(pref)}:body);
  if(role==='host')engine=connectBattleSession({...options,send,settings});
  else{document.getElementById('assetStatus').textContent='Aguardando o mapa do anfitrião…';send('input',{type:'hello'});}
  return {receive(packet){
   if(closed||packet.room!==room)return;const body=packet.body;
   if(role==='host'&&packet.kind==='input'&&body?.type==='hello'){
-   settings.guestCharacter=Object.hasOwn(BATTLE_CHARACTERS,body.characterId)?body.characterId:'classic';engine.setRemoteCharacter(settings.guestCharacter);
+   settings.guestCharacter=Object.hasOwn(BATTLE_CHARACTERS,body.characterId)?body.characterId:'classic';engine.setRemoteCharacter(settings.guestCharacter);settings.guestCosmetics=battleCosmetics(body.cosmetics);engine.setRemoteCosmetics(settings.guestCosmetics);
    send('state',{type:'setup',content:10,...settings});engine.receive(packet);return;
   }
   if(role==='guest'&&packet.kind==='state'&&body?.type==='setup'){

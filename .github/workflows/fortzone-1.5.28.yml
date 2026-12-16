@@ -6,8 +6,8 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: battle-1528-validation
-  cancel-in-progress: true
+  group: battle-1528-components-validation
+  cancel-in-progress: false
 jobs:
   build:
     if: github.repository == 'lukasvisualls-dev/Games' && github.ref == 'refs/heads/fortzone-1.5.28'
@@ -39,7 +39,7 @@ jobs:
                   assert target.is_relative_to(root) and not stat.S_ISLNK(i.external_attr>>16)
               assert sum(i.file_size for i in z.infolist())<2_000_000_000
               z.extractall(root)
-          names=["battle-events.js","player.js","index.html","style.css","multiplayer.json","arena-content.js","battle-assets.js","battle-lobby.js","bots.js","game.js","friend-multiplayer.js","arena-world.js","build.js"]
+          names=["battle-events.js","player.js","index.html","style.css","multiplayer.json","arena-content.js","battle-assets.js","battle-lobby.js","bots.js","game.js","friend-multiplayer.js","arena-world.js","build.js","scenery-manifest.json"]
           for name in names:
               shutil.copyfile(pathlib.Path('games/battle-royale')/name,root/name)
           assert hashlib.sha256((root/'fortzone-cover.webp').read_bytes()).hexdigest()=='b131fba42ae38b9816ca4e10f4378f5f79811bfda38b6b3e485f87ca7b53d2ce'
@@ -56,6 +56,13 @@ jobs:
               assert f.stat().st_size==c['bytes']
               with f.open('rb') as stream:
                   assert hashlib.file_digest(stream,'sha256').hexdigest()==c['sha256']
+          removed={'grass-pack.glb','grass-chunks.glb','grass-patches.glb','plants.glb'}
+          assert removed.issubset({c['file'] for c in credits})
+          for name in removed:
+              (root/'assets'/name).unlink()
+              (root/'assets'/(pathlib.Path(name).stem+'-collision.json')).unlink(missing_ok=True)
+          (root/'assets/credits.json').write_text(json.dumps([c for c in credits if c['file'] not in removed],ensure_ascii=False,indent=2))
+          assert not any(s['file'] in removed for s in json.loads((root/'scenery-manifest.json').read_text()))
           assert not (root/'assets/jarvis-sentinel.glb').exists() and not (root/'assets/swat-bl.glb').exists()
           for c in ['catalog.json','catalog-v2.json','catalog-v3.json']:
               assert (pathlib.Path('catalog-out')/c).is_file()
@@ -80,15 +87,22 @@ jobs:
         with:
           name: armor-mesh-audit
           path: armor-mesh-audit.json
+      - name: Examinar componentes conectados da malha original
+        run: python scripts/audit-fortzone-armor-components.py battle-package/assets/realism
+      - uses: actions/upload-artifact@v4
+        with:
+          name: armor-component-audit
+          path: armor-component-audit.json
       - name: Registrar relatório de malhas na branch de validação
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          path=armor-mesh-audit.json
-          args=()
-          if sha=$(gh api "repos/$GITHUB_REPOSITORY/contents/$path?ref=$GITHUB_REF_NAME" --jq .sha 2>/dev/null); then args=(-f "sha=$sha"); fi
-          gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/$path" -f "branch=$GITHUB_REF_NAME" -f "message=Audit soldier mesh and material structure [skip ci]" -f "content=$(base64 -w0 "$path")" "${args[@]}" --jq .commit.sha
+          for path in armor-mesh-audit.json armor-component-audit.json; do
+            args=()
+            if sha=$(gh api "repos/$GITHUB_REPOSITORY/contents/$path?ref=$GITHUB_REF_NAME" --jq .sha 2>/dev/null); then args=(-f "sha=$sha"); fi
+            gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/$path" -f "branch=$GITHUB_REF_NAME" -f "message=Audit soldier mesh and material structure [skip ci]" -f "content=$(base64 -w0 "$path")" "${args[@]}" --jq .commit.sha
+          done
       - name: Testar regressões e multiplayer rival em dois clientes
         run: |
           set -euo pipefail

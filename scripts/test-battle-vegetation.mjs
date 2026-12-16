@@ -245,7 +245,18 @@ try {
     check(itemArt(w).includes('<svg'),'inventory icon '+type.id);
     disposeScene(model);
    }
-   const p=game.player;check(game.mapId===map,'mapa');const labels=game.scene.children.filter(o=>o.name==='battle-location-label');check(labels.length>=CITIES.length,'all settlements labeled');for(const label of labels){const cv=label.material.map.image,ctx=cv.getContext('2d'),pixels=ctx.getImageData(0,0,cv.width,cv.height).data;check(label.material.transparent&&label.material.depthWrite===false&&pixels[3]===0&&pixels[(cv.width-1)*4+3]===0&&pixels[(cv.width*(cv.height-1))*4+3]===0&&pixels.some((v,i)=>i%4===3&&v>0),'text-only transparent location '+label.userData.locationName);}
+   const p=game.player;check(game.mapId===map,'mapa');
+   for(const [kind,socket]of [['helmet',p.char.helmetMount],['vest',p.char.vestMount]]){
+     check(socket&&socket.children.length===0,'empty armor at spawn '+kind);
+     for(let level=1;level<=3;level++){
+      p.armor[kind]=makeArmor(kind,level);p.refreshArmor();
+      check(socket.children.length===1&&socket.children[0].userData.equipmentLevel===level,'visible armor '+kind+' '+level);
+      p.armor[kind].durability=0;p.refreshArmor();
+      check(socket.children.length===0,'broken armor disappears '+kind);
+      p.armor[kind]=null;p.refreshArmor();
+     }
+   }
+const labels=game.scene.children.filter(o=>o.name==='battle-location-label');check(labels.length>=CITIES.length,'all settlements labeled');for(const label of labels){const cv=label.material.map.image,ctx=cv.getContext('2d'),pixels=ctx.getImageData(0,0,cv.width,cv.height).data;check(label.material.transparent&&label.material.depthWrite===false&&pixels[3]===0&&pixels[(cv.width-1)*4+3]===0&&pixels[(cv.width*(cv.height-1))*4+3]===0&&pixels.some((v,i)=>i%4===3&&v>0),'text-only transparent location '+label.userData.locationName);}
    if(map==='serra'){
     const office=game.world.houses.find(h=>h.source==='office');check(office,'rebuilt office present');
     const door=office.door,coll=game.worldColliders,makeWalker=(x,z)=>({pos:{x,y:groundAt(x,z,office.y+.2),z},radius:.45,height:2,vy:0,phase:'playing'});
@@ -468,6 +479,8 @@ try {
  console.log('PASS: mapas, veículos, inventário, câmera e moedas',JSON.stringify(results));
  // Pause simulation only for deterministic DOM interaction testing, leaving the actual handlers intact.
  await page.evaluate(()=>{matchPreparing=true;const p=game.player;p.phase='playing';p.alive=true;p.hp=40;p.slots[2]=makeHeal('bandagem');p.slots[3]=makeHeal('mini');p.shield=0;p.healing=null;if(!invOpen)toggleInventory();document.exitPointerLock();renderInventory();});
+ assert(await page.evaluate(()=>BattleInventoryArt.equipment.join(',')==='3,2,3'&&game.player.char.helmetMount.children[0]?.userData.equipmentLevel===3&&game.player.char.vestMount.children[0]?.userData.equipmentLevel===2),'actual inventory meshes match gameplay equipment');
+
  await page.waitForFunction(()=>!document.pointerLockElement);
  const row=page.locator('#invSlots [data-idx="2"]'), actions=row.locator('.invHoverActions');
  // Deliver actual DOM pointer events at hit-tested viewport coordinates. Headless WebGL
@@ -494,9 +507,9 @@ try {
  const rot=await page.evaluate(()=>{const before=BattleInventoryArt.rotation;document.getElementById('invRotate').click();return BattleInventoryArt.rotation-before;});assert(Math.abs(rot-Math.PI)<.001,'inventory rotate');
  await move({x:1,y:1});await page.locator('#inv-helmet .equipmentActions').waitFor({state:'hidden'});
  await move(await point(page.locator('#inv-helmet')));await page.locator('#inv-helmet .equipmentActions').waitFor({state:'visible'});assert.equal(await page.locator('#inv-helmet .equipmentActions button').textContent(),'Retirar capacete');await page.locator('#inv-helmet .equipmentActions button').evaluate(b=>b.click());
- assert(await page.evaluate(()=>!game.player.armor.helmet&&game.pickups.some(pk=>pk.item.kind==='helmet'&&pk.item.level===3&&pk.item.durability===64)),'helmet hover discard retains durability');
+ assert(await page.evaluate(()=>!game.player.armor.helmet&&game.player.char.helmetMount.children.length===0&&BattleInventoryArt.equipment[0]===0&&game.pickups.some(pk=>pk.item.kind==='helmet'&&pk.item.level===3&&pk.item.durability===64)),'helmet hover discard retains durability');
  const dragGear=async selector=>page.evaluate(selector=>{const row=document.querySelector(selector),dt=new DataTransfer();row.dispatchEvent(new DragEvent('dragstart',{bubbles:true,cancelable:true,dataTransfer:dt}));const r=document.getElementById('inventory').getBoundingClientRect(),x=Math.max(1,r.left/2),y=Math.max(1,r.top/2);document.elementFromPoint(x,y).dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,clientX:x,clientY:y,dataTransfer:dt}));},selector);
- await dragGear('#inv-vest');assert(await page.evaluate(()=>!game.player.armor.vest&&game.pickups.some(pk=>pk.item.kind==='vest'&&pk.item.level===2&&pk.item.durability===81)),'vest drag discard');
+ await dragGear('#inv-vest');assert(await page.evaluate(()=>!game.player.armor.vest&&game.player.char.vestMount.children.length===0&&BattleInventoryArt.equipment[1]===0&&game.pickups.some(pk=>pk.item.kind==='vest'&&pk.item.level===2&&pk.item.durability===81)),'vest drag discard');
  await page.evaluate(()=>{const p=game.player;for(let i=2;i<6;i++)p.slots[i]=makeHeal('mini');renderInventory();});
  await dragGear('#bagInfo');assert(await page.evaluate(()=>game.player.backpackLevel===3&&game.player.slots[39]?.id==='medkit'),'full backpack protected');
  await page.evaluate(()=>{const p=game.player;for(let i=2;i<6;i++)p.slots[i]=null;renderInventory();});
@@ -587,7 +600,20 @@ try {
   const out=[];
   for(const id of Object.keys(BATTLE_CHARACTERS)){
    const c=buildImportedCharacter(id)||buildCharacter({shirt:0x3fa7ff,pants:0x2b3a52});
-   if(id.startsWith('soldier-')){if(!c.bakedArmor||c.bones.length!==24||c.nativeClips.length!==2||!c.packMount||!c.mats.some(m=>m.map))throw Error('original soldier not loaded '+id);}
+   if(id.startsWith('soldier-')){
+    if(c.bakedArmor||c.bones.length!==24||c.nativeClips.length!==2||!c.packMount||!c.helmetMount||!c.vestMount||!c.mats.some(m=>m.map))throw Error('modular soldier not loaded '+id);
+    let originals=0,visibleOriginals=0;c.model.traverse(o=>{if(o.isSkinnedMesh){originals++;if(o.visible)visibleOriginals++;}});
+    if(!originals||visibleOriginals)throw Error('fused armor surface remains visible '+id);
+    for(const [kind,socket]of [['helmet',c.helmetMount],['vest',c.vestMount],['backpack',c.packMount]]){
+     if(socket.children.length)throw Error('spawned equipped '+id+' '+kind);
+     for(let level=1;level<=3;level++){
+      const item=attachCharacterEquipment(c,kind,level);
+      if(!item||socket.children.length!==1||item.userData.equipmentLevel!==level)throw Error('equipment socket '+kind+' '+level);
+      item.removeFromParent();disposeScene(item);
+      if(socket.children.length)throw Error('equipment remained '+kind);
+     }
+    }
+   }
    for(const [state,opt] of [['walk',{moving:true}],['run',{moving:true,running:true}],['crouch',{crouch:true}],['crouch-walk',{crouch:true,moving:true}],['jump',{grounded:false,vy:5}],['fall',{grounded:false,vy:-5}],['aim',{weapon:true}]]){
     for(let i=0;i<24;i++)c.animate({...opt,phase:'playing',dt:1/60});
     if(c.animationState!==state)throw Error(id+' '+state+' '+c.animationState);
@@ -792,7 +818,7 @@ try {
   await guest.evaluate(body=>window.rivalSession.receive({room:'rival-test',kind:'state',body}),frame);
   assert.deepEqual(await guest.evaluate(()=>[game.player.hp,game.player.matchStats.damage,game.player.matchStats.received]),[75,40,50]);
   if(!guestWins)assert(await guest.evaluate(()=>friendBattle.humans.every((p,i)=>p.backpackLevel===i+2&&p.char.packMount.children.some(c=>c.userData.realisticAsset==='backpack-'+(i+2)))),'textured backpacks synchronize to both rival soldiers');
-  if(!guestWins){await host.evaluate(()=>{const p=friendBattle.humans[1];p.phase='playing';p.slots.fill(null);p.pickupItem(makeArmor('helmet',2,72));window.rivalSession.receive({room:'rival-test',kind:'input',body:{type:'inventory',action:{kind:'dropEquipment',equipment:'helmet',level:2}}});window.rivalSession.receive({room:'rival-test',kind:'input',body:{type:'inventory',action:{kind:'dropEquipment',equipment:'backpack',level:3}}});window.rivalFrames=[];});await host.waitForFunction(()=>window.rivalFrames.length===1);const gearFrame=await host.evaluate(()=>window.rivalFrames[0]);await guest.evaluate(body=>window.rivalSession.receive({room:'rival-test',kind:'state',body}),gearFrame);assert(await guest.evaluate(()=>game.player.backpackLevel===0&&game.player.slots.length===5&&!game.player.armor.helmet&&game.player.char.packMount.children.length===0),'guest discard authorized by host and synchronized');}
+  if(!guestWins){await host.evaluate(()=>{const p=friendBattle.humans[1];p.phase='playing';p.slots.fill(null);p.pickupItem(makeArmor('helmet',2,72));window.rivalSession.receive({room:'rival-test',kind:'input',body:{type:'inventory',action:{kind:'dropEquipment',equipment:'helmet',level:2}}});window.rivalSession.receive({room:'rival-test',kind:'input',body:{type:'inventory',action:{kind:'dropEquipment',equipment:'backpack',level:3}}});window.rivalFrames=[];});await host.waitForFunction(()=>window.rivalFrames.length===1);const gearFrame=await host.evaluate(()=>window.rivalFrames[0]);await guest.evaluate(body=>window.rivalSession.receive({room:'rival-test',kind:'state',body}),gearFrame);assert(await guest.evaluate(()=>game.player.backpackLevel===0&&game.player.slots.length===5&&!game.player.armor.helmet&&game.player.char.helmetMount.children.length===0&&game.player.char.packMount.children.length===0),'guest discard authorized by host and synchronized');}
   assert(await guest.evaluate(()=>friendBattle.humans[0].cosmetics.weaponSkin==='neon'&&friendBattle.humans[0].cosmetics.gliderSkin==='sand'&&friendBattle.humans[0].cosmetics.vehicleSkin==='urban'),'remote cosmetics received');
   assert(await host.evaluate(()=>{const p=friendBattle.humans[1],old=p.cosmetics,priorCharacter=p.characterId;p.setCharacter('soldier-female');p.phase='playing';p.onGround=true;p.walking=p.running=p.crouching=false;window.rivalSession.receive({room:'rival-test',kind:'input',body:{type:'emote'}});const ok=p.emoteUntil>performance.now()&&p.cosmetics.emote==='hands';p.emoteUntil=0;p.setCharacter(priorCharacter);return ok;}),'guest emote accepted by host');
   await host.evaluate(guestWins=>{

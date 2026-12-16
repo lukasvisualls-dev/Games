@@ -988,11 +988,11 @@ function renderNearbyInventory(p){
  const items=nearbyInventoryItems(p);nearbySignature=nearbyInventorySignature(p);
  if(!items.length){list.textContent='Nenhum item próximo';return;}
  for(const pk of items){
-  const button=document.createElement('button');button.type='button';button.className='invCell';button.style.width='100%';
+  const button=document.createElement('button');button.type='button';button.className='nearbyItem';
   const icon=document.createElement('span');icon.className='invIcon';icon.innerHTML=itemArt(pk.item);
-  const label=document.createElement('b');label.textContent=pk.item.name;
+  const label=document.createElement('b');label.textContent=pk.item.name||'Item';
   const distance=document.createElement('small');distance.textContent=Math.hypot(pk.x-p.pos.x,pk.z-p.pos.z).toFixed(1)+' m';
-  button.append(icon,label,distance);
+  const details=document.createElement('span');details.className='nearbyDetails';const rarity=document.createElement('small');rarity.textContent=pk.item.rarity?.name||'';rarity.style.color=pk.item.color||'#a9c6d2';details.append(label,rarity,distance);button.append(icon,details);button.title=pk.item.name;
   const key=[pk.x,pk.z,pk.baseY,pk.item.name];
   button.onclick=()=>requestNearbyPickup(p,key);
   button.draggable=true;button.ondragstart=e=>{nearbyDrag={p,key};e.dataTransfer?.setData('text/plain','nearby');};button.ondragend=()=>{nearbyDrag=null;};
@@ -1018,6 +1018,10 @@ function renderInventory(){
     while(cell.firstChild)identity.append(cell.firstChild);
     const rarity=document.createElement('small');rarity.className='invWeaponRarity';rarity.textContent=it.rarity.name;rarity.style.color=it.color;identity.append(rarity);
     const ammo=createWeaponAmmo();syncWeaponAmmo(ammo,it);cell.append(identity,ammo);
+    const sockets=document.createElement('div');sockets.className='invAttachmentSlots';
+    for(const [bit,name,symbol] of [[1,'Mira','⊕'],[2,'Carregador','▥'],[4,'Empunhadura','┴']]){
+      const socket=document.createElement('span');socket.className='invAttachmentSlot';socket.dataset.filled=String(!!(it.attachments&bit));socket.title=name+(it.attachments&bit?' · instalado':' · vazio');socket.textContent=symbol;socket.setAttribute('aria-label',socket.title);sockets.append(socket);
+    }cell.append(sockets);
   }
   cell.addEventListener('dragstart',e=>{if(!it||!invOpen){e.preventDefault();return;} _dragFrom=i;_dragItem=it;_dragPlayer=p;el.inventory.classList.add('dragging-item');document.getElementById('invItemMenu').hidden=true;if(e.dataTransfer){e.dataTransfer.setData('text/plain',String(i));e.dataTransfer.effectAllowed='move';}});
   cell.addEventListener('dragend',clearInventoryDrag);

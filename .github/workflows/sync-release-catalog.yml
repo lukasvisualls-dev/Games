@@ -1,0 +1,44 @@
+name: Sincronizar catalogo alternativo oficial
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/sync-release-catalog.yml']
+permissions:
+  contents: write
+concurrency:
+  group: sync-official-catalog
+  cancel-in-progress: false
+jobs:
+  sync:
+    if: github.repository == 'lukasvisualls-dev/Games'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verificar catalogo publicado e sincronizar fallback
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          gh api "repos/$repo/releases/latest" > release.json
+          tag=$(jq -r .tag_name release.json)
+          test "$tag" = battle-royale-1.5.8
+          gh release download "$tag" --repo "$repo" --pattern catalog-v3.json
+          python - <<'PY'
+          import json, hashlib, pathlib
+          r=json.load(open('release.json'))
+          assert not r['draft'] and not r['prerelease']
+          a={x['name']:x for x in r['assets']}
+          b=pathlib.Path('catalog-v3.json').read_bytes()
+          assert a['catalog-v3.json']['digest']=='sha256:'+hashlib.sha256(b).hexdigest()
+          c=json.loads(b)
+          g=c['games']['battle-royale']
+          assert g['version']=='1.5.8'
+          assert g['sha256']==a['battle-royale.zip']['digest'].removeprefix('sha256:')
+          assert g['size']==a['battle-royale.zip']['size']
+          assert g['url']==a['battle-royale.zip']['browser_download_url']
+          PY
+          test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "$tag"
+          sha=$(gh api "repos/$repo/contents/catalog-v3.json?ref=main" --jq .sha)
+          gh api --method PUT "repos/$repo/contents/catalog-v3.json" -f branch=main -f message="Sync fallback catalog with verified official release $tag" -f sha="$sha" -f content="$(base64 -w0 catalog-v3.json)" --jq .commit.sha
+          gh api "repos/$repo/contents/catalog-v3.json?ref=main" --jq .content | base64 -d > verified.json
+          cmp catalog-v3.json verified.json

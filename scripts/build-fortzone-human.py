@@ -116,6 +116,7 @@ def extend(a,pairs):
  for i,(x,y,t) in enumerate(pairs):out[len(a)+i]=out[x]*(1-t)+out[y]*t
  return out
 BONES=['hips','spine','neck','head']+[side+part for side in ['L','R'] for part in ['thigh','calf','foot','upper','fore','hand']]
+BONES += [f'{side}finger{digit}-{segment}' for side in ['L','R'] for digit in range(1,6) for segment in range(1,4)]
 SW=np.zeros((len(V),len(BONES)))
 for bone,entries in weights.items():
  side=bone[-1] if bone.endswith(('.L','.R')) else ''
@@ -124,7 +125,8 @@ for bone,entries in weights.items():
  elif bone.startswith(('foot','toe')):key=side+'foot'
  elif bone.startswith('upperarm'):key=side+'upper'
  elif bone.startswith('lowerarm'):key=side+'fore'
- elif bone.startswith(('wrist','metacarpal','finger')):key=side+'hand'
+ elif bone.startswith('finger'):key=side+bone.split('.')[0]
+ elif bone.startswith(('wrist','metacarpal')):key=side+'hand'
  elif bone.startswith(('root','pelvis')):key='hips'
  elif bone.startswith(('spine','breast','clavicle','shoulder')):key='spine'
  elif bone.startswith('neck'):key='neck'
@@ -185,11 +187,13 @@ def make(sex):
  joints={k:avg(p,g).round(5).tolist() for k,g in [('hips','joint-pelvis'),('spine','joint-spine-1'),('neck','joint-neck'),('head','joint-head')]}
  for side in ['L','R']:
   for k,g in [('thigh','upper-leg'),('calf','knee'),('foot','ankle'),('upper','shoulder'),('fore','elbow'),('hand','hand')]:joints[side+k]=avg(p,'joint-'+side.lower()+'-'+g).round(5).tolist()
+  for digit in range(1,6):
+   for segment in range(1,5):joints[f'{side}finger{digit}-{segment}']=avg(p,f'joint-{side.lower()}-finger-{digit}-{segment}').round(5).tolist()
  return {"height":float(height),"head":head.round(5).tolist(),"eyes":[e.round(5).tolist() for e in eyes],"joints":joints,"bones":BONES,"layers":layers}
 
 folder=pathlib.Path(__file__).resolve().parents[1]/'games/battle-royale/assets/fortzone-human'
 folder.mkdir(parents=True,exist_ok=True)
-manifest={}
+manifest={'rigVersion':2,'boneCount':46}
 for sex in ['male','female']:
  d=make(sex);raw=gzip.compress(json.dumps(d,separators=(',',':')).encode(),compresslevel=9,mtime=0)
  names=[]

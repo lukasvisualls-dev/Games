@@ -11,14 +11,15 @@ const manifest=JSON.parse(await fs.readFile(path.join(root,'assets/fortzone-huma
 const data={};
 for(const sex of ['male','female']){
  const pieces=await Promise.all(manifest[sex].map(n=>fs.readFile(path.join(root,'assets/fortzone-human',n))));
- const d=JSON.parse(gunzipSync(Buffer.concat(pieces)));data[sex]={joints:d.joints,height:d.height};
+ const d=JSON.parse(gunzipSync(Buffer.concat(pieces)));data[sex]={joints:d.joints,height:d.height};assert.equal(d.bones.length,46);assert.equal(new Set(d.bones).size,46);const weighted=new Set();
  for(const [name,m]of Object.entries(d.layers)){
   const p=Buffer.from(m.p,'base64'),i=Buffer.from(m.i,'base64'),b=Buffer.from(m.b,'base64'),w=Buffer.from(m.w,'base64');
   assert.equal(p.length%6,0);assert.equal(p.length/6,b.length/4);assert.equal(b.length,w.length);assert.equal(i.length%6,0);
   for(let n=0;n<i.length;n+=2)assert(i.readUInt16LE(n)<p.length/6,name);
-  for(let n=0;n<b.length;n++)assert(b[n]<16);
+  for(let n=0;n<b.length;n++){assert(b[n]<46);if(w[n])weighted.add(b[n]);}
   for(let n=0;n<w.length;n+=4)assert(Math.abs(w[n]+w[n+1]+w[n+2]+w[n+3]-255)<=2);
  }
+ assert.equal(weighted.size,46);
  assert(Object.keys(d.layers).some(x=>x.includes('briefs')));if(sex==='female')assert(Object.keys(d.layers).some(x=>x.includes('bra')));
  console.log('PASS mesh structure, indices, weights and underwear',sex);
 }
@@ -39,12 +40,21 @@ const test=async data=>{
    const v=a=>new THREE.Vector3(...a).multiplyScalar(scale);
    const parents={hips:null,spine:'hips',neck:'spine',head:'neck'};
    for(const side of ['L','R'])Object.assign(parents,{[side+'thigh']:'hips',[side+'calf']:side+'thigh',[side+'foot']:side+'calf',[side+'upper']:'spine',[side+'fore']:side+'upper',[side+'hand']:side+'fore'});
-   for(const [k,p]of Object.entries(parents)){const b=new THREE.Bone();b.position.copy(v(d.joints[k]));if(k==='head')b.position.sub(new THREE.Vector3(0,.11,.012));if(p){const abs=b.position.clone();bones[p].add(b);group.updateMatrixWorld(true);b.position.copy(bones[p].worldToLocal(abs));}else model.add(b);bones[k]=b;}
+   for(const [k,p]of Object.entries(parents)){const b=new THREE.Bone();b.position.copy(v(d.joints[k]));if(k==='head'||k==='neck')b.position.add(new THREE.Vector3(0,.40,0));if(p){const abs=b.position.clone();bones[p].add(b);group.updateMatrixWorld(true);b.position.copy(bones[p].worldToLocal(abs));}else model.add(b);bones[k]=b;}
    const by=k=>bones[{Hips:'hips',neck:'neck',Head:'head'}[k]],rig={head:bones.head,spine:bones.spine,L:{},R:{}};
    for(const side of ['L','R'])for(const k of ['thigh','calf','foot','upper','fore','hand'])rig[side][k]=bones[side+k];
    const a=FortzoneHuman.create(group,model,rig,by,'soldier-'+sex,[]),layers=[];
    group.traverse(o=>{if(o.userData.anatomicalLayer)layers.push(o);});
-   check(layers.length>8,'anatomical layers');
+   check(layers.length>8,'anatomical layers');check(a.deformationBones.length===46,'46 weighted bones');
+   check(Math.abs(bones.head.getWorldPosition(new THREE.Vector3()).distanceTo(bones.neck.getWorldPosition(new THREE.Vector3()))-v(d.joints.head).distanceTo(v(d.joints.neck)))<.001,'neck length corrected');
+   for(const side of ['L','R'])for(const chain of a.fingerBones[side]){check(chain.length===3,'three phalanges');check(chain[0].bone.parent===bones[side+'hand']&&chain[1].bone.parent===chain[0].bone&&chain[2].bone.parent===chain[1].bone,'finger hierarchy');}
+   const glove=layers.find(o=>o.userData.anatomicalLayer==='garment:gloves');check(glove.skeleton.bones.length===46,'gloves share rig');
+   const samples=[];for(const o of layers.filter(o=>o===glove||o.userData.anatomicalLayer.startsWith('body:skin'))){const ids=o.geometry.attributes.skinIndex,ws=o.geometry.attributes.skinWeight;for(let i=0;i<ids.count;i++)if(ids.getX(i)>=16&&ws.getX(i)>.65){samples.push([o,i]);break;}}
+   check(samples.some(([o])=>o===glove)&&samples.some(([o])=>o!==glove),'skin and glove finger weights');
+   const sample=([o,i])=>o.boneTransform(i,new THREE.Vector3().fromBufferAttribute(o.geometry.attributes.position,i));
+   a.setHandPose(0,0);group.updateMatrixWorld(true);const opened=samples.map(sample);
+   a.setHandPose(1,1);group.updateMatrixWorld(true);check(samples.every((x,i)=>sample(x).distanceTo(opened[i])>.001),'skin and gloves move');
+   a.setHandPose(0,0);group.updateMatrixWorld(true);check(samples.every((x,i)=>sample(x).distanceTo(opened[i])<.0001),'reversible grip');
    a.setCosmetics({clothesMask:0,hairSkin:'silver'});check(layers.filter(o=>o.userData.anatomicalLayer.startsWith('garment:')).every(o=>!o.visible),'remove clothes');
    check(layers.some(o=>o.visible&&o.userData.anatomicalLayer.includes('briefs')),'briefs visible');if(sex==='female')check(layers.some(o=>o.visible&&o.userData.anatomicalLayer.includes('bra')),'bra visible');
    a.setCosmetics({clothesMask:15});check(layers.filter(o=>o.userData.anatomicalLayer.startsWith('garment:')).every(o=>o.visible),'dress');
@@ -64,7 +74,7 @@ if(process.env.FZ_NODE_ONLY==='1'){
  const context=vm.createContext({THREE,console,Blob,Response,DecompressionStream,Uint8Array,Int16Array,Uint16Array,Float32Array,atob,fetch:async u=>{const b=await fs.readFile(path.join(root,u));return new Response(b);}});context.window=context;
  for(const name of ['fortzone-skins.js','fortzone-models.js','fortzone-human.js'])vm.runInContext(await fs.readFile(path.join(root,name),'utf8'),context);
  const result=await vm.runInContext('('+test.toString()+')',context)(data);
- assert.equal(result.count,81);console.log('PASS standalone geometry, skinned avatars and five-finger hands (CPU only)');
+ assert.equal(result.count,81);console.log('PASS standalone geometry, skinned avatars and 46 bones, articulated gloves and corrected neck (CPU only)');
  await new Promise(r=>server.close(r));process.exit(0);
 }
 let browser;
@@ -75,6 +85,6 @@ try{
  for(const script of ['engine/three.min.js','fortzone-skins.js','fortzone-models.js','fortzone-human.js'])await page.addScriptTag({url:'/'+script});
  const out=await page.evaluate(test,data);
  assert.equal(out.count,81);
- for(const sex of ['male','female'])await fs.writeFile('battle-1.5.30-unit-'+sex+'.png',Buffer.from(out[sex].split(',')[1],'base64'));
+ for(const sex of ['male','female'])await fs.writeFile('battle-1.5.35-unit-'+sex+'.png',Buffer.from(out[sex].split(',')[1],'base64'));
  console.log('PASS 81 cosmetic models, both skinned avatars, wardrobe masks and rounded hands');
 }finally{await browser?.close();await new Promise(r=>server.close(r));}

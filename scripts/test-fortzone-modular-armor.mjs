@@ -17,7 +17,7 @@ try{
  for(const id of ['soldier-male','soldier-female']){
   const result=await page.evaluate(id=>{
    const c=buildImportedCharacter(id),kinds=['helmet','vest','backpack'],sockets=[c.helmetMount,c.vestMount,c.packMount];
-   if(!c.anatomical||c.bakedArmor||c.bones.length!==24||c.nativeClips.length!==2||sockets.some(s=>!s||s.children.length))throw Error('not modular '+id);
+   if(!c.anatomical||c.bakedArmor||c.bones.length!==24||c.deformationBones.length!==46||c.fingerBones.L.length!==5||c.fingerBones.R.length!==5||c.nativeClips.length!==2||sockets.some(s=>!s||s.children.length))throw Error('not modular '+id);
    let originals=0;c.model.traverse(o=>{if(o.isSkinnedMesh){originals++;if(o.visible)throw Error('original armor still visible');}});
    if(!originals)throw Error('rig missing');
    const layers=[];c.group.traverse(o=>{if(o.userData.anatomicalLayer)layers.push(o);});
@@ -44,13 +44,15 @@ try{
      for(let i=0;i<12;i++)c.animate({...opt,dt:1/60});
      c.group.traverse(o=>{if(!o.position.toArray().every(Number.isFinite)||!o.quaternion.toArray().every(Number.isFinite))throw Error('bad pose');});
    }
+   c.animate({phase:'glider',dt:0});if(c.fingerBones.L[2][1].bone.quaternion.angleTo(new THREE.Quaternion())<1)throw Error('glider grip');
+   c.animate({emote:'hands',dt:0});if(c.fingerBones.L[2][1].bone.quaternion.angleTo(new THREE.Quaternion())>.0001)throw Error('open hand gesture');
    c.animate({dt:0});r.render(scene,cam);const equipped=r.domElement.toDataURL('image/png');
    for(const m of parts){m.removeFromParent();disposeScene(m);}
    if(sockets.some(s=>s.children.length))throw Error('residual equipment');
    r.dispose();disposeScene(c.group);
    return {empty,equipped};
   },id);
-  for(const [name,url] of Object.entries(result))await fs.writeFile('battle-1.5.30-'+id+'-'+name+'.png',Buffer.from(url.split(',')[1],'base64'));
+  for(const [name,url] of Object.entries(result))await fs.writeFile('battle-1.5.35-'+id+'-'+name+'.png',Buffer.from(url.split(',')[1],'base64'));
   assert.notEqual(result.empty,result.equipped);
   console.log('PASS: modular rig, 9 equipment variants, original fused surface hidden, five motion states',id);
  }
@@ -68,6 +70,6 @@ try{
  await page.locator('[data-dress="15"]').click();assert.equal(await page.evaluate(()=>battlePreferences().clothesMask),15);
  await page.locator('#fzSolo').click();assert.equal(await page.locator('#cosmeticPreview').inputValue(),'gear:helmet:1');
  await page.locator('#fzOnCharacter').click();assert.equal(await page.locator('#cosmeticPreview').inputValue(),'character');
- await page.screenshot({path:'battle-1.5.30-wardrobe-catalog.png',timeout:120000});
+ await page.screenshot({path:'battle-1.5.35-wardrobe-catalog.png',timeout:120000});
  console.log('PASS: both modular character models, skin catalog, persistence, filters, linking and preview');
 }finally{await browser?.close();await new Promise(r=>server.close(r));}

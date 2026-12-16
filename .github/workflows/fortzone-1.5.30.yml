@@ -1,7 +1,7 @@
-name: FORTZONE 1.5.31 - validar e publicar
+name: FORTZONE 1.5.32 - validar e publicar
 on:
   push:
-    branches: [fortzone-1.5.31-inventory]
+    branches: [fortzone-1.5.32-inventory]
     paths: ['.github/workflows/fortzone-1.5.30.yml', 'games/battle-royale/**', 'scripts/test-fortzone-*.mjs', 'scripts/test-battle-vegetation.mjs']
 permissions:
   contents: write
@@ -10,12 +10,12 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build-and-validate:
-    if: github.repository == 'lukasvisualls-dev/Games' && github.ref == 'refs/heads/fortzone-1.5.31-inventory'
+    if: github.repository == 'lukasvisualls-dev/Games' && github.ref == 'refs/heads/fortzone-1.5.32-inventory'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
       GH_TOKEN: ${{ github.token }}
-      BASE_SHA256: 'adf514aa3a05889579b22333e74fcb2d3989248ea1363b4fdcdd7370c138977c'
+      BASE_SHA256: 'ec64d8a669fd841c4e9997e275689ee1f5b07469f9c03f58e92a43ab3c8209ec'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,9 +25,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir original battle-package catalog-out candidate
-          gh release download fortzone-1.5.30 --repo "$GITHUB_REPOSITORY" --pattern battle-royale.zip --dir original
+          gh release download fortzone-1.5.31 --repo "$GITHUB_REPOSITORY" --pattern battle-royale.zip --dir original
           echo "$BASE_SHA256  original/battle-royale.zip" | sha256sum -c -
-          gh release download fortzone-1.5.30 --repo "$GITHUB_REPOSITORY" --pattern 'catalog*.json' --dir catalog-out
+          gh release download fortzone-1.5.31 --repo "$GITHUB_REPOSITORY" --pattern 'catalog*.json' --dir catalog-out
           python - <<'PY'
           import pathlib,zipfile,stat,shutil,json,hashlib
           root=pathlib.Path('battle-package').resolve()
@@ -39,8 +39,8 @@ jobs:
           source=pathlib.Path('games/battle-royale')
           for name in ['game.js','friend-multiplayer.js','index.html','multiplayer.json']:
               shutil.copyfile(source/name,root/name)
-          assert json.loads((root/'multiplayer.json').read_text())['version']=='1.5.31'
-          assert 'FORTZONE · 1.5.31' in (root/'index.html').read_text()
+          assert json.loads((root/'multiplayer.json').read_text())['version']=='1.5.32'
+          assert 'FORTZONE · 1.5.32' in (root/'index.html').read_text()
           assert 'MakeHuman' in (root/'assets/fortzone-human/LICENSE.txt').read_text()
           PY
       - name: Sintaxe, malhas, catálogo e regressões do jogo e de dois clientes
@@ -56,8 +56,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: FORTZONE-1.5.31-capturas
-          path: battle-1.5.31-*.png
+          name: FORTZONE-1.5.32-capturas
+          path: battle-1.5.32-*.png
           if-no-files-found: ignore
       - name: Empacotar versão validada
         run: |
@@ -76,7 +76,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: FORTZONE-1.5.31-validado
+          name: FORTZONE-1.5.32-validado
           path: candidate/
           compression-level: 0
           if-no-files-found: error
@@ -86,21 +86,21 @@ jobs:
     timeout-minutes: 20
     env:
       GH_TOKEN: ${{ github.token }}
-      BASE_SHA256: 'adf514aa3a05889579b22333e74fcb2d3989248ea1363b4fdcdd7370c138977c'
+      BASE_SHA256: 'ec64d8a669fd841c4e9997e275689ee1f5b07469f9c03f58e92a43ab3c8209ec'
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: FORTZONE-1.5.31-validado
+          name: FORTZONE-1.5.32-validado
           path: candidate
       - name: Publicar apenas o pacote aprovado nos testes
         run: |
           set -euo pipefail
           repo="$GITHUB_REPOSITORY"
-          test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "fortzone-1.5.30"
-          test "$(gh api "repos/$repo/git/ref/heads/fortzone-1.5.31-inventory" --jq .object.sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "fortzone-1.5.31"
+          test "$(gh api "repos/$repo/git/ref/heads/fortzone-1.5.32-inventory" --jq .object.sha)" = "$GITHUB_SHA"
           (cd candidate && sha256sum -c SHA256.txt)
           mkdir catalog-out
-          gh release download fortzone-1.5.30 --repo "$repo" --pattern 'catalog*.json' --dir catalog-out
+          gh release download fortzone-1.5.31 --repo "$repo" --pattern 'catalog*.json' --dir catalog-out
           gh api "repos/$repo/contents/catalog-v3.json?ref=main" > main-catalog.json
           jq -r .sha main-catalog.json > main-catalog.sha
           jq -r .content main-catalog.json | base64 -d > catalog-out/catalog-v3.json
@@ -110,12 +110,12 @@ jobs:
           root=pathlib.Path('catalog-out');p=root/'battle-royale.zip';cp=root/'catalog-v3.json'
           with p.open('rb') as f: sha=hashlib.file_digest(f,'sha256').hexdigest()
           catalogue=json.loads(cp.read_text());item=catalogue['games']['battle-royale']
-          assert item['version']=='1.5.30' and item['sha256']==os.environ['BASE_SHA256']
-          item.update(version='1.5.31',displayName='FORTZONE',url='https://github.com/lukasvisualls-dev/Games/releases/download/fortzone-1.5.31/battle-royale.zip',sha256=sha,size=p.stat().st_size)
+          assert item['version']=='1.5.31' and item['sha256']==os.environ['BASE_SHA256']
+          item.update(version='1.5.32',displayName='FORTZONE',url='https://github.com/lukasvisualls-dev/Games/releases/download/fortzone-1.5.32/battle-royale.zip',sha256=sha,size=p.stat().st_size)
           cp.write_text(json.dumps(catalogue,ensure_ascii=False,indent=2)+'\n')
           PY
-          gh release create fortzone-1.5.31 --repo "$repo" --target "$GITHUB_SHA" --draft --title "FORTZONE 1.5.31" --notes "Inventário tático: proximidades, coleta por clique e arraste, validação de coleta pelo anfitrião multiplayer." catalog-out/battle-royale.zip catalog-out/catalog-v3.json catalog-out/catalog-v2.json catalog-out/catalog.json
-          id=$(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[] | select(.tag_name=="fortzone-1.5.31" and .draft) | .id')
+          gh release create fortzone-1.5.32 --repo "$repo" --target "$GITHUB_SHA" --draft --title "FORTZONE 1.5.32" --notes "Correções visuais do inventário tático: ícones compactos, nomes, distância, contraste, rolagem e slots de acessórios." catalog-out/battle-royale.zip catalog-out/catalog-v3.json catalog-out/catalog-v2.json catalog-out/catalog.json
+          id=$(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[] | select(.tag_name=="fortzone-1.5.32" and .draft) | .id')
           test -n "$id"
           gh api "repos/$repo/releases/$id" > uploaded.json
           python - <<'PY'
@@ -128,8 +128,8 @@ jobs:
               with p.open('rb') as f: sha=hashlib.file_digest(f,'sha256').hexdigest()
               assert a['size']==p.stat().st_size and a['digest']=='sha256:'+sha
           PY
-          test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "fortzone-1.5.30"
+          test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "fortzone-1.5.31"
           test "$(gh api "repos/$repo/contents/catalog-v3.json?ref=main" --jq .sha)" = "$(cat main-catalog.sha)"
           gh api --method PATCH "repos/$repo/releases/$id" -F draft=false -F prerelease=false -f make_latest=true --jq .html_url
-          gh api --method PUT "repos/$repo/contents/catalog-v3.json" -f branch=main -f sha="$(cat main-catalog.sha)" -f message="Sync validated FORTZONE 1.5.31 catalog" -f content="$(base64 -w0 catalog-out/catalog-v3.json)" --jq .commit.sha
-          gh api "repos/$repo/contents/catalog-v3.json?ref=main" --jq .content | base64 -d | jq -e '.games["battle-royale"].version=="1.5.31"'
+          gh api --method PUT "repos/$repo/contents/catalog-v3.json" -f branch=main -f sha="$(cat main-catalog.sha)" -f message="Sync validated FORTZONE 1.5.32 catalog" -f content="$(base64 -w0 catalog-out/catalog-v3.json)" --jq .commit.sha
+          gh api "repos/$repo/contents/catalog-v3.json?ref=main" --jq .content | base64 -d | jq -e '.games["battle-royale"].version=="1.5.32"'

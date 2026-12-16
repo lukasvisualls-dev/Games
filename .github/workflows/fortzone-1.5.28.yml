@@ -118,6 +118,28 @@ jobs:
           path: battle-1.5.28-*.png
           if-no-files-found: ignore
 
+      - name: Gerar candidato de teste com integridade verificada
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import pathlib,zipfile,hashlib,json
+          root=pathlib.Path('battle-package')
+          out=pathlib.Path('candidate');out.mkdir()
+          zpath=out/'battle-royale.zip'
+          with zipfile.ZipFile(zpath,'w',zipfile.ZIP_DEFLATED,compresslevel=5) as z:
+              for p in sorted(root.rglob('*')):
+                  if p.is_file():z.write(p,p.relative_to(root).as_posix())
+          with zipfile.ZipFile(zpath) as z: assert z.testzip() is None
+          with zpath.open('rb') as f: digest=hashlib.file_digest(f,'sha256').hexdigest()
+          (out/'SHA256.txt').write_text(digest+'  battle-royale.zip\n')
+          (out/'status.json').write_text(json.dumps({'version':'1.5.28','status':'test-candidate-not-official','knownIssue':'original soldier armor integrated in the body mesh','sha256':digest,'bytes':zpath.stat().st_size},indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FORTZONE-1.5.28-candidato-de-teste
+          path: candidate/
+          if-no-files-found: error
+          compression-level: 0
 
 # Remove exclusive legacy assets and verify migration, two avatars and 75 lightweight bots.
 

@@ -122,3 +122,4 @@ jobs:
           gh api --method PUT "repos/$repo/contents/catalog-v3.json" -f branch=main -f sha="$sha" -f message="Sync official FORTZONE 1.5.10 catalog for all users" -f content="$(base64 -w0 catalog-out/catalog-v3.json)" --jq .commit.sha
 
 # Publication is gated by all regression and rival tests.
+# Re-run with an explicit post-damage snapshot boundary; all assertions retained.

@@ -612,11 +612,15 @@ try {
    for(const bot of game.bots)bot.alive=false;
    resolveRivalWinner();
    if(game.matchEnded)throw Error('dois humanos vivos: partida terminou cedo');
+   // Discard only the pre-damage fixture snapshot, produced during guest startup.
+   // The next real host timer frame must contain the newly applied damage.
+   window.rivalFrames=[];
    return dmg;
   });
   assert.deepEqual(initial,[85,75,0,0,50,40]);
   await host.waitForFunction(()=>window.rivalFrames.length===1);
   const frame=await host.evaluate(()=>window.rivalFrames[0]);
+  assert.deepEqual([frame.own.hp,frame.own.matchStats.damage,frame.own.matchStats.received],[75,40,50],'first host frame after damage must encode current authoritative state');
   await guest.evaluate(body=>window.rivalSession.receive({room:'rival-test',kind:'state',body}),frame);
   assert.deepEqual(await guest.evaluate(()=>[game.player.hp,game.player.matchStats.damage,game.player.matchStats.received]),[75,40,50]);
   await host.evaluate(guestWins=>{

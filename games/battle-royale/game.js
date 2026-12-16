@@ -662,7 +662,7 @@ function damageEntity(ent, dmg, source, fx = true, weaponId='pickaxe', head=fals
     if (fx) spawnParticles(ent.pos.x, ent.pos.y + 1.4, ent.pos.z, 0x3ac6ff, 4, 4);
   }
   ent.hp -= dmg;
-  BattleResults.impact(ent,source,Math.max(0,before-Math.max(0,ent.hp)-Math.max(0,ent.shield||0)),weaponId,head,ent.hp<=0);
+  BattleResults.impact(ent,source,Math.max(0,before-Math.max(0,ent.hp)-Math.max(0,ent.shield||0)),weaponId,head,ent.hp<=0,origin);
   if (fx) {
     ent.flash = 0.12;
     spawnParticles(ent.pos.x, ent.pos.y + 1.2, ent.pos.z, 0xffffff, 4, 4);
@@ -1093,7 +1093,7 @@ function updateHUD() {
   syncGameMouse();
   const p = game.player;
   BattleVehicles.updatePaint(friendBattle?.humans||[p]);
-  BattleResults.updateNotice(p);BattleEvents.hud();if(friendBattle&&(game.victory||!p.alive)){game.playerPlacement=p.matchStats?.placement||game.playerPlacement||1;jarvisRecordBattle(game.victory&&p.alive);}
+  BattleResults.updateNotice(p);BattleResults.renderFeedback(p);BattleEvents.hud();if(friendBattle&&(game.victory||!p.alive)){game.playerPlacement=p.matchStats?.placement||game.playerPlacement||1;jarvisRecordBattle(game.victory&&p.alive);}
   if(bigMapOpen&&(game.victory||!p.alive)){bigMapOpen=false;el.bigMap.classList.add('hidden');}
   if(invOpen&&_dragFrom<0&&_invSignature!==inventorySignature(p))renderInventory();
   if(invOpen)syncInventoryHover();

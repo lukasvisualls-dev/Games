@@ -1,13 +1,27 @@
 // Match-only telemetry. Never modifies wallet, persistent wins or game damage.
 const BattleResults=(()=>{
- const fresh=()=>({kills:0,damage:0,received:0,shots:0,hits:0,heads:0,heals:0,seconds:0,distance:0,placement:0,byWeapon:{},lastKill:null,death:null});
+ const fresh=()=>({kills:0,assists:0,damage:0,received:0,shots:0,hits:0,heads:0,heals:0,seconds:0,distance:0,placement:0,byWeapon:{},lastKill:null,death:null});
  const stats=p=>p?.matchStats;
  const weaponName=id=>id==='frag'?'Granada explosiva':id==='pickaxe'?'Picareta':WEAPON_TYPES.find(w=>w.id===id)?.name||'Outros';
  const row=(s,id)=>s.byWeapon[id]??=( {damage:0,kills:0} );
  function shot(p,n){const s=stats(p);if(s)s.shots+=n;}
- function impact(target,source,amount,id,head,dead){
+ const contributors=new WeakMap(),feedback=new WeakMap();
+ const feedbackState=p=>{let s=feedback.get(p);if(!s){s={seq:0,seen:0,events:[],visible:[]};feedback.set(p,s);}return s;};
+ function addFeedback(p,kind,amount,position,head=false){
+  if(!p?.matchStats||!position||![position.x,position.y,position.z].every(Number.isFinite))return;
+  const s=feedbackState(p),event={seq:++s.seq,kind,amount:Math.round(amount),point:[position.x,position.y,position.z],head:!!head};
+  if(event.amount<=0)return;s.events.push(event);s.events=s.events.slice(-24);s.visible.push({...event,at:performance.now()});s.visible=s.visible.slice(-24);
+ }
+ function feedbackWire(p){return feedbackState(p).events;}
+ function feedbackReceive(p,events){if(!Array.isArray(events)||events.length>24||!events.every(e=>e&&Number.isSafeInteger(e.seq)&&e.seq>0&&['hit','incoming'].includes(e.kind)&&Number.isInteger(e.amount)&&e.amount>0&&e.amount<=1e6&&Array.isArray(e.point)&&e.point.length===3&&e.point.every(v=>Number.isFinite(v)&&Math.abs(v)<1e5)&&typeof e.head==='boolean')||events.some((e,i)=>i>0&&events[i-1].seq>=e.seq))return false;
+  const s=feedbackState(p);for(const e of events)if(e.seq>s.seen){s.visible.push({...e,at:performance.now()});s.seen=e.seq;}s.visible=s.visible.slice(-24);return true;
+ }
+ function impact(target,source,amount,id,head,dead,origin=null){
   const r=stats(target),s=stats(source);if(r)r.received+=amount;
-  if(!s||source===target||amount<=0)return;
+  if(source===target||amount<=0)return;
+  if(source&&source!=='storm'&&source.pos){addFeedback(target,'incoming',amount,origin||source.pos);addFeedback(source,'hit',amount,{x:target.pos.x,y:target.pos.y+target.height+.45,z:target.pos.z},head);}
+  if(source&&source!=='storm'){let c=contributors.get(target);if(!c){c=new Map();contributors.set(target,c);}const now=performance.now();for(const [p,v] of c)if(now-v.at>20000)c.delete(p);if(s)c.set(source,{at:now,damage:(c.get(source)?.damage||0)+amount});if(dead){for(const [p,v] of c)if(p!==source&&p.matchStats&&v.damage>=10)p.matchStats.assists++;contributors.delete(target);}}else if(dead)contributors.delete(target);
+  if(!s)return;
   s.damage+=amount;if(dead)s.kills++;
   if(id&&id!=='pickaxe'&&id!=='frag'){s.hits++;if(head)s.heads++;}
   const w=row(s,id||'pickaxe');w.damage+=amount;if(dead)w.kills++;
@@ -19,7 +33,7 @@ const BattleResults=(()=>{
  function wire(p){return stats(p);}
  function receive(p,s){
   if(!s||typeof s!=='object'||!s.byWeapon||typeof s.byWeapon!=='object')return false;
-  const out=fresh();for(const k of Object.keys(out).filter(k=>!['byWeapon','lastKill','death'].includes(k))){if(!Number.isFinite(s[k])||s[k]<0||s[k]>1e8)return false;out[k]=s[k];}
+  const out=fresh();for(const k of Object.keys(out).filter(k=>!['byWeapon','lastKill','death'].includes(k))){const value=k==='assists'?(s[k]??0):s[k];if(!Number.isFinite(value)||value<0||value>1e8)return false;out[k]=value;}
   if(out.hits>out.shots||out.heads>out.hits||out.placement>77)return false;
   for(const id of ['pickaxe','frag',...WEAPON_TYPES.map(w=>w.id)]){const w=s.byWeapon[id];if(!w)continue;if(!Number.isFinite(w.damage)||!Number.isFinite(w.kills)||w.damage<0||w.kills<0||w.damage>1e8||w.kills>77)return false;out.byWeapon[id]={damage:w.damage,kills:w.kills};}
   for(const k of ['lastKill','death']){const v=s[k];if(v&&typeof v.name==='string'&&v.name.length<=100&&typeof v.weapon==='string'&&v.weapon.length<=40&&(v.distance===null||Number.isFinite(v.distance)&&v.distance>=0&&v.distance<=1e6))out[k]={name:v.name,weapon:v.weapon,distance:v.distance};}
@@ -48,7 +62,7 @@ const BattleResults=(()=>{
   const p=g.player,s=p.matchStats||fresh(),won=g.victory,root=get('resultContent');root.replaceChildren();
   for(const b of document.querySelectorAll('[data-result-tab]'))b.setAttribute('aria-pressed',String(b.dataset.resultTab===tab));
   if(tab==='summary'){
-   const grid=node('div','resultGrid');grid.append(metric('Eliminações',fmt(s.kills),'✦'),metric('Dano causado',fmt(s.damage),'⚡'),metric('Sobrevivência',time(s.seconds),'◷'),metric('Precisão',s.shots?fmt(s.hits/s.shots*100)+'%':'—','◎'),metric('Acertos na cabeça',fmt(s.heads),'⊕'),metric('Moedas N',(p.nCoinCollected||0)+'/10','N'));root.append(grid);const death=deathPanel(g);if(death)root.append(death);
+   const grid=node('div','resultGrid');grid.append(metric('Eliminações',fmt(s.kills),'✦'),metric('Assistências',fmt(s.assists),'＋'),metric('Dano causado',fmt(s.damage),'⚡'),metric('Sobrevivência',time(s.seconds),'◷'),metric('Precisão',s.shots?fmt(s.hits/s.shots*100)+'%':'—','◎'),metric('Acertos na cabeça',fmt(s.heads),'⊕'),metric('Moedas N',(p.nCoinCollected||0)+'/10','N'));root.append(grid);const death=deathPanel(g);if(death)root.append(death);
   }else if(tab==='combat'){
    const panel=node('div','resultPanel');panel.append(node('h3','','DESEMPENHO DE COMBATE'));
    const entries=Object.entries(s.byWeapon).filter(([,v])=>v.damage||v.kills).sort((a,b)=>b[1].damage-a[1].damage);
@@ -72,8 +86,9 @@ const BattleResults=(()=>{
   if(invOpen)toggleInventory(false);if(bigMapOpen)toggleBigMap(false);document.exitPointerLock?.();input.keys={};input.mouseDown=false;
   get('lockHint').classList.add('hidden');render(g);
  }
- function reset(){shownGame=null;shownWon=null;get('resultDetails').hidden=true;get('menuBtn').hidden=false;}
+ function renderFeedback(p){const root=get('combatFeedback');if(!root)return;const s=feedbackState(p),now=performance.now();s.visible=s.visible.filter(e=>now-e.at<1000);root.replaceChildren();if(!p.alive||p.phase!=='playing'||invOpen||bigMapOpen||game.victory||game.matchEnded)return;for(const e of s.visible){const age=(now-e.at)/1000,n=node('span',e.kind==='hit'?'damageFloat':'damageDirection');n.style.opacity=String(1-age);if(e.kind==='hit'){const point=new THREE.Vector3(...e.point).project(camera);if(point.z<=-1||point.z>=1||Math.abs(point.x)>1||Math.abs(point.y)>1)continue;n.textContent=String(e.amount);if(e.head)n.classList.add('critical');n.style.left=(point.x*.5+.5)*100+'%';n.style.top=(.5-point.y*.5)*100+'%';n.style.transform='translate(-50%,-'+(age*35)+'px)';}else{const yaw=Math.atan2(e.point[0]-p.pos.x,e.point[2]-p.pos.z),a=yaw-game.camYaw;n.style.left='calc(50% + '+Math.sin(a)*100+'px)';n.style.top='calc(50% - '+Math.cos(a)*100+'px)';n.style.transform='translate(-50%,-50%) rotate('+a+'rad)';n.textContent='▲';}root.append(n);}}
+ function reset(){get('combatFeedback')?.replaceChildren();shownGame=null;shownWon=null;get('resultDetails').hidden=true;get('menuBtn').hidden=false;}
  document.getElementById('resultTabs').addEventListener('click',e=>{const b=e.target.closest('[data-result-tab]');if(b&&shownGame){tab=b.dataset.resultTab;render(shownGame);}});
  document.getElementById('resultReplay').addEventListener('click',()=>{if(game&&!friendBattle&&(game.victory||!game.player.alive))startMatch();});
- return {fresh,shot,impact,track,wire,receive,show,reset,elimination,updateNotice};
+ return {fresh,shot,impact,track,wire,receive,show,reset,elimination,updateNotice,feedbackWire,feedbackReceive,renderFeedback};
 })();

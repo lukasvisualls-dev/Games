@@ -439,6 +439,7 @@ class Player {
   }
 
   land() {
+    recoverLandingOverlap(this,game.frameColliders||game.worldColliders);
     this.gliderCut=false;
     this.phase = 'playing';
     if (this.glider) {

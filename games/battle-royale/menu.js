@@ -30,13 +30,24 @@
     const saved = JSON.parse(localStorage.getItem('br3d_binds') || 'null');
     if(saved&&typeof saved==='object'){
       const merged={...defaultBinds};
-      for(const {act} of BIND_DEFS){const code=saved[act];if(typeof code==='string'&&validBinding(act,code))merged[act]=code;}
-      // Keep defaults if a legacy profile contains duplicate or reserved assignments.
-      const seen=new Set();let collision=false;
-      for(const code of Object.values(merged)){const key=canonicalBind(code);if(seen.has(key))collision=true;seen.add(key);}
-      Object.assign(binds,collision?defaultBinds:merged);
+      const migrate=localStorage.getItem('br3d_control_schema')!=='2';
+      const selected=new Map(),pending=[];
+      // Reserve requested controls during one-time migration. Keep other valid
+      // assignments; reassign only collisions, preferring their original defaults.
+      const order=['ping','reload',...BIND_DEFS.map(d=>d.act).filter(a=>!['ping','reload'].includes(a))];
+      for(const act of order){
+        const code=migrate&&['ping','reload'].includes(act)?defaultBinds[act]:saved[act]||defaultBinds[act];
+        if(typeof code==='string'&&validBinding(act,code)&&!selected.has(canonicalBind(code))){merged[act]=code;selected.set(canonicalBind(code),act);}else pending.push(act);
+      }
+      for(const act of pending){
+        const code=[defaultBinds[act],...Object.values(defaultBinds),...Array.from('BHIKLNOXYZ',k=>'Key'+k)].find(c=>validBinding(act,c)&&!selected.has(canonicalBind(c)));
+        if(!code)throw Error('Sem tecla disponível');
+        merged[act]=code;selected.set(canonicalBind(code),act);
+      }
+      Object.assign(binds,merged);
     }
   } catch (e) { /* ignora config corrompida */ }
+  try{saveBinds();localStorage.setItem('br3d_control_schema','2');}catch{}
   let vol = parseFloat(localStorage.getItem('br3d_vol'));
   if (isNaN(vol)) vol = 0.7;
   volMenu.value = Math.round(vol * 100);
@@ -45,9 +56,11 @@
 
   function canonicalBind(code){return code.replace(/^Numpad([09])$/,'Digit$1').replace(/^ShiftRight$/,'ShiftLeft').replace(/^ControlRight$/,'ControlLeft');}
   function validBinding(act,code){
-    if(['Escape','KeyW','KeyA','KeyS','KeyD','KeyR','Mouse0','Mouse2','MetaLeft','MetaRight','F5','F11','F12'].includes(code))return false;
+    if(['Escape','KeyW','KeyA','KeyS','KeyD','KeyP','Mouse0','Mouse2','MetaLeft','MetaRight','F5','F11','F12'].includes(code))return false;
+    if(code==='KeyR'&&act!=='reload')return false;
+    if(code==='Mouse1'&&act!=='ping')return false;
     if(!/^(Key[A-Z]|Digit[0-9]|Numpad[0-9]|Space|Tab|Shift(Left|Right)|Control(Left|Right)|Alt(Left|Right)|Arrow(Up|Down|Left|Right)|Mouse[134]|F[1-4]|F[6-9]|F10)$/.test(code))return false;
-    if(/^Mouse/.test(code)&&!['jump','wall','ramp','floor','pyramid','pickaxe','map','crouch','sprint'].includes(act))return false;
+    if(/^Mouse/.test(code)&&!['jump','wall','ramp','floor','pyramid','pickaxe','map','crouch','sprint','ping'].includes(act))return false;
     return true;
   }
   function setBinding(act,code){

@@ -1252,7 +1252,7 @@ function setOverlay(title, sub, cls) {
 document.getElementById('hudBag').onclick=()=>{if(game?.player?.alive&&!matchPreparing&&!bigMapOpen)toggleInventory();};
 
 const combatDock=document.getElementById('combatDock');
-function positionPickupPrompt(){const hud=document.getElementById('hud');el.interactPrompt.style.bottom=Math.ceil(hud.getBoundingClientRect().bottom-combatDock.getBoundingClientRect().top+24)+'px';}
+function positionPickupPrompt(){const hud=document.getElementById('hud');const height=hud.getBoundingClientRect().bottom-combatDock.getBoundingClientRect().top;el.interactPrompt.style.bottom=Math.ceil(height+24)+'px';hud.style.setProperty('--throwable-tutorial-clearance',innerWidth<=1100?Math.ceil(height+12)+'px':'16px');}
 new ResizeObserver(positionPickupPrompt).observe(combatDock);window.addEventListener('resize',positionPickupPrompt);
 let _lastHotbarKey = '';
 const storageColor=(used,total)=>used>=total?'#ff4040':used/total>=.75?'#ff9b32':'#49df72';

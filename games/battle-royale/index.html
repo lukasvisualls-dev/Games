@@ -33,7 +33,7 @@
 .hudArmorStatus b{font-size:10px;white-space:nowrap}
 #hud>#hudBag{position:absolute;left:24px;bottom:24px;width:132px;height:auto;display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:auto;z-index:20;background:transparent;border:0;box-shadow:none;color:white;cursor:pointer;padding:0;text-shadow:0 1px 4px #000;font-family:inherit}
 #hud>#hudBag small{position:static;font-family:inherit;font-size:28px;font-weight:900;line-height:1;text-transform:uppercase}
-#hud>#hudBag img{width:108px;height:108px;object-fit:contain;filter:drop-shadow(0 2px 4px #000)}
+#hud>#hudBag img{width:108px;height:108px;margin-top:-8px;object-fit:contain;filter:drop-shadow(0 2px 4px #000)}
 #hud>#hudBag strong{font-size:15px}#hud>#hudBag span{font-size:12px;white-space:nowrap}
 #hud>#hudBag progress{width:112px;height:7px;accent-color:var(--bag-color,#58d9ec)}
 #hud>#hudBag [data-bag-free]{font-size:10px}
@@ -43,7 +43,10 @@
 #combatDock #throwableDock .throwableCard{width:57px;min-width:0}
 #inventory{background:rgba(9,20,29,.50)!important}
 #inventory .invGearStack progress{accent-color:var(--meter-color,#54e0b3)}
-@media(max-width:1100px){#combatDock #throwableDock{position:static;grid-row:1;grid-column:1/5;justify-self:end}#combatDock #hotbar{grid-row:2}#combatDock #bottomLeft{grid-row:3}}
+@media(min-width:1301px) and (max-width:1699px){#combatDock #throwableDock{display:grid;grid-template-columns:repeat(2,57px);align-items:end}}
+@media(max-width:1300px){#combatDock #throwableDock{position:static;grid-row:1;grid-column:1/5;justify-self:end}#combatDock #hotbar{grid-row:2}#combatDock #bottomLeft{grid-row:3}}
+#hud:has(#throwableDock .throwableCard[data-empty=false]) #eventPingStatus{bottom:max(16px,var(--throwable-tutorial-clearance,16px))}
+@media(max-width:1100px){#eventPingStatus{max-height:max(72px,calc(100vh - var(--throwable-tutorial-clearance,16px) - 105px));overflow:auto;pointer-events:auto;scrollbar-width:thin}}
 @media(max-width:760px){#hud>#hudBag{left:7px;bottom:12px;width:88px}#hud>#hudBag small{font-size:22px}#hud>#hudBag img{width:66px;height:66px}#hud>#hudBag strong{font-size:12px}#hud>#hudBag span{font-size:10px}#hud>#hudBag progress{width:74px}#hud #driverPanel{left:7px;bottom:160px}#combatDock #bottomLeft{grid-column:2/5;padding-left:83px;min-height:148px;justify-content:flex-end}#combatDock .hudArmorStatus{width:54px;right:calc(100% + 4px)}#combatDock .hudArmorStatus i{width:44px}#combatDock #throwableDock .throwableCard{width:49px}#combatDock #throwableDock .throwableCard span{font-size:9px}#combatDock{transform:translateX(-50%)}}
 @media(max-height:520px){#hud>#hudBag{bottom:8px}#hud>#hudBag img{width:66px;height:66px}#hud>#hudBag small{font-size:22px}#hud #driverPanel{bottom:150px}}
 </style><style>#inventory .invAttachmentSlot{width:40px;height:40px}#inventory .invAttachmentSlot svg{width:32px;height:32px;display:block;pointer-events:none}#inventory .invAttachmentSlot[data-filled=false]{color:#718c9b}#inventory .invAttachmentSlot[data-filled=true]{color:#a4f4ff}</style></head>

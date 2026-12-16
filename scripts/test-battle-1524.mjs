@@ -681,12 +681,13 @@ try {
   await p.waitForFunction(()=>window.__jarvisGameReady&&!document.querySelector('#playBtn').disabled,null,{timeout:120000});
  }
  for(const guestWins of [true,false]){
-  for(const [p,role] of [[host,'host'],[guest,'guest']])await p.evaluate(role=>{
+  for(const [p,role] of [[host,'host'],[guest,'guest']])await p.evaluate(({role,realistic})=>{
    localStorage.setItem('br3d_stats',JSON.stringify({matches:0,wins:0}));
    window.rivalFrames=[];
-   window.rivalSession=connectBattleSession({role,room:'rival-test',name:role,remoteName:role==='host'?'guest':'host',settings:{mapId:'classic',hostCharacter:'classic',guestCharacter:'classic'},send:(kind,body)=>{if(kind==='state'&&body.type==='frame')window.rivalFrames=[JSON.parse(JSON.stringify(body))];}});
-  },role);
-  await host.evaluate(()=>window.rivalSession.receive({room:'rival-test',kind:'input',body:{type:'hello',cosmetics:{weaponSkin:'sand',gliderSkin:'neon',vehicleSkin:'urban',emote:'hands'}}}));
+   window.rivalSession=connectBattleSession({role,room:'rival-test',name:role,remoteName:role==='host'?'guest':'host',settings:{mapId:'classic',hostCharacter:realistic?'soldier-male':'classic',guestCharacter:realistic?'soldier-female':'classic'},send:(kind,body)=>{if(kind==='state'&&body.type==='frame')window.rivalFrames=[JSON.parse(JSON.stringify(body))];}});
+  },{role,realistic:!guestWins});
+  await host.evaluate(realistic=>window.rivalSession.receive({room:'rival-test',kind:'input',body:{type:'hello',characterId:realistic?'soldier-female':'classic',cosmetics:{weaponSkin:'sand',gliderSkin:'neon',vehicleSkin:'urban',emote:'hands'}}}),!guestWins);
+  if(!guestWins){for(const page of [host,guest])assert(await page.evaluate(()=>friendBattle.humans[0].characterId==='soldier-male'&&friendBattle.humans[1].characterId==='soldier-female'&&friendBattle.humans.every(p=>p.char.nativeClips.length===2)),'original soldiers initialized in both clients');await host.evaluate(()=>{const [a,b]=friendBattle.humans;a.pickupItem(makeBackpack(2));b.pickupItem(makeBackpack(3));a.refreshArmor();b.refreshArmor();});}
   assert(await host.evaluate(()=>{const [a,b]=friendBattle.humans,target=game.bots[0];a.matchStats=BattleResults.fresh();b.matchStats=BattleResults.fresh();target.hp=100;target.shield=0;BattleResults.shot(a,1);BattleResults.shot(b,1);damageEntity(target,25,a,false,'fuzil');damageEntity(target,100,b,false,'fuzil');const ok=a.matchStats.assists===1&&b.matchStats.kills===1&&a.matchStats.kills===0;a.matchStats=BattleResults.fresh();b.matchStats=BattleResults.fresh();return ok;}),'assist credit once to a contributing rival');
   const initial=await host.evaluate(()=>{
    const [a,b]=friendBattle.humans;
@@ -709,8 +710,9 @@ try {
   assert.deepEqual([frame.own.hp,frame.own.matchStats.damage,frame.own.matchStats.received],[75,40,50],'first host frame after damage must encode current authoritative state');
   await guest.evaluate(body=>window.rivalSession.receive({room:'rival-test',kind:'state',body}),frame);
   assert.deepEqual(await guest.evaluate(()=>[game.player.hp,game.player.matchStats.damage,game.player.matchStats.received]),[75,40,50]);
+  if(!guestWins)assert(await guest.evaluate(()=>friendBattle.humans.every((p,i)=>p.backpackLevel===i+2&&p.char.packMount.children.some(c=>c.userData.realisticAsset==='backpack-'+(i+2)))),'textured backpacks synchronize to both rival soldiers');
   assert(await guest.evaluate(()=>friendBattle.humans[0].cosmetics.weaponSkin==='neon'&&friendBattle.humans[0].cosmetics.gliderSkin==='sand'&&friendBattle.humans[0].cosmetics.vehicleSkin==='urban'),'remote cosmetics received');
-  assert(await host.evaluate(()=>{const p=friendBattle.humans[1],old=p.cosmetics;p.setCharacter('operator');p.phase='playing';p.onGround=true;p.walking=p.running=p.crouching=false;window.rivalSession.receive({room:'rival-test',kind:'input',body:{type:'emote'}});const ok=p.emoteUntil>performance.now()&&p.cosmetics.emote==='hands';p.emoteUntil=0;p.setCharacter('classic');return ok;}),'guest emote accepted by host');
+  assert(await host.evaluate(()=>{const p=friendBattle.humans[1],old=p.cosmetics,priorCharacter=p.characterId;p.setCharacter('operator');p.phase='playing';p.onGround=true;p.walking=p.running=p.crouching=false;window.rivalSession.receive({room:'rival-test',kind:'input',body:{type:'emote'}});const ok=p.emoteUntil>performance.now()&&p.cosmetics.emote==='hands';p.emoteUntil=0;p.setCharacter(priorCharacter);return ok;}),'guest emote accepted by host');
   await host.evaluate(guestWins=>{
    const [a,b]=friendBattle.humans,loser=guestWins?a:b,winner=guestWins?b:a;
    game.bots[0].alive=true;

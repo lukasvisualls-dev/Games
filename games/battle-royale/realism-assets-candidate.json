@@ -37,9 +37,10 @@
       "license": "CC0-1.0",
       "author": "Mint",
       "rigged": false,
-      "sha256": "44d9c365a2b25c7324228831cc205ae02d09903b1a97a47acbffb9dd4fb17470",
+      "sha256": "8e58037bfff89c31050d8ba650353f60050bbb674c595781af330b2947b62d7c",
       "expectedTriangles": 19566,
-      "alternative": true
+      "alternative": true,
+      "measuredInRun": 49749843029
     },
     {
       "id": "vest-alternative",
@@ -49,9 +50,10 @@
       "license": "CC0-1.0",
       "author": "Mint",
       "rigged": false,
-      "sha256": "f096410b09442b3947e737c2d0611a1a01b50c476aed2c7918930afb6527fce1",
+      "sha256": "9a540d8f2b28d453d34ce16a89fa540abb2999204239782044fc492066a667ea",
       "expectedTriangles": 18962,
-      "alternative": true
+      "alternative": true,
+      "measuredInRun": 49749843029
     },
     {
       "id": "backpack-2",
@@ -61,9 +63,10 @@
       "license": "CC0-1.0",
       "author": "Mint",
       "rigged": false,
-      "sha256": "461526188eee46f5c60cc9d65c2653b676a6ae124ae861c3113cf52022a12411",
+      "sha256": "70d02251f3783e763ebca90dca03733c740e5c5dfe2c7b68db8924d1d571c181",
       "expectedTriangles": 19170,
-      "alternative": true
+      "alternative": true,
+      "measuredInRun": 49749843029
     },
     {
       "id": "backpack-3",
@@ -73,9 +76,10 @@
       "license": "CC0-1.0",
       "author": "Mint",
       "rigged": false,
-      "sha256": "560c3c37ec85f57e863290047cbe5bec1713a5a1a0d35c7c6aa2f21caccc3853",
+      "sha256": "79d13e2f0bfb762c77340d3cf2eaeb56bd1ce53c20718239ded4130922a8406d",
       "expectedTriangles": 18884,
-      "alternative": true
+      "alternative": true,
+      "measuredInRun": 49749843029
     }
   ],
   "pendingManual": [

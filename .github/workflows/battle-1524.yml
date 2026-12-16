@@ -106,3 +106,5 @@ jobs:
 # Test third-person cosmetic reload pose and recovery after the authoritative reload.
 
 # Alternative licensed equipment meshes and shared geometry; validation only.
+
+# Pin actual downloaded hashes, test original male/female avatars and backpack snapshots in two clients.

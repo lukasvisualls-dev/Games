@@ -128,12 +128,35 @@ const BattleEvents=(()=>{
    puff.material.opacity=.62*Math.sin(Math.PI*Math.min(.99,f+.08));
   }
  }
- function weatherAt(seconds){const phase=Math.floor(Math.max(0,seconds)/120)%4,blend=Math.min(1,(Math.max(0,seconds)%120)/12),last=[.55,0,.4,1][phase],target=[0,.4,1,.55][phase];return {name:['Céu limpo','Nublado','Chuva','Neblina'][phase],strength:last+(target-last)*blend,rain:phase===2?blend:phase===3?1-blend:0};}
+ function weatherAt(seconds){
+ const time=Math.max(0,seconds),phase=Math.floor(time/120)%4,blend=Math.min(1,time%120/12),prev=(phase+3)%4;
+ const mix=a=>a[prev]+(a[phase]-a[prev])*blend;
+ return {name:['Céu limpo','Nublado','Chuva','Neblina'][phase],strength:time<12?0:mix([0,.4,1,.75]),rain:mix([0,0,1,0]),fog:time<12?0:mix([0,.04,.28,1])};
+ }
+ function weatherParticles(e,w,dt){
+ if(w.rain<.01){if(e.rainMesh)e.rainMesh.visible=false;return;}
+ const count=480;
+ if(!e.rainMesh){const geom=new THREE.BufferGeometry(),positions=new Float32Array(count*6);geom.setAttribute('position',new THREE.BufferAttribute(positions,3).setUsage(THREE.DynamicDrawUsage));e.rainMesh=new THREE.LineSegments(geom,new THREE.LineBasicMaterial({color:0xb9d5e2,transparent:true,opacity:.22,depthWrite:false}));e.rainMesh.frustumCulled=false;game.scene.add(e.rainMesh);e.rainSeeds=Array.from({length:count},(_,i)=>[(i*0.61803398875%1), (i*0.754877666%1),(i*0.56984029%1)]); }
+ const mesh=e.rainMesh,origin=camera.position,positions=mesh.geometry.attributes.position,step=e.time*15;
+ mesh.visible=true;mesh.material.opacity=.12+w.rain*.28;
+ for(let i=0;i<count;i++){const seed=e.rainSeeds[i],x=origin.x+(seed[0]-.5)*46,z=origin.z+(seed[1]-.5)*46,y=origin.y-8+((seed[2]*30-step)%30+30)%30;
+ const ground=activeMapId==='serra'?arenaGroundBase(x,z):terrainHeight(x,z);
+ let covered=y<ground+.12; if(!covered){for(const c of nearbyColliders(game.worldColliders,x,z,.05)){if(Number.isFinite(c.top)&&c.top>y&&c.top<ground+30&&circleRectOverlapXZ(x,z,.05,c)){covered=true;break;}}}
+ const h=covered?0:.45+w.rain*.5;positions.setXYZ(i*2,x,y,z);positions.setXYZ(i*2+1,x+h*.16,y+h,z+h*.06);
+ }
+ positions.needsUpdate=true;
+ }
  function render(dt){
-  const e=state();if(!e)return;
-  const dark=game.training?0:(1-Math.cos(e.time/480*Math.PI*2))*.5;
-  if(e.hemi)e.hemi.intensity=.85-dark*.40;if(e.sun)e.sun.intensity=.9-dark*.72;
-  e.sky??=new THREE.Color();e.sky.copy(e.day).lerp(e.night,dark);const weather=game.training?{name:'Céu limpo',strength:0,rain:0}:weatherAt(e.time);e.weatherColor??=new THREE.Color(0x8295a7);e.sky.lerp(e.weatherColor,weather.strength*.25);if(e.hemi)e.hemi.intensity*=1-weather.strength*.18;if(e.sun)e.sun.intensity*=1-weather.strength*.25;renderer.setClearColor(e.sky);if(game.scene.fog){game.scene.fog.color.copy(e.sky);game.scene.fog.near=(activeMapId==='classic'?260:900)*(1-weather.strength*.35);game.scene.fog.far=(activeMapId==='classic'?780:4600)*(1-weather.strength*.45);}const rain=ui('weatherRain'),status=ui('weatherStatus');rain.style.opacity=String(weather.rain*.28);status.hidden=game.training;status.textContent=weather.name;
+ const e=state();if(!e)return;
+ const dark=game.training?0:(1-Math.cos(e.time/480*Math.PI*2))*.5;
+ if(e.hemi)e.hemi.intensity=.85-dark*.40;if(e.sun)e.sun.intensity=.9-dark*.72;
+ e.sky??=new THREE.Color();e.sky.copy(e.day).lerp(e.night,dark);
+ const weather=game.training?{name:'Céu limpo',strength:0,rain:0,fog:0}:weatherAt(e.time);
+ e.weatherColor??=new THREE.Color(0xa1b1b8);e.sky.lerp(e.weatherColor,Math.max(weather.strength*.42,weather.fog*.88));
+ if(e.hemi)e.hemi.intensity*=1-weather.strength*.22;if(e.sun)e.sun.intensity*=1-weather.strength*.35;
+ renderer.setClearColor(e.sky);
+ if(game.scene.fog){const a=weather.fog,near=activeMapId==='classic'?260:900,far=activeMapId==='classic'?780:4600;game.scene.fog.color.copy(e.sky);game.scene.fog.near=near*(1-a)+12*a;game.scene.fog.far=far*(1-a)+105*a;}
+ weatherParticles(e,weather,dt);const status=ui('weatherStatus');status.hidden=game.training;status.textContent=weather.name;
   for(const c of e.drops){const t=e.time-c.eventAt,show=!!c.site&&!c.skipped;c.group.visible=show&&t>=0;c.group.position.y=c.baseY+(t>=0?Math.max(0,12-t)*6:0);if(c.canopy)c.canopy.visible=show&&t>=0&&t<12&&!c.opened;supplySmoke(c,show?t:-1);const dir=c.eventIndex%2?-1:1;c.plane.visible=show&&t>=-18&&t<=18;c.plane.position.set(c.x+dir*t*WORLD_SIZE/800*25,c.baseY+72,c.z);c.plane.rotation.y=dir*Math.PI/2;}
   e.visuals??=new Map();for(const f of e.effects){let o=e.visuals.get(f.id);if(o&&o.userData.flight!==f.flight){game.scene.remove(o);disposeScene(o);e.visuals.delete(f.id);o=null;}if(!o){o=f.flight?buildItemMesh(makeGrenade(f.kind)):new THREE.Mesh(new THREE.SphereGeometry(f.kind===0?6:f.kind===3?4:1.1,10,6),new THREE.MeshBasicMaterial({color:[0xb5c5ca,0xfff4bd,0xffb04f,0xff7722][f.kind],transparent:true,opacity:.72,depthWrite:false}));o.userData.flight=f.flight;game.scene.add(o);e.visuals.set(f.id,o);if(!f.flight&&Math.hypot(f.x-game.player.pos.x,f.z-game.player.pos.z)<50)AudioSys.play(f.kind===3?'grenadeBlast':f.kind===1?'grenadeBang':'grenadeSmoke');}
   if(f.flight){o.position.copy(arc(f,clamp(1-f.left,0,1)));o.rotation.x=e.time*8;}else{o.position.set(f.x,f.y+1,f.z);o.material.opacity=(f.kind===0?.52:.72)*Math.min(1,f.left/1.5);if(f.kind===2)o.scale.setScalar(1+.5*Math.sin(e.time*8));if(f.kind===3)o.scale.setScalar(1+(1-f.left)*.7);}}

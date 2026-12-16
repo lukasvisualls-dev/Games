@@ -361,7 +361,7 @@ class Player {
     if(this.armorVisual){for(const o of this.armorParts||[]){o.removeFromParent();disposeScene(o);}this.armorVisual.removeFromParent();disposeScene(this.armorVisual);}this.armorParts=[];
     this.armorVisual=new THREE.Group();this.armorKey=key;
     for(const k of ['helmet','vest']){if(this.char.bakedArmor)continue;const a=this.armor[k];if(!a||a.durability<=0)continue;const mesh=buildArmorMesh(a);if(fitted){const mount=k==='helmet'?this.char.helmetMount:this.char.vestMount;mesh.scale.setScalar(k==='helmet'?.64:1.03);mount.add(mesh);this.armorParts.push(mesh);}else{mesh.position.y=k==='helmet'?1.78:1.25;this.armorVisual.add(mesh);}}
-    if(hasPack&&this.backpackLevel){const mesh=buildBackpackMesh(this.backpackLevel);mesh.scale.setScalar(.9);this.char.packMount.add(mesh);this.armorParts.push(mesh);}this.mesh.add(this.armorVisual);
+    if(hasPack&&this.backpackLevel){const mesh=buildBackpackMesh(this.backpackLevel);mesh.scale.setScalar(.9);if(mesh.userData.realisticAsset)mesh.rotation.y=Math.PI;this.char.packMount.add(mesh);this.armorParts.push(mesh);}this.mesh.add(this.armorVisual);
   }
   armorDamage(damage,head){
     const k=head?'helmet':'vest',a=this.armor[k];if(!a||a.durability<=0)return damage;

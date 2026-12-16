@@ -149,7 +149,7 @@
     AudioSys.setVolume(parseFloat(localStorage.getItem('br3d_vol')) || 0.7);
     AudioSys.stopLobbyMusic();
     try {
-      playBtn.disabled=true;playBtn.textContent='PREPARANDO PARTIDA…';menuEl.classList.add('preparing');
+      playBtn.disabled=true;playBtn.textContent='PREPARANDO PARTIDA…';menuEl.classList.add('preparing');beginGameMouseCapture();
       await window.startMatchResponsive(battlePreferences(),stage=>document.getElementById('assetStatus').textContent=stage);
       if(!game?.player||game.bots.length!==BATTLE_BOTS)throw Error('Partida não inicializada por completo');
       menuEl.classList.add('hidden');
@@ -159,12 +159,10 @@
       menuEl.classList.remove('hidden');
       document.getElementById('assetStatus').textContent='Falha ao iniciar: '+error.message;
       AudioSys.startLobbyMusic();return;
-    }finally{menuEl.classList.remove('preparing');playBtn.disabled=false;playBtn.textContent='▶ JOGAR';}
-    canvas.tabIndex = 0; canvas.focus();
-    try { canvas.requestPointerLock()?.catch(() => {}); } catch {}
+    }finally{menuEl.classList.remove('preparing');playBtn.disabled=false;playBtn.textContent='▶ JOGAR';finishGameMouseCapture();}
   });
 
-  document.getElementById('eventTraining').addEventListener('click',async()=>{if(matchPreparing||friendBattle||playBtn.disabled&&document.getElementById('assetStatus').textContent.includes('Preparando'))return;try{AudioSys.init();AudioSys.stopLobbyMusic();menuEl.classList.add('preparing');await window.startMatchResponsive({...battlePreferences(),mapId:'classic',training:true},stage=>document.getElementById('assetStatus').textContent=stage);if(!game?.training)throw Error('Treino não iniciado');menuEl.classList.add('hidden');canvas.focus();try{canvas.requestPointerLock()?.catch(()=>{});}catch{}}catch(e){console.error(e);if(game)window.quitToMenu();}finally{menuEl.classList.remove('preparing');}});
+  document.getElementById('eventTraining').addEventListener('click',async()=>{if(matchPreparing||friendBattle||playBtn.disabled&&document.getElementById('assetStatus').textContent.includes('Preparando'))return;try{AudioSys.init();AudioSys.stopLobbyMusic();menuEl.classList.add('preparing');beginGameMouseCapture();await window.startMatchResponsive({...battlePreferences(),mapId:'classic',training:true},stage=>document.getElementById('assetStatus').textContent=stage);if(!game?.training)throw Error('Treino não iniciado');menuEl.classList.add('hidden');}catch(e){console.error(e);if(game)window.quitToMenu();}finally{menuEl.classList.remove('preparing');finishGameMouseCapture();}});
   // voltar ao menu (na tela de vitória/derrota)
   if (menuBtn) {
     menuBtn.addEventListener('click', () => window.quitToMenu());

@@ -548,3 +548,8 @@ button:focus-visible,summary:focus-visible{outline:2px solid #c4ffee;outline-off
 #menu>[data-lobby-panel="home"]{overflow:visible}
 @media(max-height:800px){#menu>[data-lobby-panel="home"]{padding-top:8px;padding-bottom:8px}.cinematicLobby .lobbyCharacter #lobbyPreviewHome{height:clamp(82px,19vh,175px)}.lobbyNav button:not(.lobbySettingsGear){min-height:52px;padding:5px 12px;gap:3px}.lobbyHeader{padding:9px 20px}#menu h1{margin:3px 0 7px}.cinematicLobby #playBtn{padding:10px}.cinematicLobby .lobbyCard{padding:7px}#assetStatus{margin:5px 12px}}
 @media(max-height:640px) and (min-width:650px){.cinematicLobby{display:grid;grid-template-columns:minmax(180px,1fr) minmax(240px,420px);justify-items:center;max-width:880px;margin:auto;gap:12px}.cinematicLobby .lobbyCharacter #lobbyPreviewHome{height:clamp(110px,28vh,190px)}.cinematicLobby .lobbyActions{width:100%}#menu [data-lobby-panel="home"] .lobbyIntro{padding:2px 0 5px}}
+
+/* Keep native cursor visible in menus and while waiting for a new capture. */
+#lockHint{pointer-events:auto;cursor:pointer;z-index:25;color:#fff;border:1px solid #79e5ee80;font:700 16px system-ui,sans-serif}
+#lockHint:focus-visible{outline:2px solid #70eafa;outline-offset:3px}
+html.fortzone-mouse-locked,html.fortzone-mouse-locked #game,html.fortzone-mouse-locked #hud,html.fortzone-mouse-locked #hud *{cursor:none!important}

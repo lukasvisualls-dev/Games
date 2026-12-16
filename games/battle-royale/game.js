@@ -99,6 +99,30 @@ const input = {
 };
 let invOpen = false;
 let bigMapOpen = false;
+// Actual pointer lock, not a cosmetic cursor hide.
+let mouseCapturePreparing=false;
+function canCaptureGameMouse(){
+  return !!(game?.player?.alive&&!game.victory&&!game.matchEnded&&!invOpen&&!bigMapOpen&&document.getElementById('menu').classList.contains('hidden'));
+}
+function syncGameMouse(){
+  const active=canCaptureGameMouse(),locked=document.pointerLockElement===canvas;
+  document.documentElement.classList.toggle('fortzone-mouse-locked',active&&locked);
+  document.getElementById('lockHint').classList.toggle('hidden',!active||locked);
+  if(locked&&!active&&!mouseCapturePreparing)document.exitPointerLock();
+}
+function captureGameMouse(){
+  if(!canCaptureGameMouse()&&!mouseCapturePreparing){syncGameMouse();return;}
+  canvas.tabIndex=0;canvas.focus({preventScroll:true});
+  if(document.pointerLockElement===canvas){syncGameMouse();return;}
+  try{const pending=canvas.requestPointerLock();pending?.catch(()=>syncGameMouse());}
+  catch{syncGameMouse();}
+  syncGameMouse();
+}
+function beginGameMouseCapture(){mouseCapturePreparing=true;captureGameMouse();}
+function finishGameMouseCapture(){mouseCapturePreparing=false;captureGameMouse();}
+document.getElementById('lockHint').addEventListener('click',e=>{e.preventDefault();e.stopPropagation();captureGameMouse();});
+document.addEventListener('pointerlockerror',syncGameMouse);
+
 let scopeHeld=false,scopeItem=null;
 function sniperEligible(p=game?.player){return !!(p?.alive&&p.phase==='playing'&&p.weapon?.typeId==='sniper'&&!game.victory&&!invOpen&&(p.friendRemote||!bigMapOpen)&&!BattleVehicles.current(p));}
 function sniperAiming(){const p=game?.player;return sniperEligible(p)&&(p.friendRemote?!!input.remoteScope:scopeHeld&&p.weapon===scopeItem);}
@@ -125,7 +149,8 @@ function toggleBigMap(recapture=true) {
   el.bigMap.classList.toggle('hidden', !bigMapOpen);
   releaseSniper();input.keys={};input.mouseDown=false;input.pickupQueued=input.interactQueued=input.jumpQueued=input.pickaxeQueued=input.cutGliderQueued=false;input.buildQueued=null;input.slotQueued=-1;
   if(bigMapOpen){document.exitPointerLock();document.getElementById('lockHint').classList.add('hidden');BattleTacticalMap.draw(true);}
-  else if(recapture&&document.pointerLockElement!==canvas){try{canvas.requestPointerLock()?.catch(()=>{});}catch{}}
+  else if(recapture)captureGameMouse();
+  syncGameMouse();
 
 }
 
@@ -173,9 +198,7 @@ canvas.addEventListener('mousedown', (e) => {
   canvas.tabIndex = 0;
   canvas.focus();
   if (!game || invOpen || bigMapOpen || game.victory || !game.player.alive) return;
-  if (document.pointerLockElement !== canvas) {
-    try { canvas.requestPointerLock()?.catch(() => {}); } catch {}
-  }
+  if (document.pointerLockElement !== canvas) captureGameMouse();
   if(e.button===2&&(sniperEligible()||standardAimEligible())){e.preventDefault();scopeHeld=true;scopeItem=game.player.weapon;updateCamera();return;}
   if (e.button === 0) input.mouseDown = true;
   else {
@@ -198,7 +221,7 @@ window.addEventListener('auxclick', (e) => e.preventDefault());
 // mouse na MESMA direção da câmera (não invertido):
 // mouse p/ direita gira a câmera p/ direita
 document.addEventListener('mousemove', (e) => {
-  if (!game || invOpen || bigMapOpen || document.pointerLockElement !== canvas) return;
+  if (!canCaptureGameMouse() || document.pointerLockElement !== canvas) return;
   const sensitivity=clamp(Number(localStorage.getItem('br3d_sensitivity'))||100,25,200)/100*(sniperAiming()?.42:1);
   if(game.player?.phase==='bus'){
     game.flightView.yaw=(game.flightView.yaw-e.movementX*.0026*sensitivity)%(Math.PI*2);
@@ -209,10 +232,8 @@ document.addEventListener('mousemove', (e) => {
   game.camPitch = clamp(game.camPitch - e.movementY * 0.0026 * sensitivity, -1.15, 1.3);
 });
 document.addEventListener('pointerlockchange', () => {
-  const locked = document.pointerLockElement === canvas;
-  if(locked&&(invOpen||bigMapOpen||game?.victory||!game?.player?.alive)){document.exitPointerLock();return;}
-  if(!locked)releaseSniper();
-  document.getElementById('lockHint').classList.toggle('hidden', locked || !game || invOpen || bigMapOpen || game.victory || !game.player.alive);
+  if(document.pointerLockElement!==canvas){releaseSniper();input.mouseDown=false;input.keys={};}
+  syncGameMouse();
 });
 
 // ---------- HUD (elementos do DOM) ----------
@@ -416,7 +437,7 @@ window.quitToMenu = function () {
   document.exitPointerLock();
   el.overlay.classList.add('hidden');
   document.getElementById('menu').classList.remove('hidden');
-  document.getElementById('lockHint').classList.add('hidden');
+  mouseCapturePreparing=false;syncGameMouse();
   AudioSys.startLobbyMusic();
 };
 
@@ -787,8 +808,9 @@ function toggleInventory(recapture=true) {
     document.exitPointerLock();
     renderInventory();
   } else if(recapture) {
-    try{canvas.requestPointerLock()?.catch(()=>{});}catch{}
+    captureGameMouse();
   }
+  syncGameMouse();
 }
 
 let _dragFrom=-1,_dragItem=null,_dragPlayer=null,_invSignature='';
@@ -1059,6 +1081,7 @@ function positionPickupPrompt(){const hud=document.getElementById('hud');el.inte
 new ResizeObserver(positionPickupPrompt).observe(combatDock);window.addEventListener('resize',positionPickupPrompt);
 let _lastHotbarKey = '';
 function updateHUD() {
+  syncGameMouse();
   const p = game.player;
   BattleResults.updateNotice(p);BattleEvents.hud();if(friendBattle&&(game.victory||!p.alive)){game.playerPlacement=p.matchStats?.placement||game.playerPlacement||1;jarvisRecordBattle(game.victory&&p.alive);}
   if(bigMapOpen&&(game.victory||!p.alive)){bigMapOpen=false;el.bigMap.classList.add('hidden');}

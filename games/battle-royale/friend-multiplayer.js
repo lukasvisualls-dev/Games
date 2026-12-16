@@ -8,7 +8,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
  for(const cache of [_texCache,_clothCache,_structTex])for(const key of Object.keys(cache)){cache[key].dispose();delete cache[key];}
  try{startMatch({mapId:settings.mapId,characterId:'classic'});}finally{Math.random=realRandom;}
  document.getElementById('menu').classList.add('hidden');
- document.getElementById('lockHint').classList.remove('hidden');
+ canvas.tabIndex=0;canvas.focus({preventScroll:true});syncGameMouse();
  document.getElementById('menuBtn').hidden=true;
  const local=game.player,remote=new Player(game.scene,...game.player.pos.toArray());
  local.setCharacter(role==='host'?settings.hostCharacter:settings.guestCharacter);remote.setCharacter(role==='host'?settings.guestCharacter:settings.hostCharacter);
@@ -175,7 +175,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
  },role==='host'?50:33);
  if(role==='guest')send('input',{type:'hello'});
  window.__jarvisFriendDebug={get own(){return entityOut(local,game.camYaw);},get remote(){return entityOut(remote,net.yaw);},get mapId(){return game?.mapId;},get characters(){return [local.characterId,remote.characterId];},get world(){return {harvest:game.harvestables.length,chests:game.chests.length,loot:game.pickups.length,structures:game.build.structures.length};},get lastState(){return net.lastState;}};
- return {receive,setRemoteCharacter:id=>remote.setCharacter(id),close(){if(closed)return;closed=true;clearInterval(timer);document.exitPointerLock();if(game){disposeScene(game.scene);game=null;}friendBattle=null;}};
+ return {receive,setRemoteCharacter:id=>remote.setCharacter(id),close(){if(closed)return;closed=true;clearInterval(timer);document.exitPointerLock();if(game){disposeScene(game.scene);game=null;}friendBattle=null;syncGameMouse();}};
 }
 // The reliable setup message is sent before the world. Guest preferences never
 // select the host's terrain or seed; a late duplicate cannot reset the match.

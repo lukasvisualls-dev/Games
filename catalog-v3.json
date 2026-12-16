@@ -2,19 +2,20 @@
   "version": 3,
   "games": {
     "battle-royale": {
-      "version": "1.5.8",
+      "version": "1.5.9",
       "kind": "web",
       "entry": "index.html",
-      "url": "https://github.com/lukasvisualls-dev/Games/releases/download/battle-royale-1.5.8/battle-royale.zip",
-      "sha256": "a0844feb3f59e120371c39783b89ccb38e33ce1f92f31e2e39378f62073d007a",
-      "size": 304957497,
+      "url": "https://github.com/lukasvisualls-dev/Games/releases/download/fortzone-1.5.9/battle-royale.zip",
+      "sha256": "b2c1ce10acc122e3ef359f20936de8465e3a758ba7047ee85dc792374e3931ce",
+      "size": 304962509,
       "multiplayer": "none",
       "friendMultiplayer": {
         "protocol": 1,
         "minJarvis": "2.1.161",
         "players": 2
       },
-      "minJarvis": "2.1.276"
+      "minJarvis": "2.1.276",
+      "displayName": "FORTZONE"
     },
     "tetris": {
       "version": "1.1.0",

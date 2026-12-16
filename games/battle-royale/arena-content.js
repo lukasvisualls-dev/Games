@@ -7,6 +7,9 @@ const BATTLE_MAPS={
  serra:{name:'Vale dos cenários',size:4000,description:'4 × 4 km · floresta, deserto, cidade, ponte, ruínas e os cenários enviados.',theme:'serra',color:'#c6a068'}
 };
 const BATTLE_CHARACTERS={
+ operator:{name:'Operador FORTZONE',tint:0xffffff,description:'Novo corpo original com esqueleto articulado e uniforme oliva'},
+ 'operator-night':{name:'Operador FORTZONE · noturno',tint:0xffffff,description:'Mesmo esqueleto e uniforme preto azulado'},
+ 'operator-sand':{name:'Operador FORTZONE · deserto',tint:0xffffff,description:'Mesmo esqueleto e uniforme areia'},
  classic:{name:'Explorador clássico',tint:0xffffff,description:'Personagem original do jogo'},
  'swat-bl':{name:'SWAT BL · simplificado',tint:0xffffff,description:'Modelo sem esqueleto: articulação rígida simplificada de pernas, braços e cabeça'},
  swat:{name:'Sentinela · original',tint:0xffffff,description:'Personagem JARVIS original articulado, com capacete, visor e equipamento tático'},

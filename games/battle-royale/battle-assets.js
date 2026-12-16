@@ -243,6 +243,7 @@ function flattenBattleScenery(source){
  source.traverse(o=>o.geometry?.dispose());return root;
 }
 function buildImportedCharacter(id){
+ if(['operator','operator-night','operator-sand'].includes(id))return buildBattleOperator(id);
  if(id==='swat-bl')return buildSegmentedSWAT();
  if(id==='classic'||!BattleAssets.template)return null;
  const group=new THREE.Group(),model=BattleGLTF.clone(BattleAssets.template);group.add(model);

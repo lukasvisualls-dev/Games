@@ -261,7 +261,7 @@ class Player {
 
   setCharacter(id){
     if(!Object.hasOwn(BATTLE_CHARACTERS,id)||id===this.characterId)return;
-    const old=this.char;this.scene.remove(this.mesh);
+    const old=this.char;for(const o of this.armorParts||[]){o.removeFromParent();o.traverse(m=>{m.geometry?.dispose();m.material?.dispose();});}this.armorParts=[];this.scene.remove(this.mesh);
     old.group.traverse(o=>{if(o.geometry&&!o.userData.sharedBattleGeometry)o.geometry.dispose();if(o.isSkinnedMesh)o.skeleton.dispose();});old.mats.forEach(m=>m.dispose());
     this.char=buildImportedCharacter(id)||buildCharacter({shirt:0x3fa7ff,pants:0x2b3a52});this.mesh=this.char.group;this.mesh.position.copy(this.pos);this.scene.add(this.mesh);this.characterId=id;this.refreshHeld();
   }
@@ -322,12 +322,12 @@ class Player {
     return true;
   }
   refreshArmor(){
-    const key=JSON.stringify([this.characterId,...['helmet','vest'].map(k=>this.armor[k]?.durability>0?this.armor[k].level:0)]);
+    const fitted=!!this.char.helmetMount;const key=JSON.stringify([this.characterId,...['helmet','vest'].map(k=>this.armor[k]?.durability>0?this.armor[k].level:0),fitted?this.backpackLevel:0]);
     if(key===this.armorKey&&this.armorVisual?.parent===this.mesh)return;
-    if(this.armorVisual){this.armorVisual.removeFromParent();this.armorVisual.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});}
+    if(this.armorVisual){for(const o of this.armorParts||[]){o.removeFromParent();o.traverse(m=>{m.geometry?.dispose();m.material?.dispose();});}this.armorVisual.removeFromParent();this.armorVisual.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});}this.armorParts=[];
     this.armorVisual=new THREE.Group();this.armorKey=key;
-    for(const k of ['helmet','vest']){const a=this.armor[k];if(!a||a.durability<=0)continue;const mesh=buildArmorMesh(a);mesh.position.y=k==='helmet'?1.78:1.25;this.armorVisual.add(mesh);}
-    this.mesh.add(this.armorVisual);
+    for(const k of ['helmet','vest']){const a=this.armor[k];if(!a||a.durability<=0)continue;const mesh=buildArmorMesh(a);if(fitted){const mount=k==='helmet'?this.char.helmetMount:this.char.vestMount;mesh.scale.setScalar(k==='helmet'?.64:1.03);mount.add(mesh);this.armorParts.push(mesh);}else{mesh.position.y=k==='helmet'?1.78:1.25;this.armorVisual.add(mesh);}}
+    if(fitted&&this.backpackLevel){const mesh=buildBackpackMesh(this.backpackLevel);mesh.scale.setScalar(.9);this.char.packMount.add(mesh);this.armorParts.push(mesh);}this.mesh.add(this.armorVisual);
   }
   armorDamage(damage,head){
     const k=head?'helmet':'vest',a=this.armor[k];if(!a||a.durability<=0)return damage;

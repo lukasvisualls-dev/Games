@@ -307,6 +307,12 @@ class Pickup {
     this.group.position.set(x, this.baseY, z);
 
     this.spin = buildItemMesh(item);
+    // Keep distant imported drops lightweight; nearby drops retain the actual imported mesh.
+    if(this.spin.userData.importedWeapon){
+      const detail=this.spin,proxy=buildGunMesh(item,'original',false);
+      this.spin=new THREE.Group();this.spin.add(detail,proxy);this.detail=detail;this.proxy=proxy;
+      detail.visible=false;
+    }
     this.spin.scale.setScalar(1.6);
     this.spin.position.y = 1.1;
     this.group.add(this.spin);
@@ -337,6 +343,7 @@ class Pickup {
   }
 
   update(dt, t) {
+    if(this.detail){const near=game?.player?.pos&&Math.hypot(game.player.pos.x-this.x,game.player.pos.z-this.z)<32;this.detail.visible=!!near;this.proxy.visible=!near;}
     this.spin.position.y = 1.1 + Math.sin(t * 2 + this.phase) * 0.15;
     this.spin.rotation.y += dt * 1.5;
   }

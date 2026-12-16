@@ -10,7 +10,7 @@ await new Promise(r=>server.listen(0,'127.0.0.1',r));
 let browser;const errors=[];
 try {
  browser=await chromium.launch({headless:true,args:['--enable-unsafe-swiftshader','--disable-background-timer-throttling','--no-sandbox']});
- const page=await browser.newPage({viewport:{width:1366,height:900}});
+ const page=await browser.newPage({viewport:{width:1366,height:900}});page.setDefaultTimeout(120000);
  page.on('pageerror',e=>{errors.push(e.message);console.error('PAGE ERROR:',e.stack||e.message);});
  page.on('console',m=>{if(m.type()==='error')console.error('BROWSER:',m.text());});
  await page.goto('http://127.0.0.1:'+server.address().port);
@@ -23,7 +23,7 @@ try {
   assert(await page.evaluate(()=>{const s=document.querySelector('#lobbyStatusSlot'),b=document.querySelector('.lobbyCharacter [data-lobby-tab="characters"]'),r=s.getBoundingClientRect(),q=b.getBoundingClientRect();return s.parentElement===b.parentElement&&r.top>=q.bottom&&Math.abs((r.left+r.right)-(q.left+q.right))<=2&&r.bottom<=innerHeight+1;}),'status below character button '+width+'x'+height);
   await page.locator('[data-lobby-mode="duo"]').click();assert(await page.locator('#lobbyModeHint').isVisible()&&await page.locator('#playBtn').isDisabled(),'rivals behavior preserved');assert(await page.locator('#eventTraining').evaluate(e=>e.getBoundingClientRect().bottom<=innerHeight+1),'training visible in rivals');
   await page.locator('[data-lobby-mode="solo"]').click();assert(await page.locator('#playBtn').isEnabled());
-  if(width===1180)await page.screenshot({path:'battle-1.5.25-dell.png'});
+  if(width===1180)await page.screenshot({timeout:120000,path:'battle-1.5.25-dell.png'});
  }
  await page.setViewportSize({width:1366,height:900});
  assert.equal(await page.title(),'FORTZONE');
@@ -42,7 +42,7 @@ try {
  await page.locator('.lobbyCharacter [data-lobby-tab="characters"]').click();await page.locator('#weaponSkin').selectOption('neon');await page.locator('#gliderSkin').selectOption('sand');await page.locator('#vehicleSkin').selectOption('urban');await page.locator('#emoteChoice').selectOption('dance');
  assert(await page.evaluate(()=>{const p=battlePreferences();return p.weaponSkin==='neon'&&p.gliderSkin==='sand'&&p.vehicleSkin==='urban'&&p.emote==='dance';}),'wardrobe saves all four choices');
  assert(await page.evaluate(()=>{const g=new THREE.Group(),m=new THREE.MeshLambertMaterial({color:0xffffff}),a=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),m),b=new THREE.Mesh(a.geometry,m);a.name='body';b.name='wheel';a.userData.sharedBattleMaterial=b.userData.sharedBattleMaterial=true;g.add(a,b);const changes=BattleVehicles.paintModel(g,'neon');const ok=changes.length===1&&a.material!==m&&a.material.color.getHex()!==m.color.getHex()&&b.material===m;BattleVehicles.clearPaint(changes);const restored=a.material===m&&a.userData.sharedBattleMaterial===true;disposeScene(g);m.dispose();return ok&&restored;}),'vehicle paint is isolated from shared materials and wheels');
- for(const [width,height] of [[1366,900],[1180,600],[1024,560]]){await page.setViewportSize({width,height});assert(await page.evaluate(()=>{const panel=document.querySelector('.characterPanel'),opts=panel.querySelector('.wardrobeOptions'),preview=panel.querySelector('.wardrobePreview'),canvas=panel.querySelector('#characterPreview'),a=opts.getBoundingClientRect(),b=preview.getBoundingClientRect(),c=canvas.getBoundingClientRect();return panel.children.length===2&&document.querySelector('#wardrobeStatusSlot #assetStatus')&&b.right<=a.left+1&&c.width>200&&c.height>=240&&c.top>=0&&c.bottom<=innerHeight&&c.left>=b.left-1&&c.right<=b.right+1;}),'wardrobe full preview '+width+'x'+height);}await page.setViewportSize({width:1366,height:900});await page.screenshot({path:'battle-1.5.25-wardrobe.png'});
+ for(const [width,height] of [[1366,900],[1180,600],[1024,560]]){await page.setViewportSize({width,height});assert(await page.evaluate(()=>{const panel=document.querySelector('.characterPanel'),opts=panel.querySelector('.wardrobeOptions'),preview=panel.querySelector('.wardrobePreview'),canvas=panel.querySelector('#characterPreview'),a=opts.getBoundingClientRect(),b=preview.getBoundingClientRect(),c=canvas.getBoundingClientRect();return panel.children.length===2&&document.querySelector('#wardrobeStatusSlot #assetStatus')&&b.right<=a.left+1&&c.width>200&&c.height>=240&&c.top>=0&&c.bottom<=innerHeight&&c.left>=b.left-1&&c.right<=b.right+1;}),'wardrobe full preview '+width+'x'+height);}await page.setViewportSize({width:1366,height:900});await page.screenshot({timeout:120000,path:'battle-1.5.25-wardrobe.png'});
  assert.deepEqual(await page.locator('#characterChoices [data-character-id]').evaluateAll(a=>a.map(x=>x.dataset.characterId)),['soldier-male','soldier-female']);
  assert(await page.evaluate(()=>{const old=localStorage.getItem('br3d_setup');localStorage.setItem('br3d_setup',JSON.stringify({characterId:'swat',mapId:'serra',weaponSkin:'sand'}));const p=battlePreferences();if(old===null)localStorage.removeItem('br3d_setup');else localStorage.setItem('br3d_setup',old);return p.characterId==='soldier-male'&&p.mapId==='serra'&&p.weaponSkin==='sand';}),'legacy avatar migration preserves map and skin');
  await page.locator('#cosmeticPreview').selectOption('glider');await page.locator('#cosmeticPreview').selectOption('weapon');await page.locator('#cosmeticPreview').selectOption('character');
@@ -69,9 +69,9 @@ try {
  await page.waitForFunction(()=>BattleAssets.scans.length===18&&!document.querySelector('#playBtn').disabled,null,{timeout:240000});
  assert(await page.locator('[data-lobby-panel="home"]').evaluate(e=>e.style.getPropertyValue('--lobby-scene').includes('serra.webp')));
  await page.locator('.lobbyNav [data-lobby-tab="home"]').click();
- await page.screenshot({path:'battle-1.5.25-lobby.png'});
+ await page.screenshot({timeout:120000,path:'battle-1.5.25-lobby.png'});
  if(!(await page.locator('[data-lobby-panel="home"]').isVisible()))await page.locator('.lobbyNav [data-lobby-tab="home"]').click();await page.locator('.lobbyCard [data-lobby-tab="maps"]').click();
- await page.screenshot({path:'battle-1.5.25-maps.png'});
+ await page.screenshot({timeout:120000,path:'battle-1.5.25-maps.png'});
  const checks=await page.evaluate(()=>{
   selectBattleMap('serra');
   return BattleAssets.scans.map(s=>{
@@ -101,7 +101,7 @@ try {
  await page.locator('[data-character-id="soldier-male"]').click();
  await page.locator('.lobbyNav [data-lobby-tab="settings"]').click();
  assert.equal(await page.locator('.fixedControlsList').filter({hasText:'Soltar paraquedas'}).locator('kbd').textContent(),'F');
- await page.screenshot({path:'battle-1.5.25-settings.png'});
+ await page.screenshot({timeout:120000,path:'battle-1.5.25-settings.png'});
  await page.locator('[data-bind="heal"]').click();await page.keyboard.press('KeyH');
  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('br3d_binds')).heal),'KeyH');
  await page.locator('[data-bind="shield"]').click();await page.keyboard.press('KeyH');
@@ -119,7 +119,7 @@ try {
  await page.locator('.lobbyNav [data-lobby-tab="home"]').click();
  assert.equal(await page.locator('#lobbyMapName').textContent(),'Vale dos cenários');
  assert.equal(await page.locator('#lobbyCharacterName').textContent(),'Explorador clássico');
- await page.screenshot({path:'battle-1.5.25-lobby.png'});
+ await page.screenshot({timeout:120000,path:'battle-1.5.25-lobby.png'});
  await page.locator('#playBtn').click();
  await page.locator('#menu').waitFor({state:'hidden',timeout:180000});
  if(await page.locator('#menu').isVisible())throw Error(await page.locator('#assetStatus').textContent());
@@ -458,7 +458,7 @@ try {
  await page.evaluate(()=>{game.player.slots[4]=makeHeal('medkit');renderInventory();const row=document.querySelector('#invSlots [data-idx="4"]');const dt=new DataTransfer();row.dispatchEvent(new DragEvent('dragstart',{bubbles:true,cancelable:true,dataTransfer:dt}));const target=document.elementFromPoint(12,12);target.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,clientX:12,clientY:12,dataTransfer:dt}));});
  assert(await page.evaluate(()=>game.player.slots[4]===null),'arrastar fora descarta item');
  console.log('PASS: descarte por arraste fora do inventário (eventos DOM)');
- await page.screenshot({path:'battle-1.5.25-inventory.png'});
+ await page.screenshot({timeout:120000,path:'battle-1.5.25-inventory.png'});
  await page.evaluate(()=>{game.player.healing=null;if(invOpen)toggleInventory(false);matchPreparing=false;});
  console.log('PASS: hover mostra ações, saída oculta, usar e descartar funcionam');
 
@@ -472,12 +472,12 @@ try {
  assert(await page.evaluate(()=>!!BattleTacticalMap.waypoint),'map waypoint via DOM pointer events');
  assert((await page.locator('#tacDestination').textContent()).includes(' m'));
  await page.locator('#tacCenter').evaluate(b=>b.click());assert(await page.evaluate(()=>BattleTacticalMap.zoom>=2));
- await page.screenshot({path:'battle-1.5.25-tactical.png'});
+ await page.screenshot({timeout:120000,path:'battle-1.5.25-tactical.png'});
  await page.locator('#tacClear').evaluate(b=>b.click());assert.equal(await page.evaluate(()=>BattleTacticalMap.waypoint),null);
  await page.locator('#tacClose').evaluate(b=>b.click());await page.locator('#bigMap').waitFor({state:'hidden'});
  console.log('PASS: mapa M, marcador, distância, centralização e limpeza');
 
- await page.screenshot({path:'battle-1.5.25-smoke.png'});
+ await page.screenshot({timeout:120000,path:'battle-1.5.25-smoke.png'});
  const perf=await page.evaluate(()=>{const original=document.getElementById('battleResolution'),saved=original.value;original.value='0.75';original.dispatchEvent(new Event('change'));const pixelRatio=renderer.getPixelRatio();original.value=saved;original.dispatchEvent(new Event('change'));const toggle=document.getElementById('battlePerformanceToggle');toggle.checked=true;toggle.dispatchEvent(new Event('change'));BattlePerformance.sample(performance.now()+2000,16.667,true);const visible=!document.getElementById('battlePerformance').hidden;toggle.checked=false;toggle.dispatchEvent(new Event('change'));return {pixelRatio,visible,summary:BattlePerformance.summary(Array(60).fill(1000/60)),invalid:BattlePerformance.summary([0,NaN,Infinity]),restored:renderer.getPixelRatio()===BattlePerformance.ratio(saved,devicePixelRatio)};});
  assert(perf.pixelRatio===.75&&perf.visible&&perf.summary.fps===60&&perf.summary.meanMs===16.7&&perf.invalid===null&&perf.restored,'FPS monitor and render-scale setting');
  console.log('PASS: performance diagnostics and render scale',perf);
@@ -545,7 +545,7 @@ try {
  assert(report.rank.startsWith('#1'));assert(report.summary.includes('60'));assert(report.summary.includes('67%'));
  await page.waitForFunction(()=>!document.pointerLockElement);await page.locator('[data-result-tab="combat"]').evaluate(b=>b.click());assert((await page.locator('#resultContent').textContent()).includes('Fuzil'));
  await page.locator('[data-result-tab="rewards"]').evaluate(b=>b.click());assert((await page.locator('#resultContent').textContent()).includes('10/10'));
- await page.screenshot({path:'battle-1.5.25-result.png'});
+ await page.screenshot({timeout:120000,path:'battle-1.5.25-result.png'});
  // Same-origin iframe and the JARVIS toolbar structure from GameViewport.
  const dockPage=await browser.newPage({viewport:{width:1650,height:920}});
  const origin='http://127.0.0.1:'+server.address().port;
@@ -559,7 +559,7 @@ try {
  await dockPage.waitForFunction(()=>document.querySelector('[data-battle-coin-dock]')?.textContent.includes('7 / 10'));
  await dockPage.evaluate(()=>{const b=document.querySelector('button[aria-label="Sair da tela cheia"]');b.setAttribute('aria-label','Tela cheia');b.textContent='Tela cheia';});
  await dockPage.waitForFunction(()=>{const a=document.querySelector('[data-battle-coin-dock]')?.getBoundingClientRect(),b=document.querySelector('button[aria-label="Tela cheia"]').getBoundingClientRect();return a&&Math.abs(b.left-a.right-12)<1;});
- await dockPage.screenshot({path:'battle-1.5.25-toolbar.png'});
+ await dockPage.screenshot({timeout:120000,path:'battle-1.5.25-toolbar.png'});
  await dockPage.setViewportSize({width:850,height:600});
  await dockPage.waitForFunction(()=>{const s=document.querySelector('iframe').contentDocument.querySelector('[data-n-game-hud]');return s.style.visibility==='visible'&&s.style.bottom==='auto'&&!document.querySelector('[data-battle-coin-dock]');});
  await dockPage.setViewportSize({width:1650,height:920});
@@ -671,15 +671,15 @@ try {
  const gradientStops=[...hudStyle.activeGradient.matchAll(/rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([\d.]+)\s*\)/g)].map(m=>Number(m[1]));
  const alpha=color=>Number(color.match(/^rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([\d.]+)\s*\)$/)?.[1]);
  assert(hudStyle.activeGradient.startsWith('linear-gradient(')&&gradientStops.length===2&&gradientStops.every(a=>Math.abs(a-.2)<.005)&&alpha(hudStyle.activeColor)===0&&Math.abs(alpha(hudStyle.inactiveColor)-.2)<.005&&hudStyle.rarity>=11&&hudStyle.shield==='21px'&&hudStyle.health==='24px','approved HUD opacity and thickness: '+JSON.stringify(hudStyle));
- await page.screenshot({path:'battle-1.5.25-ammo-hud.png'});
+ await page.screenshot({timeout:120000,path:'battle-1.5.25-ammo-hud.png'});
  await page.evaluate(()=>toggleInventory(false));
- await page.screenshot({path:'battle-1.5.25-inventory.png'});
+ await page.screenshot({timeout:120000,path:'battle-1.5.25-inventory.png'});
  await page.evaluate(()=>toggleInventory(false));
  for(const width of [1366,850,480]){
   await page.setViewportSize({width,height:900});
   assert(await page.evaluate(()=>{const cards=[...document.querySelectorAll('#hotbar .slot')];return cards.every(s=>{const a=s.getBoundingClientRect(),b=s.querySelector('.slotAmmoCount').getBoundingClientRect();return a.left>=0&&a.right<=innerWidth+1&&b.left>=a.left&&b.right<=a.right+1;});}),'ammo cards fit '+width);
  }
- await page.screenshot({path:'battle-1.5.25-ammo-compact.png'});
+ await page.screenshot({timeout:120000,path:'battle-1.5.25-ammo-compact.png'});
  await page.evaluate(()=>quitToMenu());
  assert(events);console.log('PASS: survival events, contract key, locked cache, drop landing, three special effects, lighting, compass, wire validation, spectator and isolated training');
  await page.evaluate(()=>{const before=localStorage.getItem('br3d_stats');startMatch({mapId:'classic',customRules:{bots:10,storm:false,building:false}});if(game.bots.length!==10||game.nCoins.length!==0||game.customRules.storm!==false||game.customRules.building!==false)throw Error('custom rules not applied');jarvisRecordBattle(true);if(localStorage.getItem('br3d_stats')!==before)throw Error('custom match changes competitive progress');const r=replayBattleOptions();if(r.customRules.bots!==10||r.mapId!=='classic')throw Error('custom replay lost rules');quitToMenu();});

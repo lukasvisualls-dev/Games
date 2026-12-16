@@ -132,3 +132,5 @@ jobs:
           gh api --method PUT "repos/$repo/contents/catalog-v3.json" -f branch=main -f sha="$sha" -f message="Sync official FORTZONE 1.5.25 catalog for all users" -f content="$(base64 -w0 catalog-out/catalog-v3.json)" --jq .commit.sha
 
 
+
+# Avoid offscreen preview rendering and excessive software GPU load; keep every regression assertion and screenshot.

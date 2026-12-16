@@ -136,12 +136,12 @@ document.getElementById('lockHint').addEventListener('click',e=>{e.preventDefaul
 document.addEventListener('pointerlockerror',syncGameMouse);
 
 let scopeHeld=false,scopeItem=null;
-function sniperEligible(p=game?.player){return !!(p?.alive&&p.phase==='playing'&&p.weapon?.typeId==='sniper'&&!game.victory&&!invOpen&&(p.friendRemote||!bigMapOpen)&&!BattleVehicles.current(p));}
+function sniperEligible(p=game?.player){return !!(p?.alive&&p.phase==='playing'&&weaponClass(p.weapon)==='sniper'&&!game.victory&&!invOpen&&(p.friendRemote||!bigMapOpen)&&!BattleVehicles.current(p));}
 function sniperAiming(){const p=game?.player;return sniperEligible(p)&&(p.friendRemote?!!input.remoteScope:scopeHeld&&p.weapon===scopeItem);}
-function standardAimEligible(p=game?.player){return !!(p?.alive&&p.phase==='playing'&&['fuzil','lmg','pistola'].includes(p.weapon?.typeId)&&!game.victory&&!invOpen&&(p.friendRemote||!bigMapOpen)&&!BattleVehicles.current(p));}
+function standardAimEligible(p=game?.player){return !!(p?.alive&&p.phase==='playing'&&['fuzil','lmg','pistola'].includes(weaponClass(p.weapon))&&!game.victory&&!invOpen&&(p.friendRemote||!bigMapOpen)&&!BattleVehicles.current(p));}
 function standardAiming(){const p=game?.player;return standardAimEligible(p)&&(p.friendRemote?!!input.remoteScope:scopeHeld&&p.weapon===scopeItem);}
 function releaseSniper(){scopeHeld=false;scopeItem=null;}
-function renderSniper(dt){if((!sniperEligible()&&!standardAimEligible())||game.player.weapon!==scopeItem)releaseSniper();const active=sniperAiming();const fov=active?27:standardAiming()?(game.player.weapon.typeId==='pistola'?60:49):75;if(camera.fov!==fov){camera.fov+=(fov-camera.fov)*(1-Math.exp(-dt*22));if(Math.abs(fov-camera.fov)<.05)camera.fov=fov;camera.updateProjectionMatrix();}document.getElementById('sniperScope').classList.toggle('hidden',!active);document.getElementById('hud').classList.toggle('sniperAiming',active);}
+function renderSniper(dt){if((!sniperEligible()&&!standardAimEligible())||game.player.weapon!==scopeItem)releaseSniper();const active=sniperAiming();const fov=active?27:standardAiming()?(weaponClass(game.player.weapon)==='pistola'?60:49):75;if(camera.fov!==fov){camera.fov+=(fov-camera.fov)*(1-Math.exp(-dt*22));if(Math.abs(fov-camera.fov)<.05)camera.fov=fov;camera.updateProjectionMatrix();}document.getElementById('sniperScope').classList.toggle('hidden',!active);document.getElementById('hud').classList.toggle('sniperAiming',active);}
 
 function heldBind(action){const code=binds[action];return !!(input.keys[code]||(code==='ShiftLeft'&&input.keys.ShiftRight)||(code==='ControlLeft'&&input.keys.ControlRight));}
 function handleBindPress(code) {
@@ -436,6 +436,25 @@ function* buildMatchSteps(options={}) {
     for(let k=0;k<8;k++){const a=(i+k)*Math.PI/4,xx=s.x+Math.cos(a)*1.8,zz=s.z+Math.sin(a)*1.8;if(Math.abs(xx)>=HALF_WORLD-1||Math.abs(zz)>=HALF_WORLD-1)continue;const yy=groundAt(xx,zz,base+.35);if(Math.abs(yy-base)>.45||BattleAssets.solidAt(xx,zz,yy+.7,.2)||nearbyColliders(game.worldColliders,xx,zz,.2).some(c=>!c.supportOnly&&xx>=c.minX-.2&&xx<=c.maxX+.2&&zz>=c.minZ-.2&&zz<=c.maxZ+.2&&yy+.7<c.top&&yy+.7>=(c.bottom??-Infinity)))continue;x=xx;z=zz;y=yy;break;}
     spawnPickup(game,x,z,makeGrenade(grenadeIndex++%4),y);if(++count%24===0)yield 'Distribuindo granadas';
   }}
+  // Additional imported loot: cycle through all twelve instead of leaving availability to chance.
+  const imported=WEAPON_TYPES.filter(w=>w.assetId);
+  if(imported.length!==12)throw Error('Armas importadas não inicializadas');
+  const sites=[...world.lootSpots,...world.chestSpots].filter(s=>Number.isFinite(s.x)&&Number.isFinite(s.z));
+  if(sites.length<12)throw Error('Pontos insuficientes para distribuir armas');
+  const copies=Math.min(4,Math.max(2,Math.floor(sites.length/12)));
+  for(let i=0;i<imported.length*copies;i++){
+    const site=sites[Math.floor(i*sites.length/(imported.length*copies))],base=Number.isFinite(site.y)?site.y:terrainHeight(site.x,site.z);
+    let x=site.x,z=site.z,y=base;
+    for(let k=0;k<8;k++){
+      const angle=(i+k)*Math.PI/4,xx=x+Math.cos(angle)*1.2,zz=z+Math.sin(angle)*1.2;
+      if(Math.abs(xx)>=HALF_WORLD-1||Math.abs(zz)>=HALF_WORLD-1)continue;
+      const yy=groundAt(xx,zz,base+.35);
+      if(Math.abs(yy-base)>.45||BattleAssets.solidAt(xx,zz,yy+.7,.2)||nearbyColliders(game.worldColliders,xx,zz,.2).some(c=>!c.supportOnly&&circleRectOverlapXZ(xx,zz,.2,c)&&yy+.7<c.top&&yy+.7>=(c.bottom??-Infinity)))continue;
+      x=xx;z=zz;y=yy;break;
+    }
+    spawnPickup(game,x,z,makeWeapon(imported[i%12].id,rollRarity()),y);
+    if(++count%24===0)yield 'Distribuindo armas importadas';
+  }
   BattleEvents.init(game);if(game.training)BattleEvents.training(game);
   if (invOpen) toggleInventory();
   bigMapOpen = false;
@@ -857,7 +876,7 @@ function applyInventoryAction(action){
 function useQuickHeal(stat){const p=game?.player;if(!p?.alive||p.phase!=='playing')return;const i=p.slots.findIndex(w=>w?.kind==='heal'&&w.stat===stat&&w.usesLeft>0&&(stat==='hp'?p.hp:p.shield)<w.cap);if(i>=0)applyInventoryAction({kind:'useHeal',from:i});}
 function itemArt(it){
  if(!it)return '—';
- const id=it.typeId||it.id||it.kind,c=it.color||'#a0b5c1';
+ const id=weaponClass(it)||it.id||it.kind,c=it.color||'#a0b5c1';
  const guns={fuzil:'M5 18H25V10H82V14H125V19H83V26H66L60 38H49L54 26H28L15 34H5Z',sniper:'M4 18H26V10H75V15H150V20H77V27H63L58 38H46L50 27H27L13 34H4Z M34 2H70V8H34Z',smg:'M9 17H30V10H80V15H108V22H68L62 38H49L54 25H30L17 33H9Z',pistola:'M35 7H112V20H84L70 42H52L58 21H35Z',revolver:'M25 12H48V7H78V12H113V19H76L65 39H47L51 21H25Z',escopeta:'M5 15H29V10H77V13H146V19H78V25H31L15 34H5Z',lmg:'M4 15H28V8H84V13H137V19H85V26H65L59 39H47L51 26H29L15 34H4Z M31 27H43V40H31Z'};
  let art='';
  if(guns[id])art='<path d="'+guns[id]+'" fill="#9baeb9" stroke="#293944" stroke-width="1.5"/><path d="M39 16H70" stroke="'+c+'" stroke-width="4"/>';
@@ -1210,7 +1229,7 @@ function updateHUD() {
 
   // mira: formato muda conforme o TIPO de arma; só um ponto com picareta/cura
   const wpn = p.phase === 'playing' && p.alive ? p.weapon : null;
-  el.crosshair.className = wpn ? `gun ch-${wpn.typeId}` : '';
+  el.crosshair.className = wpn ? `gun ch-${weaponClass(wpn)}` : '';
 
   // barra de cura
   if (p.healing) {

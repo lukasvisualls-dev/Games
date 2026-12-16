@@ -25,7 +25,7 @@ const BattleEvents=(()=>{
  function equipped(p){return !!p?.events?.equipped;}
  function heldItem(p){return equipped(p)?makeGrenade(p.events.grenade):null;}
  function grant(p,i,n=1){const s=playerState(p);if(!Number.isInteger(i)||i<0||i>3||s.grenades>=12)return false;const k=Math.min(n,12-s.grenades);s.counts[i]+=k;s.grenades+=k;return k>0;}
- function stow(p){if(!equipped(p))return false;p.events.equipped=false;return true;}
+ function stow(p){if(!equipped(p))return false;p.events.equipped=false;if(p===game?.player)aim(false);return true;}
  function target(p,yaw,pitch){const d=clamp(14+pitch*12,4,24),x=clamp(p.pos.x+Math.sin(yaw)*d,-HALF_WORLD+1,HALF_WORLD-1),z=clamp(p.pos.z+Math.cos(yaw)*d,-HALF_WORLD+1,HALF_WORLD-1);return [x,groundAt(x,z,p.pos.y)+.2,z];}
  function arc(f,t){return new THREE.Vector3(f.from[0]+(f.x-f.from[0])*t,f.from[1]+(f.y-f.from[1])*t+Math.sin(Math.PI*t)*4,f.from[2]+(f.z-f.from[2])*t);}
  function throwGrenade(p,yaw,pitch){const s=playerState(p),e=state();if(!s.equipped||!s.counts[s.grenade]||e.effects.length>=12||p.vehicleId>=0||e.time<(p.throwReady||0))return false;
@@ -34,7 +34,7 @@ const BattleEvents=(()=>{
  function tickEffects(dt){const e=state();for(const f of e.effects){if(!f.flight){f.left-=dt;continue;}const prev=arc(f,clamp(1-f.left,0,1));f.left-=dt;const v=arc(f,clamp(1-f.left,0,1));const hit=BattleAssets.solidAt(v.x,v.z,v.y,.1)||nearbyColliders(game.worldColliders,v.x,v.z,.1).some(a=>!a.supportOnly&&v.x>=a.minX&&v.x<=a.maxX&&v.z>=a.minZ&&v.z<=a.maxZ&&v.y<a.top&&v.y>=(a.bottom??-Infinity));if(hit||f.left<=0){const q=hit?prev:v;f.flight=false;f.x=q.x;f.y=q.y;f.z=q.z;f.left=[10,3,7,.65][f.kind];if(f.kind===3){const owner=(friendBattle?.humans||[game.player])[f.owner];if(owner)for(const ent of livingEntities()){if(ent===owner||ent.phase!=='playing')continue;const d=ent.pos.distanceTo(q);if(d<7)damageEntity(ent,Math.max(0,85*(1-d/7)),owner,true,'frag',false,q);}}}}e.effects=e.effects.filter(f=>f.left>0);}
  let aiming=false;
  function aim(active){aiming=active;}
- function renderAim(){const e=state(),p=game.player;const show=aiming&&equipped(p)&&p.alive&&p.phase==='playing'&&!invOpen&&!bigMapOpen&&!game.victory&&!game.matchEnded&&document.pointerLockElement===canvas&&!BattleVehicles.current(p);if(!e.aimLine&&show){e.aimLine=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0x64f1ff,transparent:true,opacity:.85}));game.scene.add(e.aimLine);}if(!e.aimLine)return;e.aimLine.visible=show;if(show){const [x,y,z]=target(p,game.camYaw,game.camPitch),f={x,y,z,from:[p.pos.x,p.pos.y+1.4,p.pos.z]};e.aimLine.geometry.setFromPoints(Array.from({length:25},(_,i)=>arc(f,i/24)));}}
+ function renderAim(){const e=state(),p=game.player;if(invOpen||bigMapOpen||!equipped(p)||!p.alive)aiming=false;const show=aiming&&equipped(p)&&p.alive&&p.phase==='playing'&&!invOpen&&!bigMapOpen&&!game.victory&&!game.matchEnded&&document.pointerLockElement===canvas&&!BattleVehicles.current(p);if(!e.aimLine&&show){e.aimLine=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0x64f1ff,transparent:true,opacity:.85}));game.scene.add(e.aimLine);}if(!e.aimLine)return;e.aimLine.visible=show;if(show){const [x,y,z]=target(p,game.camYaw,game.camPitch),f={x,y,z,from:[p.pos.x,p.pos.y+1.4,p.pos.z]};e.aimLine.geometry.setFromPoints(Array.from({length:25},(_,i)=>arc(f,i/24)));}}
  const validPoint=(x,z)=>Number.isFinite(x)&&Number.isFinite(z)&&Math.abs(x)<=HALF_WORLD&&Math.abs(z)<=HALF_WORLD;
  const state=()=>game?.events;
  function init(g){aiming=false;
@@ -161,7 +161,8 @@ const BattleEvents=(()=>{
   if(p.phase!=='playing')return false;
   if(a.kind==='contract'){if(game.training||s.contract>0&&s.contract<4)return false;if(s.contract===4)s.mission=(s.mission+1)%missions.length;s.contract=1;s.progress=0;p.contractPos={x:p.pos.x,z:p.pos.z};return true;}
   if(a.kind==='reload'){const w=p.weapon;if(!w||w.reload>0||w.ammo>=magazineSize(w))return false;w.reload=1.3;return true;}
-  if(a.kind==='equip'||a.kind==='cycle'){if(p.vehicleId>=0)return false;if(a.kind==='cycle'||s.equipped)s.grenade=(s.grenade+1)%4;s.equipped=true;p.healing=null;p.refreshHeld?.();return true;}
+  if(a.kind==='cycle'){if(!s.equipped||p.vehicleId>=0)return false;s.grenade=(s.grenade+1)%4;p.refreshHeld?.();return true;}
+  if(a.kind==='equip'){if(p.vehicleId>=0)return false;if(s.equipped)s.grenade=(s.grenade+1)%4;s.equipped=true;p.healing=null;p.refreshHeld?.();return true;}
   if(a.kind==='grenade')return throwGrenade(p,yaw,pitch);
   return false;
  }
@@ -173,7 +174,7 @@ const BattleEvents=(()=>{
   else if(game.player.phase!=='playing')return false;
   else if(bindMatches('contract',e.code))request({kind:'contract'});
   else if(bindMatches('reload',e.code))request({kind:'reload'});
-  else if(bindMatches('grenadeCycle',e.code))request({kind:'cycle'});
+  else if(bindMatches('grenadeCycle',e.code)){if(equipped(game.player))request({kind:'cycle'});}
   else if(bindMatches('grenade',e.code)){releaseSniper();input.mouseDown=false;request({kind:'equip'});}
   else return false;return true;
  }

@@ -127,3 +127,5 @@ jobs:
 # Re-run with an explicit post-damage snapshot boundary; all assertions retained.
 
 # Validate safe forecast at release and separate remote contract rewards.
+
+# Verify that U cannot activate grenade mode and exercise the mouse handler.

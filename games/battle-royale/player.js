@@ -268,7 +268,7 @@ class Player {
 
   // activeSlot -1 = modo picareta (tecla G)
   get item() {
-    return this.activeSlot >= 0 ? this.slots[this.activeSlot] : null;
+    return BattleEvents.equipped(this)?null:this.activeSlot >= 0 ? this.slots[this.activeSlot] : null;
   }
   get weapon() {
     const it = this.item;
@@ -276,7 +276,8 @@ class Player {
   }
 
   selectPickaxe() {
-    if (this.activeSlot === -1) return;
+    if (this.activeSlot === -1&&!BattleEvents.equipped(this)) return;
+    BattleEvents.stow(this);
     this.activeSlot = -1;
     this.healing = null;
     this.refreshHeld();
@@ -286,19 +287,21 @@ class Player {
     while (this.char.gunMount.children.length) {
       this.char.gunMount.remove(this.char.gunMount.children[0]);
     }
-    const it = this.item;
+    const it = BattleEvents.heldItem(this)||this.item;
     if (!it) this.char.gunMount.add(buildPickaxeMesh());
     else this.char.gunMount.add(buildItemMesh(it));
   }
 
   selectSlot(i) {
-    if (!Number.isInteger(i)||i<0||i>1||i === this.activeSlot) return;
+    if (!Number.isInteger(i)||i<0||i>1||i === this.activeSlot&&!BattleEvents.equipped(this)) return;
+    BattleEvents.stow(this);
     this.activeSlot = i;
     this.healing = null;
     this.refreshHeld();
   }
 
   pickupItem(item) {
+    if(item.kind==='grenade')return BattleEvents.grant(this,item.id);
     if(['helmet','vest'].includes(item.kind)){
       const old=this.armor[item.kind];
       if(old&&old.durability>0&&(old.level>item.level||(old.level===item.level&&old.durability>=item.durability)))return false;
@@ -523,7 +526,7 @@ class Player {
     for(const w of this.slots)if(w?.kind==='weapon'&&w.reload>0){w.reload=Math.max(0,w.reload-dt);if(w.reload===0)w.ammo=magazineSize(w);}
     if (this.swingT > 0) this.swingT -= dt;
 
-    if (input.mouseDown && !invOpen && !this.healing) {
+    if (input.mouseDown && !invOpen && !this.healing&&!BattleEvents.equipped(this)) {
       const it = this.item;
       if (!it) {
         // picareta
@@ -607,7 +610,7 @@ class Player {
     this.mesh.scale.y=1;
     this.height=this.crouching&&this.phase==='playing'?1.45:2;
 
-    this.char.animate?.({moving:walking,running:this.running,grounded:this.onGround,vy:this.vy,dt,phase:this.phase,pitch:game.camPitch,crouch:this.crouching,swing:this.swingT,weapon:!!this.weapon});
+    this.char.animate?.({moving:walking,running:this.running,grounded:this.onGround,vy:this.vy,dt,phase:this.phase,pitch:game.camPitch,crouch:this.crouching,swing:this.swingT,weapon:!!this.weapon||BattleEvents.equipped(this)});
 
     const ground = this.phase === 'playing'
       ? groundAt(this.pos.x, this.pos.z, this.pos.y)

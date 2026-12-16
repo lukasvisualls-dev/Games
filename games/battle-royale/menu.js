@@ -20,7 +20,7 @@
     { act: 'map',     label: '🗺️ Mapa' },
     {act:'pickup',label:'Coletar itens'}, {act:'interact',label:'Interagir / baús / veículos'},
     {act:'inventory',label:'Abrir / fechar inventário'}, {act:'slot1',label:'Arma 1'}, {act:'slot2',label:'Arma 2'},
-    {act:'heal',label:'Usar bandagem / kit médico'}, {act:'shield',label:'Usar escudo'}, {act:'camera',label:'Alternar câmera'},{act:'contract',label:'Aceitar contrato'},{act:'ping',label:'Marcação tática'},{act:'grenadeCycle',label:'Alternar granada'},{act:'grenade',label:'Usar granada especial'},{act:'reload',label:'Recarregar arma'},
+    {act:'heal',label:'Usar bandagem / kit médico'}, {act:'shield',label:'Usar escudo'}, {act:'camera',label:'Alternar câmera'},{act:'contract',label:'Aceitar contrato'},{act:'ping',label:'Marcação tática'},{act:'grenadeCycle',label:'Alternar granada'},{act:'grenade',label:'Equipar granada'},{act:'reload',label:'Recarregar arma'},
   ];
 
   window.captureBind = null;
@@ -30,13 +30,13 @@
     const saved = JSON.parse(localStorage.getItem('br3d_binds') || 'null');
     if(saved&&typeof saved==='object'){
       const merged={...defaultBinds};
-      const migrate=localStorage.getItem('br3d_control_schema')!=='2';
+      const schema=localStorage.getItem('br3d_control_schema'),migrate=!['2','3'].includes(schema),grenadeMigration=schema!=='3';
       const selected=new Map(),pending=[];
       // Reserve requested controls during one-time migration. Keep other valid
       // assignments; reassign only collisions, preferring their original defaults.
-      const order=['ping','reload',...BIND_DEFS.map(d=>d.act).filter(a=>!['ping','reload'].includes(a))];
+      const order=['grenade','pickaxe','ping','reload',...BIND_DEFS.map(d=>d.act).filter(a=>!['grenade','pickaxe','ping','reload'].includes(a))];
       for(const act of order){
-        const code=migrate&&['ping','reload'].includes(act)?defaultBinds[act]:saved[act]||defaultBinds[act];
+        const code=(migrate&&['ping','reload'].includes(act)||grenadeMigration&&['grenade','pickaxe'].includes(act))?defaultBinds[act]:saved[act]||defaultBinds[act];
         if(typeof code==='string'&&validBinding(act,code)&&!selected.has(canonicalBind(code))){merged[act]=code;selected.set(canonicalBind(code),act);}else pending.push(act);
       }
       for(const act of pending){
@@ -47,7 +47,7 @@
       Object.assign(binds,merged);
     }
   } catch (e) { /* ignora config corrompida */ }
-  try{saveBinds();localStorage.setItem('br3d_control_schema','2');}catch{}
+  try{saveBinds();localStorage.setItem('br3d_control_schema','3');}catch{}
   let vol = parseFloat(localStorage.getItem('br3d_vol'));
   if (isNaN(vol)) vol = 0.7;
   volMenu.value = Math.round(vol * 100);

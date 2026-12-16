@@ -1,7 +1,7 @@
 // Battle Royale events. Host owns resources and timing; guests render snapshots.
 const BattleEvents=(()=>{
  const colors={destino:0x58ddff,inimigo:0xff6575,loot:0xffd367,veiculo:0x8ff0a5};
- const types=Object.keys(colors),grenades=['fumaça','luz','distração'];
+ const types=Object.keys(colors),grenades=['Smoke','Flashbang','Distração','Explosiva'];
  const ui=id=>document.getElementById(id);
  const missions=[
  ['Busca por suprimentos','Abra 3 baús durante a partida.',3,'baús','chest'],
@@ -12,7 +12,7 @@ const BattleEvents=(()=>{
  ['Coleta de materiais','Colete 100 materiais do cenário.',100,'materiais','harvest'],
  ['Piloto','Percorra 300 m em um veículo.',300,'m','drive']
  ];
- const playerState=p=>p.events??={contract:0,mission:0,progress:0,key:0,grenades:0,grenade:0,ping:null};
+ const playerState=p=>p.events??={contract:0,mission:0,progress:0,key:0,grenades:0,grenade:0,counts:[0,0,0,0],equipped:false,throwSeq:0,ping:null};
  function credit(p,kind,amount){
   if(!p?.alive||game.training||game.matchEnded||game.victory||p.phase!=='playing'||friendBattle?.role==='guest'||!Number.isFinite(amount)||amount<=0)return;
   const s=playerState(p),m=missions[s.mission];if(!s.contract||s.contract===4||m[4]!==kind)return;
@@ -22,9 +22,22 @@ const BattleEvents=(()=>{
  }
  function trackContracts(dt){for(const p of friendBattle?.humans||[game.player]){if(!p?.alive||p.phase!=='playing')continue;const prior=p.contractPos;p.contractPos={x:p.pos.x,z:p.pos.z};credit(p,'survive',dt);if(prior){const d=Math.hypot(prior.x-p.pos.x,prior.z-p.pos.z);if(d<=Math.max(2,dt*100))credit(p,p.vehicleId>=0?'drive':'walk',d);}}}
 
+ function equipped(p){return !!p?.events?.equipped;}
+ function heldItem(p){return equipped(p)?makeGrenade(p.events.grenade):null;}
+ function grant(p,i,n=1){const s=playerState(p);if(!Number.isInteger(i)||i<0||i>3||s.grenades>=12)return false;const k=Math.min(n,12-s.grenades);s.counts[i]+=k;s.grenades+=k;return k>0;}
+ function stow(p){if(!equipped(p))return false;p.events.equipped=false;return true;}
+ function target(p,yaw,pitch){const d=clamp(14+pitch*12,4,24),x=clamp(p.pos.x+Math.sin(yaw)*d,-HALF_WORLD+1,HALF_WORLD-1),z=clamp(p.pos.z+Math.cos(yaw)*d,-HALF_WORLD+1,HALF_WORLD-1);return [x,groundAt(x,z,p.pos.y)+.2,z];}
+ function arc(f,t){return new THREE.Vector3(f.from[0]+(f.x-f.from[0])*t,f.from[1]+(f.y-f.from[1])*t+Math.sin(Math.PI*t)*4,f.from[2]+(f.z-f.from[2])*t);}
+ function throwGrenade(p,yaw,pitch){const s=playerState(p),e=state();if(!s.equipped||!s.counts[s.grenade]||e.effects.length>=12||p.vehicleId>=0||e.time<(p.throwReady||0))return false;
+  const [x,y,z]=target(p,yaw,pitch);s.counts[s.grenade]--;s.grenades--;s.throwSeq++;p.throwReady=e.time+.45;p.swingT=.4;
+  e.effects.push({id:++e.serial,kind:s.grenade,x,z,y,left:1,flight:true,from:[p.pos.x,p.pos.y+1.4,p.pos.z],owner:(friendBattle?.humans||[game.player]).indexOf(p)});return true;}
+ function tickEffects(dt){const e=state();for(const f of e.effects){if(!f.flight){f.left-=dt;continue;}const prev=arc(f,clamp(1-f.left,0,1));f.left-=dt;const v=arc(f,clamp(1-f.left,0,1));const hit=BattleAssets.solidAt(v.x,v.z,v.y,.1)||nearbyColliders(game.worldColliders,v.x,v.z,.1).some(a=>!a.supportOnly&&v.x>=a.minX&&v.x<=a.maxX&&v.z>=a.minZ&&v.z<=a.maxZ&&v.y<a.top&&v.y>=(a.bottom??-Infinity));if(hit||f.left<=0){const q=hit?prev:v;f.flight=false;f.x=q.x;f.y=q.y;f.z=q.z;f.left=[10,3,7,.65][f.kind];if(f.kind===3){const owner=(friendBattle?.humans||[game.player])[f.owner];if(owner)for(const ent of livingEntities()){if(ent===owner||ent.phase!=='playing')continue;const d=ent.pos.distanceTo(q);if(d<7)damageEntity(ent,Math.max(0,85*(1-d/7)),owner,true,'frag',false,q);}}}}e.effects=e.effects.filter(f=>f.left>0);}
+ let aiming=false;
+ function aim(active){aiming=active;}
+ function renderAim(){const e=state(),p=game.player;const show=aiming&&equipped(p)&&p.alive&&p.phase==='playing'&&!invOpen&&!bigMapOpen&&!game.victory&&!game.matchEnded&&document.pointerLockElement===canvas&&!BattleVehicles.current(p);if(!e.aimLine&&show){e.aimLine=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0x64f1ff,transparent:true,opacity:.85}));game.scene.add(e.aimLine);}if(!e.aimLine)return;e.aimLine.visible=show;if(show){const [x,y,z]=target(p,game.camYaw,game.camPitch),f={x,y,z,from:[p.pos.x,p.pos.y+1.4,p.pos.z]};e.aimLine.geometry.setFromPoints(Array.from({length:25},(_,i)=>arc(f,i/24)));}}
  const validPoint=(x,z)=>Number.isFinite(x)&&Number.isFinite(z)&&Math.abs(x)<=HALF_WORLD&&Math.abs(z)<=HALF_WORLD;
  const state=()=>game?.events;
- function init(g){
+ function init(g){aiming=false;
   g.events={time:0,drops:[],vaults:[],effects:[],serial:0,spectator:false,target:null,hudAt:0};
   const e=g.events;playerState(g.player);
   e.hemi=g.scene.children.find(o=>o.isHemisphereLight);e.sun=g.scene.children.find(o=>o.isDirectionalLight);
@@ -98,7 +111,7 @@ const BattleEvents=(()=>{
    if(c.released&&e.time>=c.eventAt+12)c.landed=true;
   }
  }
- function advance(dt){const e=state();if(!e)return;e.time=Math.min(36000,e.time+dt);prepareDrops();trackContracts(dt);for(const f of e.effects)f.left-=dt;e.effects=e.effects.filter(f=>f.left>0);}
+ function advance(dt){const e=state();if(!e)return;e.time=Math.min(36000,e.time+dt);prepareDrops();trackContracts(dt);tickEffects(dt);}
  function supplySound(){return !!state()?.drops.some(c=>c.plane.visible&&Math.hypot(c.plane.position.x-game.player.pos.x,c.plane.position.z-game.player.pos.z)<Math.max(260,WORLD_SIZE*.15));}
 
  // Small bounded red plume, driven by the same authoritative clock on both peers.
@@ -121,15 +134,10 @@ const BattleEvents=(()=>{
   if(e.hemi)e.hemi.intensity=.85-dark*.40;if(e.sun)e.sun.intensity=.9-dark*.72;
   e.sky??=new THREE.Color();e.sky.copy(e.day).lerp(e.night,dark);renderer.setClearColor(e.sky);if(game.scene.fog)game.scene.fog.color.copy(e.sky);
   for(const c of e.drops){const t=e.time-c.eventAt,show=!!c.site&&!c.skipped;c.group.visible=show&&t>=0;c.group.position.y=c.baseY+(t>=0?Math.max(0,12-t)*6:0);if(c.canopy)c.canopy.visible=show&&t>=0&&t<12&&!c.opened;supplySmoke(c,show?t:-1);const dir=c.eventIndex%2?-1:1;c.plane.visible=show&&t>=-18&&t<=18;c.plane.position.set(c.x+dir*t*WORLD_SIZE/800*25,c.baseY+72,c.z);c.plane.rotation.y=dir*Math.PI/2;}
-  // Bounded effects, no per-frame allocation of geometry.
-  e.visuals??=new Map();
-  for(const f of e.effects){
-   let o=e.visuals.get(f.id);
-   if(!o){o=new THREE.Mesh(new THREE.SphereGeometry(f.kind===0?6:1.1,10,6),new THREE.MeshBasicMaterial({color:[0xb5c5ca,0xfff4bd,0xffb04f][f.kind],transparent:true,opacity:f.kind===0?.52:.72,depthWrite:false}));o.position.set(f.x,f.y+1,f.z);game.scene.add(o);e.visuals.set(f.id,o);}
-   o.material.opacity=(f.kind===0?.52:.72)*Math.min(1,f.left/1.5);
-   if(f.kind===2)o.scale.setScalar(1+.5*Math.sin(e.time*8));
-  }
-  const ids=new Set(e.effects.map(f=>f.id));for(const [id,o]of e.visuals)if(!ids.has(id)){game.scene.remove(o);o.geometry.dispose();o.material.dispose();e.visuals.delete(id);}
+  e.visuals??=new Map();for(const f of e.effects){let o=e.visuals.get(f.id);if(o&&o.userData.flight!==f.flight){game.scene.remove(o);disposeScene(o);e.visuals.delete(f.id);o=null;}if(!o){o=f.flight?buildItemMesh(makeGrenade(f.kind)):new THREE.Mesh(new THREE.SphereGeometry(f.kind===0?6:f.kind===3?4:1.1,10,6),new THREE.MeshBasicMaterial({color:[0xb5c5ca,0xfff4bd,0xffb04f,0xff7722][f.kind],transparent:true,opacity:.72,depthWrite:false}));o.userData.flight=f.flight;game.scene.add(o);e.visuals.set(f.id,o);if(!f.flight&&Math.hypot(f.x-game.player.pos.x,f.z-game.player.pos.z)<50)AudioSys.play(f.kind===3?'grenadeBlast':f.kind===1?'grenadeBang':'grenadeSmoke');}
+  if(f.flight){o.position.copy(arc(f,clamp(1-f.left,0,1)));o.rotation.x=e.time*8;}else{o.position.set(f.x,f.y+1,f.z);o.material.opacity=(f.kind===0?.52:.72)*Math.min(1,f.left/1.5);if(f.kind===2)o.scale.setScalar(1+.5*Math.sin(e.time*8));if(f.kind===3)o.scale.setScalar(1+(1-f.left)*.7);}}
+  const ids=new Set(e.effects.map(f=>f.id));for(const [id,o]of e.visuals)if(!ids.has(id)){game.scene.remove(o);disposeScene(o);e.visuals.delete(id);}
+  const p=game.player,flash=ui('grenadeFlash');let alpha=0;if(p.alive)for(const f of e.effects)if(!f.flight&&f.kind===1&&Math.hypot(f.x-p.pos.x,f.z-p.pos.z)<8)alpha=Math.max(alpha,Math.min(.85,f.left/3));flash.style.opacity=String(alpha);renderAim();
  }
  function chest(p,c){
   if(!active(c)||c.opened)return false;
@@ -140,12 +148,12 @@ const BattleEvents=(()=>{
    c.opened=true;c.mat.emissiveIntensity=.1;if(c.supplySmoke)c.supplySmoke.visible=false;
    const list=[makeWeapon('fuzil',RARITIES[3]),makeHeal('medkit'),makeHeal('escudo'),makeBackpack(c.eventKind==='vault'?3:2)];
    list.forEach((it,i)=>{const a=i*Math.PI/2,x=c.x+Math.cos(a)*1.6,z=c.z+Math.sin(a)*1.6;spawnPickup(game,x,z,it,groundAt(x,z,c.baseY));});
-   s.grenades=Math.min(6,s.grenades+3);const part=makeAttachment(c.eventKind==='vault'?'magazine':'optic');spawnPickup(game,c.x,c.z+2,part,groundAt(c.x,c.z+2,c.baseY));
+   for(const i of [0,1,3])grant(p,i);const part=makeAttachment(c.eventKind==='vault'?'magazine':'optic');spawnPickup(game,c.x,c.z+2,part,groundAt(c.x,c.z+2,c.baseY));
   }else{c.open(game);credit(p,'chest',1);}
   return true;
  }
  function label(c,p){if(c.eventKind==='vault')return playerState(p).key?'Abrir cofre secreto':'Cofre trancado · complete um contrato';return c.eventKind==='drop'?'Abrir suprimento aéreo':'Abrir baú 🎁';}
- function action(p,a,yaw=game.camYaw){
+ function action(p,a,yaw=game.camYaw,pitch=game.camPitch){
   if(!state()||!p?.alive||game.victory||game.matchEnded||!a||typeof a!=='object')return false;
   const s=playerState(p);
   // Map waypoints are valid even before landing; other event actions remain ground-only.
@@ -153,10 +161,8 @@ const BattleEvents=(()=>{
   if(p.phase!=='playing')return false;
   if(a.kind==='contract'){if(game.training||s.contract>0&&s.contract<4)return false;if(s.contract===4)s.mission=(s.mission+1)%missions.length;s.contract=1;s.progress=0;p.contractPos={x:p.pos.x,z:p.pos.z};return true;}
   if(a.kind==='reload'){const w=p.weapon;if(!w||w.reload>0||w.ammo>=magazineSize(w))return false;w.reload=1.3;return true;}
-  if(a.kind==='cycle'){s.grenade=(s.grenade+1)%3;return true;}
-  if(a.kind==='grenade'){if(!s.grenades||state().effects.length>=12||p.vehicleId>=0)return false;
-   const x=clamp(p.pos.x+Math.sin(yaw)*12,-HALF_WORLD+1,HALF_WORLD-1),z=clamp(p.pos.z+Math.cos(yaw)*12,-HALF_WORLD+1,HALF_WORLD-1);
-   s.grenades--;state().effects.push({id:++state().serial,kind:s.grenade,x,z,y:groundAt(x,z,p.pos.y),left:[10,3,7][s.grenade]});return true;}
+  if(a.kind==='equip'||a.kind==='cycle'){if(p.vehicleId>=0)return false;if(a.kind==='cycle'||s.equipped)s.grenade=(s.grenade+1)%4;s.equipped=true;p.healing=null;p.refreshHeld?.();return true;}
+  if(a.kind==='grenade')return throwGrenade(p,yaw,pitch);
   return false;
  }
  function request(a){if(friendBattle?.role==='guest'){friendBattle.sendEvent(a);return true;}return action(game.player,a);}
@@ -168,17 +174,17 @@ const BattleEvents=(()=>{
   else if(bindMatches('contract',e.code))request({kind:'contract'});
   else if(bindMatches('reload',e.code))request({kind:'reload'});
   else if(bindMatches('grenadeCycle',e.code))request({kind:'cycle'});
-  else if(bindMatches('grenade',e.code))request({kind:'grenade'});
+  else if(bindMatches('grenade',e.code)){releaseSniper();input.mouseDown=false;request({kind:'equip'});}
   else return false;return true;
  }
  function wirePlayer(p){return playerState(p);}
- function readPlayer(p,v){if(!v||![v.contract,v.key,v.grenades,v.grenade].every(Number.isInteger)||v.contract<0||v.contract>4||v.key<0||v.key>3||v.grenades<0||v.grenades>6||v.grenade<0||v.grenade>2)return false;
+ function readPlayer(p,v){if(!v||![v.contract,v.key,v.grenades,v.grenade].every(Number.isInteger)||v.contract<0||v.contract>4||v.key<0||v.key>3||v.grenades<0||v.grenades>12||v.grenade<0||v.grenade>3||!Array.isArray(v.counts)||v.counts.length!==4||!v.counts.every(n=>Number.isInteger(n)&&n>=0&&n<=12)||v.counts.reduce((a,b)=>a+b,0)!==v.grenades||typeof v.equipped!=='boolean'||!Number.isSafeInteger(v.throwSeq)||v.throwSeq<0)return false;
   if(v.ping!==null&&(!v.ping||!types.includes(v.ping.type)||!validPoint(v.ping.x,v.ping.z)))return false;
-  if(!Number.isInteger(v.mission??0)||(v.mission??0)<0||(v.mission??0)>=missions.length||!Number.isFinite(v.progress??Math.max(0,v.contract-1))||(v.progress??0)<0||(v.progress??0)>missions[v.mission??0][2])return false;p.events={contract:v.contract,mission:v.mission??0,progress:v.progress??Math.max(0,v.contract-1),key:v.key,grenades:v.grenades,grenade:v.grenade,ping:v.ping?{...v.ping}:null};return true;}
+  if(!Number.isInteger(v.mission??0)||(v.mission??0)<0||(v.mission??0)>=missions.length||!Number.isFinite(v.progress??Math.max(0,v.contract-1))||(v.progress??0)<0||(v.progress??0)>missions[v.mission??0][2])return false;p.events={contract:v.contract,mission:v.mission??0,progress:v.progress??Math.max(0,v.contract-1),key:v.key,grenades:v.grenades,grenade:v.grenade,counts:[...v.counts],equipped:v.equipped,throwSeq:v.throwSeq,ping:v.ping?{...v.ping}:null};return true;}
  function wire(){const e=state();return {time:e.time,effects:e.effects,drops:e.drops.map(c=>({site:c.site,skipped:c.skipped}))};}
- function receive(v){if(!v||!Number.isFinite(v.time)||v.time<0||v.time>36000||!Array.isArray(v.effects)||v.effects.length>12||!v.effects.every(f=>f&&Number.isSafeInteger(f.id)&&[0,1,2].includes(f.kind)&&validPoint(f.x,f.z)&&Number.isFinite(f.y)&&Math.abs(f.y)<10000&&Number.isFinite(f.left)&&f.left>0&&f.left<=10))return false;if(v.drops!==undefined&&(!Array.isArray(v.drops)||v.drops.length!==state().drops.length||!v.drops.every(d=>d&&typeof d.skipped==='boolean'&&(d.site===null||d.site&&validPoint(d.site.x,d.site.z)&&Number.isFinite(d.site.y)&&Math.abs(d.site.y)<10000))))return false;if(v.drops)v.drops.forEach((d,i)=>{const c=state().drops[i];if(d.site)setSite(c,d.site);else c.site=null;c.skipped=d.skipped;});state().time=v.time;state().effects=v.effects;return true;}
- function botEffect(b){const e=state();if(!e)return null;return e.effects.find(f=>Math.hypot(f.x-b.pos.x,f.z-b.pos.z)<(f.kind===2?18:7));}
- function obscured(b,target){return state()?.effects.some(f=>f.kind===0&&(Math.hypot(f.x-target.pos.x,f.z-target.pos.z)<6||Math.hypot(f.x-b.pos.x,f.z-b.pos.z)<6));}
+ function receive(v){if(!v||!Number.isFinite(v.time)||v.time<0||v.time>36000||!Array.isArray(v.effects)||v.effects.length>12||!v.effects.every(f=>f&&Number.isSafeInteger(f.id)&&[0,1,2,3].includes(f.kind)&&typeof f.flight==='boolean'&&(!f.flight||Array.isArray(f.from)&&f.from.length===3&&f.from.every(Number.isFinite)&&f.left<=1)&&validPoint(f.x,f.z)&&Number.isFinite(f.y)&&Math.abs(f.y)<10000&&Number.isFinite(f.left)&&f.left>0&&f.left<=10))return false;if(v.drops!==undefined&&(!Array.isArray(v.drops)||v.drops.length!==state().drops.length||!v.drops.every(d=>d&&typeof d.skipped==='boolean'&&(d.site===null||d.site&&validPoint(d.site.x,d.site.z)&&Number.isFinite(d.site.y)&&Math.abs(d.site.y)<10000))))return false;if(v.drops)v.drops.forEach((d,i)=>{const c=state().drops[i];if(d.site)setSite(c,d.site);else c.site=null;c.skipped=d.skipped;});state().time=v.time;state().effects=v.effects;return true;}
+ function botEffect(b){const e=state();if(!e)return null;return e.effects.find(f=>!f.flight&&f.kind!==3&&Math.hypot(f.x-b.pos.x,f.z-b.pos.z)<(f.kind===2?18:7));}
+ function obscured(b,target){return state()?.effects.some(f=>!f.flight&&f.kind===0&&(Math.hypot(f.x-target.pos.x,f.z-target.pos.z)<6||Math.hypot(f.x-b.pos.x,f.z-b.pos.z)<6));}
  function markers(){const e=state();if(!e)return [];
   const out=e.drops.filter(c=>c.site&&!c.skipped&&!c.opened&&e.time>=c.eventAt-45).map(c=>({id:'drop'+c.eventIndex,x:c.x,z:c.z,y:c.group.position.y+5,color:'#ffd367',label:e.time<c.eventAt?'SUPRIMENTO PREVISTO':active(c)?'SUPRIMENTO':'SUPRIMENTO DESCENDO',drop:true,arrived:visible(c)}));
   const m=playerState(game.player).ping;if(m){
@@ -204,7 +210,7 @@ const BattleEvents=(()=>{
   pingStatus.dataset.marked=String(!!s.ping);
   const update=(id,value)=>{const node=ui(id);if(node.textContent!==value)node.textContent=value;};
   update('grenadeType',grenades[s.grenade][0].toUpperCase()+grenades[s.grenade].slice(1));
-  update('grenadeCount','×'+s.grenades);
+  update('grenadeCount','×'+s.counts[s.grenade]);update('grenadeMode',s.equipped?'NA MÃO · direito mira · esquerdo lança':keyName(binds.grenade)+' equipa · '+keyName(binds.grenadeCycle)+' troca');
   update('grenadeThrowKey',keyName(binds.grenade));update('grenadeCycleKey',keyName(binds.grenadeCycle));
   pingStatus.dataset.grenade=String(s.grenade);
   const list=markers().filter(m=>!m.drop||m.arrived);const ids=new Set(list.map(m=>m.id));
@@ -288,11 +294,11 @@ const BattleEvents=(()=>{
  function spectatorCamera(){const e=state();if(!e?.spectator||game.player.friendRemote||game.player.alive||game.victory)return false;if(!e.target?.alive)spectatorNext();if(!e.target?.alive)return false;const p=e.target,yaw=p.yaw??game.camYaw;camera.position.set(p.pos.x-Math.sin(yaw)*7,p.pos.y+4,p.pos.z-Math.cos(yaw)*7);camera.lookAt(p.pos.x,p.pos.y+1,p.pos.z);return true;}
  function rank(){try{return Math.max(0,Number(JSON.parse(localStorage.getItem('br3d_stats')||'{}').rankPoints)||0);}catch{return 0;}}
  const ranks=[[0,'Bronze','#b98362'],[700,'Prata','#bac8d4'],[1500,'Ouro','#eac260'],[2500,'Platina','#79c8d5'],[4000,'Diamante','#b7a3f5'],[6000,'Coroa','#e6b851'],[8500,'Ás','#ffd679'],[12000,'Conquistador','#ffe58f']];function rankTier(n){return ranks.reduce((a,b,i)=>n>=b[0]?i:a,0);}function rankName(n){return ranks[rankTier(n)][1];}function rankBadge(n){const i=rankTier(n),r=ranks[i],el=ui('lobbyRankBadge');if(!el)return;el.style.setProperty('--rank-color',r[2]);el.dataset.tier=String(i);ui('lobbyRankName').textContent=r[1]+' · '+n+' RP';el.setAttribute('aria-label','Patente local '+r[1]);}
- function training(g){const p=g.player,site=g.chests.find(c=>c.baseY>=0)||{x:0,z:0,baseY:terrainHeight(0,0)};p.pos.set(site.x+3,groundAt(site.x+3,site.z,site.baseY+3),site.z);p.land();p.onGround=true;g.bus.done=true;g.bus.group.visible=false;g.materials={wood:300,stone:300,metal:300};p.pickupItem(makeBackpack(3));p.pickupItem(makeWeapon('fuzil',RARITIES[2]));p.pickupItem(makeWeapon('sniper',RARITIES[2]));playerState(p).grenades=6;p.pickupItem(makeAttachment('optic'));p.pickupItem(makeAttachment('magazine'));p.pickupItem(makeAttachment('grip'));
+ function training(g){const p=g.player,site=g.chests.find(c=>c.baseY>=0)||{x:0,z:0,baseY:terrainHeight(0,0)};p.pos.set(site.x+3,groundAt(site.x+3,site.z,site.baseY+3),site.z);p.land();p.onGround=true;g.bus.done=true;g.bus.group.visible=false;g.materials={wood:300,stone:300,metal:300};p.pickupItem(makeBackpack(3));p.pickupItem(makeWeapon('fuzil',RARITIES[2]));p.pickupItem(makeWeapon('sniper',RARITIES[2]));for(const i of [0,1,2,3])grant(p,i,3);p.pickupItem(makeAttachment('optic'));p.pickupItem(makeAttachment('magazine'));p.pickupItem(makeAttachment('grip'));
   g.bots.forEach((b,i)=>{const x=site.x+Math.sin(i*Math.PI/4)*18,z=site.z+Math.cos(i*Math.PI/4)*18;b.pos.set(x,groundAt(x,z,site.baseY+10),z);b.phase='playing';b.syncMesh(false,.05);});
  }
  ui('contractKey').addEventListener('click',ev=>{ev.stopPropagation();const p=game?.player;if(!p?.alive||game.training||invOpen||bigMapOpen||p.phase!=='playing'||game.matchEnded||game.victory)return;request({kind:'contract'});ui('contractKey').blur();hud();});
  ui('eventSpectate').onclick=spectatorNext;ui('eventSpectateNext').onclick=spectatorNext;ui('eventSpectateBack').onclick=()=>{if(state())state().spectator=false;};
  ui('eventTrainingExit').onclick=()=>{if(game?.training)window.quitToMenu();};
- return {init,advance,render,active,visible,chest,label,action,request,keys,wirePlayer,readPlayer,wire,receive,botEffect,obscured,markers,mapDraw,hud,spectatorCamera,rank,rankName,rankBadge,training,credit,supplySound,supplyGround};
+ return {init,advance,render,active,visible,chest,label,action,request,keys,wirePlayer,readPlayer,wire,receive,botEffect,obscured,markers,mapDraw,hud,spectatorCamera,rank,rankName,rankBadge,training,credit,supplySound,supplyGround,equipped,heldItem,grant,stow,aim};
 })();

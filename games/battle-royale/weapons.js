@@ -110,7 +110,9 @@ function buildArmorMesh(item){
  else{const plate=new THREE.Mesh(new THREE.BoxGeometry(.48,.42,.24),mat);g.add(plate);for(const x of [-.16,.16]){const strap=new THREE.Mesh(new THREE.BoxGeometry(.09,.15,.22),mat);strap.position.set(x,.27,0);g.add(strap);}}
  return g;
 }
+function makeGrenade(id){return {kind:'grenade',id,name:['Smoke','Flashbang','Distração','Explosiva'][id],colorHex:[0x809c8a,0xd6c28b,0xc58e56,0x526846][id]};}
 function randomLootItem(luck = 0) {
+  if(Math.random()<.12)return makeGrenade(Math.floor(Math.random()*4));
   if(Math.random()<.055)return makeAttachment(['optic','magazine','grip'][Math.floor(Math.random()*3)]);
   if(Math.random()<.18){const r=Math.random();return makeArmor(Math.random()<.5?'helmet':'vest',r<.12?3:r<.45?2:1);}
   if(Math.random()<.09)return makeBackpack(Math.random()<.12?3:Math.random()<.35?2:1);
@@ -242,6 +244,7 @@ function buildHealMesh(heal) {
 }
 
 function buildItemMesh(item) {
+  if(item.kind==='grenade'){const g=new THREE.Group(),body=new THREE.Mesh(item.id===3?new THREE.SphereGeometry(.11,10,8):new THREE.CylinderGeometry(.075,.075,.24,10),new THREE.MeshLambertMaterial({color:item.colorHex}));body.position.y=.06;g.add(body);const cap=new THREE.Mesh(new THREE.BoxGeometry(.10,.05,.10),new THREE.MeshLambertMaterial({color:0x555b60}));cap.position.y=.21;g.add(cap);return g;}
   if(item.kind==='attachment'){const g=new THREE.Group(),m=new THREE.MeshLambertMaterial({color:item.colorHex});const part=new THREE.Mesh(new THREE.BoxGeometry(.18,.12,.26),m);g.add(part);return g;}
   return ['helmet','vest'].includes(item.kind)?buildArmorMesh(item):item.kind==='backpack'?buildBackpackMesh(item.level):item.kind === 'weapon' ? buildGunMesh(item) : buildHealMesh(item);
 }

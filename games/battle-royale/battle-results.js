@@ -2,14 +2,14 @@
 const BattleResults=(()=>{
  const fresh=()=>({kills:0,damage:0,received:0,shots:0,hits:0,heads:0,heals:0,seconds:0,distance:0,placement:0,byWeapon:{},lastKill:null,death:null});
  const stats=p=>p?.matchStats;
- const weaponName=id=>id==='pickaxe'?'Picareta':WEAPON_TYPES.find(w=>w.id===id)?.name||'Outros';
+ const weaponName=id=>id==='frag'?'Granada explosiva':id==='pickaxe'?'Picareta':WEAPON_TYPES.find(w=>w.id===id)?.name||'Outros';
  const row=(s,id)=>s.byWeapon[id]??=( {damage:0,kills:0} );
  function shot(p,n){const s=stats(p);if(s)s.shots+=n;}
  function impact(target,source,amount,id,head,dead){
   const r=stats(target),s=stats(source);if(r)r.received+=amount;
   if(!s||source===target||amount<=0)return;
   s.damage+=amount;if(dead)s.kills++;
-  if(id&&id!=='pickaxe'){s.hits++;if(head)s.heads++;}
+  if(id&&id!=='pickaxe'&&id!=='frag'){s.hits++;if(head)s.heads++;}
   const w=row(s,id||'pickaxe');w.damage+=amount;if(dead)w.kills++;
  }
  function track(p,dt){const s=stats(p);if(!s||!p.alive)return; s.seconds+=dt;
@@ -21,7 +21,7 @@ const BattleResults=(()=>{
   if(!s||typeof s!=='object'||!s.byWeapon||typeof s.byWeapon!=='object')return false;
   const out=fresh();for(const k of Object.keys(out).filter(k=>!['byWeapon','lastKill','death'].includes(k))){if(!Number.isFinite(s[k])||s[k]<0||s[k]>1e8)return false;out[k]=s[k];}
   if(out.hits>out.shots||out.heads>out.hits||out.placement>77)return false;
-  for(const id of ['pickaxe',...WEAPON_TYPES.map(w=>w.id)]){const w=s.byWeapon[id];if(!w)continue;if(!Number.isFinite(w.damage)||!Number.isFinite(w.kills)||w.damage<0||w.kills<0||w.damage>1e8||w.kills>77)return false;out.byWeapon[id]={damage:w.damage,kills:w.kills};}
+  for(const id of ['pickaxe','frag',...WEAPON_TYPES.map(w=>w.id)]){const w=s.byWeapon[id];if(!w)continue;if(!Number.isFinite(w.damage)||!Number.isFinite(w.kills)||w.damage<0||w.kills<0||w.damage>1e8||w.kills>77)return false;out.byWeapon[id]={damage:w.damage,kills:w.kills};}
   for(const k of ['lastKill','death']){const v=s[k];if(v&&typeof v.name==='string'&&v.name.length<=100&&typeof v.weapon==='string'&&v.weapon.length<=40&&(v.distance===null||Number.isFinite(v.distance)&&v.distance>=0&&v.distance<=1e6))out[k]={name:v.name,weapon:v.weapon,distance:v.distance};}
   p.matchStats=out;return true;
  }

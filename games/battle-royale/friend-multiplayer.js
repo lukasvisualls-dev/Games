@@ -19,10 +19,11 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
  const initialHarvest=[...game.harvestables];
  initialHarvest.forEach((h,i)=>h.netId=i);
  const finite=(v,n,limit=100000)=>Array.isArray(v)&&v.length===n&&v.every(x=>Number.isFinite(x)&&Math.abs(x)<limit);
- const itemOut=i=>!i?null:i.kind==='weapon'?['w',i.typeId,i.rarity.idx,i.attachments||0,i.ammo??magazineSize(i),Math.round((i.reload||0)*100)/100]:i.kind==='attachment'?['a',i.id,0]:i.kind==='backpack'?['b',i.level,0]:['helmet','vest'].includes(i.kind)?[i.kind,i.level,i.durability]:['h',i.id,i.usesLeft];
+ const itemOut=i=>!i?null:i.kind==='weapon'?['w',i.typeId,i.rarity.idx,i.attachments||0,i.ammo??magazineSize(i),Math.round((i.reload||0)*100)/100]:i.kind==='grenade'?['g',i.id,0]:i.kind==='attachment'?['a',i.id,0]:i.kind==='backpack'?['b',i.level,0]:['helmet','vest'].includes(i.kind)?[i.kind,i.level,i.durability]:['h',i.id,i.usesLeft];
  const itemIn=i=>{
   if(i===null)return null;
   if(!Array.isArray(i)||![3,6].includes(i.length))return null;
+  if(i[0]==='g'&&Number.isInteger(i[1])&&i[1]>=0&&i[1]<4)return makeGrenade(i[1]);
   if(i[0]==='a'&&i.length===3&&['optic','magazine','grip'].includes(i[1]))return makeAttachment(i[1]);
   if(['helmet','vest'].includes(i[0])&&[1,2,3].includes(i[1])&&Number.isFinite(i[2])&&i[2]>=0&&i[2]<=100)return makeArmor(i[0],i[1],i[2]);
   if(i[0]==='b'&&Number.isInteger(i[1])&&i[1]>=1&&i[1]<=3)return makeBackpack(i[1]);
@@ -36,7 +37,9 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
  const entityIn=(p,v)=>{
   if(!v||!finite(v.p,3)||!Number.isFinite(v.yaw)||!Number.isFinite(v.hp)||!Number.isFinite(v.shield)||!['bus','air','freefall','glider','playing'].includes(v.phase))return false;
   if(!Number.isInteger(v.coins)||v.coins<0||v.coins>10)return false;
+  const heldBefore=JSON.stringify([p.events?.equipped,p.events?.grenade]),throwBefore=p.events?.throwSeq??0;
   if(!BattleResults.receive(p,v.matchStats)||!BattleEvents.readPlayer(p,v.events))return false;
+  if(p instanceof Player){if(heldBefore!==JSON.stringify([p.events.equipped,p.events.grenade]))p.refreshHeld();if(p.events.throwSeq>throwBefore)p.swingT=.4;}
   p.nCoinCollected=v.coins;p.running=v.running===true;p.walking=v.walking===true;
   p.pos.fromArray(v.p);p.hp=clamp(v.hp,0,100);p.shield=clamp(v.shield,0,100);p.alive=v.alive===true;p.phase=v.phase;p.gliderCut=v.gliderCut===true&&v.phase==='freefall';p.crouching=v.crouching===true;p.mesh.visible=p.shadow.visible=p.alive;
   if(Number.isFinite(v.vy))p.vy=clamp(v.vy,-50,20);p.onGround=v.onGround===true;
@@ -117,7 +120,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
   if(closed||packet.room!==room)return;const body=packet.body;if(!body||typeof body!=='object')return;
   if(role==='host'&&packet.kind==='input'){
    if(body.type==='hello'){send('state',worldOut());return;}
-   if(body.type==='event'){const now=performance.now();if(now-(net.lastEvent||0)<100)return;net.lastEvent=now;BattleEvents.action(remote,body.action,net.yaw);return;}
+   if(body.type==='event'){const now=performance.now();if(body.action?.kind!=='grenade'&&body.action?.kind!=='equip'&&now-(net.lastEvent||0)<100)return;net.lastEvent=now;BattleEvents.action(remote,body.action,net.yaw,net.pitch);return;}
    if(body.type==='inventory'){remote.inventoryAction(body.action);return;}
    if(body.type==='action'){
     const action=net.input ||= {};

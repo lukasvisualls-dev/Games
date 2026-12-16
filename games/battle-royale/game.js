@@ -78,9 +78,9 @@ const binds = {
   ramp: 'Mouse3',   // botão lateral 1
   floor: 'Mouse4',  // botão lateral 2
   pyramid: 'KeyC',
-  pickaxe: 'KeyG',  // sacar a picareta
+  pickaxe: 'KeyT',  // sacar a picareta
   map: 'KeyM',      // abrir o mapa grande
-  pickup:'KeyF',interact:'KeyE',inventory:'Tab',slot1:'Digit1',slot2:'Digit2',heal:'Digit0',shield:'Digit9',camera:'KeyV',contract:'KeyJ',ping:'Mouse1',grenadeCycle:'KeyU',grenade:'KeyT',reload:'KeyR',
+  pickup:'KeyF',interact:'KeyE',inventory:'Tab',slot1:'Digit1',slot2:'Digit2',heal:'Digit0',shield:'Digit9',camera:'KeyV',contract:'KeyJ',ping:'Mouse1',grenadeCycle:'KeyU',grenade:'KeyG',reload:'KeyR',
 };
 
 const defaultBinds=Object.freeze({...binds});
@@ -199,6 +199,7 @@ canvas.addEventListener('mousedown', (e) => {
   canvas.focus();
   if (!game || invOpen || bigMapOpen || game.victory || !game.player.alive) return;
   if (document.pointerLockElement !== canvas) captureGameMouse();
+  if(BattleEvents.equipped(game.player)&&[0,2].includes(e.button)){e.preventDefault();input.mouseDown=false;if(e.button===2)BattleEvents.aim(true);else BattleEvents.request({kind:'grenade'});return;}
   if(e.button===2&&(sniperEligible()||standardAimEligible())){e.preventDefault();scopeHeld=true;scopeItem=game.player.weapon;updateCamera();return;}
   if (e.button === 0) input.mouseDown = true;
   else {
@@ -210,7 +211,7 @@ canvas.addEventListener('mousedown', (e) => {
   if (e.button === 3 || e.button === 4) e.preventDefault();
 });
 window.addEventListener('mouseup', (e) => {
-  if(e.button===2)releaseSniper();
+  if(e.button===2){releaseSniper();BattleEvents.aim(false);}
   if (e.button === 0) input.mouseDown = false;
   else input.keys['Mouse' + e.button] = false;
 });
@@ -232,7 +233,7 @@ document.addEventListener('mousemove', (e) => {
   game.camPitch = clamp(game.camPitch - e.movementY * 0.0026 * sensitivity, -1.15, 1.3);
 });
 document.addEventListener('pointerlockchange', () => {
-  if(document.pointerLockElement!==canvas){releaseSniper();input.mouseDown=false;input.keys={};}
+  if(document.pointerLockElement!==canvas){releaseSniper();BattleEvents.aim(false);input.mouseDown=false;input.keys={};}
   syncGameMouse();
 });
 
@@ -433,7 +434,7 @@ window.quitToMenu = function () {
     game = null;
   }
   for(const id of ['eventTrainingExit','eventSpectateBar','eventCompass','eventInfo','eventDropStatus','eventPingStatus','eventWorldMarkers'])document.getElementById(id).hidden=true;
-  releaseSniper();camera.fov=75;camera.updateProjectionMatrix();document.getElementById('sniperScope').classList.add('hidden');document.getElementById('hud').classList.remove('sniperAiming');
+  document.getElementById('grenadeFlash').style.opacity='0';BattleEvents.aim(false);releaseSniper();camera.fov=75;camera.updateProjectionMatrix();document.getElementById('sniperScope').classList.add('hidden');document.getElementById('hud').classList.remove('sniperAiming');
   bigMapOpen=false;el.bigMap.classList.add('hidden');BattleTacticalMap.reset();
   document.exitPointerLock();
   el.overlay.classList.add('hidden');
@@ -913,7 +914,7 @@ document.getElementById('invClose').addEventListener('click',()=>{if(invOpen)tog
 function updateFirstPersonView(){
  const p=game.player,visible=p.alive&&p.phase==='playing'&&(p.firstPerson||standardAiming())&&!sniperAiming()&&!BattleVehicles.current(p);
  if(!visible){if(game.fpView)game.fpView.group.visible=false;return;}
- const it=p.item,key=it?it.kind+':'+it.name+':'+(it.rarity?.idx??''):'pickaxe';
+ const it=BattleEvents.heldItem(p)||p.item,key=it?it.kind+':'+it.name+':'+(it.rarity?.idx??''):'pickaxe';
  if(!game.fpView||game.fpView.key!==key){
   if(game.fpView){game.scene.remove(game.fpView.group);disposeScene(game.fpView.group);}
   const group=new THREE.Group(),held=it?buildItemMesh(it):buildPickaxeMesh();

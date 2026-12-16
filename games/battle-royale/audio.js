@@ -148,6 +148,9 @@ const AudioSys = (() => {
   function play(name) {
     if (!ctx) return;
     switch (name) {
+      case 'grenadeBlast': burst(.55,'lowpass',400,.45,.35);tone('sine',90,35,.45,.25);break;
+      case 'grenadeBang': burst(.16,'highpass',1800,.22,.12);break;
+      case 'grenadeSmoke': burst(.25,'highpass',700,.07,.2);break;
       case 'swing':    burst(0.12, 'highpass', 1200, 0.06, 0.1); break;
       case 'hit':      burst(0.08, 'lowpass', 700, 0.25, 0.08); tone('sine', 150, 90, 0.08, 0.15); break;
       case 'hitFlesh': tone('sine', 300, 150, 0.08, 0.15); break;

@@ -1001,10 +1001,10 @@ function renderNearbyInventory(p){
 }
 function renderInventory(){
  const p=game.player;renderNearbyInventory(p);_invSignature=inventorySignature(p);el.invSlots.replaceChildren();const quick=document.getElementById('invEquipped');quick.replaceChildren();
- const count=p.slots.filter(Boolean).length,bag=document.getElementById('bagInfo');
- bag.querySelector('strong').textContent=p.backpackLevel?'Mochila nível '+p.backpackLevel:'Sem mochila';
- bag.querySelector('small').textContent=count+' / '+p.slots.length+' espaços';bag.querySelector('span')?.remove();
- const meter=bag.querySelector('progress');meter.max=p.slots.length;meter.value=count;equipmentInventoryControls(bag,p,'backpack');if(invOpen)BattleInventoryArt.icon(bag,'backpack',p.backpackLevel,p.cosmetics);
+ const count=p.slots.slice(2).filter(Boolean).length,bag=document.getElementById('bagInfo');
+ bag.querySelector('strong').textContent=p.backpackLevel?'Mochila '+p.backpackLevel:'Sem mochila';
+ bag.querySelector('small').textContent=count+' / '+(p.slots.length-2)+' espaços';bag.querySelector('span')?.remove();
+ const meter=bag.querySelector('progress');meter.max=p.slots.length-2;meter.value=count;equipmentInventoryControls(bag,p,'backpack');if(invOpen)BattleInventoryArt.icon(bag,'backpack',p.backpackLevel,p.cosmetics);
  for(let i=0;i<p.slots.length;i++){
   const it=p.slots[i],cell=document.createElement('div');
   cell.className='invCell'+(i===p.activeSlot?' active':'');cell.dataset.idx=i;cell.dataset.quick=String(i<2);cell.draggable=!!it;
@@ -1267,6 +1267,14 @@ function updateHUD() {
   el.healthFill.className = frac > 0.5 ? '' : frac > 0.25 ? 'mid' : 'low';
   el.healthText.textContent = Math.ceil(Math.max(0, p.hp));
 
+  const bagHud=document.getElementById('hudBag');
+  if(bagHud.querySelector('[data-bag-label]')){
+  const used=p.slots.slice(2).filter(Boolean).length,total=p.slots.length-2;
+  bagHud.querySelector('[data-bag-label]').textContent=p.backpackLevel?'Mochila '+p.backpackLevel:'Sem mochila';
+  bagHud.querySelector('[data-bag-count]').textContent=used+' / '+total;
+  bagHud.querySelector('progress').max=total;bagHud.querySelector('progress').value=used;
+  bagHud.dataset.level=String(p.backpackLevel);
+  }
   // barra azul de escudo
   for(const kind of ['helmet','vest']){
     const node=document.getElementById('hudArmor-'+kind),armor=p.armor?.[kind],value=Math.max(0,Math.min(100,Math.ceil(armor?.durability||0)));

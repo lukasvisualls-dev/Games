@@ -212,10 +212,20 @@ const BattleGroundCover=(()=>{
  }
  function create(scene){
   const g={key:null,grass:[],shrubs:null,grassCap:0,spots:[],bushSpots:[]};
-  const root=BattleAssets.grassTemplate;
-  if(root){let tris=0;root.traverse(o=>{if(o.isMesh)tris+=(o.geometry.index?.count||o.geometry.attributes.position.count)/3;});g.grassCap=Math.max(1,Math.min(grassLimit,Math.floor(500000/Math.max(1,tris))));
-   root.traverse(o=>{if(!o.isMesh)return;const mesh=new THREE.InstancedMesh(o.geometry,o.material,g.grassCap);mesh.count=0;mesh.frustumCulled=false;mesh.userData.sharedBattleGeometry=true;mesh.userData.sharedBattleMaterial=true;mesh.name='fortzone-ground-grass';scene.add(mesh);g.grass.push({mesh,transform:o.matrixWorld.clone()});});
+  // Generate only grass blades: never instance the demonstration platform or walls from the GLB.
+  const positions=[],colors=[],col=new THREE.Color();
+  for(let i=0;i<42;i++){
+   const angle=rand(i,8,0)*Math.PI*2,rad=Math.sqrt(rand(i,8,1))*1.25;
+   const x=Math.cos(angle)*rad,z=Math.sin(angle)*rad,h=.16+rand(i,8,2)*.28,w=.025+rand(i,9,0)*.035;
+   const a=rand(i,9,1)*Math.PI*2,dx=Math.cos(a)*w,dz=Math.sin(a)*w;
+   col.setHSL(.22+rand(i,9,2)*.11,.45,.24+rand(i,10,0)*.15);
+   positions.push(x-dx,0,z-dz,x+dx,0,z+dz,x+dx*1.7,h,z+dz*1.7);
+   for(let k=0;k<3;k++)colors.push(col.r,col.g,col.b);
   }
+  const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geometry.computeVertexNormals();
+  g.grassCap=grassLimit;
+  const mesh=new THREE.InstancedMesh(geometry,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}),g.grassCap);
+  mesh.count=0;mesh.frustumCulled=false;mesh.name='fortzone-ground-grass';scene.add(mesh);g.grass.push({mesh,transform:new THREE.Matrix4()});
   const bush=new THREE.InstancedMesh(shrubGeometry(),new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}),shrubLimit);bush.count=0;bush.frustumCulled=false;bush.name='fortzone-ground-shrubs';scene.add(bush);g.shrubs=bush;return g;
  }
  function update(g,pos,colliders,force=false){

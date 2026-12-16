@@ -134,3 +134,5 @@ jobs:
 
 
 # Avoid offscreen preview rendering and excessive software GPU load; keep every regression assertion and screenshot.
+
+# Assert the new migrated avatar name rather than the intentionally deleted character.

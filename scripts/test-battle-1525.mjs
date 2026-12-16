@@ -118,7 +118,7 @@ try {
  await page.locator('#lobbyCamera').selectOption('third');
  await page.locator('.lobbyNav [data-lobby-tab="home"]').click();
  assert.equal(await page.locator('#lobbyMapName').textContent(),'Vale dos cenários');
- assert.equal(await page.locator('#lobbyCharacterName').textContent(),'Explorador clássico');
+ assert.equal(await page.locator('#lobbyCharacterName').textContent(),'Soldado realista · masculino');
  await page.screenshot({timeout:120000,path:'battle-1.5.25-lobby.png'});
  await page.locator('#playBtn').click();
  await page.locator('#menu').waitFor({state:'hidden',timeout:180000});

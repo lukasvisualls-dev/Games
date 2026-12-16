@@ -19,7 +19,7 @@
     </div>
 
     <div id="sniperScope" class="hidden" aria-hidden="true"><svg class="sniperReticle" viewBox="0 0 400 400"><circle cx="200" cy="200" r="194" fill="none" stroke="#283238" stroke-width="10"/><circle cx="200" cy="200" r="187" fill="none" stroke="#77848a" stroke-width="1"/><g stroke="#101719" stroke-width="1.5" fill="none"><path d="M17 200H194M206 200H383M200 17V194M200 206V383"/><path d="M120 195V205M140 195V205M160 195V205M180 195V205M220 195V205M240 195V205M260 195V205M280 195V205M195 240H205M195 260H205M195 280H205M195 300H205"/></g><circle cx="200" cy="200" r="2" fill="#ec5656"/></svg><span class="sniperCaption">MIRA TELESCÓPICA</span></div>
-    <div id="eventCompass" hidden><canvas id="eventCompassScale" width="360" height="48" aria-hidden="true"></canvas><div id="eventCompassReadout"></div></div><div id="eventInfo" hidden></div><div id="eventDropStatus" hidden></div><div id="eventPingStatus" hidden></div><div id="eventWorldMarkers" hidden aria-hidden="true"></div><div id="eventSpectateBar" hidden><span id="eventSpectateName"></span><button id="eventSpectateNext">Próximo</button><button id="eventSpectateBack">Resultados</button></div><button id="eventTrainingExit" hidden>Encerrar treinamento</button><div id="zoneStatus"></div>
+    <div id="eventCompass" hidden><canvas id="eventCompassScale" width="360" height="48" aria-hidden="true"></canvas><div id="eventCompassReadout"></div></div><aside id="eventInfo" hidden aria-label="Contratos e missões"><div class="contractHeading"><span>◆ CONTRATOS</span><span id="contractState"></span></div><strong id="contractTitle">Busca por suprimentos</strong><div id="contractDescription">Abra 3 baús durante a partida.</div><div class="contractProgress"><progress id="contractProgress" max="3" value="0"></progress><b id="contractCount">0/3</b></div><div id="contractReward"></div><div id="contractAction"></div><div id="contractGrenades"></div></aside><div id="eventDropStatus" hidden></div><div id="eventPingStatus" hidden></div><div id="eventWorldMarkers" hidden aria-hidden="true"></div><div id="eventSpectateBar" hidden><span id="eventSpectateName"></span><button id="eventSpectateNext">Próximo</button><button id="eventSpectateBack">Resultados</button></div><button id="eventTrainingExit" hidden>Encerrar treinamento</button><div id="zoneStatus"></div>
     <div id="killsBox">◎ <span id="killsCount">0</span> Kills</div><div id="playersBox">👥 <span id="playersCount">4</span> vivos</div>
     <canvas id="minimap" width="150" height="150"></canvas>
     <div id="killfeed"></div>
@@ -92,7 +92,7 @@
 
   <!-- MENU INICIAL -->
   <div id="menu">
-    <header class="lobbyHeader"><div class="lobbyBrand"><span>JARVIS GAMES</span><small>ARENA DE SOBREVIVÊNCIA</small></div><span class="lobbyVersion">FORTZONE · 1.5.12</span></header>
+    <header class="lobbyHeader"><div class="lobbyBrand"><span>JARVIS GAMES</span><small>ARENA DE SOBREVIVÊNCIA</small></div><span class="lobbyVersion">FORTZONE · 1.5.13</span></header>
     <nav class="lobbyNav" aria-label="Menu do jogo">
       <button type="button" data-lobby-tab="home" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10L12 3L21 10V21H15V14H9V21H3Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>LOBBY</span></button>
       <button type="button" data-lobby-tab="maps" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5L9 3L15 5L21 3V19L15 21L9 19L3 21ZM9 3V19M15 5V21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>MAPAS</span></button>
@@ -101,7 +101,7 @@
     </nav>
     <div class="lobbyContent" data-lobby-panel="home">
       <div class="lobbyIntro"><h1>FORTZONE <span>3D</span></h1><p class="subtitle">75 adversários · 4 mapas · Solo ou rivais</p><p class="subtitle" id="eventRank"></p><details id="rankHistory"><summary>Classificação pessoal · últimas partidas</summary><div id="rankHistoryRows"></div></details><p class="subtitle" id="jarvisBattleStats">0 partidas · 0 vitórias</p></div>
-      <div class="lobbyMain cinematicLobby"><div class="lobbyCharacter"><div id="lobbyPreviewHome"></div><h3 id="lobbyCharacterName"></h3><button type="button" class="lobbySecondary" data-lobby-tab="characters">Trocar personagem →</button></div><div class="lobbyActions">
+      <div id="lobbyStatusSlot"><p id="assetStatus" role="status">Preparando personagem…</p></div><div class="lobbyMain cinematicLobby"><div class="lobbyCharacter"><div id="lobbyPreviewHome"></div><h3 id="lobbyCharacterName"></h3><button type="button" class="lobbySecondary" data-lobby-tab="characters">Trocar personagem →</button></div><div class="lobbyActions">
 <div class="lobbyCard"><small>MAPA SELECIONADO</small><div id="lobbyMapArt" class="mapArt"></div><h3 id="lobbyMapName"></h3><p id="lobbyMapSize"></p><button type="button" class="lobbySecondary" data-lobby-tab="maps">Alterar mapa →</button></div>
 <div class="lobbyModes"><button type="button" data-lobby-mode="solo" aria-pressed="true">Solo</button><button type="button" data-lobby-mode="duo" aria-pressed="false">Rivais</button></div><p id="lobbyModeHint" class="fixed" hidden>Para disputar a partida contra um amigo, use Jogar com amigo na central JARVIS Games.</p><button id="playBtn" disabled>▶ JOGAR</button><button id="eventTraining" class="lobbySecondary" type="button">Campo de treinamento</button></div></div>
     </div>
@@ -110,7 +110,7 @@
       <button type="button" class="lobbyConfirm" data-lobby-tab="home">CONFIRMAR MAPA</button>
     </div>
     <section class="lobbyContent characterPanel" data-lobby-panel="characters" hidden><div><h2>PERSONALIZAÇÃO</h2><h1>Seu personagem</h1><div id="characterChoices" role="group" aria-label="Personagem"></div><p class="fixed">No modo com amigo, o anfitrião escolhe o mapa. Seu personagem continua independente.</p><button type="button" class="lobbyConfirm" data-lobby-tab="home">EQUIPAR</button></div><div><label class="lobbyCamera">Testar animação <select id="previewMotion"><option value="idle">Parado</option><option value="walk">Andar</option><option value="run">Correr</option><option value="jump">Pular</option><option value="crouch">Agachar</option><option value="crouch-walk">Andar agachado</option><option value="aim">Mira</option></select></label><div id="lobbyPreviewCharacters"><canvas id="characterPreview" width="260" height="290" aria-label="Prévia 3D do personagem"></canvas></div></div></section>
-    <p id="assetStatus" role="status">Preparando personagem…</p>
+    
     <div class="lobbyContent" data-lobby-panel="settings" hidden>
       <h2>CENTRAL DE CONFIGURAÇÕES</h2><h1>Configurações</h1>
     <div id="menuPanels">

@@ -166,9 +166,24 @@ const BattleEvents=(()=>{
   }
   root.dataset.markers=visibleMarks.join(',');
  }
+ function contractHud(p,s){
+  const root=ui('eventInfo'),training=game.training,complete=s.contract===4,started=s.contract>0,progress=Math.max(0,Math.min(3,s.contract-1));
+  root.hidden=!!(invOpen||bigMapOpen||game.victory||game.matchEnded||!p.alive);
+  if(root.hidden)return;
+  const set=(id,value)=>{const el=ui(id);if(el.textContent!==value)el.textContent=value;};
+  root.dataset.state=training?'training':complete?'complete':started?'active':'available';
+  set('contractState',training?'TREINO':complete?'CONCLUÍDO':started?'ATIVO':'DISPONÍVEL');
+  set('contractTitle',training?'Campo de treinamento':'Busca por suprimentos');
+  set('contractDescription',training?'Pratique sem recompensas de classificação.':complete?'3 baús abertos. Missão cumprida.':'Abra 3 baús durante a partida.');
+  ui('contractProgress').value=training?0:progress;ui('contractProgress').parentElement.hidden=!!training;
+  set('contractCount',progress+'/3');
+  set('contractReward',training?'Sem recompensa competitiva':complete?'Recebido: chave de cofre + 100 madeira':'Recompensa: chave de cofre + 100 madeira');
+  set('contractAction',training?'':complete?(s.key?'Chaves: '+s.key+' · abra um cofre com ['+keyName(binds.interact)+']':'Chave utilizada ou indisponível')+' · ['+keyName(binds.contract)+'] Novo contrato':started?'Faltam '+(3-progress)+' baú(s)':'['+keyName(binds.contract)+'] Aceitar contrato');
+  set('contractGrenades','Granada: '+grenades[s.grenade]+' ×'+s.grenades+' ['+keyName(binds.grenade)+'] · trocar ['+keyName(binds.grenadeCycle)+']');
+ }
  function hud(){const e=state();if(!e)return;const p=game.player,s=playerState(p);
   compassHud(e,p,s);
-  ui('eventInfo').textContent=(game.training?'TREINAMENTO · sem recompensas':s.contract===0?'['+keyName(binds.contract)+'] Contrato: abra 3 baús':s.contract===4?'Contrato concluído · chaves '+s.key:'Contrato '+(s.contract-1)+'/3')+' · '+(grenades[s.grenade])+' ×'+s.grenades+' ['+keyName(binds.grenade) +']';
+  contractHud(p,s);
   markerHud(e,p,s);
   ui('eventSpectate').hidden=p.alive||game.victory||game.training||!livingEntities().some(a=>a!==p);
   if(e.spectator&&!livingEntities().some(a=>a!==p&&a.phase!=='bus'))e.spectator=false;ui('eventSpectateBar').hidden=!e.spectator||game.victory;ui('eventTrainingExit').hidden=!game.training;

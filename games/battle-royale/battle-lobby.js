@@ -11,6 +11,7 @@
  function refreshPlay(){play.disabled=busy||!loaded||mode==='duo';}
  function setTab(next){
   tab=next;document.querySelectorAll('[data-lobby-panel]').forEach(p=>p.hidden=p.dataset.lobbyPanel!==next);
+  const slot=next==='home'?document.getElementById('lobbyStatusSlot'):document.querySelector('[data-lobby-panel="'+next+'"]');if(slot&&status.parentElement!==slot)slot.prepend(status);
   document.querySelectorAll('.lobbyNav [data-lobby-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.lobbyTab===next)));
   document.getElementById(next==='characters'?'lobbyPreviewCharacters':'lobbyPreviewHome').append(document.getElementById('characterPreview'));
   if(next!=='settings')window.captureBind=null;

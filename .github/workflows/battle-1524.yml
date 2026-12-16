@@ -75,7 +75,7 @@ jobs:
               assert hashlib.sha256(src.read_bytes()).hexdigest()==a['sha256'],a['id']
               dest=root/'realism'/a['file']
               shutil.copyfile(src,dest)
-              credits.append({'title':a['id'],'author':'Grab3D','license':'CC0-1.0','source':a['source'],'file':'realism/'+a['file'],'bytes':dest.stat().st_size,'sha256':a['sha256']})
+              credits.append({'title':a['id'],'author':a.get('author','Grab3D'),'license':'CC0-1.0','source':a['source'],'file':'realism/'+a['file'],'bytes':dest.stat().st_size,'sha256':a['sha256']})
           (root/'credits.json').write_text(json.dumps(credits,ensure_ascii=False,indent=2))
           PY
       - name: Testar regressões e multiplayer rival em dois clientes
@@ -104,3 +104,5 @@ jobs:
 # Validate cosmetic first-person transitions and preserve existing camera/aim rules.
 
 # Test third-person cosmetic reload pose and recovery after the authoritative reload.
+
+# Alternative licensed equipment meshes and shared geometry; validation only.

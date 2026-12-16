@@ -5,8 +5,8 @@ BattleAssets.ready=(async()=>{
  const loader=new BattleGLTF.GLTFLoader();
  try{const gltf=await loader.loadAsync('assets/jarvis-sentinel.glb');BattleAssets.template=gltf.scene;BattleAssets.template.updateMatrixWorld(true);const other=await loader.loadAsync('assets/swat-bl.glb');BattleAssets.staticTemplate=other.scene;}
  catch(e){BattleAssets.error='Não foi possível carregar o soldado. O explorador clássico continua disponível.';console.warn(BattleAssets.error,e);}
- for(const [id,file] of [['soldier-male','soldier-rigged.glb'],['soldier-female','female-soldier-rigged.glb'],['backpack-1','hiking-backpack.glb']]){
-  try{const gltf=await loader.loadAsync('assets/realism/'+file);gltf.scene.updateMatrixWorld(true);if(id!=='backpack-1'&&(!gltf.animations.some(c=>c.name==='walk')||!gltf.animations.some(c=>c.name==='run')))throw Error('Clipes ausentes');BattleAssets.realism[id]=gltf;}
+ for(const [id,file] of [['soldier-male','soldier-rigged.glb'],['soldier-female','female-soldier-rigged.glb'],['backpack-1','hiking-backpack.glb'],["helmet-alternative","military-combat-helmet.glb"],["vest-alternative","black-tactical-vest.glb"],["backpack-2","military-tactical-backpack.glb"],["backpack-3","green-hiking-backpack.glb"]]){
+  try{const gltf=await loader.loadAsync('assets/realism/'+file);gltf.scene.updateMatrixWorld(true);if(id.startsWith('soldier-')&&(!gltf.animations.some(c=>c.name==='walk')||!gltf.animations.some(c=>c.name==='run')))throw Error('Clipes ausentes');BattleAssets.realism[id]=gltf;}
   catch(e){console.warn('Modelo realista indisponível:',id,e);}
  }
  // Scenery is deliberately loaded on demand when its map is selected.

@@ -479,6 +479,17 @@ try {
  await page.screenshot({path:'battle-1.5.23-smoke.png'});
  const viewMotion=await page.evaluate(()=>{const state={ads:0,raise:0};const samples=[];for(let i=0;i<90;i++)samples.push(battleViewPose(state,{dt:1/60,aim:true}));const aimed=samples.at(-1);const reload=battleViewPose(state,{dt:1/60,aim:true,reload:.65});let normal;for(let i=0;i<90;i++)normal=battleViewPose(state,{dt:1/60,aim:false});return {first:samples[0].x,aimed,reload,normal};});
  assert(viewMotion.first<0&&viewMotion.first>-.26&&Math.abs(viewMotion.aimed.x+.26)<.001,'smooth ADS');assert(viewMotion.reload.y<viewMotion.aimed.y-.1&&Math.abs(viewMotion.normal.x)<.001,'reload visual and ADS recovery');
+ const equipmentModels=await page.evaluate(()=>{
+  const out=[];
+  for(let level=1;level<=3;level++)for(const kind of ['helmet','vest','backpack']){
+   const item=kind==='backpack'?buildBackpackMesh(level):buildArmorMesh(makeArmor(kind,level));
+   let meshCount=0,textured=0;item.traverse(o=>{if(o.isMesh){meshCount++;if(o.userData.sharedBattleGeometry&&[o.material].flat().some(m=>m.map))textured++;}});
+   out.push({kind,level,id:item.userData.realisticAsset,meshCount,textured});disposeScene(item);
+  }
+  return out;
+ });
+ assert(equipmentModels.length===9&&equipmentModels.every(x=>x.id&&x.meshCount&&x.textured),'nine equipment level variants use licensed textured meshes');
+ console.log('PASS: realistic equipment level variants',equipmentModels);
  const thirdMotion=await page.evaluate(()=>{
   const p=new Player(game.scene,0,0,0,'soldier-male');p.slots[0]=makeWeapon('fuzil',RARITIES[0]);p.activeSlot=0;p.refreshHeld();
   const mesh=p.char.gunMount.children[0],base=mesh.quaternion.clone(),pos=mesh.position.clone();

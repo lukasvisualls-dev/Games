@@ -28,6 +28,54 @@
       "license": "CC0-1.0",
       "rigged": false,
       "sha256": "1a7a2e86a6b1a21474f294f85ee6cadbd364d99f14e956ab15ff13abb5ee92b7"
+    },
+    {
+      "id": "helmet-alternative",
+      "file": "military-combat-helmet.glb",
+      "url": "https://cdn.mint.gg/owned-artifacts/44d9c365a2b25c7324228831cc205ae02d09903b1a97a47acbffb9dd4fb17470",
+      "source": "https://mint.gg/free-3d-models/military-combat-helmet",
+      "license": "CC0-1.0",
+      "author": "Mint",
+      "rigged": false,
+      "sha256": "44d9c365a2b25c7324228831cc205ae02d09903b1a97a47acbffb9dd4fb17470",
+      "expectedTriangles": 19566,
+      "alternative": true
+    },
+    {
+      "id": "vest-alternative",
+      "file": "black-tactical-vest.glb",
+      "url": "https://cdn.mint.gg/owned-artifacts/f096410b09442b3947e737c2d0611a1a01b50c476aed2c7918930afb6527fce1",
+      "source": "https://mint.gg/free-3d-models/black-tactical-vest",
+      "license": "CC0-1.0",
+      "author": "Mint",
+      "rigged": false,
+      "sha256": "f096410b09442b3947e737c2d0611a1a01b50c476aed2c7918930afb6527fce1",
+      "expectedTriangles": 18962,
+      "alternative": true
+    },
+    {
+      "id": "backpack-2",
+      "file": "military-tactical-backpack.glb",
+      "url": "https://cdn.mint.gg/owned-artifacts/461526188eee46f5c60cc9d65c2653b676a6ae124ae861c3113cf52022a12411",
+      "source": "https://mint.gg/free-3d-models/military-tactical-backpack",
+      "license": "CC0-1.0",
+      "author": "Mint",
+      "rigged": false,
+      "sha256": "461526188eee46f5c60cc9d65c2653b676a6ae124ae861c3113cf52022a12411",
+      "expectedTriangles": 19170,
+      "alternative": true
+    },
+    {
+      "id": "backpack-3",
+      "file": "green-hiking-backpack.glb",
+      "url": "https://cdn.mint.gg/owned-artifacts/560c3c37ec85f57e863290047cbe5bec1713a5a1a0d35c7c6aa2f21caccc3853",
+      "source": "https://mint.gg/free-3d-models/green-hiking-backpack",
+      "license": "CC0-1.0",
+      "author": "Mint",
+      "rigged": false,
+      "sha256": "560c3c37ec85f57e863290047cbe5bec1713a5a1a0d35c7c6aa2f21caccc3853",
+      "expectedTriangles": 18884,
+      "alternative": true
     }
   ],
   "pendingManual": [

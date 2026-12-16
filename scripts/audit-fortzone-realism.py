@@ -8,7 +8,7 @@ for a in manifest['assets']:
     f=root/a['file']
     out={'id':a['id'],'source':a['source'],'license':a['license']}
     try:
-        assert urlparse(a['url']).hostname=='grab3d.com'
+        assert urlparse(a['url']).hostname in ('grab3d.com','cdn.mint.gg')
         subprocess.run(['curl','--fail','--location','--proto','=https','--max-redirs','4','--connect-timeout','15','--max-time','120','--max-filesize','80000000','--retry','1','--output',str(f),a['url']],check=True)
         b=f.read_bytes()
         assert len(b)>=20 and len(b)<=80000000
@@ -27,6 +27,8 @@ for a in manifest['assets']:
         clips=[{'name':v.get('name',''),'channels':len(v['channels'])} for v in j.get('animations',[])]
         out.update(bytes=len(b),sha256=hashlib.sha256(b).hexdigest(),triangles=triangles,meshes=[m.get('name','') for m in j.get('meshes',[])],nodes=[{k:n[k] for k in ('name','mesh','skin','children') if k in n} for n in nodes],bones=bones,animations=clips,materials=[{'name':m.get('name',''),'pbr':m.get('pbrMetallicRoughness',{}),'normal':m.get('normalTexture')} for m in j.get('materials',[])],images=len(j.get('images',[])),extensions=j.get('extensionsRequired',[]))
         assert triangles>0 and j.get('images'),'missing geometry or textures'
+        if a.get('expectedTriangles'): assert triangles==a['expectedTriangles'], 'triangle count differs from source'
+        if a.get('sha256'): assert hashlib.sha256(b).hexdigest()==a['sha256'], 'asset digest differs'
         if a['rigged']:
             assert len(bones)>=18 and any('walk' in c['name'].lower() for c in clips) and any('run' in c['name'].lower() for c in clips),'missing skeleton or locomotion'
             assert any('JOINTS_0' in p['attributes'] and 'WEIGHTS_0' in p['attributes'] for m in j['meshes'] for p in m['primitives']),'missing skin weights'

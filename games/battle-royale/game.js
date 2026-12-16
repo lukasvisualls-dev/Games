@@ -356,6 +356,7 @@ function* buildMatchSteps(options={}) {
     killfeed: [],
     killfeedDirty: true,
     victory: false,
+    matchEnded: false,
     playerPlacement: 0,
     worldColliders: [],
     harvestables: [],
@@ -611,7 +612,7 @@ function jarvisRecordBattle(won) {
   let stats;
   try { stats = JSON.parse(localStorage.getItem('br3d_stats') || '{}'); } catch { stats = {}; }
   stats.rankPoints=Math.max(0,(Number(stats.rankPoints)||0)+Math.min(75,game.player.matchStats?.kills||0)*10+(won?100:game.playerPlacement<=10?40:5));
-  const rankEntry={placement:won?1:game.playerPlacement,kills:game.player.matchStats?.kills||0,rp:stats.rankPoints,mode:friendBattle?'Dupla':'Solo'};stats.rankHistory=[rankEntry,...(Array.isArray(stats.rankHistory)?stats.rankHistory:[])].slice(0,10);
+  const rankEntry={placement:won?1:game.playerPlacement,kills:game.player.matchStats?.kills||0,rp:stats.rankPoints,mode:friendBattle?'Rivais':'Solo'};stats.rankHistory=[rankEntry,...(Array.isArray(stats.rankHistory)?stats.rankHistory:[])].slice(0,10);
   stats.matches = (stats.matches || 0) + 1;
   stats.wins = (stats.wins || 0) + (won ? 1 : 0);
   stats.bestPlacement = Math.min(stats.bestPlacement || 99, won ? 1 : game.playerPlacement);
@@ -620,7 +621,7 @@ function jarvisRecordBattle(won) {
 }
 function damageEntity(ent, dmg, source, fx = true, weaponId='pickaxe', head=false,origin=null) {
   if (!ent.alive||game.training&&ent===game.player) return;
-  if(friendBattle?.humans.includes(ent)&&friendBattle.humans.includes(source))return;
+  if(source===ent||game.matchEnded||friendBattle?.role==='guest')return;
   const before=Math.max(0,ent.hp)+Math.max(0,ent.shield||0);
   if(source!=='storm'&&ent.armorDamage)dmg=ent.armorDamage(dmg,head);
   // escudo azul absorve o dano primeiro (a tempestade ignora escudo)
@@ -647,9 +648,10 @@ function damageEntity(ent, dmg, source, fx = true, weaponId='pickaxe', head=fals
         ? `☠️ A tempestade eliminou ${ent.name}`
         : `⚔️ ${source.name} eliminou ${ent.name}`
     );
-    if (ent === game.player) {
-      game.playerPlacement = 1 + livingEntities().length;
-      if(!ent.friendRemote)jarvisRecordBattle(false);
+    const own=friendBattle?.role==='host'?friendBattle.humans[0]:game.player;
+    if (ent === own) {
+      game.playerPlacement = ent.matchStats?.placement||1+livingEntities().length;
+      if(!friendBattle)jarvisRecordBattle(false);
       AudioSys.play('lose');
     }
   }
@@ -972,18 +974,30 @@ function updateCamera() {
   camera.lookAt(target.clone().addScaledVector(f, 10));
 }
 
+// The match ending is shared; the win is strictly personal.
+function resolveRivalWinner(){
+  if(!friendBattle||friendBattle.role!=='host'||game.training||game.matchEnded)return;
+  const survivors=livingEntities();
+  if(survivors.length>1)return;
+  const winner=survivors.length===1&&friendBattle.humans.includes(survivors[0])?survivors[0]:null;
+  game.matchEnded=true;
+  if(winner?.matchStats)winner.matchStats.placement=1;
+  game.victory=winner===friendBattle.humans[0];
+  if(game.victory){game.playerPlacement=1;AudioSys.play('win');}
+}
+
 // ---------- atualização ----------
 function update(dt, t) {
   if(friendBattle?.role==='guest'){friendBattle.guestStep(dt,t);BattleEvents.render(dt);BattleCoins.animate(dt);const p=game.player;AudioSys.setAmbience({wind:.1,storm:p.alive&&p.phase==='playing'&&!game.zone.contains(p.pos.x,p.pos.z),bus:p.phase==='bus',calm:p.phase==='playing',vehicle:BattleVehicles.current(p)?.speed??null});return;}
   game.frameColliders = frameCollisionList(game.worldColliders,game.build.structures);
 
-  if (!game.victory) {
+  if (!game.matchEnded && !game.victory) {
     BattleEvents.advance(dt);
     for(const human of friendBattle?.humans||[game.player])BattleResults.track(human,dt);
     updateBus(dt);
 
     // a zona só começa a fechar depois que o jogador pousa
-    if (!game.training&&game.player.phase === 'playing') game.zone.update(dt);
+    if (!game.training&&(friendBattle?friendBattle.humans.some(p=>p.alive&&p.phase==='playing'):game.player.phase==='playing')) game.zone.update(dt);
     game.zone.updateMeshes();
 
     game.player.update(dt);
@@ -1003,7 +1017,8 @@ function update(dt, t) {
     updateInteraction();
 
     const botsAlive = game.bots.filter((b) => b.alive).length;
-    if (!game.training&&(friendBattle?friendBattle.humans.some(p=>p.alive):game.player.alive) && botsAlive === 0 && !game.victory) {
+    if(friendBattle) resolveRivalWinner();
+    else if (!game.training && game.player.alive && botsAlive === 0 && !game.victory) {
       game.victory = true;
       jarvisRecordBattle(true);
       AudioSys.play('win');
@@ -1045,7 +1060,7 @@ new ResizeObserver(positionPickupPrompt).observe(combatDock);window.addEventList
 let _lastHotbarKey = '';
 function updateHUD() {
   const p = game.player;
-  BattleResults.updateNotice(p);BattleEvents.hud();if(friendBattle?.role==='guest'&&(game.victory||!p.alive)){game.playerPlacement=p.matchStats?.placement||game.playerPlacement||1;jarvisRecordBattle(game.victory);}
+  BattleResults.updateNotice(p);BattleEvents.hud();if(friendBattle&&(game.victory||!p.alive)){game.playerPlacement=p.matchStats?.placement||game.playerPlacement||1;jarvisRecordBattle(game.victory&&p.alive);}
   if(bigMapOpen&&(game.victory||!p.alive)){bigMapOpen=false;el.bigMap.classList.add('hidden');}
   if(invOpen&&_dragFrom<0&&_invSignature!==inventorySignature(p))renderInventory();
   if(invOpen)syncInventoryHover();
@@ -1146,7 +1161,7 @@ function updateHUD() {
   }
 
   if (game.victory) {
-    setOverlay('VITÓRIA ROYALE!', friendBattle?'Sua equipe venceu':'Você é o último sobrevivente', 'win');BattleResults.show(game);
+    setOverlay('VITÓRIA ROYALE!', 'Você é o último sobrevivente', 'win');BattleResults.show(game);
   } else if (!p.alive && !game.events?.spectator) {
     setOverlay('VOCÊ FOI ELIMINADO', 'Confira seu desempenho nesta partida', 'lose');BattleResults.show(game);
   } else {

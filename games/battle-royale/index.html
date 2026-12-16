@@ -92,7 +92,7 @@
 
   <!-- MENU INICIAL -->
   <div id="menu">
-    <header class="lobbyHeader"><div class="lobbyBrand"><span>JARVIS GAMES</span><small>ARENA DE SOBREVIVÊNCIA</small></div><span class="lobbyVersion">BATTLE ROYALE · 1.5.7</span></header>
+    <header class="lobbyHeader"><div class="lobbyBrand"><span>JARVIS GAMES</span><small>ARENA DE SOBREVIVÊNCIA</small></div><span class="lobbyVersion">BATTLE ROYALE · 1.5.8</span></header>
     <nav class="lobbyNav" aria-label="Menu do jogo">
       <button type="button" data-lobby-tab="home" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10L12 3L21 10V21H15V14H9V21H3Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>LOBBY</span></button>
       <button type="button" data-lobby-tab="maps" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5L9 3L15 5L21 3V19L15 21L9 19L3 21ZM9 3V19M15 5V21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>MAPAS</span></button>
@@ -100,10 +100,10 @@
       <button type="button" class="lobbySettingsGear" data-lobby-tab="settings" aria-pressed="false" aria-label="Configurações" title="Configurações">⚙</button>
     </nav>
     <div class="lobbyContent" data-lobby-panel="home">
-      <div class="lobbyIntro"><h1>BATTLE ROYALE <span>3D</span></h1><p class="subtitle">75 adversários · 4 mapas · Solo ou dupla</p><p class="subtitle" id="eventRank"></p><details id="rankHistory"><summary>Classificação pessoal · últimas partidas</summary><div id="rankHistoryRows"></div></details><p class="subtitle" id="jarvisBattleStats">0 partidas · 0 vitórias</p></div>
+      <div class="lobbyIntro"><h1>BATTLE ROYALE <span>3D</span></h1><p class="subtitle">75 adversários · 4 mapas · Solo ou rivais</p><p class="subtitle" id="eventRank"></p><details id="rankHistory"><summary>Classificação pessoal · últimas partidas</summary><div id="rankHistoryRows"></div></details><p class="subtitle" id="jarvisBattleStats">0 partidas · 0 vitórias</p></div>
       <div class="lobbyMain cinematicLobby"><div class="lobbyCharacter"><div id="lobbyPreviewHome"></div><h3 id="lobbyCharacterName"></h3><button type="button" class="lobbySecondary" data-lobby-tab="characters">Trocar personagem →</button></div><div class="lobbyActions">
 <div class="lobbyCard"><small>MAPA SELECIONADO</small><div id="lobbyMapArt" class="mapArt"></div><h3 id="lobbyMapName"></h3><p id="lobbyMapSize"></p><button type="button" class="lobbySecondary" data-lobby-tab="maps">Alterar mapa →</button></div>
-<div class="lobbyModes"><button type="button" data-lobby-mode="solo" aria-pressed="true">Solo</button><button type="button" data-lobby-mode="duo" aria-pressed="false">Dupla</button></div><p id="lobbyModeHint" class="fixed" hidden>Para jogar em dupla, use o convite Jogar com amigo na central JARVIS Games.</p><button id="playBtn" disabled>▶ JOGAR</button><button id="eventTraining" class="lobbySecondary" type="button">Campo de treinamento</button></div></div>
+<div class="lobbyModes"><button type="button" data-lobby-mode="solo" aria-pressed="true">Solo</button><button type="button" data-lobby-mode="duo" aria-pressed="false">Rivais</button></div><p id="lobbyModeHint" class="fixed" hidden>Para disputar a partida contra um amigo, use Jogar com amigo na central JARVIS Games.</p><button id="playBtn" disabled>▶ JOGAR</button><button id="eventTraining" class="lobbySecondary" type="button">Campo de treinamento</button></div></div>
     </div>
     <div id="battleSetup" class="lobbyContent" data-lobby-panel="maps" hidden>
       <section><h2>SELEÇÃO DE ARENA</h2><h1>Escolha seu mapa</h1><div id="mapChoices" role="group" aria-label="Mapa da partida"></div></section>

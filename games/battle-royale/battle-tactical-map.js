@@ -42,7 +42,7 @@ const BattleTacticalMap=(()=>{
   if(byId('tacVehicles').checked)for(const v of game.vehicles||[]){if(v.destroyed)continue;const p=dot(v.group.position.x,v.group.position.z,'#94e7ad',4);if(zoom>=1.75){ctx.strokeStyle='#0d3521';ctx.strokeRect(p.x-2,p.y-2,4,4);}}
   if(byId('tacCoins').checked)for(const c of game.nCoins||[]){if(c.taken)continue;const v=dot(c.x,c.z,'#e8be55',6);ctx.font='bold 9px system-ui';ctx.fillStyle='#342400';ctx.textAlign='center';ctx.fillText('N',v.x,v.y+3);}
   if(byId('tacChests').checked)for(const c of game.chests||[]){if(!c.opened&&!c.eventKind){const v=screen(c.x,c.z);ctx.fillStyle='#f6d78b';ctx.fillRect(v.x-2,v.y-2,4,4);}}
-  for(const ally of friendBattle?.humans||[]){if(ally===p||!ally.alive)continue;const v=dot(ally.pos.x,ally.pos.z,'#79f0a5',7);label('AMIGO',v.x,v.y+20,'#91fbb6',11);}
+  // Rivais nao compartilham localizacao em tempo real.
   if(game.bus&&!game.bus.done){const b=game.bus.group.position,v=screen(b.x,b.z);label('✈',v.x,v.y,'#e2c5ff',20);}
   for(const m of BattleEvents.markers()){const v=dot(m.x,m.z,m.color,7);label(m.label,v.x,v.y-12,m.color,11);}
   const self=screen(position.x,position.z);

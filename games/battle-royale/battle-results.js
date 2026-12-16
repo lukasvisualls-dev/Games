@@ -66,7 +66,7 @@ const BattleResults=(()=>{
   shownGame=g;shownWon=g.victory;tab='summary';
   const p=g.player,won=g.victory,s=p.matchStats||fresh();
   get('resultMedal').textContent=won?'🏆':'◆';get('resultRank').textContent='#'+(won?1:s.placement||g.playerPlacement||'—')+' / '+(g.bots.length+(friendBattle?2:1));
-  get('resultContext').textContent=(BATTLE_MAPS[g.mapId]?.name||'Battle Royale')+' · '+(friendBattle?'Dupla':'Solo');
+  get('resultContext').textContent=(BATTLE_MAPS[g.mapId]?.name||'Battle Royale')+' · '+(friendBattle?'Rivais':'Solo');
   get('resultDetails').hidden=false;get('resultReplay').hidden=!!friendBattle;
   get('resultDuoHint').hidden=!friendBattle;
   if(invOpen)toggleInventory(false);if(bigMapOpen)toggleBigMap(false);document.exitPointerLock?.();input.keys={};input.mouseDown=false;

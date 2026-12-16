@@ -92,7 +92,7 @@ const BattleEvents=(()=>{
  function botEffect(b){const e=state();if(!e)return null;return e.effects.find(f=>Math.hypot(f.x-b.pos.x,f.z-b.pos.z)<(f.kind===2?18:7));}
  function obscured(b,target){return state()?.effects.some(f=>f.kind===0&&(Math.hypot(f.x-target.pos.x,f.z-target.pos.z)<6||Math.hypot(f.x-b.pos.x,f.z-b.pos.z)<6));}
  function markers(){const e=state();if(!e)return [];const out=e.drops.filter(c=>visible(c)&&!c.opened).map(c=>({x:c.x,z:c.z,color:'#ffd367',label:'SUPRIMENTO'}));
-  for(const p of friendBattle?.humans||[game.player]){const m=playerState(p).ping;if(m)out.push({...m,color:'#'+colors[m.type].toString(16),label:m.type.toUpperCase()});}return out;}
+  for(const p of [game.player]){const m=playerState(p).ping;if(m)out.push({...m,color:'#'+colors[m.type].toString(16),label:m.type.toUpperCase()});}return out;}
  function mapDraw(ctx,project,k){for(const m of markers()){const x=project(m.x),z=project(m.z);ctx.save();ctx.translate(x,z);ctx.fillStyle=m.color;ctx.beginPath();ctx.moveTo(0,-5*k);ctx.lineTo(5*k,0);ctx.lineTo(0,5*k);ctx.lineTo(-5*k,0);ctx.fill();ctx.restore();}}
  function hud(){const e=state();if(!e)return;const p=game.player,s=playerState(p);
   const deg=(Math.round(180-game.camYaw*180/Math.PI)%360+360)%360,dir=['N','NE','L','SE','S','SO','O','NO'][Math.round(deg/45)%8];

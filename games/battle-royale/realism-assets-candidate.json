@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "scope": "FORTZONE only; asset acquisition and inspection, no release",
+  "assets": [
+    {
+      "id": "soldier-male",
+      "file": "soldier-rigged.glb",
+      "url": "https://grab3d.com/dl/soldier-rigged/soldier-rigged.glb",
+      "source": "https://grab3d.com/models/characters/soldier/",
+      "license": "CC0-1.0",
+      "rigged": true
+    },
+    {
+      "id": "soldier-female",
+      "file": "female-soldier-rigged.glb",
+      "url": "https://grab3d.com/dl/female-soldier-rigged/female-soldier-rigged.glb",
+      "source": "https://grab3d.com/models/characters/female-soldier/",
+      "license": "CC0-1.0",
+      "rigged": true
+    },
+    {
+      "id": "backpack-1",
+      "file": "hiking-backpack.glb",
+      "url": "https://grab3d.com/dl/hiking-backpack/hiking-backpack.glb",
+      "source": "https://grab3d.com/models/props/hiking-backpack/",
+      "license": "CC0-1.0",
+      "rigged": false
+    }
+  ],
+  "pendingManual": [
+    {
+      "type": "helmet",
+      "source": "https://sketchfab.com/3d-models/pbr-tactical-helmet-ad5de2de22af429cbcaf2a96e3520b80"
+    },
+    {
+      "type": "helmet",
+      "source": "https://sketchfab.com/3d-models/tactical-helmet-06175b71f7254e409598bce7469b006b"
+    },
+    {
+      "type": "vest",
+      "source": "https://sketchfab.com/3d-models/modern-tactical-vest-plate-carrier-abe8e567ae72431384ee7535845b6f45"
+    },
+    {
+      "type": "vest",
+      "source": "https://sketchfab.com/3d-models/tactical-plate-carrier-vest-game-ready-3b51e6329dbb4b0aa14e43f12eb6c42a"
+    },
+    {
+      "type": "backpack-2",
+      "source": "https://sketchfab.com/3d-models/low-poly-game-ready-military-tactical-backpack-95a4fc7300584384b56ce3add58dbc9f"
+    },
+    {
+      "type": "backpack-3",
+      "source": "https://sketchfab.com/3d-models/tactical-military-survival-backpack-3d-model-92061a6382ea47269193e133a4950492"
+    }
+  ]
+}

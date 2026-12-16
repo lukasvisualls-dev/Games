@@ -1,0 +1,23 @@
+name: FORTZONE - auditoria modelos realistas (sem publicação)
+on:
+  push:
+    branches: [fortzone-1.5.24]
+    paths: ['.github/workflows/fortzone-realism-audit.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Baixar modelos originais e inspecionar GLB, texturas, rig e animações
+        run: python3 scripts/audit-fortzone-realism.py
+      - name: Guardar relatório e modelos verificados
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fortzone-realism-audit
+          path: realism-audit/
+          retention-days: 7
+          if-no-files-found: error

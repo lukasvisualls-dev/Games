@@ -21,22 +21,20 @@ const FortzoneHuman=(()=>{
   const boneMap={hips:by('Hips'),spine:rig.spine,neck:by('neck'),head:rig.head};
   for(const side of ['L','R'])for(const part of ['thigh','calf','foot','upper','fore','hand'])boneMap[side+part]=rig[side][part];
   const bones=d.bones.map(k=>boneMap[k]);if(bones.some(b=>!b))throw Error('Rig incompleto');
-  group.updateMatrixWorld(true);const at=b=>group.worldToLocal(b.getWorldPosition(V())),dest=Object.fromEntries(d.bones.map(k=>[k,at(boneMap[k])]));
+  // Preserve the authored anatomy. Retarget joint translations to the mesh
+  // instead of stretching the surface independently around legacy joints.
   const src=Object.fromEntries(d.bones.map(k=>[k,V().fromArray(d.joints[k])]));
   const scale=2.15/d.height;
-  // The original rig's head is at the neck joint. Align the anatomical center
-  // and maintain a proportional, independent fit of the helmet socket.
-  dest.head.add(V(0,.11,.012));
-  const transforms={};
-  for(const k of d.bones){
-   const next={thigh:'calf',calf:'foot',upper:'fore',fore:'hand'}[k.slice(1)];
-   const parent=k.endsWith('hand')?k[0]+'fore':null,child=next?k[0]+next:null;
-   let q=new THREE.Quaternion(),ratio=scale;
-   if(child||parent){const a=child?src[child].clone().sub(src[k]):src[k].clone().sub(src[parent]),b=child?dest[child].clone().sub(dest[k]):dest[k].clone().sub(dest[parent]);if(a.length()>.001&&b.length()>.001){ratio=b.length()/a.length();q.setFromUnitVectors(a.normalize(),b.normalize());}}
-   // Avoid disproportionately thin or thick limbs when the imported rig differs.
-   const lengthScale=Math.max(scale*.70,Math.min(scale*1.35,ratio));
-   transforms[k]={q,scale:lengthScale,apply:p=>p.clone().sub(src[k]).multiplyScalar(lengthScale).applyQuaternion(q).add(dest[k])};
+  const depth=b=>{let n=0;for(let p=b.parent;p;p=p.parent)n++;return n;};
+  const ordered=d.bones.slice().sort((a,b)=>depth(boneMap[a])-depth(boneMap[b]));
+  for(const k of ordered){
+   const bone=boneMap[k];
+   group.updateMatrixWorld(true);
+   const target=group.localToWorld(src[k].clone().multiplyScalar(scale));
+   bone.position.copy(bone.parent.worldToLocal(target));
   }
+  group.updateMatrixWorld(true);
+  const transforms=Object.fromEntries(d.bones.map(k=>[k,{apply:p=>p.clone().multiplyScalar(scale)}]));
   const material=(c,props={})=>{const m=new THREE.MeshStandardMaterial({color:c,roughness:.87,...props});mats.push(m);return m;};
   const skin=material(0xffffff,{vertexColors:true}),plainSkin=material(sex==='female'?0xc79c80:0xbe9378),hair=material(0x3e2b23),underwear=material(0x46574f),eye=material(0xe2d5c0,{roughness:.45}),iris=material(0x453a2e),pupil=material(0x232425);
   const clothing=Object.fromEntries(FORTZONE_CLOTHES.map(k=>[k,material(fortzoneSkin(k,'original').colors[0],{map:fabric})]));

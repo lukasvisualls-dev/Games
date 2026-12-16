@@ -975,7 +975,7 @@ function collectNearbyInventory(p,x,z,y,name){
  if(!pk||p.pickupItem(pk.item)===false)return false;
  pk.remove(game.scene);game.pickups.splice(game.pickups.indexOf(pk),1);AudioSys.play('pickup');return true;
 }
-let nearbyDrag=null,nearbySignature='';
+let nearbyDrag=null,nearbySignature='',attachmentDrag=null;
 function nearbyInventorySignature(p){return JSON.stringify(nearbyInventoryItems(p).map(k=>[k.x,k.z,k.baseY,k.item.name]));}
 function requestNearbyPickup(p,key){
  if(!invOpen||game.player!==p)return;
@@ -1020,7 +1020,17 @@ function renderInventory(){
     const ammo=createWeaponAmmo();syncWeaponAmmo(ammo,it);cell.append(identity,ammo);
     const sockets=document.createElement('div');sockets.className='invAttachmentSlots';
     for(const [bit,name,symbol] of [[1,'Mira','⊕'],[2,'Carregador','▥'],[4,'Empunhadura','┴']]){
-      const socket=document.createElement('span');socket.className='invAttachmentSlot';socket.dataset.filled=String(!!(it.attachments&bit));socket.title=name+(it.attachments&bit?' · instalado':' · vazio');socket.textContent=symbol;socket.setAttribute('aria-label',socket.title);sockets.append(socket);
+      const socket=document.createElement('span');socket.className='invAttachmentSlot';socket.dataset.filled=String(!!(it.attachments&bit));socket.title=name+(it.attachments&bit?' · instalado':' · vazio');socket.textContent=symbol;socket.setAttribute('aria-label',socket.title);
+      const id={1:'optic',2:'magazine',4:'grip'}[bit];
+      if(it.attachments&bit){
+        socket.draggable=true;socket.tabIndex=0;socket.setAttribute('role','button');
+        const remove=document.createElement('button');remove.type='button';remove.className='attachmentRemove';remove.textContent='Remover';remove.draggable=false;
+        const detach=e=>{e.stopPropagation();if(p.slots[i]!==it)return;if(!p.slots.slice(2).some(v=>!v)){socket.title='Mochila cheia';return;}applyInventoryAction({kind:'detach',from:i,id});};
+        remove.onclick=detach;socket.append(remove);socket.oncontextmenu=e=>{e.preventDefault();detach(e);};
+        socket.ondragstart=e=>{e.stopPropagation();attachmentDrag={from:i,id,p,it};e.dataTransfer?.setData('text/plain','attachment');};
+        socket.ondragend=e=>{e.stopPropagation();attachmentDrag=null;};
+      }
+      sockets.append(socket);
     }cell.append(sockets);
   }
   cell.addEventListener('dragstart',e=>{if(!it||!invOpen){e.preventDefault();return;} _dragFrom=i;_dragItem=it;_dragPlayer=p;el.inventory.classList.add('dragging-item');document.getElementById('invItemMenu').hidden=true;if(e.dataTransfer){e.dataTransfer.setData('text/plain',String(i));e.dataTransfer.effectAllowed='move';}});
@@ -1053,8 +1063,8 @@ function renderInventory(){
  BattleInventoryArt.sync(p);
 }
 for(const target of [el.invSlots,document.getElementById('invEquipped')]){
- target.addEventListener('dragover',e=>{if(nearbyDrag)e.preventDefault();},true);
- target.addEventListener('drop',e=>{if(!nearbyDrag)return;e.preventDefault();e.stopPropagation();const {p,key}=nearbyDrag;nearbyDrag=null;requestNearbyPickup(p,key);},true);
+ target.addEventListener('dragover',e=>{if(nearbyDrag||attachmentDrag)e.preventDefault();},true);
+ target.addEventListener('drop',e=>{if(attachmentDrag){e.preventDefault();e.stopPropagation();const d=attachmentDrag;attachmentDrag=null;if(target===el.invSlots&&game.player===d.p&&d.p.slots[d.from]===d.it){const cell=e.target.closest('[data-idx]');applyInventoryAction({kind:'detach',from:d.from,id:d.id,...(cell?{to:Number(cell.dataset.idx)}:{})});}return;}if(!nearbyDrag)return;e.preventDefault();e.stopPropagation();const {p,key}=nearbyDrag;nearbyDrag=null;requestNearbyPickup(p,key);},true);
 }
 document.getElementById('invClose').addEventListener('click',()=>{if(invOpen)toggleInventory();});
 

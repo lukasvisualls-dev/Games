@@ -340,12 +340,12 @@ class Player {
       const old=this.armor[item.kind];
       if(old&&old.durability>0&&(old.level>item.level||(old.level===item.level&&old.durability>=item.durability)))return false;
       if(old&&old.durability>0)spawnPickup(game,this.pos.x+1,this.pos.z+1,old);
-      this.armor[item.kind]=item;this.refreshArmor();return true;
+      this.armor[item.kind]=item;if(item.kind==='vest')this.resizeInventory();this.refreshArmor();return true;
     }
     if(item.kind==='backpack'){
       if(item.level<=this.backpackLevel)return false;
       const previous=this.backpackLevel;this.backpackLevel=item.level;
-      while(this.slots.length<BATTLE_BAG_CAPACITY[item.level])this.slots.push(null);
+      this.resizeInventory();
       if(previous)spawnPickup(game,this.pos.x+1,this.pos.z+1,makeBackpack(previous));
       this.refreshArmor();return true;
     }
@@ -366,15 +366,24 @@ class Player {
   armorDamage(damage,head){
     const k=head?'helmet':'vest',a=this.armor[k];if(!a||a.durability<=0)return damage;
     const absorbed=Math.min(a.durability,damage*[0,.2,.35,.5][a.level]);
-    a.durability=Math.max(0,a.durability-absorbed);this.refreshArmor();return damage-absorbed;
+    a.durability=Math.max(0,a.durability-absorbed);if(k==='vest'&&a.durability===0)this.resizeInventory();this.refreshArmor();return damage-absorbed;
   }
   equipmentLevel(kind){
     if(kind==='backpack')return this.backpackLevel;
     return ['helmet','vest'].includes(kind)&&this.armor[kind]?.durability>0?this.armor[kind].level:0;
   }
+  resizeInventory(){
+    const capacity=BATTLE_BAG_CAPACITY[this.backpackLevel]+([0,2,5,6][this.equipmentLevel('vest')]||0);
+    if(this.slots.length>capacity){
+      const held=this.slots.slice(0,2),stored=this.slots.slice(2).filter(Boolean);
+      for(const item of stored.slice(capacity-2))spawnPickup(game,this.pos.x+1,this.pos.z+1,item);
+      this.slots=held.concat(stored.slice(0,capacity-2));this.healing=null;
+    }
+    while(this.slots.length<capacity)this.slots.push(null);
+  }
   canDropEquipment(kind){
     if(!this.equipmentLevel(kind))return false;
-    return kind!=='backpack'||this.slots.slice(2).filter(Boolean).length<=BATTLE_BAG_CAPACITY[0]-2;
+    return true;
   }
   inventoryAction(action){
     if(!this.alive||this.phase!=='playing'||!action)return false;
@@ -385,10 +394,9 @@ class Player {
       spawnPickup(game,this.pos.x+Math.sin(game.camYaw)*1.6,this.pos.z+Math.cos(game.camYaw)*1.6,item);
       this.healing=null;
       if(kind==='backpack'){
-        const held=this.slots.slice(0,2),stored=this.slots.slice(2).filter(Boolean);
-        this.backpackLevel=0;this.slots=held.concat(stored);
-        while(this.slots.length<BATTLE_BAG_CAPACITY[0])this.slots.push(null);
+        this.backpackLevel=0;
       }else this.armor[kind]=null;
+      this.resizeInventory();
       this.refreshArmor();return true;
     }
     if(!Number.isInteger(action.from)||action.from<0||action.from>=this.slots.length)return false;

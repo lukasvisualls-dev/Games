@@ -80,7 +80,7 @@ const binds = {
   pyramid: 'KeyC',
   pickaxe: 'KeyG',  // sacar a picareta
   map: 'KeyM',      // abrir o mapa grande
-  pickup:'KeyF',interact:'KeyE',inventory:'Tab',slot1:'Digit1',slot2:'Digit2',heal:'Digit0',shield:'Digit9',camera:'KeyV',contract:'KeyJ',ping:'KeyB',grenadeCycle:'KeyU',grenade:'KeyT',reload:'KeyX',
+  pickup:'KeyF',interact:'KeyE',inventory:'Tab',slot1:'Digit1',slot2:'Digit2',heal:'Digit0',shield:'Digit9',camera:'KeyV',contract:'KeyJ',ping:'Mouse1',grenadeCycle:'KeyU',grenade:'KeyT',reload:'KeyR',
 };
 
 const defaultBinds=Object.freeze({...binds});
@@ -134,7 +134,7 @@ window.addEventListener('keydown', (e) => {
   if(game&&(game.victory||!game.player.alive)&&bindMatches('inventory',e.code))return;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
   if (!game || matchPreparing) return;
-  if(game.victory||!game.player.alive){if(e.code==='KeyR'&&!e.repeat&&!friendBattle)startMatch();return;}
+  if(game.victory||!game.player.alive){if(e.code==='KeyP'&&!e.repeat&&!friendBattle){e.preventDefault();startMatch();}return;}
   if(game.player.phase==='glider'&&e.code==='KeyF'&&!bigMapOpen&&!invOpen){e.preventDefault();if(!e.repeat)input.cutGliderQueued=true;return;}
   if(bindMatches('heal',e.code)||bindMatches('shield',e.code)){e.preventDefault();if(!e.repeat&&!bigMapOpen)useQuickHeal(bindMatches('heal',e.code)?'hp':'shield');return;}
   if(bindMatches('map',e.code)){e.preventDefault();if(!e.repeat)toggleBigMap();return;}
@@ -158,7 +158,7 @@ window.addEventListener('keydown', (e) => {
   if (bindMatches('pickup',e.code) && !e.repeat) input.pickupQueued = true;
   if (bindMatches('slot1',e.code)) input.slotQueued = 0;
   if (bindMatches('slot2',e.code)) input.slotQueued = 1;
-  if (e.code === 'KeyR' && !e.repeat && !invOpen && !friendBattle) startMatch(game.training?{mapId:'classic',training:true}:{});
+  if (e.code === 'KeyP' && !e.repeat && !invOpen && !friendBattle){e.preventDefault();startMatch(game.training?{mapId:'classic',training:true}:{mapId:game.mapId});}
 });
 window.addEventListener('keyup', (e) => {
   input.keys[e.code] = false;
@@ -180,6 +180,7 @@ canvas.addEventListener('mousedown', (e) => {
   if (e.button === 0) input.mouseDown = true;
   else {
     const code = 'Mouse' + e.button;
+    if(BattleEvents.keys({code,repeat:false})){e.preventDefault();return;}
     input.keys[code] = true;
     handleBindPress(code);
   }
@@ -1204,7 +1205,7 @@ function keyName(code) {
   const map = {
     Space: 'Espaço', ShiftLeft: 'Shift', ShiftRight: 'Shift Dir.',
     ControlLeft: 'Ctrl', AltLeft: 'Alt', Tab: 'Tab',
-    Mouse1: 'Roda do mouse', Mouse2: 'Botão direito',
+    Mouse1: 'Clique da roda do mouse', Mouse2: 'Botão direito',
     Mouse3: 'Mouse 4 (lateral)', Mouse4: 'Mouse 5 (lateral)',
   };
   if (map[code]) return map[code];

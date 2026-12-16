@@ -481,6 +481,7 @@ try {
   const out=[];
   for(const id of Object.keys(BATTLE_CHARACTERS)){
    const c=buildImportedCharacter(id)||buildCharacter({shirt:0x3fa7ff,pants:0x2b3a52});
+   if(id.startsWith('soldier-')){if(!c.bakedArmor||c.bones.length!==24||c.nativeClips.length!==2||!c.packMount||!c.mats.some(m=>m.map))throw Error('original soldier not loaded '+id);}
    for(const [state,opt] of [['walk',{moving:true}],['run',{moving:true,running:true}],['crouch',{crouch:true}],['crouch-walk',{crouch:true,moving:true}],['jump',{grounded:false,vy:5}],['fall',{grounded:false,vy:-5}],['aim',{weapon:true}]]){
     for(let i=0;i<24;i++)c.animate({...opt,phase:'playing',dt:1/60});
     if(c.animationState!==state)throw Error(id+' '+state+' '+c.animationState);
@@ -490,7 +491,7 @@ try {
   }
   return out;
  });
- assert.equal(animations.length,9);assert.deepEqual(animations.sort(),['classic','desert','forest','night','operator','operator-night','operator-sand','swat','swat-bl'].sort());console.log('PASS: sete estados nos nove personagens',animations);
+ assert.equal(animations.length,11);assert.deepEqual(animations.sort(),['soldier-male','soldier-female','classic','desert','forest','night','operator','operator-night','operator-sand','swat','swat-bl'].sort());console.log('PASS: sete estados nos onze personagens',animations);
  const report=await page.evaluate(()=>{
   const p=game.player;p.matchStats=BattleResults.fresh();p.alive=true;
   const e=game.bots[0];e.alive=true;e.hp=50;e.shield=10;BattleResults.shot(p,3);

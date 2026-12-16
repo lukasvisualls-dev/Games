@@ -7,6 +7,8 @@ const BATTLE_MAPS={
  serra:{name:'Vale dos cenários',size:4000,description:'4 × 4 km · floresta, deserto, cidade, ponte, ruínas e os cenários enviados.',theme:'serra',color:'#c6a068'}
 };
 const BATTLE_CHARACTERS={
+ 'soldier-male':{name:'Soldado realista · masculino',tint:0xffffff,description:'Grab3D · uniforme original, caminhada e corrida originais · capacete e colete fixos no modelo'},
+ 'soldier-female':{name:'Soldado realista · feminino',tint:0xffffff,description:'Grab3D · uniforme original, caminhada e corrida originais · capacete e colete fixos no modelo'},
  operator:{name:'Operador FORTZONE',tint:0xffffff,description:'Novo corpo original com esqueleto articulado e uniforme oliva'},
  'operator-night':{name:'Operador FORTZONE · noturno',tint:0xffffff,description:'Mesmo esqueleto e uniforme preto azulado'},
  'operator-sand':{name:'Operador FORTZONE · deserto',tint:0xffffff,description:'Mesmo esqueleto e uniforme areia'},

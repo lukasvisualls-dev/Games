@@ -341,12 +341,12 @@ class Player {
     return true;
   }
   refreshArmor(){
-    const fitted=!!this.char.helmetMount;const key=JSON.stringify([this.characterId,...['helmet','vest'].map(k=>this.armor[k]?.durability>0?this.armor[k].level:0),fitted?this.backpackLevel:0]);
+    const fitted=!!this.char.helmetMount,hasPack=!!this.char.packMount;const key=JSON.stringify([this.characterId,...['helmet','vest'].map(k=>this.armor[k]?.durability>0?this.armor[k].level:0),hasPack?this.backpackLevel:0]);
     if(key===this.armorKey&&this.armorVisual?.parent===this.mesh)return;
     if(this.armorVisual){for(const o of this.armorParts||[]){o.removeFromParent();o.traverse(m=>{m.geometry?.dispose();m.material?.dispose();});}this.armorVisual.removeFromParent();this.armorVisual.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});}this.armorParts=[];
     this.armorVisual=new THREE.Group();this.armorKey=key;
-    for(const k of ['helmet','vest']){const a=this.armor[k];if(!a||a.durability<=0)continue;const mesh=buildArmorMesh(a);if(fitted){const mount=k==='helmet'?this.char.helmetMount:this.char.vestMount;mesh.scale.setScalar(k==='helmet'?.64:1.03);mount.add(mesh);this.armorParts.push(mesh);}else{mesh.position.y=k==='helmet'?1.78:1.25;this.armorVisual.add(mesh);}}
-    if(fitted&&this.backpackLevel){const mesh=buildBackpackMesh(this.backpackLevel);mesh.scale.setScalar(.9);this.char.packMount.add(mesh);this.armorParts.push(mesh);}this.mesh.add(this.armorVisual);
+    for(const k of ['helmet','vest']){if(this.char.bakedArmor)continue;const a=this.armor[k];if(!a||a.durability<=0)continue;const mesh=buildArmorMesh(a);if(fitted){const mount=k==='helmet'?this.char.helmetMount:this.char.vestMount;mesh.scale.setScalar(k==='helmet'?.64:1.03);mount.add(mesh);this.armorParts.push(mesh);}else{mesh.position.y=k==='helmet'?1.78:1.25;this.armorVisual.add(mesh);}}
+    if(hasPack&&this.backpackLevel){const mesh=buildBackpackMesh(this.backpackLevel);mesh.scale.setScalar(.9);this.char.packMount.add(mesh);this.armorParts.push(mesh);}this.mesh.add(this.armorVisual);
   }
   armorDamage(damage,head){
     const k=head?'helmet':'vest',a=this.armor[k];if(!a||a.durability<=0)return damage;

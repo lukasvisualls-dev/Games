@@ -39,7 +39,7 @@ jobs:
                   assert target.is_relative_to(root) and not stat.S_ISLNK(i.external_attr>>16)
               assert sum(i.file_size for i in z.infolist())<2_000_000_000
               z.extractall(root)
-          names=["battle-results.js","game.js","friend-multiplayer.js","battle-events.js","index.html","style.css","player.js","menu.js","battle-lobby.js","battle-vehicles.js"]
+          names=["battle-results.js","game.js","friend-multiplayer.js","battle-events.js","index.html","style.css","player.js","menu.js","battle-lobby.js","battle-vehicles.js","battle-assets.js","arena-content.js","weapons.js"]
           for name in names:
               shutil.copyfile(pathlib.Path('games/battle-royale')/name,root/name)
           assert hashlib.sha256((root/'fortzone-cover.webp').read_bytes()).hexdigest()=='b131fba42ae38b9816ca4e10f4378f5f79811bfda38b6b3e485f87ca7b53d2ce'
@@ -61,6 +61,23 @@ jobs:
           old=json.loads(pathlib.Path('catalog-out/catalog-v3.json').read_text())['games']['battle-royale']
           assert old['version']=='1.5.23' and old['sha256']=='e849a99262bf9e1e0fa50d05362f6df1802f8990fbde864f20d4f61bb53cdd44'
           PY
+      - name: Incorporar GLBs originais verificados
+        run: |
+          python3 scripts/audit-fortzone-realism.py
+          python3 - <<'PY'
+          import pathlib,json,hashlib,shutil
+          root=pathlib.Path('battle-package/assets')
+          (root/'realism').mkdir(exist_ok=True)
+          manifest=json.loads(pathlib.Path('games/battle-royale/realism-assets-candidate.json').read_text())
+          credits=json.loads((root/'credits.json').read_text())
+          for a in manifest['assets']:
+              src=pathlib.Path('realism-audit')/a['file']
+              assert hashlib.sha256(src.read_bytes()).hexdigest()==a['sha256'],a['id']
+              dest=root/'realism'/a['file']
+              shutil.copyfile(src,dest)
+              credits.append({'title':a['id'],'author':'Grab3D','license':'CC0-1.0','source':a['source'],'file':'realism/'+a['file'],'bytes':dest.stat().st_size,'sha256':a['sha256']})
+          (root/'credits.json').write_text(json.dumps(credits,ensure_ascii=False,indent=2))
+          PY
       - name: Testar regressões e multiplayer rival em dois clientes
         run: |
           set -euo pipefail
@@ -81,3 +98,5 @@ jobs:
 # Validate fuel bounds, station placement, dashboard and authoritative vehicle snapshot.
 
 # Keep approved home lobby intact; release notes live in the profile panel.
+
+# Realism candidates: original assets with pinned digests, native locomotion and wardrobe rotation. No publication.

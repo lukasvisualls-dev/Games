@@ -4,7 +4,7 @@ on:
     branches: [fortzone-1.5.28]
     paths: ['.github/workflows/fortzone-1.5.28.yml']
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: battle-1528-validation
   cancel-in-progress: true
@@ -68,7 +68,7 @@ jobs:
           import pathlib,struct,json
           report={}
           for name in ['soldier-rigged.glb','female-soldier-rigged.glb']:
-              data=(pathlib.Path('battle-package/assets')/name).read_bytes()
+              data=(pathlib.Path('battle-package/assets/realism')/name).read_bytes()
               magic,version,length,chunk,kind=struct.unpack_from('<4sIIII',data)
               assert magic==b'glTF' and version==2 and length==len(data) and kind==0x4e4f534a
               doc=json.loads(data[20:20+chunk])
@@ -80,6 +80,15 @@ jobs:
         with:
           name: armor-mesh-audit
           path: armor-mesh-audit.json
+      - name: Registrar relatório de malhas na branch de validação
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          path=armor-mesh-audit.json
+          args=()
+          if sha=$(gh api "repos/$GITHUB_REPOSITORY/contents/$path?ref=$GITHUB_REF_NAME" --jq .sha 2>/dev/null); then args=(-f "sha=$sha"); fi
+          gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/$path" -f "branch=$GITHUB_REF_NAME" -f "message=Audit soldier mesh and material structure [skip ci]" -f "content=$(base64 -w0 "$path")" "${args[@]}" --jq .commit.sha
       - name: Testar regressões e multiplayer rival em dois clientes
         run: |
           set -euo pipefail

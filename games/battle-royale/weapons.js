@@ -18,6 +18,39 @@ const WEAPON_TYPES = [
   { id: 'lmg',      name: 'Metralhadora', icon: '🔥', damage: 14, fireRate: 0.11, speed: 100, spread: 0.055, len: 0.95 },
 ];
 
+// The licensed imported props use the existing fictional gameplay classes.
+const IMPORTED_WEAPON_IDS=Array.from({length:12},(_,i)=>String(28497+i));
+function weaponClass(w){return WEAPON_TYPES.find(t=>t.id===w?.typeId)?.baseId||w?.typeId;}
+function importedWeaponClass(name){
+ const n=name.toLowerCase();
+ if(/sniper|precision|marksman|dmr/.test(n))return 'sniper';
+ if(/shotgun|escopeta/.test(n))return 'escopeta';
+ if(/revolver/.test(n))return 'revolver';
+ if(/pistol|handgun/.test(n))return 'pistola';
+ if(/submachine|smg|pdw/.test(n))return 'smg';
+ if(/machine gun|machinegun|lmg/.test(n))return 'lmg';
+ return 'fuzil';
+}
+async function registerImportedWeapons(){
+ if(WEAPON_TYPES.some(w=>w.assetId))return;
+ const rows=IMPORTED_WEAPON_IDS.map(id=>BattleAssets.weaponPreviews.find(a=>a.id===id));
+ if(rows.some(a=>!a))throw Error('Catálogo incompleto das 12 armas importadas');
+ const loaded=await Promise.all(rows.map(async entry=>{
+  const asset=await BattleAssets.createWeaponPreview(entry.id);
+  const baseId=importedWeaponClass(entry.name),base=WEAPON_TYPES.find(w=>w.id===baseId);
+  const root=asset.group;root.updateMatrixWorld(true);
+  const b=new THREE.Box3().setFromObject(root),size=b.getSize(new THREE.Vector3());
+  if(!Number.isFinite(size.x+size.y+size.z)||Math.max(size.x,size.z)<.0001)throw Error('Modelo inválido '+entry.id);
+  const pivot=new THREE.Group(),oriented=new THREE.Group();oriented.add(root);
+  if(size.x>size.z)oriented.rotation.y=Math.PI/2;
+  oriented.updateMatrixWorld(true);
+  const box=new THREE.Box3().setFromObject(oriented),center=box.getCenter(new THREE.Vector3()),span=box.getSize(new THREE.Vector3());
+  pivot.add(oriented);oriented.position.copy(center).multiplyScalar(-1);pivot.scale.setScalar(base.len/Math.max(.001,span.z));pivot.position.z=base.len*.42;
+  pivot.traverse(o=>{if(o.isMesh){o.userData.sharedBattleGeometry=true;o.userData.sharedBattleMaterial=true;}});
+  return {type:{...base,id:'imported-'+entry.id,baseId,assetId:entry.id,name:entry.name},model:pivot};
+ }));
+ for(const {type,model}of loaded){BattleAssets.playableWeapons.set(type.assetId,model);WEAPON_TYPES.push(type);}
+}
 // curas (verde) e escudos (azul): escudo tem barra própria de 0 a 100
 const HEAL_TYPES = [
   { id: 'bandagem', name: 'Bandagem',      icon: '🩹', heal: 15,  cap: 75,  castTime: 2.5, uses: 3, stat: 'hp',     color: '#6cd06c', colorHex: 0x6cd06c },
@@ -45,13 +78,13 @@ function rollRarity(luck = 0) {
 }
 
 const BATTLE_MAGAZINES=Object.freeze({pistola:12,revolver:6,smg:25,fuzil:30,sniper:5,escopeta:6,lmg:50});
-function magazineSize(w){const n=BATTLE_MAGAZINES[w.typeId]||12;return w.attachments&2?Math.ceil(n*1.5):n;}
+function magazineSize(w){const n=BATTLE_MAGAZINES[weaponClass(w)]||12;return w.attachments&2?Math.ceil(n*1.5):n;}
 function makeAttachment(id){if(!['optic','magazine','grip'].includes(id))throw Error('invalid attachment');return {kind:'attachment',id,name:{optic:'Mira de precisão',magazine:'Carregador ampliado',grip:'Empunhadura estável'}[id],icon:'⚙',color:'#69cbe0',colorHex:0x69cbe0,usesLeft:1};}
 function attachmentBit(id){return {optic:1,magazine:2,grip:4}[id]||0;}
 function makeWeapon(typeId, rarity) {
   const t = WEAPON_TYPES.find((w) => w.id === typeId);
   return {
-    kind: 'weapon',attachments:0,ammo:BATTLE_MAGAZINES[t.id],reload:0,
+    kind: 'weapon',attachments:0,ammo:BATTLE_MAGAZINES[t.baseId||t.id],reload:0,
     typeId: t.id,
     name: t.name,
     icon: t.icon,
@@ -130,7 +163,10 @@ function randomLootItem(luck = 0) {
 }
 
 // ---------- modelos 3D dos itens (cada arma tem silhueta própria) ----------
-function buildGunMesh(weapon,skin='original') {
+function buildGunMesh(weapon,skin='original',detailed=true) {
+  const definition=WEAPON_TYPES.find(w=>w.id===weapon.typeId),template=definition?.assetId&&BattleAssets.playableWeapons.get(definition.assetId);
+  if(detailed&&template){const model=template.clone(true);model.userData.importedWeapon=definition.assetId;return model;}
+  const type=weaponClass(weapon);
   const g = new THREE.Group(),palette=BATTLE_COSMETIC_PALETTES[battleCosmeticId(skin)];
   const metal = new THREE.MeshLambertMaterial({ color: palette.body });
   const metal2 = new THREE.MeshLambertMaterial({ color: palette.detail });
@@ -155,7 +191,7 @@ function buildGunMesh(weapon,skin='original') {
   };
 
   const L = weapon.len;
-  switch (weapon.typeId) {
+  switch (type) {
     case 'pistola':
       box(0.09, 0.11, L, metal, 0, 0, L / 2);
       box(0.07, 0.05, L * 0.9, metal2, 0, 0.07, L / 2); // ferrolho
@@ -200,7 +236,7 @@ function buildGunMesh(weapon,skin='original') {
     default:
       box(0.09, 0.12, L, metal, 0, 0, L / 2);
   }
-  if (weapon.typeId !== 'pistola' && weapon.typeId !== 'revolver') {
+  if (type !== 'pistola' && type !== 'revolver') {
     box(0.06, 0.14, 0.08, metal, 0, -0.12, 0.06); // gatilho/cabo comum
   }
   if(weapon.attachments&1)box(.085,.075,.15,metal2,0,.15,L*.4);

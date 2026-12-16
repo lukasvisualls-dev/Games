@@ -1079,29 +1079,41 @@ function updateHUD() {
     el.airPrompt.classList.add('hidden');
   }
 
-  // hotbar de 5 slots
-  const key = `${JSON.stringify(binds)}|${p.activeSlot}|${p.slots.map((w) => (w ? w.name + (w.usesLeft || '') + (w.rarity ? w.rarity.idx : '') : '-')).join(',')}`;
-  if (key !== _lastHotbarKey) {
+  // Two weapon cards: rebuild only on equipment/binding changes, not on shots.
+  const key=JSON.stringify([binds,p.activeSlot,p.slots.map(w=>w?[w.kind,w.name,w.rarity?.idx,w.usesLeft,w.attachments]:null)]);
+  if(key!==_lastHotbarKey){
     for(const [id,stat]of [['hudMedCount','hp'],['hudShieldCount','shield']])document.getElementById(id).textContent=p.slots.filter(w=>w?.kind==='heal'&&w.stat===stat).reduce((n,w)=>n+(w.usesLeft||0),0);
     for(const [id,selector,act] of [['hudBag','small','inventory'],['hudMed','kbd','heal'],['hudShield','kbd','shield']]){const btn=document.getElementById(id);btn.querySelector(selector).textContent=keyName(binds[act]);btn.title=({inventory:'Abrir mochila',heal:'Usar cura',shield:'Usar escudo'})[act]+' ('+keyName(binds[act])+')';}
-    _lastHotbarKey = key;
+    _lastHotbarKey=key;
     requestAnimationFrame(positionPickupPrompt);
-    for (let i = 0; i < 2; i++) {
-      const w = p.slots[i];
-      const slot = el.slots[i];
-      slot.classList.toggle('active', i === p.activeSlot);
-      if (w) {
-        slot.innerHTML = `<span class="slotNumber">${keyName(binds[i===0?"slot1":"slot2"])}</span><span class="slotIcon">${itemArt(w)}</span><span class="slotName">${w.name}</span><span class="rar" style="color:${w.color}">${
-          w.kind === 'weapon' ? w.rarity.name : '×' + w.usesLeft
-        }</span>`;
-        slot.style.borderColor = w.color;
-      } else {
-        slot.innerHTML = `${i + 1}. ${i === p.activeSlot ? '⛏️' : '—'}<span class="rar">${
-          i === p.activeSlot ? 'Picareta' : 'vazio'
-        }</span>`;
-        slot.style.borderColor = '#666';
+    for(let i=0;i<2;i++){
+      const w=p.slots[i],slot=el.slots[i],equipped=i===p.activeSlot;
+      slot.classList.toggle('active',equipped);
+      slot.classList.toggle('weaponCard',w?.kind==='weapon');
+      slot.style.borderColor='';
+      slot.replaceChildren();
+      const identity=document.createElement('div');identity.className='slotIdentity';
+      const number=document.createElement('span');number.className='slotNumber';number.textContent=keyName(binds[i===0?'slot1':'slot2']);
+      const icon=document.createElement('span');icon.className='slotIcon';icon.innerHTML=w?itemArt(w):equipped?'⛏️':'—';
+      const label=document.createElement('div');label.className='slotLabels';
+      const name=document.createElement('span');name.className='slotName';name.textContent=w?.name||(equipped?'Picareta':'Espaço vazio');
+      const rarity=document.createElement('span');rarity.className='rar';rarity.textContent=w?.rarity?.name||'';if(w?.color){rarity.style.color=w.color;rarity.style.backgroundColor=w.color+'24';}
+      label.append(name,rarity);identity.append(number,icon,label);slot.append(identity);
+      if(w?.kind==='weapon'){
+        const ammo=document.createElement('div');ammo.className='slotAmmo';
+        ammo.innerHTML='<div class="slotAmmoCount"><svg viewBox="0 0 16 20" aria-hidden="true"><path d="M5 8V4L8 1L11 4V8L13 9V17H3V9Z" fill="currentColor"/><path d="M3 19H13" stroke="currentColor" stroke-width="2"/></svg><strong data-ammo-count></strong></div><div class="slotReload"><kbd></kbd><span data-reload-label>recarregar</span></div><span class="slotReloadProgress" aria-hidden="true"></span>';
+        ammo.querySelector('kbd').textContent=keyName(binds.reload);slot.append(ammo);
       }
     }
+  }
+  for(let i=0;i<2;i++){
+    const w=p.slots[i],slot=el.slots[i],ammo=slot.querySelector('.slotAmmo');if(w?.kind!=='weapon'||!ammo)continue;
+    const capacity=magazineSize(w),count=Number.isFinite(w.ammo)?w.ammo:capacity,reloading=w.reload>0;
+    const countLabel=count+'/'+capacity,countNode=ammo.querySelector('[data-ammo-count]'),status=ammo.querySelector('[data-reload-label]');
+    if(countNode.textContent!==countLabel)countNode.textContent=countLabel;
+    const message=reloading?'recarregando…':'recarregar';if(status.textContent!==message)status.textContent=message;
+    ammo.classList.toggle('isReloading',reloading);ammo.classList.toggle('lowAmmo',count<=Math.ceil(capacity*.2));
+    ammo.style.setProperty('--reload-progress',reloading?Math.round(clamp(1-w.reload/1.3,0,1)*100)+'%':'0%');
   }
 
   const vehiclePrompt=p.phase==='playing'&&p.alive?BattleVehicles.prompt(p):null;

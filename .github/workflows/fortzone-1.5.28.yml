@@ -1,4 +1,4 @@
-name: FORTZONE 1.5.28 - validação das 19 armas e regressões
+name: FORTZONE 1.5.28 - equipamentos independentes e regressões
 on:
   push:
     branches: [fortzone-1.5.28]
@@ -6,7 +6,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: battle-1528-components-validation
+  group: battle-1528-modular-validation
   cancel-in-progress: false
 jobs:
   build:
@@ -109,6 +109,7 @@ jobs:
           for file in battle-package/*.js; do node --check "$file"; done
           npm install --no-save --no-audit --no-fund playwright
           npx playwright install --with-deps chromium
+          node scripts/test-fortzone-modular-armor.mjs battle-package
           node scripts/test-battle-vegetation.mjs battle-package
       - name: Guardar capturas da validação
         if: always()
@@ -132,7 +133,7 @@ jobs:
           with zipfile.ZipFile(zpath) as z: assert z.testzip() is None
           with zpath.open('rb') as f: digest=hashlib.file_digest(f,'sha256').hexdigest()
           (out/'SHA256.txt').write_text(digest+'  battle-royale.zip\n')
-          (out/'status.json').write_text(json.dumps({'version':'1.5.28','status':'test-candidate-not-official','knownIssue':'original soldier armor integrated in the body mesh','sha256':digest,'bytes':zpath.stat().st_size},indent=2))
+          (out/'status.json').write_text(json.dumps({'version':'1.5.28','status':'test-candidate-not-official','visualApproval':'modular uniform reconstructed on original skeleton; visual approval required','sha256':digest,'bytes':zpath.stat().st_size},indent=2))
           PY
       - uses: actions/upload-artifact@v4
         with:

@@ -10,7 +10,8 @@
  sens.addEventListener('input',()=>{sensitivityOutput.textContent=sens.value+'%';write('br3d_sensitivity',sens.value);});
  function refreshPlay(){play.disabled=busy||!loaded||mode==='duo';}
  function setTab(next){
-  tab=next;document.querySelectorAll('[data-lobby-panel]').forEach(p=>p.hidden=p.dataset.lobbyPanel!==next);
+  tab=next;menu.dataset.lobbyTab=next;menu.scrollTop=0;menu.scrollLeft=0;document.querySelectorAll('[data-lobby-panel]').forEach(p=>p.hidden=p.dataset.lobbyPanel!==next);
+  menu.querySelector('.lobbyNav [data-lobby-tab="home"]').hidden=next==='home';
   const slot=next==='home'?document.getElementById('lobbyStatusSlot'):document.querySelector('[data-lobby-panel="'+next+'"]');if(slot&&status.parentElement!==slot)slot.prepend(status);
   document.querySelectorAll('.lobbyNav [data-lobby-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.lobbyTab===next)));
   document.getElementById(next==='characters'?'lobbyPreviewCharacters':'lobbyPreviewHome').append(document.getElementById('characterPreview'));

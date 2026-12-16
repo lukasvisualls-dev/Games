@@ -8,8 +8,6 @@ BattleAssets.ready=(async()=>{
   catch(e){console.warn('Modelo realista indisponível:',id,e);}
  }
  try{const r=await fetch('assets/weapon-previews/catalog.json');if(r.ok){const rows=await r.json();if(Array.isArray(rows))BattleAssets.weaponPreviews=rows.filter(a=>/^28[0-9]{3}$/.test(a.id)&&a.file===a.id+'.glb'&&a.previewOnly===true&&a.license==='CC0-1.0');}}catch(e){console.warn('Prévia alternativa indisponível',e);}
- // Reuse the original licensed grass patch in all maps.
- try{const gltf=await loader.loadAsync('assets/grass-pack.glb'),root=flattenBattleScenery(gltf.scene),box=new THREE.Box3().setFromObject(root),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3()),scale=3/Math.max(size.x,size.z);root.scale.setScalar(scale);root.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);root.updateMatrixWorld(true);BattleAssets.grassTemplate=root;}catch(e){console.warn('Vegetação original indisponível',e);}
  // Scenery is deliberately loaded on demand when its map is selected.
 })();
 BattleAssets.createWeaponPreview=async id=>{

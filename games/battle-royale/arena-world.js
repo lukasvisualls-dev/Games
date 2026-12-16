@@ -56,13 +56,13 @@ function buildArenaWorld(scene){
   }
  }
  for(const {a,b}of MAP_ROADS){roadStrip(a,b);roads.push({a:{x:a.x,z:a.z},b:{x:b.x,z:b.z}});}
- function house(x,z,variant){
-  const w=10+(variant%5)*.95,d=11+(Math.floor(variant/5)%5)*.9,h=4.0+(variant%3)*.4,y=battleFoundationTop(x,z,w,d,arenaGroundBase),color=[0xc8b5a0,0xb38b74,0x9caeac,0xe0cda5,0x9ba6b4][variant%5],parts=[],walls=[];
+ function house(x,z,variant,office=null){
+  const w=office?Math.max(8,office.width-.8):10+(variant%5)*.95,d=office?Math.max(8,office.depth-.8):11+(Math.floor(variant/5)%5)*.9,h=office?4.8:4.0+(variant%3)*.4,y=battleFoundationTop(x,z,w,d,arenaGroundBase),color=office?0x315b52:[0xc8b5a0,0xb38b74,0x9caeac,0xe0cda5,0x9ba6b4][variant%5],parts=[],walls=[];
   const bottom=battleFoundationBottom(x,z,w,d,y,arenaMeshHeight);
   if(y-bottom>.12)parts.push(box(0x82776a,x,(y+bottom)/2,z,w,y-bottom,d));
   const wall=(cx,cz,ww,dd)=>{parts.push(box(color,cx,y+h/2,cz,ww,h,dd));walls.push(collider(cx,cz,ww,dd,y,y+h));};
   wall(x-w/2,z,.32,d);wall(x+w/2,z,.32,d);wall(x,z-d/2,w,.32);
-  const gap=2.8,segment=(w-gap)/2;wall(x-gap/2-segment/2,z+d/2,segment,.32);wall(x+gap/2+segment/2,z+d/2,segment,.32);
+  const gap=office?4:2.8,segment=(w-gap)/2;wall(x-gap/2-segment/2,z+d/2,segment,.32);wall(x+gap/2+segment/2,z+d/2,segment,.32);
   parts.push(box(color,x,y+h-.55,z+d/2,gap,1.1,.32));
   walls.push(collider(x,z+d/2,gap,.32,y+h-1.1,y+h));
   // A solid, unobstructed interior floor, with low furniture at the edges.
@@ -77,10 +77,10 @@ function buildArenaWorld(scene){
   for(const side of [-1,1])parts.push(box(0x45626a,x+side*(w/2+.18),y+1.7,z, .06,1.25,1.6));
   if(variant%2)parts.push(box(0x765d43,x+w*.3,y+h+.9,z-d*.2,.9,1.5,.9));
   const approach=battleDoorApproach(scene,x,z+d/2,y+.03,arenaGroundBase,colliders,walls);
-  houses.push({x,z,y,width:w,depth:d,height:h,variant,door:{x,z:z+d/2}});
+  houses.push({x,z,y,width:w,depth:d,height:h,variant,source:office?.id,door:{x,z:z+d/2}});
   harvestables.push({kind:'building',aabb:{minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,top:y+h},meshes:[],hp:600,material:'stone',yield:10,cx:x,cz:z,cy:y+h/2,onDestroy(){removePieces(parts);if(approach){scene.remove(approach);approach.geometry.dispose();approach.material.dispose();}for(const a of walls){const at=colliders.indexOf(a);if(at>=0)colliders.splice(at,1);}}});
   // The doorway is open, the interior is traversable and contains actual loot.
-  chestSpots.push({x,z:z-1.5});lootSpots.push({x:x+1.5,z:z+1.5});
+  chestSpots.push({x,z:z-1.5});lootSpots.push({x:x+1.5,z:z+1.5});if(office){chestSpots.push({x:x-w*.22,z:z-d*.22});lootSpots.push({x:x+w*.22,z:z-d*.22});}
  }
  function sign(text,x,z){const cv=document.createElement('canvas');cv.width=512;cv.height=96;const ctx=cv.getContext('2d');ctx.fillStyle='#081b25dd';ctx.fillRect(0,0,512,96);ctx.fillStyle='#d5e9db';ctx.font='bold 34px sans-serif';ctx.textAlign='center';ctx.fillText(text,256,60);const t=new THREE.CanvasTexture(cv),s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true}));s.position.set(x,terrainHeight(x,z)+12,z);s.scale.set(20,3.75,1);scene.add(s);}
  for(const [index,c]of CITIES.entries()){
@@ -149,10 +149,10 @@ function buildArenaWorld(scene){
   const mesh=new THREE.InstancedMesh(geometry,lambert({color:b.color,side:b.shape==='grass'?THREE.DoubleSide:THREE.FrontSide}),b.items.length);b.items.forEach((m,i)=>mesh.setMatrixAt(i,m));mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere?.();mesh.frustumCulled=false;b.mesh=mesh;scene.add(mesh);
  }
  if(activeMapId==='serra'){
-  for(const scan of BattleAssets.scans){const copy=scan.root.clone(true);copy.userData.sceneryCenter={x:scan.x,z:scan.z};copy.traverse(o=>{if(o.isMesh){o.userData.sharedBattleGeometry=true;o.userData.sharedBattleMaterial=true;}});scene.add(copy);sign(scan.id,scan.x,scan.z);lootSpots.push({x:scan.x+scan.width/2+4,z:scan.z});}
+  for(const scan of BattleAssets.scans){if(scan.rebuiltOffice){house(scan.x,scan.z,0,scan);sign('office',scan.x,scan.z);continue;}const copy=scan.root.clone(true);copy.userData.sceneryCenter={x:scan.x,z:scan.z};copy.traverse(o=>{if(o.isMesh){o.userData.sharedBattleGeometry=true;o.userData.sharedBattleMaterial=true;}});scene.add(copy);sign(scan.id,scan.x,scan.z);lootSpots.push({x:scan.x+scan.width/2+4,z:scan.z});}
   // All imported urban zones: choose deterministic, level, unobstructed
   // positions for street/interior loot and rooftop supplies, with a fixed cap.
-  for(const city of BattleAssets.scans.filter(s=>s.urban)){
+  for(const city of BattleAssets.scans.filter(s=>s.urban&&!s.rebuiltOffice)){
    const n=city.resolution,spots=[],stride=Math.max(1,Math.floor(4*n/Math.max(city.width,city.depth)));
    const atFloor=(i,y)=>city.floors[i]?.some(v=>Math.abs(city.base+v-y)<=.30);
    for(let iz=2;iz<n-2;iz+=stride)for(let ix=2;ix<n-2;ix+=stride){

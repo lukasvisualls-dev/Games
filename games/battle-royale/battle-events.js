@@ -63,6 +63,18 @@ const BattleEvents=(()=>{
   return z.targetRadius>=4?{x:z.targetX,z:z.targetZ,r:z.targetRadius}:{x,z:zz,r};
  }
  function fits(c,z,seconds){const f=landingCircle(z,seconds);return !!(c.site&&f&&z.contains(c.x,c.z)&&Math.hypot(c.x-f.x,c.z-f.z)<=f.r*.8);}
+ function supplyGround(x,z){
+  const r=4;
+  if(activeMapId==='serra'&&BattleAssets.scans.some(s=>!s.decorative&&!s.terrainScan&&Math.abs(x-s.x)<=s.width/2+r&&Math.abs(z-s.z)<=s.depth/2+r))return null;
+  const base=(px,pz)=>activeMapId==='serra'?arenaGroundBase(px,pz):terrainHeight(px,pz);
+  const y=base(x,z);if(!Number.isFinite(y)||y<.5)return null;
+  const overlap=a=>x>=a.minX-r&&x<=a.maxX+r&&z>=a.minZ-r&&z<=a.maxZ+r;
+  if(nearbyColliders(game.worldColliders,x,z,r).some(a=>overlap(a)&&a.top>y+.25)||game.build.structures.some(a=>overlap(a.aabb)))return null;
+  for(const [dx,dz]of [[0,0],[r,0],[-r,0],[0,r],[0,-r],[r,r],[-r,r],[r,-r],[-r,-r]]){
+   const px=x+dx,pz=z+dz,g=base(px,pz);if(!Number.isFinite(g)||g<.5||Math.abs(g-y)>1.2||Math.abs(groundAt(px,pz,g+2)-g)>.25||BattleAssets.blockedAt(px,pz,g,.65,2.2))return null;
+  }
+  return y;
+ }
  function chooseSite(c,seconds){
   const z=game.zone,f=landingCircle(z,seconds);if(!f)return null;
   const usable=f.r*.65;
@@ -70,8 +82,7 @@ const BattleEvents=(()=>{
    const angle=i*2.399963229728653+c.eventIndex*1.7,dist=usable*Math.sqrt(((i+37*c.eventIndex)%160)/160);
    const px=f.x+Math.cos(angle)*dist,pz=f.z+Math.sin(angle)*dist;
    if(!validPoint(px,pz)||Math.abs(px)>HALF_WORLD-5||Math.abs(pz)>HALF_WORLD-5||!z.contains(px,pz))continue;
-   const y=groundAt(px,pz,terrainHeight(px,pz)+3);
-   if(!Number.isFinite(y)||y<0||[1,4,10,20].some(d=>BattleAssets.solidAt(px,pz,y+d))||nearbyColliders(game.worldColliders,px,pz).some(a=>px>=a.minX-3&&px<=a.maxX+3&&pz>=a.minZ-3&&pz<=a.maxZ+3&&a.top>y+1))continue;
+   const y=supplyGround(px,pz);if(y===null)continue;
    return {x:px,z:pz,y};
   }return null;
  }
@@ -80,8 +91,8 @@ const BattleEvents=(()=>{
    if(c.opened||c.skipped||c.landed)continue;
    const left=Math.max(0,c.eventAt+12-e.time);
    if(!c.released){
-    if(!fits(c,game.zone,Math.min(13,left+1))){const site=chooseSite(c,Math.min(13,left+1));if(site)setSite(c,site);else c.site=null;}
-    if(e.time>=c.eventAt){if(!fits(c,game.zone,left+1)){c.skipped=true;continue;}c.released=true;}
+    if(!fits(c,game.zone,Math.min(13,left+1))||supplyGround(c.x,c.z)===null){const site=chooseSite(c,Math.min(13,left+1));if(site)setSite(c,site);else c.site=null;}
+    if(e.time>=c.eventAt){if(!fits(c,game.zone,left+1)||supplyGround(c.x,c.z)===null){c.skipped=true;continue;}c.released=true;}
    }
    if(c.released&&(!game.zone.contains(c.x,c.z)||game.zone.radius<=0)){c.skipped=true;continue;}
    if(c.released&&e.time>=c.eventAt+12)c.landed=true;
@@ -283,5 +294,5 @@ const BattleEvents=(()=>{
  ui('contractKey').addEventListener('click',ev=>{ev.stopPropagation();const p=game?.player;if(!p?.alive||game.training||invOpen||bigMapOpen||p.phase!=='playing'||game.matchEnded||game.victory)return;request({kind:'contract'});ui('contractKey').blur();hud();});
  ui('eventSpectate').onclick=spectatorNext;ui('eventSpectateNext').onclick=spectatorNext;ui('eventSpectateBack').onclick=()=>{if(state())state().spectator=false;};
  ui('eventTrainingExit').onclick=()=>{if(game?.training)window.quitToMenu();};
- return {init,advance,render,active,visible,chest,label,action,request,keys,wirePlayer,readPlayer,wire,receive,botEffect,obscured,markers,mapDraw,hud,spectatorCamera,rank,rankName,rankBadge,training,credit,supplySound};
+ return {init,advance,render,active,visible,chest,label,action,request,keys,wirePlayer,readPlayer,wire,receive,botEffect,obscured,markers,mapDraw,hud,spectatorCamera,rank,rankName,rankBadge,training,credit,supplySound,supplyGround};
 })();

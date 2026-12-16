@@ -39,6 +39,7 @@ BattleAssets.prepareScenery=async()=>{
   // low-relief field, then fit the original textured mesh to the same field.
   if(['via','pedra','forest-road','bridge'].includes(id))BattleAssets.fitTerrainPatch(scan,data,root);
   const scale=data.scale;root.scale.multiplyScalar(scale);root.position.set(data.x-data.center[0]*scale,scan.base-data.minY*scale,data.z-data.center[1]*scale);root.updateMatrixWorld(true);
+  scan.rebuiltOffice=id==='office';
   scans.push(scan);
  }BattleAssets.foliage=[];for(const [file,span,count]of [['tree.glb',8,160],['grass-pack.glb',3,90]]){const gltf=await new BattleGLTF.GLTFLoader().loadAsync('assets/'+file),root=flattenBattleScenery(gltf.scene),box=new THREE.Box3().setFromObject(root),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3()),scale=span/(file==='tree.glb'?size.y:Math.max(size.x,size.z));root.scale.setScalar(scale);root.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);root.updateMatrixWorld(true);BattleAssets.foliage.push({file,root,count});}return scans;}).then(scans=>{BattleAssets.scans=scans;return scans;}).catch(e=>{BattleAssets.sceneryReady=null;throw e;});
  return BattleAssets.sceneryReady;
@@ -106,6 +107,7 @@ BattleAssets.alignTerrainPatches=()=>{
  }
 };
 BattleAssets.heightAt=(s,x,z)=>{
+ if(s.rebuiltOffice)return null;
  const u=(x-s.x)/s.width+.5,v=(z-s.z)/s.depth+.5;if(u<0||u>1||v<0||v>1)return null;
  const value=s.heights[Math.min(s.resolution-1,Math.floor(v*s.resolution))*s.resolution+Math.min(s.resolution-1,Math.floor(u*s.resolution))];
  return value===null?null:value+s.base;
@@ -148,7 +150,7 @@ BattleAssets.edgeGroundAt=(s,x,z)=>{
  const t=Math.max(0,Math.min(1,(edge-pad)/45));return {floor:s.patchTarget(x,z),blend:1-t*t*(3-2*t)};
 };
 BattleAssets.approachAt=(s,x,z)=>{
- if(s.decorative||s.terrainScan||!['city','abandoned','alley','factory','complex','complex-73','office','store','classroom'].includes(s.id))return null;
+ if(s.rebuiltOffice||s.decorative||s.terrainScan||!['city','abandoned','alley','factory','complex','complex-73','office','store','classroom'].includes(s.id))return null;
  const n=s.resolution,w=s.width/n,d=s.depth/n;
  const dx=x-s.x,dz=z-s.z,ex=Math.abs(dx)-s.width/2,ez=Math.abs(dz)-s.depth/2;
  const outside=Math.hypot(Math.max(0,ex),Math.max(0,ez));
@@ -170,6 +172,7 @@ BattleAssets.approachAt=(s,x,z)=>{
  return {floor,blend};
 };
 BattleAssets.walkSurface=(s,x,z,curY)=>{
+ if(s.rebuiltOffice)return -Infinity;
  const at=BattleAssets.cell(s,x,z);if(at<0)return -Infinity;
  if(s.surfacePatch&&s.patchTarget)return arenaMeshHeight(x,z)+.07;
  let floor=-Infinity;for(const h of s.floors[at])if(h+s.base<=curY+.6)floor=Math.max(floor,h+s.base);
@@ -186,6 +189,7 @@ BattleAssets.walkSurface=(s,x,z,curY)=>{
 };
 BattleAssets.groundAt=(x,z,curY)=>{let y=arenaGroundBase(x,z);if(activeMapId!=='serra')return y;for(const s of BattleAssets.scans){if(s.decorative)continue;y=Math.max(y,BattleAssets.walkSurface(s,x,z,curY));}return y;};
 BattleAssets.visitCells=(s,x,z,r,visit)=>{
+ if(s.rebuiltOffice)return false;
  const n=s.resolution,w=s.width/n,d=s.depth/n,left=s.x-s.width/2,back=s.z-s.depth/2;
  if(x+r<left||x-r>left+s.width||z+r<back||z-r>back+s.depth)return false;
  const minX=Math.max(0,Math.floor((x-r-left)/w)),maxX=Math.min(n-1,Math.floor((x+r-left)/w)),minZ=Math.max(0,Math.floor((z-r-back)/d)),maxZ=Math.min(n-1,Math.floor((z+r-back)/d));

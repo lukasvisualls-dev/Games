@@ -36,14 +36,15 @@ try {
  await page.locator('#profileNick').fill('Teste');await page.locator('#profileAvatar').selectOption('★');await page.locator('#profileBackground').selectOption('tropical');await page.locator('#profileSave').click();
  assert(await page.evaluate(()=>JSON.parse(localStorage.getItem('br3d_stats')).profile.nick==='Teste'&&document.querySelector('#profileCardAvatar').textContent==='★'),'profile saved');
  assert(await page.evaluate(()=>{const s={matches:0,wins:0,rankPoints:0};const d=new Date(2026,11,16);BattleProfile.record(s,true,{kills:5,seconds:90,damage:100},1,150,d);s.matches++;s.wins++;s.rankPoints+=150;BattleProfile.record(s,false,{kills:1},5,50,d);s.matches++;s.rankPoints+=50;const p=BattleProfile.normalize(s,d);return p.xp===550&&p.daily.matches===2&&p.daily.kills===6&&BattleProfile.unlocked(s,p).some(a=>a[0]==='win')&&BattleProfile.claim(s,0,d)&&!BattleProfile.claim(s,0,d)&&BattleProfile.normalize(s,new Date(2026,11,17)).daily.matches===0;}),'XP, trophies, daily reset and no duplicate reward');
- assert(await page.evaluate(()=>{const op=buildBattleOperator();const names=new Set(op.bones.map(b=>b.name)),skin=Object.values(op.parts);op.animate({dt:.1,crouch:true,moving:true});const crouch=op.rig.L.calf.quaternion.x;op.animate({dt:.1,emote:'hands'});const ok=names.size>=50&&names.has('R_index_3')&&names.has('L_thumb_3')&&skin.every(m=>m.isSkinnedMesh&&m.skeleton===op.skeleton&&m.geometry.attributes.skinWeight)&&Math.abs(crouch)>.01&&op.helmetMount.parent===op.group&&op.packMount.parent===op.group;op.group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});op.skeleton.dispose();return ok;}),'operator shared skeleton, fingers, crouch and modular sockets');
- assert(await page.evaluate(()=>{const ids=['original','neon','sand','urban'];const w=makeWeapon('fuzil',RARITIES[0]),old=JSON.stringify(w),colors=ids.map(id=>{const m=buildGunMesh(w,id),c=m.children[0].material.color.getHex();disposeScene(m);return c;});const parachutes=ids.map(id=>{const g=makeGlider(0x3fa7ff,id),c=g.children[0].material[0].color.getHex();disposeScene(g);return c;});const op=buildBattleOperator('operator-night');op.animate({dt:.1,emote:'dance'});const ok=op.animationState==='dance'&&new Set(colors).size===4&&new Set(parachutes).size===4&&old===JSON.stringify(w);disposeScene(op.group);return ok;}),'four weapon and parachute skins without gameplay mutation, dance');
+ assert(await page.evaluate(()=>{const ids=['original','neon','sand','urban'];const w=makeWeapon('fuzil',RARITIES[0]),old=JSON.stringify(w),colors=ids.map(id=>{const m=buildGunMesh(w,id),c=m.children[0].material.color.getHex();disposeScene(m);return c;});const parachutes=ids.map(id=>{const g=makeGlider(0x3fa7ff,id),c=g.children[0].material[0].color.getHex();disposeScene(g);return c;});const op=buildImportedCharacter('soldier-male');op.animate({dt:.1,emote:'dance'});const ok=op.animationState==='dance'&&new Set(colors).size===4&&new Set(parachutes).size===4&&old===JSON.stringify(w);disposeScene(op.group);return ok;}),'four weapon and parachute skins without gameplay mutation, dance');
  assert(await page.evaluate(()=>{const g=makeGlider(0x3fa7ff,'neon'),c=g.getObjectByName('ram-air-fabric'),seams=g.getObjectByName('fabric-seams'),lines=g.getObjectByName('suspension-lines');g.userData.deploy=0;animateGlider(g,0);const folded=g.scale.x<.2;animateGlider(g,.65);const ok=g.userData.cells===12&&c.geometry.groups.length===4&&seams.geometry.attributes.position.count>100&&lines.geometry.attributes.position.count>=40&&folded&&g.scale.x===1&&g.scale.z===1;disposeScene(g);return ok;}),'12 fabric cells, seams, suspension and animated deployment');
  await page.locator('#profileBackground').selectOption('auto');await page.locator('#profileSave').click();await page.locator('[data-lobby-panel="profile"] [data-lobby-tab="home"]').click();
  await page.locator('.lobbyCharacter [data-lobby-tab="characters"]').click();await page.locator('#weaponSkin').selectOption('neon');await page.locator('#gliderSkin').selectOption('sand');await page.locator('#vehicleSkin').selectOption('urban');await page.locator('#emoteChoice').selectOption('dance');
  assert(await page.evaluate(()=>{const p=battlePreferences();return p.weaponSkin==='neon'&&p.gliderSkin==='sand'&&p.vehicleSkin==='urban'&&p.emote==='dance';}),'wardrobe saves all four choices');
  assert(await page.evaluate(()=>{const g=new THREE.Group(),m=new THREE.MeshLambertMaterial({color:0xffffff}),a=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),m),b=new THREE.Mesh(a.geometry,m);a.name='body';b.name='wheel';a.userData.sharedBattleMaterial=b.userData.sharedBattleMaterial=true;g.add(a,b);const changes=BattleVehicles.paintModel(g,'neon');const ok=changes.length===1&&a.material!==m&&a.material.color.getHex()!==m.color.getHex()&&b.material===m;BattleVehicles.clearPaint(changes);const restored=a.material===m&&a.userData.sharedBattleMaterial===true;disposeScene(g);m.dispose();return ok&&restored;}),'vehicle paint is isolated from shared materials and wheels');
  for(const [width,height] of [[1366,900],[1180,600],[1024,560]]){await page.setViewportSize({width,height});assert(await page.evaluate(()=>{const panel=document.querySelector('.characterPanel'),opts=panel.querySelector('.wardrobeOptions'),preview=panel.querySelector('.wardrobePreview'),canvas=panel.querySelector('#characterPreview'),a=opts.getBoundingClientRect(),b=preview.getBoundingClientRect(),c=canvas.getBoundingClientRect();return panel.children.length===2&&document.querySelector('#wardrobeStatusSlot #assetStatus')&&b.right<=a.left+1&&c.width>200&&c.height>=240&&c.top>=0&&c.bottom<=innerHeight&&c.left>=b.left-1&&c.right<=b.right+1;}),'wardrobe full preview '+width+'x'+height);}await page.setViewportSize({width:1366,height:900});await page.screenshot({path:'battle-1.5.25-wardrobe.png'});
+ assert.deepEqual(await page.locator('#characterChoices [data-character-id]').evaluateAll(a=>a.map(x=>x.dataset.characterId)),['soldier-male','soldier-female']);
+ assert(await page.evaluate(()=>{const old=localStorage.getItem('br3d_setup');localStorage.setItem('br3d_setup',JSON.stringify({characterId:'swat',mapId:'serra',weaponSkin:'sand'}));const p=battlePreferences();if(old===null)localStorage.removeItem('br3d_setup');else localStorage.setItem('br3d_setup',old);return p.characterId==='soldier-male'&&p.mapId==='serra'&&p.weaponSkin==='sand';}),'legacy avatar migration preserves map and skin');
  await page.locator('#cosmeticPreview').selectOption('glider');await page.locator('#cosmeticPreview').selectOption('weapon');await page.locator('#cosmeticPreview').selectOption('character');
  for(const id of ['weaponSkin','gliderSkin','vehicleSkin'])await page.locator('#'+id).selectOption('original');await page.locator('#emoteChoice').selectOption('wave');await page.locator('.lobbyNav [data-lobby-tab="home"]').click();
  await page.evaluate(()=>{const legacy={...defaultBinds,ping:'KeyB',reload:'KeyX',heal:'KeyH',wall:'Mouse1',shield:'KeyP'};localStorage.setItem('br3d_binds',JSON.stringify(legacy));localStorage.removeItem('br3d_control_schema');});
@@ -97,7 +98,7 @@ try {
  for(const s of checks){assert(s.anchor&&s.boundsFinite,s.id);if(!s.decorative&&!s.rebuilt)assert(s.floors||s.walls,'Cenário sem colisões: '+s.id);}
  console.log(JSON.stringify(checks));
  if(!(await page.locator('[data-lobby-panel="home"]').isVisible()))await page.locator('.lobbyNav [data-lobby-tab="home"]').click();await page.locator('.lobbyCharacter [data-lobby-tab="characters"]').click();
- await page.locator('[data-character-id="classic"]').click();
+ await page.locator('[data-character-id="soldier-male"]').click();
  await page.locator('.lobbyNav [data-lobby-tab="settings"]').click();
  assert.equal(await page.locator('.fixedControlsList').filter({hasText:'Soltar paraquedas'}).locator('kbd').textContent(),'F');
  await page.screenshot({path:'battle-1.5.25-settings.png'});
@@ -215,7 +216,7 @@ try {
  for(const map of ['serra','classic','tropical','islands']){
   const result=await page.evaluate(map=>{
    const check=(condition,label)=>{if(!condition)throw Error(map+': '+label)};
-   startMatch({mapId:map,characterId:'swat'});
+   startMatch({mapId:map,characterId:'soldier-male'});
    const p=game.player;check(game.mapId===map,'mapa');const labels=game.scene.children.filter(o=>o.name==='battle-location-label');check(labels.length>=CITIES.length,'all settlements labeled');for(const label of labels){const cv=label.material.map.image,ctx=cv.getContext('2d'),pixels=ctx.getImageData(0,0,cv.width,cv.height).data;check(label.material.transparent&&label.material.depthWrite===false&&pixels[3]===0&&pixels[(cv.width-1)*4+3]===0&&pixels[(cv.width*(cv.height-1))*4+3]===0&&pixels.some((v,i)=>i%4===3&&v>0),'text-only transparent location '+label.userData.locationName);}
    if(map==='serra'){
     const office=game.world.houses.find(h=>h.source==='office');check(office,'rebuilt office present');
@@ -527,7 +528,7 @@ try {
   }
   return out;
  });
- assert.equal(animations.length,11);assert.deepEqual(animations.sort(),['soldier-male','soldier-female','classic','desert','forest','night','operator','operator-night','operator-sand','swat','swat-bl'].sort());console.log('PASS: sete estados nos onze personagens',animations);
+ assert.deepEqual(animations.sort(),['soldier-male','soldier-female'].sort());console.log('PASS: sete estados nos dois soldados',animations);
  const report=await page.evaluate(()=>{
   const p=game.player;p.matchStats=BattleResults.fresh();p.alive=true;
   const e=game.bots[0];e.alive=true;e.hp=50;e.shield=10;BattleResults.shot(p,3);
@@ -568,7 +569,7 @@ try {
  await dockPage.close();
  console.log('PASS: contador na barra superior, contagem dinâmica, tela cheia, janela compacta e limpeza');
  const netChute=await page.evaluate(()=>{
-  const opts={room:'test-chute-149',name:'Teste',remoteName:'Amigo',settings:{mapId:'classic',hostCharacter:'classic',guestCharacter:'classic'}};
+  const opts={room:'test-chute-149',name:'Teste',remoteName:'Amigo',settings:{mapId:'classic',hostCharacter:'soldier-male',guestCharacter:'soldier-female'}};
   const prep=p=>{const x=20,z=20,g=groundAt(x,z,1000);p.pos.set(x,g+18,z);p.startFreefall();p.deployGlider();p.vy=-5.5;};
   const host=connectBattleSession({...opts,role:'host',send:()=>{}});
   const remote=friendBattle.humans[1];prep(remote);friendBattle.lastInput=performance.now();
@@ -695,9 +696,9 @@ try {
   for(const [p,role] of [[host,'host'],[guest,'guest']])await p.evaluate(({role,realistic})=>{
    localStorage.setItem('br3d_stats',JSON.stringify({matches:0,wins:0}));
    window.rivalFrames=[];
-   window.rivalSession=connectBattleSession({role,room:'rival-test',name:role,remoteName:role==='host'?'guest':'host',settings:{mapId:'classic',hostCharacter:realistic?'soldier-male':'classic',guestCharacter:realistic?'soldier-female':'classic'},send:(kind,body)=>{if(kind==='state'&&body.type==='frame')window.rivalFrames=[JSON.parse(JSON.stringify(body))];}});
+   window.rivalSession=connectBattleSession({role,room:'rival-test',name:role,remoteName:role==='host'?'guest':'host',settings:{mapId:'classic',hostCharacter:'soldier-male',guestCharacter:'soldier-female'},send:(kind,body)=>{if(kind==='state'&&body.type==='frame')window.rivalFrames=[JSON.parse(JSON.stringify(body))];}});
   },{role,realistic:!guestWins});
-  await host.evaluate(realistic=>window.rivalSession.receive({room:'rival-test',kind:'input',body:{type:'hello',characterId:realistic?'soldier-female':'classic',cosmetics:{weaponSkin:'sand',gliderSkin:'neon',vehicleSkin:'urban',emote:'hands'}}}),!guestWins);
+  await host.evaluate(realistic=>window.rivalSession.receive({room:'rival-test',kind:'input',body:{type:'hello',characterId:'soldier-female',cosmetics:{weaponSkin:'sand',gliderSkin:'neon',vehicleSkin:'urban',emote:'hands'}}}),!guestWins);
   if(!guestWins){for(const page of [host,guest])assert(await page.evaluate(()=>friendBattle.humans[0].characterId==='soldier-male'&&friendBattle.humans[1].characterId==='soldier-female'&&friendBattle.humans.every(p=>p.char.nativeClips.length===2)),'original soldiers initialized in both clients');await host.evaluate(()=>{const [a,b]=friendBattle.humans;a.pickupItem(makeBackpack(2));b.pickupItem(makeBackpack(3));a.refreshArmor();b.refreshArmor();});}
   assert(await host.evaluate(()=>{const [a,b]=friendBattle.humans,target=game.bots[0];a.matchStats=BattleResults.fresh();b.matchStats=BattleResults.fresh();target.hp=100;target.shield=0;BattleResults.shot(a,1);BattleResults.shot(b,1);damageEntity(target,25,a,false,'fuzil');damageEntity(target,100,b,false,'fuzil');const ok=a.matchStats.assists===1&&b.matchStats.kills===1&&a.matchStats.kills===0;a.matchStats=BattleResults.fresh();b.matchStats=BattleResults.fresh();return ok;}),'assist credit once to a contributing rival');
   const initial=await host.evaluate(()=>{
@@ -723,7 +724,7 @@ try {
   assert.deepEqual(await guest.evaluate(()=>[game.player.hp,game.player.matchStats.damage,game.player.matchStats.received]),[75,40,50]);
   if(!guestWins)assert(await guest.evaluate(()=>friendBattle.humans.every((p,i)=>p.backpackLevel===i+2&&p.char.packMount.children.some(c=>c.userData.realisticAsset==='backpack-'+(i+2)))),'textured backpacks synchronize to both rival soldiers');
   assert(await guest.evaluate(()=>friendBattle.humans[0].cosmetics.weaponSkin==='neon'&&friendBattle.humans[0].cosmetics.gliderSkin==='sand'&&friendBattle.humans[0].cosmetics.vehicleSkin==='urban'),'remote cosmetics received');
-  assert(await host.evaluate(()=>{const p=friendBattle.humans[1],old=p.cosmetics,priorCharacter=p.characterId;p.setCharacter('operator');p.phase='playing';p.onGround=true;p.walking=p.running=p.crouching=false;window.rivalSession.receive({room:'rival-test',kind:'input',body:{type:'emote'}});const ok=p.emoteUntil>performance.now()&&p.cosmetics.emote==='hands';p.emoteUntil=0;p.setCharacter(priorCharacter);return ok;}),'guest emote accepted by host');
+  assert(await host.evaluate(()=>{const p=friendBattle.humans[1],old=p.cosmetics,priorCharacter=p.characterId;p.setCharacter('soldier-female');p.phase='playing';p.onGround=true;p.walking=p.running=p.crouching=false;window.rivalSession.receive({room:'rival-test',kind:'input',body:{type:'emote'}});const ok=p.emoteUntil>performance.now()&&p.cosmetics.emote==='hands';p.emoteUntil=0;p.setCharacter(priorCharacter);return ok;}),'guest emote accepted by host');
   await host.evaluate(guestWins=>{
    const [a,b]=friendBattle.humans,loser=guestWins?a:b,winner=guestWins?b:a;
    game.bots[0].alive=true;

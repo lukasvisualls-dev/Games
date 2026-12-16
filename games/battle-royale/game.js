@@ -190,7 +190,7 @@ window.addEventListener('keydown', (e) => {
   if(bindMatches('inventory',e.code)){e.preventDefault();if(!e.repeat)toggleInventory();return;}
   if(invOpen)return;
   if(BattleEvents.keys(e)){e.preventDefault();return;}
-  if(e.code==='KeyN'&&!Object.values(binds).includes(e.code)&&!e.repeat&&game.player.phase==='playing'&&game.player.onGround&&!BattleVehicles.current(game.player)&&game.player.characterId.startsWith('operator')){e.preventDefault();if(game.player.playEmote()&&friendBattle?.role==='guest')friendBattle.sendEmote();return;}
+  if(e.code==='KeyN'&&!Object.values(binds).includes(e.code)&&!e.repeat&&game.player.phase==='playing'&&game.player.onGround&&!BattleVehicles.current(game.player)&&game.player.characterId.startsWith('soldier-')){e.preventDefault();if(game.player.playEmote()&&friendBattle?.role==='guest')friendBattle.sendEmote();return;}
   if (!e.repeat) handleBindPress(e.code);
   if (bindMatches('interact',e.code) && !e.repeat) input.interactQueued = true;
   if (bindMatches('pickup',e.code) && !e.repeat) input.pickupQueued = true;

@@ -6,7 +6,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
  Math.random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
  // Procedural texture caches must not change the sequence used to build the island.
  for(const cache of [_texCache,_clothCache,_structTex])for(const key of Object.keys(cache)){cache[key].dispose();delete cache[key];}
- try{startMatch({mapId:settings.mapId,characterId:'classic'});}finally{Math.random=realRandom;}
+ try{startMatch({mapId:settings.mapId,characterId:settings.hostCharacter});}finally{Math.random=realRandom;}
  document.getElementById('menu').classList.add('hidden');
  canvas.tabIndex=0;canvas.focus({preventScroll:true});syncGameMouse();
  document.getElementById('menuBtn').hidden=true;
@@ -190,18 +190,18 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
 window.JarvisFriendMultiplayer={connect(options){
  if(!battleBridgeCompatible())throw Error('Atualize o JARVIS para 2.1.276 antes de jogar.');
  const pref=battlePreferences(),{role,room}=options;let engine=null,closed=false,pending=false;
- const settings={mapId:pref.mapId,hostCharacter:pref.characterId,guestCharacter:'classic',hostCosmetics:battleCosmetics(pref),guestCosmetics:battleCosmetics(null)};
+ const settings={mapId:pref.mapId,hostCharacter:pref.characterId,guestCharacter:'soldier-female',hostCosmetics:battleCosmetics(pref),guestCosmetics:battleCosmetics(null)};
  const send=(kind,body)=>options.send(kind,role==='guest'&&body.type==='hello'?{...body,characterId:pref.characterId,cosmetics:battleCosmetics(pref)}:body);
  if(role==='host')engine=connectBattleSession({...options,send,settings});
  else{document.getElementById('assetStatus').textContent='Aguardando o mapa do anfitrião…';send('input',{type:'hello'});}
  return {receive(packet){
   if(closed||packet.room!==room)return;const body=packet.body;
   if(role==='host'&&packet.kind==='input'&&body?.type==='hello'){
-   settings.guestCharacter=Object.hasOwn(BATTLE_CHARACTERS,body.characterId)?body.characterId:'classic';engine.setRemoteCharacter(settings.guestCharacter);settings.guestCosmetics=battleCosmetics(body.cosmetics);engine.setRemoteCosmetics(settings.guestCosmetics);
-   send('state',{type:'setup',content:11,...settings});engine.receive(packet);return;
+   settings.guestCharacter=Object.hasOwn(BATTLE_CHARACTERS,body.characterId)?body.characterId:settings.hostCharacter;engine.setRemoteCharacter(settings.guestCharacter);settings.guestCosmetics=battleCosmetics(body.cosmetics);engine.setRemoteCosmetics(settings.guestCosmetics);
+   send('state',{type:'setup',content:12,...settings});engine.receive(packet);return;
   }
   if(role==='guest'&&packet.kind==='state'&&body?.type==='setup'){
-   if(engine||pending||body.content!==11||!Object.hasOwn(BATTLE_MAPS,body.mapId)||!Object.hasOwn(BATTLE_CHARACTERS,body.hostCharacter)||!Object.hasOwn(BATTLE_CHARACTERS,body.guestCharacter))return;
+   if(engine||pending||body.content!==12||!Object.hasOwn(BATTLE_MAPS,body.mapId)||!Object.hasOwn(BATTLE_CHARACTERS,body.hostCharacter)||!Object.hasOwn(BATTLE_CHARACTERS,body.guestCharacter))return;
    pending=true;Promise.resolve(body.mapId==='serra'?BattleAssets.prepareScenery():null).then(()=>{if(!closed)engine=connectBattleSession({...options,send,settings:body});}).catch(e=>{console.warn(e);options.onEnd?.('Não foi possível carregar o cenário da sala.');}).finally(()=>pending=false);return;
   }
   engine?.receive(packet);

@@ -1,4 +1,4 @@
-name: FORTZONE 1.5.25 - publicação após testes
+name: FORTZONE 1.5.25 - validação da remoção dos personagens (sem publicação)
 on:
   push:
     branches: [fortzone-1.5.25]
@@ -39,7 +39,7 @@ jobs:
                   assert target.is_relative_to(root) and not stat.S_ISLNK(i.external_attr>>16)
               assert sum(i.file_size for i in z.infolist())<2_000_000_000
               z.extractall(root)
-          names=["battle-events.js","player.js","index.html","style.css","multiplayer.json"]
+          names=["battle-events.js","player.js","index.html","style.css","multiplayer.json","arena-content.js","battle-assets.js","battle-lobby.js","bots.js","game.js","friend-multiplayer.js"]
           for name in names:
               shutil.copyfile(pathlib.Path('games/battle-royale')/name,root/name)
           assert hashlib.sha256((root/'fortzone-cover.webp').read_bytes()).hexdigest()=='b131fba42ae38b9816ca4e10f4378f5f79811bfda38b6b3e485f87ca7b53d2ce'
@@ -56,6 +56,12 @@ jobs:
               assert f.stat().st_size==c['bytes']
               with f.open('rb') as stream:
                   assert hashlib.file_digest(stream,'sha256').hexdigest()==c['sha256']
+          removed={'jarvis-sentinel.glb','swat-bl.glb'}
+          assert removed.issubset({c['file'] for c in credits})
+          for name in removed:(root/'assets'/name).unlink()
+          (root/'battle-operator.js').unlink()
+          (root/'assets/credits.json').write_text(json.dumps([c for c in credits if c['file'] not in removed],ensure_ascii=False,indent=2))
+          assert not any((root/'assets'/name).exists() for name in removed)
           for c in ['catalog.json','catalog-v2.json','catalog-v3.json']:
               assert (pathlib.Path('catalog-out')/c).is_file()
           old=json.loads(pathlib.Path('catalog-out/catalog-v3.json').read_text())['games']['battle-royale']
@@ -76,3 +82,5 @@ jobs:
           path: battle-1.5.25-*.png
           if-no-files-found: ignore
 
+
+# Remove exclusive legacy assets and verify migration, two avatars and 75 lightweight bots.

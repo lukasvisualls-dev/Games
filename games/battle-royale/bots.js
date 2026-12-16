@@ -45,8 +45,8 @@ class Bot {
     this.strafeDir = 1;
     this.wanderTarget = null;
 
-    this.characterId=['swat','forest','desert','night','classic','swat-bl'][index%6];
-    const char = buildImportedCharacter(this.characterId)||buildCharacter({
+    this.characterId='bot-lightweight';
+    const char = buildCharacter({
       shirt: this.colorHex,
       pants: 0x33383f,
       hair: [0x2a1a10, 0x5a4a20, 0x1a1a1a][index % 3],

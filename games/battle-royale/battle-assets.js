@@ -1,10 +1,8 @@
 // Bundled licensed models only. Downloads and checksums are resolved at build time.
-const BattleAssets={template:null,scans:[],error:null,realism:{},normalizations:{},weaponPreviews:[],weaponPreviewCache:new Map()};
+const BattleAssets={scans:[],error:null,realism:{},normalizations:{},weaponPreviews:[],weaponPreviewCache:new Map()};
 window.BattleAssets=BattleAssets;
 BattleAssets.ready=(async()=>{
  const loader=new BattleGLTF.GLTFLoader();
- try{const gltf=await loader.loadAsync('assets/jarvis-sentinel.glb');BattleAssets.template=gltf.scene;BattleAssets.template.updateMatrixWorld(true);const other=await loader.loadAsync('assets/swat-bl.glb');BattleAssets.staticTemplate=other.scene;}
- catch(e){BattleAssets.error='Não foi possível carregar o soldado. O explorador clássico continua disponível.';console.warn(BattleAssets.error,e);}
  for(const [id,file] of [['soldier-male','soldier-rigged.glb'],['soldier-female','female-soldier-rigged.glb'],['backpack-1','hiking-backpack.glb'],["helmet-alternative","military-combat-helmet.glb"],["vest-alternative","black-tactical-vest.glb"],["backpack-2","military-tactical-backpack.glb"],["backpack-3","green-hiking-backpack.glb"]]){
   try{const gltf=await loader.loadAsync('assets/realism/'+file);gltf.scene.updateMatrixWorld(true);if(id.startsWith('soldier-')&&(!gltf.animations.some(c=>c.name==='walk')||!gltf.animations.some(c=>c.name==='run')))throw Error('Clipes ausentes');BattleAssets.realism[id]=gltf;}
   catch(e){console.warn('Modelo realista indisponível:',id,e);}
@@ -256,22 +254,19 @@ function flattenBattleScenery(source){
  source.traverse(o=>o.geometry?.dispose());return root;
 }
 function buildImportedCharacter(id){
- if(['operator','operator-night','operator-sand'].includes(id))return buildBattleOperator(id);
- if(id==='swat-bl')return buildSegmentedSWAT();
  const realistic=id==='soldier-male'||id==='soldier-female',asset=realistic?BattleAssets.realism[id]:null;
- if(realistic&&!asset)throw Error('Modelo original não carregado: '+id);
- if(id==='classic'||(!realistic&&!BattleAssets.template))return null;
- const group=new THREE.Group(),model=BattleGLTF.clone(realistic?asset.scene:BattleAssets.template);group.add(model);
+ if(!realistic)return null;
+ if(!asset)throw Error('Modelo original não carregado: '+id);
+ const group=new THREE.Group(),model=BattleGLTF.clone(asset.scene);group.add(model);
  if(realistic){model.updateMatrixWorld(true);const toe=model.getObjectByName('LeftToeBase'),foot=model.getObjectByName('LeftFoot');if(toe&&foot&&toe.getWorldPosition(new THREE.Vector3()).z<foot.getWorldPosition(new THREE.Vector3()).z)model.rotateY(Math.PI);}
  model.updateMatrixWorld(true);
- const normKey=realistic?id:'sentinel';
+ const normKey=id;
  if(!BattleAssets.normalizations[normKey]){const box=new THREE.Box3();model.traverse(o=>{if(!o.isMesh)return;const positions=o.geometry.attributes.position;for(let i=0;i<positions.count;i++){const p=new THREE.Vector3().fromBufferAttribute(positions,i);if(o.isSkinnedMesh)o.boneTransform(i,p);box.expandByPoint(p.applyMatrix4(o.matrixWorld));}});const size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());BattleAssets.normalizations[normKey]={scale:2.15/size.y,offset:[-center.x,-box.min.y,-center.z]};}
  const n=BattleAssets.normalizations[normKey];model.scale.multiplyScalar(n.scale);model.position.fromArray(n.offset).multiplyScalar(n.scale);model.updateMatrixWorld(true);
  const mats=[],skeletons=new Map();model.traverse(o=>{if(o.isMesh){o.userData.sharedBattleGeometry=true;o.frustumCulled=false;o.material=o.material.clone();o.material.color.multiply(new THREE.Color(BATTLE_CHARACTERS[id]?.tint||0xffffff));mats.push(o.material);if(o.isSkinnedMesh){const key=o.skeleton.bones.map(b=>b.uuid).join(',');if(skeletons.has(key))o.skeleton=skeletons.get(key);else skeletons.set(key,o.skeleton);}}});
  const bones=[];model.traverse(b=>{if(b.isBone)bones.push(b);});
- const find=n=>bones.find(b=>b.name.includes(n));
  const by=n=>bones.find(b=>b.name===n),side=n=>({thigh:by(n+'UpLeg'),calf:by(n+'Leg'),foot:by(n+'Foot'),upper:by(n+'Arm'),fore:by(n+'ForeArm'),hand:by(n+'Hand')});
- const rig=realistic?{head:by('Head'),spine:by('Spine02')||by('Spine'),L:side('Left'),R:side('Right')}:{head:find('Head1'),spine:find('Spine2'),L:{thigh:find('L_Thigh'),calf:find('L_Calf'),foot:find('L_Foot'),upper:find('L_UpperArm'),fore:find('L_Forearm'),hand:find('L_Hand')},R:{thigh:find('R_Thigh'),calf:find('R_Calf'),foot:find('R_Foot'),upper:find('R_UpperArm'),fore:find('R_Forearm'),hand:find('R_Hand')}};
+ const rig={head:by('Head'),spine:by('Spine02')||by('Spine'),L:side('Left'),R:side('Right')};
  group.updateMatrixWorld(true);
  const rest=new Map(bones.map(b=>[b,{q:b.quaternion.clone(),x:new THREE.Vector3(1,0,0).applyQuaternion(b.getWorldQuaternion(new THREE.Quaternion()).invert()),y:new THREE.Vector3(0,1,0).applyQuaternion(b.getWorldQuaternion(new THREE.Quaternion()).invert())}]));
  const turn=(b,axis,angle)=>{if(b)b.quaternion.copy(rest.get(b).q).multiply(new THREE.Quaternion().setFromAxisAngle(rest.get(b)[axis],angle));};
@@ -291,7 +286,7 @@ function buildImportedCharacter(id){
  if(realistic)for(const clip of asset.animations){if(!['walk','run'].includes(clip.name))continue;const tracks=clip.tracks.filter(t=>/^(Hips|Spine\d*|Left(UpLeg|Leg|Foot|ToeBase)|Right(UpLeg|Leg|Foot|ToeBase))\.quaternion$/.test(t.name));if(!tracks.length)throw Error('Clipes incompatíveis: '+clip.name);actions[clip.name]=mixer.clipAction(new THREE.AnimationClip(clip.name,clip.duration,tracks));}
  function packSocket(){if(!packMount)return;group.updateMatrixWorld(true);packMount.position.copy(group.worldToLocal(rig.spine.getWorldPosition(new THREE.Vector3())));packMount.position.y-=.12;packMount.position.z-=.19;}
  function stopNative(){if(nativeAction){nativeAction.stop();nativeAction=null;nativeName='';}}
- const result={group,model,rig,bones,mats,gunMount,packMount,bakedArmor:realistic,nativeClips:Object.keys(actions),legL:dummy(),legR:dummy(),armL:dummy(),armR:dummy(),characterId:id,animate({moving=false,dt=0,phase='playing',pitch=0,crouch=false,swing=0,weapon=false,seated=false,steer=0,running=false,grounded=true,vy=0}={}){
+ const result={group,model,rig,bones,mats,gunMount,packMount,bakedArmor:realistic,nativeClips:Object.keys(actions),legL:dummy(),legR:dummy(),armL:dummy(),armR:dummy(),characterId:id,animate({moving=false,dt=0,phase='playing',pitch=0,crouch=false,swing=0,weapon=false,seated=false,steer=0,running=false,grounded=true,vy=0,emote=null}={}){
   const prior=new Map(bones.map(b=>[b,b.quaternion.clone()]));const useNative=realistic&&moving&&grounded&&!crouch&&!seated&&phase==='playing';if(!useNative)stopNative();for(const [b,r]of rest)b.quaternion.copy(r.q);
   if(seated){model.position.y=baseModelY;
    for(const side of ['L','R']){turn(rig[side].thigh,'x',-1.34);turn(rig[side].calf,'x',1.55);turn(rig[side].foot,'x',-.20);}
@@ -306,29 +301,13 @@ function buildImportedCharacter(id){
   turn(rig.head,'x',p.head);turn(rig.spine,'x',p.spine);
   if(useNative){const name=running?'run':'walk';if(nativeName!==name){stopNative();nativeName=name;nativeAction=actions[name];nativeAction.reset().play();}mixer.update(Math.max(0,Math.min(.1,dt)));}
   group.updateMatrixWorld(true);
-  armIK(rig.R,new THREE.Vector3(-.32,1.35-p.drop+pitch*.3+p.strike,.57-p.strike*.2));
-  if(weapon)armIK(rig.L,new THREE.Vector3(.06,1.34-p.drop+pitch*.3,.87));else turn(rig.L.upper,'x',-p.stride*.7);
+  const gesture=['wave','hands','dance'].includes(emote);
+  if(gesture){const t=motion.t||0;if(emote==='hands'){armIK(rig.R,new THREE.Vector3(-.62,1.94,.24));armIK(rig.L,new THREE.Vector3(.62,1.94,.24));}else if(emote==='wave'){armIK(rig.R,new THREE.Vector3(-.62+Math.sin(t*1.8)*.16,1.93,.25));armIK(rig.L,new THREE.Vector3(.35,1.08,.12));}else{armIK(rig.R,new THREE.Vector3(-.65,1.48+Math.sin(t)*.27,.32));armIK(rig.L,new THREE.Vector3(.65,1.48-Math.sin(t)*.27,.32));}}
+  else{armIK(rig.R,new THREE.Vector3(-.32,1.35-p.drop+pitch*.3+p.strike,.57-p.strike*.2));if(weapon)armIK(rig.L,new THREE.Vector3(.06,1.34-p.drop+pitch*.3,.87));else turn(rig.L.upper,'x',-p.stride*.7);}
   const alpha=dt>0?1-Math.exp(-Math.min(dt,.1)*20):1;for(const b of bones)b.quaternion.copy(prior.get(b).slerp(b.quaternion,alpha));
   group.updateMatrixWorld(true);if(rig.R.hand)gunMount.position.copy(group.worldToLocal(rig.R.hand.getWorldPosition(new THREE.Vector3())));else gunMount.position.set(.35,1.35,.55);
-  gunMount.rotation.x=-pitch;packSocket();result.animationState=p.state;
+  gunMount.rotation.x=-pitch;packSocket();result.animationState=gesture?emote:p.state;
  }};
  result.animate();return result;
 }
 
-// The other supplied SWAT has no skin. Rigid segmentation is deliberately
-// labelled simplified: it is not presented as an original 84-joint skeleton.
-function buildSegmentedSWAT(){
- if(!BattleAssets.staticTemplate)return null;const template=BattleAssets.staticTemplate;template.updateMatrixWorld(true);
- const bounds=new THREE.Box3().setFromObject(template),size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3()),scale=2.15/size.y;
- const group=new THREE.Group(),parts=Object.fromEntries(['torso','head','legL','legR','calfL','calfR','armL','armR','foreL','foreR'].map(k=>[k,new THREE.Group()]));
- const pivots={torso:[0,0,0],head:[0,1.75,0],legL:[-.16,.95,0],legR:[.16,.95,0],calfL:[-.16,.47,0],calfR:[.16,.47,0],armL:[-.36,1.55,0],armR:[.36,1.55,0],foreL:[-.36,1.26,0],foreR:[.36,1.26,0]};for(const [key,p]of Object.entries(parts)){p.position.fromArray(pivots[key]);const parent=key.startsWith('calf')?'leg'+key.at(-1):key.startsWith('fore')?'arm'+key.at(-1):null;if(parent){p.position.sub(new THREE.Vector3(...pivots[parent]));parts[parent].add(p);}else group.add(p);}
- const mats=[];template.traverse(mesh=>{if(!mesh.isMesh)return;const g=mesh.geometry,a=g.attributes.position,normal=g.attributes.normal,uv=g.attributes.uv,indices=g.index,buckets={};
-  for(let i=0;i<(indices?.count||a.count);i+=3){const ids=[0,1,2].map(k=>indices?indices.getX(i+k):i+k),p=ids.map(i=>new THREE.Vector3().fromBufferAttribute(a,i).applyMatrix4(mesh.matrixWorld).sub(new THREE.Vector3(center.x,bounds.min.y,center.z)).multiplyScalar(scale).applyAxisAngle(new THREE.Vector3(0,1,0),Math.PI)),c=p.reduce((v,p)=>v.add(p),new THREE.Vector3()).multiplyScalar(1/3);
-   const side=c.x<0?'L':'R',key=c.y>1.77?'head':c.y<.93?(c.y<.47?'calf':'leg')+side:Math.abs(c.x)>.37?(c.y<1.26?'fore':'arm')+side:'torso',data=buckets[key]||={p:[],n:[],uv:[]};
-   for(let k=0;k<3;k++){data.p.push(...p[k].sub(new THREE.Vector3(...pivots[key])).toArray());if(normal)data.n.push(...new THREE.Vector3().fromBufferAttribute(normal,ids[k]).transformDirection(mesh.matrixWorld).applyAxisAngle(new THREE.Vector3(0,1,0),Math.PI).toArray());if(uv)data.uv.push(uv.getX(ids[k]),uv.getY(ids[k]));}
-  }
-  for(const [key,data]of Object.entries(buckets)){const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(data.p,3));if(data.n.length)geo.setAttribute('normal',new THREE.Float32BufferAttribute(data.n,3));else geo.computeVertexNormals();if(data.uv.length)geo.setAttribute('uv',new THREE.Float32BufferAttribute(data.uv,2));const mat=mesh.material.clone();mats.push(mat);parts[key].add(new THREE.Mesh(geo,mat));}
- });
- const gunMount=new THREE.Group();gunMount.position.set(.4,1.4,.5);group.add(gunMount);
- return BattleMotion.wrap({group,...parts,gunMount,mats,characterId:'swat-bl',animate({pitch=0}={}){parts.head.rotation.x=-pitch*.3;},seatPose(steer=0){for(const side of ['L','R']){parts['leg'+side].rotation.x=-1.3;parts['calf'+side].rotation.x=1.5;parts['arm'+side].rotation.x=-1.05;parts['fore'+side].rotation.x=-.45;parts['arm'+side].rotation.z=steer*.18;}},resetSeatPose(){for(const side of ['L','R']){parts['calf'+side].rotation.x=0;parts['fore'+side].rotation.x=0;parts['arm'+side].rotation.z=0;}}});
-}

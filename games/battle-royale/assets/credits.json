@@ -77,17 +77,6 @@
     "animations": 0
   },
   {
-    "file": "jarvis-sentinel.glb",
-    "title": "Sentinela JARVIS — personagem original",
-    "author": "JARVIS / LukasVisualls",
-    "license": "CC0-1.0",
-    "source": "Original: scripts/build-battle-originals.mjs",
-    "bytes": 378160,
-    "sha256": "91f3df3bd1ef55facbb1c85a0a3f5698966b8294c28a7cb28adb94697c3e8c98",
-    "skins": 1,
-    "animations": 0
-  },
-  {
     "file": "office.glb",
     "title": "office is old abandoned FREE",
     "author": "dasy444 (https://sketchfab.com/dasy444)",
@@ -194,17 +183,6 @@
     "source": "https://sketchfab.com/3d-models/abandoned-store-for-free-686d2839d77a4d4a95d433919c34c289",
     "bytes": 9453748,
     "sha256": "d08493c561731e58fcdd33dd901d43e6b71a87390bcb7c971aa27ccd0ee20d91",
-    "skins": 0,
-    "animations": 0
-  },
-  {
-    "file": "swat-bl.glb",
-    "title": "Swat BL",
-    "author": "marcosacevez57 (https://sketchfab.com/marcosacevez57)",
-    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
-    "source": "https://sketchfab.com/3d-models/swat-bl-a52f9d4c9cbd4443b50a4c46cb652d14",
-    "bytes": 2136776,
-    "sha256": "ab58eb9a05317390b916f35c3407c558299e15badd234c7a63ae73a949cf358f",
     "skins": 0,
     "animations": 0
   },

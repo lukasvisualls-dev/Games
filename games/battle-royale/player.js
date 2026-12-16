@@ -232,7 +232,7 @@ function makeBlobShadow(scene) {
 }
 
 class Player {
-  constructor(scene, x, y, z, characterId='classic') {
+  constructor(scene, x, y, z, characterId='soldier-male') {
     this.name = 'Você';
     this.scene = scene;
     this.pos = new THREE.Vector3(x, y, z);
@@ -265,7 +265,7 @@ class Player {
     this.swingT = 0;
     this.healing = null; // { left, total, item }
 
-    this.characterId=characterId;this.cosmetics=battleCosmetics(battlePreferences());
+    characterId=Object.hasOwn(BATTLE_CHARACTERS,characterId)?characterId:'soldier-male';this.characterId=characterId;this.cosmetics=battleCosmetics(battlePreferences());
     const char = buildImportedCharacter(characterId)||buildCharacter({ shirt: 0x3fa7ff, pants: 0x2b3a52 });
     this.char = char;
     this.mesh = char.group;
@@ -301,7 +301,7 @@ class Player {
   }
 
   setCosmetics(value){const next=battleCosmetics(value),old=this.cosmetics||{};if(Object.keys(next).every(k=>next[k]===old[k]))return false;this.cosmetics=next;if(old.weaponSkin!==next.weaponSkin)this.refreshHeld();if(this.glider&&old.gliderSkin!==next.gliderSkin){this.mesh.remove(this.glider);disposeScene(this.glider);this.glider=makeGlider(0x3fa7ff,next.gliderSkin);this.mesh.add(this.glider);}return true;}
-  playEmote(){if(!this.alive||this.phase!=='playing'||!this.onGround||this.crouching||this.walking||this.running||this.vehicleId>=0||!this.characterId.startsWith('operator'))return false;this.emoteUntil=performance.now()+4000;return true;}
+  playEmote(){if(!this.alive||this.phase!=='playing'||!this.onGround||this.crouching||this.walking||this.running||this.vehicleId>=0||!this.characterId.startsWith('soldier-'))return false;this.emoteUntil=performance.now()+4000;return true;}
   refreshHeld() {
     while (this.char.gunMount.children.length) {
       const old=this.char.gunMount.children[0];this.char.gunMount.remove(old);disposeScene(old);

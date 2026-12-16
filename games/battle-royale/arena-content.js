@@ -8,21 +8,12 @@ const BATTLE_MAPS={
 };
 const BATTLE_CHARACTERS={
  'soldier-male':{name:'Soldado realista · masculino',tint:0xffffff,description:'Grab3D · uniforme original, caminhada e corrida originais · capacete e colete fixos no modelo'},
- 'soldier-female':{name:'Soldado realista · feminino',tint:0xffffff,description:'Grab3D · uniforme original, caminhada e corrida originais · capacete e colete fixos no modelo'},
- operator:{name:'Operador FORTZONE',tint:0xffffff,description:'Novo corpo original com esqueleto articulado e uniforme oliva'},
- 'operator-night':{name:'Operador FORTZONE · noturno',tint:0xffffff,description:'Mesmo esqueleto e uniforme preto azulado'},
- 'operator-sand':{name:'Operador FORTZONE · deserto',tint:0xffffff,description:'Mesmo esqueleto e uniforme areia'},
- classic:{name:'Explorador clássico',tint:0xffffff,description:'Personagem original do jogo'},
- 'swat-bl':{name:'SWAT BL · simplificado',tint:0xffffff,description:'Modelo sem esqueleto: articulação rígida simplificada de pernas, braços e cabeça'},
- swat:{name:'Sentinela · original',tint:0xffffff,description:'Personagem JARVIS original articulado, com capacete, visor e equipamento tático'},
- forest:{name:'Sentinela · floresta',tint:0x9cab84,description:'Variação de uniforme oliva do Sentinela original'},
- desert:{name:'Sentinela · deserto',tint:0xd9bb8b,description:'Variação de uniforme areia do Sentinela original'},
- night:{name:'Sentinela · noturno',tint:0x8b9fb4,description:'Variação de uniforme azul-acinzentado do Sentinela original'}
+ 'soldier-female':{name:'Soldado realista · feminino',tint:0xffffff,description:'Grab3D · uniforme original, caminhada e corrida originais · capacete e colete fixos no modelo'}
 };
 const BATTLE_COSMETIC_PALETTES=Object.freeze({original:{name:'Original',body:0x2b2f36,detail:0x4a5058,cloth:0x6e4a26,canopy:0x3fa7ff,stripe:0xdcecff,vehicle:0xffffff},neon:{name:'Black Neon',body:0x152534,detail:0x22cdeb,cloth:0x263b50,canopy:0x172635,stripe:0x22d6ff,vehicle:0x449fca},sand:{name:'Deserto',body:0x998568,detail:0xd0b78a,cloth:0x5d5143,canopy:0xc4a77a,stripe:0x6b5844,vehicle:0xc9ab7b},urban:{name:'Urbano',body:0x34363e,detail:0xc74943,cloth:0x454951,canopy:0x353942,stripe:0xd95144,vehicle:0xdc6059}});
 function battleCosmeticId(value){return Object.hasOwn(BATTLE_COSMETIC_PALETTES,value)?value:'original';}
 function battleCosmetics(value){const p=value&&typeof value==='object'?value:{};return {weaponSkin:battleCosmeticId(p.weaponSkin),gliderSkin:battleCosmeticId(p.gliderSkin),vehicleSkin:battleCosmeticId(p.vehicleSkin),emote:['wave','hands','dance'].includes(p.emote)?p.emote:'wave'};}
-function battlePreferences(){let p;try{p=JSON.parse(localStorage.getItem('br3d_setup')||'{}');}catch{}return {mapId:Object.hasOwn(BATTLE_MAPS,p?.mapId)?p.mapId:'classic',characterId:Object.hasOwn(BATTLE_CHARACTERS,p?.characterId)?p.characterId:'swat',weaponSkin:battleCosmeticId(p?.weaponSkin),gliderSkin:battleCosmeticId(p?.gliderSkin),vehicleSkin:battleCosmeticId(p?.vehicleSkin),emote:['wave','hands','dance'].includes(p?.emote)?p.emote:'wave'};}
+function battlePreferences(){let p;try{p=JSON.parse(localStorage.getItem('br3d_setup')||'{}');}catch{}return {mapId:Object.hasOwn(BATTLE_MAPS,p?.mapId)?p.mapId:'classic',characterId:Object.hasOwn(BATTLE_CHARACTERS,p?.characterId)?p.characterId:'soldier-male',weaponSkin:battleCosmeticId(p?.weaponSkin),gliderSkin:battleCosmeticId(p?.gliderSkin),vehicleSkin:battleCosmeticId(p?.vehicleSkin),emote:['wave','hands','dance'].includes(p?.emote)?p.emote:'wave'};}
 let ACTIVE_MAP=BATTLE_MAPS.classic,activeMapId='classic',MAP_ROADS=[],arenaHeightCache=null;
 const POI_LAYOUT=[['Pico',-.57,-.60,'observatory'],['Porto',.63,-.44,'harbor'],['Moinho',-.57,.14,'mill'],['Fábrica',.33,-.17,'factory'],['Posto militar',-.15,-.53,'military'],['Vila do rio',-.24,.36,'village'],['Estaleiro',.65,.38,'shipyard'],['Centro',.12,.10,'town'],['Baía',-.47,.64,'resort'],['Docas',.33,.65,'dockyard']];
 function selectBattleMap(id){

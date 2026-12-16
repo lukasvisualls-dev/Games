@@ -10,7 +10,7 @@
   <canvas id="game"></canvas>
 
   <!-- HUD -->
-  <div id="hud"><div id="combatFeedback" aria-hidden="true"></div><div id="weatherRain" aria-hidden="true"></div><div id="weatherStatus" hidden></div><div id="personalKillNotice" hidden aria-live="polite"><strong>ELIMINADO</strong><b id="personalKillName"></b><span id="personalKillMeta"></span><small id="personalKillTotal"></small></div>
+  <div id="hud"><output id="battlePerformance" hidden aria-label="Desempenho da partida"></output><div id="combatFeedback" aria-hidden="true"></div><div id="weatherRain" aria-hidden="true"></div><div id="weatherStatus" hidden></div><div id="personalKillNotice" hidden aria-live="polite"><strong>ELIMINADO</strong><b id="personalKillName"></b><span id="personalKillMeta"></span><small id="personalKillTotal"></small></div>
     <div id="crosshair">
       <span class="circ"></span>
       <span class="ch t"></span><span class="ch b"></span>
@@ -121,7 +121,7 @@
         <label class="volRow">Volume <input type="range" id="volMenu" min="0" max="100" value="70"></label>
         <p class="fixed">Vento, pássaros, tiros e construção — todos os sons são gerados em tempo real no navegador.</p>
         <h3 style="margin-top:14px">◉ Câmera</h3><label class="lobbyCamera">Perspectiva inicial <select id="lobbyCamera"><option value="third">Terceira pessoa</option><option value="first">Primeira pessoa</option></select></label><label class="volRow">Sensibilidade <input id="lobbySensitivity" type="range" min="25" max="200" value="100"><output id="lobbySensitivityValue">100%</output></label><p class="fixed">O atalho de câmera pode ser alterado nos controles.</p>
-        <h3 style="margin-top:14px">🎮 Como jogar</h3>
+        <h3 style="margin-top:14px">Desempenho</h3><label class="volRow">Mostrar FPS e diagnóstico <input type="checkbox" id="battlePerformanceToggle"></label><label class="lobbyCamera">Resolução de renderização <select id="battleResolution"><option value="auto">Original</option><option value="1">100%</option><option value="0.75">75% (leve)</option><option value="0.5">50% (PC fraco)</option></select></label><p class="fixed">Altera apenas a resolução 3D. Interface, controles e regras são preservados.</p><h3 style="margin-top:14px">🎮 Como jogar</h3>
         <p class="fixed">
           Pule do avião e use WASD para alcançar o destino. Olhe à frente para estender o voo ou para baixo para mergulhar. Use a tecla de pulo para abrir o paraquedas e planar mais longe. Pressione F durante o paraquedas aberto para soltá-lo e pousar rapidamente. Contratos e marcação tática usam os atalhos configuráveis ao lado. G equipa granada, U alterna o tipo enquanto equipada, botão direito mostra a trajetória e esquerdo arremessa. T equipa a picareta; 1 e 2 voltam às armas. Miras, carregadores e empunhaduras são encontrados no loot e instalados pelo inventário (arrastar para uma arma ou menu de contexto). A recarga é automática ao esvaziar ou manual com R (configurável). Pressione a roda do mouse ou B (se livre) para marcar; o atalho configurado também funciona. Apenas girar a roda não cria marcação. No mapa, clique para marcar e use Limpar marcação para remover. P reinicia a partida solo ou treinamento, sem reiniciar uma sala multiplayer. Cada espaço de arma mostra a munição atual e a capacidade do carregador, além da tecla de recarga. A reserva de munição é ilimitada. A patente é local, sem ranking online.
         </p>

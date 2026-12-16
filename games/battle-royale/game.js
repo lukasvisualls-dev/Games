@@ -13,7 +13,19 @@ if (typeof THREE === 'undefined') {
 }
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+const BattlePerformance=(()=>{
+ const allowed=['auto','1','0.75','0.5'],read=k=>{try{return localStorage.getItem(k);}catch{return null;}},write=(k,v)=>{try{localStorage.setItem(k,v);}catch{}};
+ const toggle=document.getElementById('battlePerformanceToggle'),quality=document.getElementById('battleResolution'),out=document.getElementById('battlePerformance');
+ const value=read('br3d_render_scale');quality.value=allowed.includes(value)?value:'auto';toggle.checked=read('br3d_perf')==='1';
+ function ratio(v,dpr){return v==='auto'?Math.min(dpr,2):allowed.includes(v)?Number(v):Math.min(dpr,2);}
+ function summary(values){const samples=values.filter(v=>Number.isFinite(v)&&v>0&&v<=1000);if(!samples.length)return null;const sorted=[...samples].sort((a,b)=>a-b),mean=samples.reduce((a,b)=>a+b,0)/samples.length,p95=sorted[Math.ceil(sorted.length*.95)-1];return {fps:Math.round(1000/mean),meanMs:Math.round(mean*10)/10,p95Ms:Math.round(p95*10)/10};}
+ function apply(){renderer.setPixelRatio(ratio(quality.value,window.devicePixelRatio));renderer.setSize(window.innerWidth,window.innerHeight);write('br3d_render_scale',quality.value);}
+ quality.onchange=apply;toggle.onchange=()=>{write('br3d_perf',toggle.checked?'1':'0');if(!toggle.checked)out.hidden=true;};
+ const frames=[];let lastReport=0;
+ function sample(now,ms,active){if(!active||!toggle.checked||document.hidden){out.hidden=true;frames.length=0;lastReport=0;return;}if(ms>1000||ms<=0)return;frames.push(ms);if(frames.length>180)frames.shift();if(now-lastReport<500)return;lastReport=now;const s=summary(frames);if(!s)return;const r=renderer.info.render;out.textContent=s.fps+' FPS · '+s.meanMs+' ms · P95 '+s.p95Ms+' ms | '+r.calls+' chamadas · '+r.triangles.toLocaleString('pt-BR')+' triângulos';out.hidden=false;}
+ return {ratio,summary,apply,sample};
+})();
+renderer.setPixelRatio(BattlePerformance.ratio(document.getElementById('battleResolution').value,window.devicePixelRatio));
 renderer.outputEncoding=THREE.sRGBEncoding;
 
 const camera = new THREE.PerspectiveCamera(75, 1, 0.1, 6500);
@@ -1304,7 +1316,7 @@ window.keyName = keyName;
 // ---------- loop principal ----------
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const elapsed=now-last,dt = Math.min(0.05, elapsed / 1000);
   last = now;
   if (game && !matchPreparing) {
     update(dt, now / 1000);
@@ -1313,6 +1325,7 @@ function frame(now) {
     renderSniper(dt);updateFirstPersonView(dt);
     renderer.render(game.scene, camera);
   }
+  BattlePerformance.sample(now,elapsed,!!game&&!matchPreparing);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

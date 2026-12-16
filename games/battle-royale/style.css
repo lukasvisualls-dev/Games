@@ -642,3 +642,5 @@ html.fortzone-mouse-locked,html.fortzone-mouse-locked #game,html.fortzone-mouse-
 .wardrobePreview #characterPreview{touch-action:none;cursor:grab}.wardrobePreview #characterPreview:active{cursor:grabbing}
 
 #previewClipLabel[hidden]{display:none!important}
+
+#battlePerformance{position:absolute;left:12px;top:12px;max-width:calc(100% - 24px);padding:5px 9px;border:1px solid #375d69;border-radius:5px;background:#071218d9;color:#a9ecf6;font:600 11px/1.4 system-ui;pointer-events:none;z-index:20}#battlePerformance[hidden]{display:none!important}

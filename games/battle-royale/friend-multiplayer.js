@@ -12,7 +12,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
  document.getElementById('menuBtn').hidden=true;
  const local=game.player,remote=new Player(game.scene,...game.player.pos.toArray());
  local.setCharacter(role==='host'?settings.hostCharacter:settings.guestCharacter);remote.setCharacter(role==='host'?settings.guestCharacter:settings.hostCharacter);
- local.name=String(name||'Você').slice(0,24);remote.name=String(remoteName||'Amigo').slice(0,24);remote.friendRemote=true;
+ local.name=String(name||'Você').slice(0,24);remote.name=String(remoteName||'Amigo').slice(0,24);remote.friendRemote=true;remote.cosmetics={weaponSkin:'original',gliderSkin:'original',vehicleSkin:'original',emote:'wave'};remote.refreshHeld();
  const humans=role==='host'?[local,remote]:[remote,local];
  const net={role,humans,lastInput:0,input:null,materials:{wood:0,stone:0,metal:0},yaw:game.camYaw,pitch:game.camPitch,revision:0};
  friendBattle=net;
@@ -44,8 +44,8 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
   p.pos.fromArray(v.p);p.hp=clamp(v.hp,0,100);p.shield=clamp(v.shield,0,100);p.alive=v.alive===true;p.phase=v.phase;p.gliderCut=v.gliderCut===true&&v.phase==='freefall';p.crouching=v.crouching===true;p.mesh.visible=p.shadow.visible=p.alive;
   if(Number.isFinite(v.vy))p.vy=clamp(v.vy,-50,20);p.onGround=v.onGround===true;
   if(p instanceof Player){
-   if(p.glider&&p.phase!=='glider'){p.mesh.remove(p.glider);p.glider=null;}
-   if(!p.glider&&p.phase==='glider'){p.glider=makeGlider(0x3fa7ff);p.mesh.add(p.glider);}
+   if(p.glider&&p.phase!=='glider'){p.mesh.remove(p.glider);disposeScene(p.glider);p.glider=null;}
+   if(!p.glider&&p.phase==='glider'){p.glider=makeGlider(0x3fa7ff,p.cosmetics?.gliderSkin);p.mesh.add(p.glider);}
    if(Number.isInteger(v.bag)&&v.bag>=0&&v.bag<=3&&Array.isArray(v.slots)&&v.slots.length===BATTLE_BAG_CAPACITY[v.bag]&&v.slots.every(i=>i===null||itemIn(i))){p.backpackLevel=v.bag;const appearance=slots=>JSON.stringify(slots.map(i=>i?.[0]==='w'?i.slice(0,4):i));const before=appearance(p.slots.map(itemOut));p.slots=v.slots.map(itemIn);p.activeSlot=Number.isInteger(v.slot)?clamp(v.slot,-1,1):-1;if(before!==appearance(v.slots)||p.netSlot!==p.activeSlot){p.refreshHeld();p.netSlot=p.activeSlot;}}
    if(Array.isArray(v.armor)&&v.armor.length===2){const h=itemIn(v.armor[0]),a=itemIn(v.armor[1]);p.armor={helmet:h?.kind==='helmet'?h:null,vest:a?.kind==='vest'?a:null};p.refreshArmor();}
    BattleVehicles.assign(p,v.vehicle,v.seat);

@@ -36,6 +36,7 @@ try {
  assert(await page.evaluate(()=>JSON.parse(localStorage.getItem('br3d_stats')).profile.nick==='Teste'&&document.querySelector('#profileCardAvatar').textContent==='★'),'profile saved');
  assert(await page.evaluate(()=>{const s={matches:0,wins:0,rankPoints:0};const d=new Date(2026,11,16);BattleProfile.record(s,true,{kills:5,seconds:90,damage:100},1,150,d);s.matches++;s.wins++;s.rankPoints+=150;BattleProfile.record(s,false,{kills:1},5,50,d);s.matches++;s.rankPoints+=50;const p=BattleProfile.normalize(s,d);return p.xp===550&&p.daily.matches===2&&p.daily.kills===6&&BattleProfile.unlocked(s,p).some(a=>a[0]==='win')&&BattleProfile.claim(s,0,d)&&!BattleProfile.claim(s,0,d)&&BattleProfile.normalize(s,new Date(2026,11,17)).daily.matches===0;}),'XP, trophies, daily reset and no duplicate reward');
  assert(await page.evaluate(()=>{const op=buildBattleOperator();const names=new Set(op.bones.map(b=>b.name)),skin=Object.values(op.parts);op.animate({dt:.1,crouch:true,moving:true});const crouch=op.rig.L.calf.quaternion.x;op.animate({dt:.1,emote:'hands'});const ok=names.size>=50&&names.has('R_index_3')&&names.has('L_thumb_3')&&skin.every(m=>m.isSkinnedMesh&&m.skeleton===op.skeleton&&m.geometry.attributes.skinWeight)&&Math.abs(crouch)>.01&&op.helmetMount.parent===op.group&&op.packMount.parent===op.group;op.group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});op.skeleton.dispose();return ok;}),'operator shared skeleton, fingers, crouch and modular sockets');
+ assert(await page.evaluate(()=>{const ids=['original','neon','sand','urban'];const w=makeWeapon('fuzil',RARITIES[0]),old=JSON.stringify(w),colors=ids.map(id=>{const m=buildGunMesh(w,id),c=m.children[0].material.color.getHex();disposeScene(m);return c;});const parachutes=ids.map(id=>{const g=makeGlider(0x3fa7ff,id),c=g.children[0].material[0].color.getHex();disposeScene(g);return c;});const op=buildBattleOperator('operator-night');op.animate({dt:.1,emote:'dance'});const ok=op.animationState==='dance'&&new Set(colors).size===4&&new Set(parachutes).size===4&&old===JSON.stringify(w);disposeScene(op.group);return ok;}),'four weapon and parachute skins without gameplay mutation, dance');
  await page.locator('#profileBackground').selectOption('auto');await page.locator('#profileSave').click();await page.locator('[data-lobby-panel="profile"] [data-lobby-tab="home"]').click();
  await page.evaluate(()=>{const legacy={...defaultBinds,ping:'KeyB',reload:'KeyX',heal:'KeyH',wall:'Mouse1',shield:'KeyP'};localStorage.setItem('br3d_binds',JSON.stringify(legacy));localStorage.removeItem('br3d_control_schema');});
  await page.reload();await page.waitForFunction(()=>window.BattleAssets&&window.BattleMenu&&!document.querySelector('#playBtn').disabled,null,{timeout:120000});
@@ -481,7 +482,7 @@ try {
   }
   return out;
  });
- assert.equal(animations.length,6);console.log('PASS: sete estados em seis personagens',animations);
+ assert.equal(animations.length,9);assert.deepEqual(animations.sort(),['classic','desert','forest','night','operator','operator-night','operator-sand','swat','swat-bl'].sort());console.log('PASS: sete estados nos nove personagens',animations);
  const report=await page.evaluate(()=>{
   const p=game.player;p.matchStats=BattleResults.fresh();p.alive=true;
   const e=game.bots[0];e.alive=true;e.hp=50;e.shield=10;BattleResults.shot(p,3);

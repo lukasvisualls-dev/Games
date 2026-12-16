@@ -1,6 +1,10 @@
 (()=>{
  const status=document.getElementById('assetStatus'),play=document.getElementById('playBtn'),menu=document.getElementById('menu');let pref=battlePreferences(),busy=false,preview=null,mode="solo",tab="home",loaded=false;
  const save=()=>{try{localStorage.setItem('br3d_setup',JSON.stringify(pref));}catch{status.textContent='Seleção aplicada; não foi possível salvá-la neste aparelho.';}};
+ const cosmeticPreview=document.getElementById('cosmeticPreview');
+ for(const key of ['weaponSkin','gliderSkin','vehicleSkin']){const sel=document.getElementById(key);for(const [id,p] of Object.entries(BATTLE_COSMETIC_PALETTES))sel.add(new Option(p.name,id));sel.value=pref[key];sel.onchange=()=>{pref[key]=battleCosmeticId(sel.value);save();showCharacter();};}
+ const emoteChoice=document.getElementById('emoteChoice');emoteChoice.value=pref.emote;emoteChoice.onchange=()=>{pref.emote=emoteChoice.value;save();document.getElementById('previewMotion').value=pref.emote;};
+ cosmeticPreview.onchange=()=>showCharacter();
  const cameraSelect=document.getElementById('lobbyCamera'),sens=document.getElementById('lobbySensitivity');
  const read=(key,fallback)=>{try{return localStorage.getItem(key)??fallback}catch{return fallback}};
  const write=(key,value)=>{try{localStorage.setItem(key,String(value))}catch{}};
@@ -16,6 +20,7 @@
   document.querySelectorAll('.lobbyNav [data-lobby-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.lobbyTab===next)));
   document.getElementById(next==='characters'?'lobbyPreviewCharacters':'lobbyPreviewHome').append(document.getElementById('characterPreview'));
   if(next==='profile')BattleProfile.refresh();
+  if(preview)showCharacter();
   if(next!=='settings')window.captureBind=null;
  }
  menu.addEventListener('click',e=>{
@@ -38,16 +43,20 @@
   const b=document.createElement('button');b.type='button';b.className='characterChoice';b.dataset.characterId=id;b.textContent=c.name;b.title=c.description;document.getElementById('characterChoices').append(b);
    b.addEventListener('click',()=>{pref.characterId=id;save();selected();showCharacter();status.textContent=c.description+' · seleção salva';});
  }
- function showCharacter(){
-  if(!preview)return;if(preview.character){const old=preview.character;preview.scene.remove(old.group);const skeletons=new Set();old.group.traverse(o=>{if(o.isSkinnedMesh)skeletons.add(o.skeleton);if(o.geometry&&!o.userData.sharedBattleGeometry)o.geometry.dispose();});skeletons.forEach(s=>s.dispose());old.mats.forEach(m=>m.dispose());}
-  const c=buildImportedCharacter(pref.characterId)||buildCharacter({shirt:0x3fa7ff,pants:0x2b3a52});preview.character=c;c.group.rotation.y=-.28;c.gunMount.add(buildGunMesh(makeWeapon('fuzil',RARITIES[0])));preview.scene.add(c.group);
+ let previewRevision=0;
+ async function showCharacter(){
+  if(!preview)return;const rev=++previewRevision;
+  if(preview.asset){preview.scene.remove(preview.asset);disposeScene(preview.asset);preview.asset=null;}if(preview.character){const old=preview.character;preview.scene.remove(old.group);const skeletons=new Set();old.group.traverse(o=>{if(o.isSkinnedMesh)skeletons.add(o.skeleton);if(o.geometry&&!o.userData.sharedBattleGeometry)o.geometry.dispose();});skeletons.forEach(s=>s.dispose());old.mats.forEach(m=>m.dispose());preview.character=null;}
+  const choice=tab==='characters'?cosmeticPreview.value:'character';
+  if(choice!=='character'){let asset;try{asset=choice==='weapon'?buildGunMesh(makeWeapon('fuzil',RARITIES[0]),pref.weaponSkin):choice==='glider'?makeGlider(0x3fa7ff,pref.gliderSkin):await BattleVehicles.previewVehicle(choice,pref.vehicleSkin);}catch(e){console.warn(e);return;}if(rev!==previewRevision){disposeScene(asset);return;}const b=new THREE.Box3().setFromObject(asset),center=b.getCenter(new THREE.Vector3()),size=b.getSize(new THREE.Vector3()),wrapper=new THREE.Group();asset.position.sub(center);wrapper.add(asset);wrapper.scale.setScalar(2.15/Math.max(.1,size.x,size.y,size.z));wrapper.position.y=1.05;preview.scene.add(wrapper);preview.asset=wrapper;return;}
+  const c=buildImportedCharacter(pref.characterId)||buildCharacter({shirt:0x3fa7ff,pants:0x2b3a52});preview.character=c;c.group.rotation.y=-.28;c.gunMount.add(buildGunMesh(makeWeapon('fuzil',RARITIES[0]),pref.weaponSkin));preview.scene.add(c.group);
  }
  window.BattleMenu={ready(){
   if(!battleBridgeCompatible()){play.disabled=true;status.textContent='Atualize o JARVIS para 2.1.276 para jogar com a nova carteira de moedas.';return;}
   loaded=true;refreshPlay();status.textContent=BattleAssets.error||'Pronto · 75 bots em cada partida · escolhas salvas neste aparelho';selected();
   if(preview)return;const cv=document.getElementById('characterPreview'),r=new THREE.WebGLRenderer({canvas:cv,alpha:true,antialias:true});r.outputEncoding=THREE.sRGBEncoding;r.setPixelRatio(Math.min(devicePixelRatio,1.5));r.setSize(260,290,false);
   const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,260/290,.1,30);cam.position.set(2.9,1.75,4.6);cam.lookAt(0,1.05,0);scene.add(new THREE.HemisphereLight(0xe4f6ff,0x55634c,1.3));const light=new THREE.DirectionalLight(0xffffff,1);light.position.set(3,5,4);scene.add(light);preview={scene,cam,renderer:r,character:null};showCharacter();
-  let previous=0;function frame(t){requestAnimationFrame(frame);if(document.hidden||menu.classList.contains('hidden')||t-previous<33)return;const dt=Math.min(.05,(t-previous)/1000);previous=t;const action=tab==='characters'?document.getElementById('previewMotion').value:'idle';if(preview.character)preview.character.group.position.y=action==='jump'?Math.abs(Math.sin(t/440))*.65:0;preview.character?.animate?.({moving:['walk','run','crouch-walk'].includes(action),running:action==='run',crouch:action.startsWith('crouch'),grounded:action!=='jump',vy:action==='jump'?3:0,dt,weapon:action==='aim'||action==='idle',emote:['hands','wave'].includes(action)?action:null});r.render(scene,cam);}requestAnimationFrame(frame);
+  let previous=0;function frame(t){requestAnimationFrame(frame);if(document.hidden||menu.classList.contains('hidden')||t-previous<33)return;const dt=Math.min(.05,(t-previous)/1000);previous=t;const action=tab==='characters'?document.getElementById('previewMotion').value:'idle';if(preview.asset)preview.asset.rotation.y+=dt*.6;if(preview.character){preview.character.group.position.y=action==='jump'?Math.abs(Math.sin(t/440))*.65:0;preview.character.gunMount.visible=!['hands','wave','dance'].includes(action);}preview.character?.animate?.({moving:['walk','run','crouch-walk'].includes(action),running:action==='run',crouch:action.startsWith('crouch'),grounded:action!=='jump',vy:action==='jump'?3:0,dt,weapon:action==='aim'||action==='idle',emote:['hands','wave','dance'].includes(action)?action:null});r.render(scene,cam);}requestAnimationFrame(frame);
  }};
  selected();setTab('home');
  fetch('assets/credits.json').then(r=>r.json()).then(credits=>{const box=document.getElementById('assetCreditsText');for(const c of credits){const p=document.createElement('p');p.textContent=c.title+' — '+c.author+' · '+c.license+' · '+(c.source||'Original JARVIS')+' · Posicionado/redimensionado; malhas agrupadas e texturas reduzidas em memória.';box.append(p);}}).catch(()=>{});

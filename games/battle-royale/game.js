@@ -178,6 +178,7 @@ window.addEventListener('keydown', (e) => {
   if(bindMatches('inventory',e.code)){e.preventDefault();if(!e.repeat)toggleInventory();return;}
   if(invOpen)return;
   if(BattleEvents.keys(e)){e.preventDefault();return;}
+  if(e.code==='KeyN'&&!Object.values(binds).includes(e.code)&&!e.repeat&&game.player.phase==='playing'&&game.player.onGround&&!BattleVehicles.current(game.player)&&game.player.characterId.startsWith('operator')){e.preventDefault();game.player.emoteUntil=performance.now()+4000;return;}
   if (!e.repeat) handleBindPress(e.code);
   if (bindMatches('interact',e.code) && !e.repeat) input.interactQueued = true;
   if (bindMatches('pickup',e.code) && !e.repeat) input.pickupQueued = true;
@@ -923,7 +924,7 @@ function updateFirstPersonView(){
  const it=BattleEvents.heldItem(p)||p.item,key=it?it.kind+':'+it.name+':'+(it.rarity?.idx??''):'pickaxe';
  if(!game.fpView||game.fpView.key!==key){
   if(game.fpView){game.scene.remove(game.fpView.group);disposeScene(game.fpView.group);}
-  const group=new THREE.Group(),held=it?buildItemMesh(it):buildPickaxeMesh();
+  const group=new THREE.Group(),held=it?(it.kind==='weapon'?buildGunMesh(it,p.cosmetics?.weaponSkin):buildItemMesh(it)):buildPickaxeMesh();
   held.rotation.y=Math.PI;held.scale.setScalar(.65);held.position.set(.26,-.29,-.58);group.add(held);
   const cloth=new THREE.MeshLambertMaterial({color:0x415141}),glove=new THREE.MeshLambertMaterial({color:0x242e29});
   for(const side of [-1,1]){
@@ -1091,6 +1092,7 @@ let _lastHotbarKey = '';
 function updateHUD() {
   syncGameMouse();
   const p = game.player;
+  BattleVehicles.updateLocalPaint(p);
   BattleResults.updateNotice(p);BattleEvents.hud();if(friendBattle&&(game.victory||!p.alive)){game.playerPlacement=p.matchStats?.placement||game.playerPlacement||1;jarvisRecordBattle(game.victory&&p.alive);}
   if(bigMapOpen&&(game.victory||!p.alive)){bigMapOpen=false;el.bigMap.classList.add('hidden');}
   if(invOpen&&_dragFrom<0&&_invSignature!==inventorySignature(p))renderInventory();

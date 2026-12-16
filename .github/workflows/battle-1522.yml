@@ -39,7 +39,7 @@ jobs:
                   assert target.is_relative_to(root) and not stat.S_ISLNK(i.external_attr>>16)
               assert sum(i.file_size for i in z.infolist())<2_000_000_000
               z.extractall(root)
-          names=["game.js","index.html","style.css","battle-profile.js","battle-lobby.js","battle-operator.js","battle-assets.js","player.js","arena-content.js","multiplayer.json"]
+          names=["game.js","index.html","style.css","battle-profile.js","battle-lobby.js","battle-operator.js","battle-assets.js","player.js","arena-content.js","weapons.js","battle-vehicles.js","friend-multiplayer.js","multiplayer.json"]
           for name in names:
               shutil.copyfile(pathlib.Path('games/battle-royale')/name,root/name)
           assert hashlib.sha256((root/'fortzone-cover.webp').read_bytes()).hexdigest()=='b131fba42ae38b9816ca4e10f4378f5f79811bfda38b6b3e485f87ca7b53d2ce'
@@ -102,7 +102,7 @@ jobs:
           set -euo pipefail
           repo="$GITHUB_REPOSITORY"
           test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "fortzone-1.5.21"
-          gh release create fortzone-1.5.22 --repo "$repo" --target "$GITHUB_SHA" --draft --title "FORTZONE 1.5.22" --notes "FORTZONE: perfil local editável, conquistas, títulos, XP, galeria, desafios diários, temporada pessoal, fundos de lobby e HUD aprovado. Operador original com esqueleto articulado, três uniformes e encaixes de equipamento. Sem ranking online. Atualização exclusiva do jogo." catalog-out/battle-royale.zip catalog-out/catalog-v3.json catalog-out/catalog-v2.json catalog-out/catalog.json
+          gh release create fortzone-1.5.22 --repo "$repo" --target "$GITHUB_SHA" --draft --title "FORTZONE 1.5.22" --notes "FORTZONE: perfil local editável, conquistas, títulos, XP, galeria, desafios diários, temporada pessoal, fundos de lobby e HUD aprovado. Operador original com esqueleto articulado, três uniformes e encaixes de equipamento; vestiário, quatro paletas cosméticas de armas, paraquedas remodelado, pintura local de veículos e emotes do Operador. Sem ranking online. Atualização exclusiva do jogo." catalog-out/battle-royale.zip catalog-out/catalog-v3.json catalog-out/catalog-v2.json catalog-out/catalog.json
           id=$(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[] | select(.tag_name=="fortzone-1.5.22" and .draft) | .id')
           test -n "$id"
           gh api "repos/$repo/releases/$id" > uploaded.json
@@ -129,3 +129,5 @@ jobs:
 # Validate safe forecast at release and separate remote contract rewards.
 
 # Verify that U cannot activate grenade mode and exercise the mouse handler.
+
+# Validate nine articulated characters and wardrobe cosmetics before publication.

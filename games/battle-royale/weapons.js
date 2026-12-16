@@ -121,11 +121,11 @@ function randomLootItem(luck = 0) {
 }
 
 // ---------- modelos 3D dos itens (cada arma tem silhueta própria) ----------
-function buildGunMesh(weapon) {
-  const g = new THREE.Group();
-  const metal = new THREE.MeshLambertMaterial({ color: 0x2b2f36 });
-  const metal2 = new THREE.MeshLambertMaterial({ color: 0x4a5058 });
-  const wood = new THREE.MeshLambertMaterial({ color: 0x6e4a26 });
+function buildGunMesh(weapon,skin='original') {
+  const g = new THREE.Group(),palette=BATTLE_COSMETIC_PALETTES[battleCosmeticId(skin)];
+  const metal = new THREE.MeshLambertMaterial({ color: palette.body });
+  const metal2 = new THREE.MeshLambertMaterial({ color: palette.detail });
+  const wood = new THREE.MeshLambertMaterial({ color: palette.cloth });
   const accent = new THREE.MeshLambertMaterial({
     color: weapon.colorHex,
     emissive: weapon.colorHex,

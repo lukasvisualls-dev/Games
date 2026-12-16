@@ -146,24 +146,18 @@ function buildPickaxeMesh() {
 }
 
 // paraquedas/asa-delta
-function makeGlider(colorHex) {
-  const g = new THREE.Group();
-  const canopy = new THREE.Mesh(
-    new THREE.SphereGeometry(1.7, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2),
-    new THREE.MeshLambertMaterial({ color: colorHex, side: THREE.DoubleSide })
-  );
-  canopy.scale.set(1, 0.55, 1);
-  canopy.position.y = 3.4;
-  g.add(canopy);
-  const ropeMat = new THREE.MeshLambertMaterial({ color: 0x333333 });
-  for (const [rx, rz] of [[-1.2, 0], [1.2, 0], [0, -1.2], [0, 1.2]]) {
-    const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.6, 4), ropeMat);
-    rope.position.set(rx * 0.6, 2.6, rz * 0.6);
-    rope.lookAt(new THREE.Vector3(rx, 3.4, rz));
-    rope.rotateX(Math.PI / 2);
-    g.add(rope);
-  }
-  return g;
+function makeGlider(colorHex,skin='original') {
+ const g=new THREE.Group(),id=battleCosmeticId(skin),pal=BATTLE_COSMETIC_PALETTES[id],cols=12,rows=8;
+ const cloth=new THREE.MeshLambertMaterial({color:id==='original'?colorHex:pal.canopy,side:THREE.DoubleSide});
+ const stripe=new THREE.MeshLambertMaterial({color:pal.stripe,side:THREE.DoubleSide});
+ const shape=(u,v)=>new THREE.Vector3(u*1.95,3.35+.42*(1-u*u)+.12*Math.sin(v*Math.PI), (v-.5)*1.65);
+ const positions=[],indices=[];const geo=new THREE.BufferGeometry();
+ for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){const q=shape(i/cols*2-1,j/rows);positions.push(q.x,q.y,q.z);}
+ for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){const a=j*(cols+1)+i,b=a+cols+1;const k=indices.length;indices.push(a,b,a+1,a+1,b,b+1);geo.addGroup(k,6,(i===0||i===cols-1||i===5||i===6)?1:0);}
+ geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setIndex(indices);geo.computeVertexNormals();g.add(new THREE.Mesh(geo,[cloth,stripe]));
+ const lineMat=new THREE.LineBasicMaterial({color:0x222a32}),line=[];
+ for(const side of [-1,1])for(const u of [.35,.65,.95])for(const v of [0,1]){const a=shape(side*u,v),b=new THREE.Vector3(side*.25,1.75,.10);line.push(a.x,a.y,a.z,b.x,b.y,b.z);}
+ const lines=new THREE.BufferGeometry();lines.setAttribute('position',new THREE.Float32BufferAttribute(line,3));g.add(new THREE.LineSegments(lines,lineMat));return g;
 }
 
 function makeNameTag(name) {
@@ -248,7 +242,7 @@ class Player {
     this.swingT = 0;
     this.healing = null; // { left, total, item }
 
-    this.characterId=characterId;
+    this.characterId=characterId;this.cosmetics=battlePreferences();
     const char = buildImportedCharacter(characterId)||buildCharacter({ shirt: 0x3fa7ff, pants: 0x2b3a52 });
     this.char = char;
     this.mesh = char.group;
@@ -285,11 +279,11 @@ class Player {
 
   refreshHeld() {
     while (this.char.gunMount.children.length) {
-      this.char.gunMount.remove(this.char.gunMount.children[0]);
+      const old=this.char.gunMount.children[0];this.char.gunMount.remove(old);disposeScene(old);
     }
     const it = BattleEvents.heldItem(this)||this.item;
     if (!it) this.char.gunMount.add(buildPickaxeMesh());
-    else this.char.gunMount.add(buildItemMesh(it));
+    else this.char.gunMount.add(it.kind==='weapon'?buildGunMesh(it,this.cosmetics?.weaponSkin):buildItemMesh(it));
   }
 
   selectSlot(i) {
@@ -370,14 +364,14 @@ class Player {
   deployGlider() {
     if (this.phase !== 'freefall' || this.gliderCut) return;
     this.phase = 'glider';
-    this.glider = makeGlider(0x3fa7ff);
+    this.glider = makeGlider(0x3fa7ff,this.cosmetics?.gliderSkin);
     this.mesh.add(this.glider);
     AudioSys.play('glider');
   }
 
   cutGlider(){
     if(this.phase!=='glider')return false;
-    if(this.glider){this.mesh.remove(this.glider);this.glider=null;}
+    if(this.glider){this.mesh.remove(this.glider);disposeScene(this.glider);this.glider=null;}
     this.phase='freefall';this.gliderCut=true;this.vy=Math.min(this.vy,-24);
     return true;
   }
@@ -386,7 +380,7 @@ class Player {
     this.gliderCut=false;
     this.phase = 'playing';
     if (this.glider) {
-      this.mesh.remove(this.glider);
+      this.mesh.remove(this.glider);disposeScene(this.glider);
       this.glider = null;
     }
     this.mesh.rotation.x = 0;this.mesh.rotation.z=0;this.airVX=0;this.airVZ=0;
@@ -610,7 +604,10 @@ class Player {
     this.mesh.scale.y=1;
     this.height=this.crouching&&this.phase==='playing'?1.45:2;
 
-    this.char.animate?.({moving:walking,running:this.running,grounded:this.onGround,vy:this.vy,dt,phase:this.phase,pitch:game.camPitch,crouch:this.crouching,swing:this.swingT,weapon:!!this.weapon||BattleEvents.equipped(this)});
+    const emote=this.phase==='playing'&&!walking&&!this.running&&this.onGround&&!this.crouching&&!input.mouseDown&&performance.now()<(this.emoteUntil||0)?this.cosmetics?.emote:null;
+    if(!emote)this.emoteUntil=0;
+    if(emote)this.char.gunMount.visible=false;
+    this.char.animate?.({moving:walking,running:this.running,grounded:this.onGround,vy:this.vy,dt,phase:this.phase,pitch:game.camPitch,crouch:this.crouching,swing:this.swingT,weapon:!emote&&(!!this.weapon||BattleEvents.equipped(this)),emote});
 
     const ground = this.phase === 'playing'
       ? groundAt(this.pos.x, this.pos.z, this.pos.y)

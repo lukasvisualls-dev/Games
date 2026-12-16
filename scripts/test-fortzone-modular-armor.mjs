@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import http from 'node:http';
+import {chromium} from 'playwright';
+const root=path.resolve(process.argv[2]||'battle-package');
+const types={'.js':'text/javascript','.html':'text/html','.json':'application/json','.css':'text/css','.glb':'model/gltf-binary','.png':'image/png','.webp':'image/webp'};
+const server=http.createServer(async(req,res)=>{try{const u=new URL(req.url,'http://localhost');if(u.pathname.startsWith('/api/games/progress/')){res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({snapshot:null,ok:true}));return}const f=path.resolve(root,'.'+decodeURIComponent(u.pathname==='/'?'/index.html':u.pathname));if(!f.startsWith(root+path.sep))throw Error('path');const b=await fs.readFile(f);res.writeHead(200,{'Content-Type':types[path.extname(f)]||'application/octet-stream'});res.end(b)}catch{res.writeHead(404);res.end()}});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+let browser;
+try{
+ browser=await chromium.launch({headless:true,args:['--enable-unsafe-swiftshader','--disable-background-timer-throttling','--no-sandbox']});
+ const page=await browser.newPage({viewport:{width:1280,height:800}});
+ page.on('pageerror',e=>console.error('PAGE ERROR:',e.stack||e.message));
+ await page.goto('http://127.0.0.1:'+server.address().port);
+ await page.waitForFunction(()=>window.BattleAssets&&window.BattleMenu&&!document.querySelector('#playBtn').disabled,null,{timeout:120000});
+ for(const id of ['soldier-male','soldier-female']){
+  const result=await page.evaluate(id=>{
+   const c=buildImportedCharacter(id),kinds=['helmet','vest','backpack'],sockets=[c.helmetMount,c.vestMount,c.packMount];
+   if(c.bakedArmor||c.bones.length!==24||c.nativeClips.length!==2||sockets.some(s=>!s||s.children.length))throw Error('not modular '+id);
+   let originals=0;c.model.traverse(o=>{if(o.isSkinnedMesh){originals++;if(o.visible)throw Error('original armor still visible');}});
+   if(!originals)throw Error('rig missing');
+   const scene=new THREE.Scene();scene.background=new THREE.Color(0x17232a);
+   scene.add(new THREE.HemisphereLight(0xffffff,0x506050,1.35));
+   const light=new THREE.DirectionalLight(0xffffff,1.2);light.position.set(3,5,4);scene.add(light,c.group);
+   const cam=new THREE.PerspectiveCamera(34,1,.1,20);cam.position.set(0,1.1,4.6);cam.lookAt(0,1.1,0);
+   const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(640,640);
+   c.group.rotation.y=.25;c.group.updateMatrixWorld(true);
+   r.render(scene,cam);const empty=r.domElement.toDataURL('image/png');
+   for(let i=0;i<3;i++)for(let level=1;level<=3;level++){
+    const mesh=attachCharacterEquipment(c,kinds[i],level);
+    if(!mesh||mesh.parent!==sockets[i]||sockets[i].children.length!==1||mesh.userData.equipmentLevel!==level)throw Error('equip '+id+' '+kinds[i]+level);
+    mesh.removeFromParent();disposeScene(mesh);
+    if(sockets[i].children.length)throw Error('unequip');
+   }
+   const parts=kinds.map(k=>attachCharacterEquipment(c,k,2));
+   for(const opt of [{moving:true},{moving:true,running:true},{crouch:true},{grounded:false,vy:4},{weapon:true}]){
+     for(let i=0;i<12;i++)c.animate({...opt,dt:1/60});
+     c.group.traverse(o=>{if(!o.position.toArray().every(Number.isFinite)||!o.quaternion.toArray().every(Number.isFinite))throw Error('bad pose');});
+   }
+   c.animate({dt:0});r.render(scene,cam);const equipped=r.domElement.toDataURL('image/png');
+   for(const m of parts){m.removeFromParent();disposeScene(m);}
+   if(sockets.some(s=>s.children.length))throw Error('residual equipment');
+   r.dispose();disposeScene(c.group);
+   return {empty,equipped};
+  },id);
+  for(const [name,url] of Object.entries(result))await fs.writeFile('battle-1.5.28-'+id+'-'+name+'.png',Buffer.from(url.split(',')[1],'base64'));
+  assert.notEqual(result.empty,result.equipped);
+  console.log('PASS: modular rig, 9 equipment variants, original fused surface hidden, five motion states',id);
+ }
+ console.log('PASS: both modular character models');
+}finally{await browser?.close();await new Promise(r=>server.close(r));}

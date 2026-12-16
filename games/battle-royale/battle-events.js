@@ -132,6 +132,11 @@ const BattleEvents=(()=>{
   const controls='Pressione a roda (não gire) · mapa ['+keyName(binds.map)+']'+(bAvailable()?' · B alternativo':'');
   if(detail.textContent!==controls)detail.textContent=controls;
   pingStatus.dataset.marked=String(!!s.ping);
+  const update=(id,value)=>{const node=ui(id);if(node.textContent!==value)node.textContent=value;};
+  update('grenadeType',grenades[s.grenade][0].toUpperCase()+grenades[s.grenade].slice(1));
+  update('grenadeCount','×'+s.grenades);
+  update('grenadeThrowKey',keyName(binds.grenade));update('grenadeCycleKey',keyName(binds.grenadeCycle));
+  pingStatus.dataset.grenade=String(s.grenade);
   const list=markers().filter(m=>!m.drop||m.arrived);const ids=new Set(list.map(m=>m.id));
   for(const node of Array.from(root.children))if(!ids.has(node.dataset.marker))node.remove();
   camera.updateMatrixWorld();
@@ -195,8 +200,12 @@ const BattleEvents=(()=>{
   ui('contractProgress').value=training?0:progress;ui('contractProgress').parentElement.hidden=!!training;
   set('contractCount',progress+'/3');
   set('contractReward',training?'Sem recompensa competitiva':complete?'Recebido: chave de cofre + 100 madeira':'Recompensa: chave de cofre + 100 madeira');
-  set('contractAction',training?'':complete?(s.key?'Chaves: '+s.key+' · abra um cofre com ['+keyName(binds.interact)+']':'Chave utilizada ou indisponível')+' · ['+keyName(binds.contract)+'] Novo contrato':started?'Faltam '+(3-progress)+' baú(s)':'['+keyName(binds.contract)+'] Aceitar contrato');
-  set('contractGrenades','Granada: '+grenades[s.grenade]+' ×'+s.grenades+' ['+keyName(binds.grenade)+'] · trocar ['+keyName(binds.grenadeCycle)+']');
+  ui('contractAction').hidden=!!training;
+  const keyButton=ui('contractKey');keyButton.hidden=!!(started&&!complete);keyButton.disabled=p.phase!=='playing'||training;keyButton.setAttribute('aria-label',complete?'Novo contrato':'Aceitar contrato');keyButton.title=p.phase!=='playing'?'Disponível após pousar':'Clique ou pressione '+keyName(binds.contract);
+  set('contractKey',keyName(binds.contract));
+  set('contractActionText',complete?'Novo contrato':started?'Faltam '+(3-progress)+' baú(s)':'Aceitar contrato');
+  ui('contractKeyReward').hidden=!complete||training;
+  set('contractKeyReward',complete?(s.key?'Chaves: '+s.key+' · abra um cofre com ['+keyName(binds.interact)+']':'Chave utilizada ou indisponível'):'');
  }
  function hud(){const e=state();if(!e)return;const p=game.player,s=playerState(p);
   compassHud(e,p,s);
@@ -212,6 +221,7 @@ const BattleEvents=(()=>{
  function training(g){const p=g.player,site=g.chests.find(c=>c.baseY>=0)||{x:0,z:0,baseY:terrainHeight(0,0)};p.pos.set(site.x+3,groundAt(site.x+3,site.z,site.baseY+3),site.z);p.land();p.onGround=true;g.bus.done=true;g.bus.group.visible=false;g.materials={wood:300,stone:300,metal:300};p.pickupItem(makeBackpack(3));p.pickupItem(makeWeapon('fuzil',RARITIES[2]));p.pickupItem(makeWeapon('sniper',RARITIES[2]));playerState(p).grenades=6;p.pickupItem(makeAttachment('optic'));p.pickupItem(makeAttachment('magazine'));p.pickupItem(makeAttachment('grip'));
   g.bots.forEach((b,i)=>{const x=site.x+Math.sin(i*Math.PI/4)*18,z=site.z+Math.cos(i*Math.PI/4)*18;b.pos.set(x,groundAt(x,z,site.baseY+10),z);b.phase='playing';b.syncMesh(false,.05);});
  }
+ ui('contractKey').addEventListener('click',ev=>{ev.stopPropagation();const p=game?.player;if(!p?.alive||game.training||invOpen||bigMapOpen||p.phase!=='playing'||game.matchEnded||game.victory)return;request({kind:'contract'});ui('contractKey').blur();hud();});
  ui('eventSpectate').onclick=spectatorNext;ui('eventSpectateNext').onclick=spectatorNext;ui('eventSpectateBack').onclick=()=>{if(state())state().spectator=false;};
  ui('eventTrainingExit').onclick=()=>{if(game?.training)window.quitToMenu();};
  return {init,advance,render,active,visible,chest,label,action,request,keys,wirePlayer,readPlayer,wire,receive,botEffect,obscured,markers,mapDraw,hud,spectatorCamera,rank,rankName,training};

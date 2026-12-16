@@ -217,7 +217,11 @@ try {
   const result=await page.evaluate(map=>{
    const check=(condition,label)=>{if(!condition)throw Error(map+': '+label)};
    startMatch({mapId:map,characterId:'soldier-male'});
-   const cover=game.groundCover;if(!cover||!cover.grass.length||cover.grassCap<1)throw Error('licensed grass missing '+map);
+   const cover=game.groundCover;if(!cover||cover.grass.length!==1||cover.grassCap<1)throw Error('procedural grass missing '+map);
+   const grassGeometry=cover.grass[0].mesh.geometry;grassGeometry.computeBoundingBox();
+   const grassBox=grassGeometry.boundingBox,grassVertices=grassGeometry.attributes.position;
+   if(grassBox.min.y<0||grassBox.max.y>.45||grassVertices.count!==126||grassGeometry.index)throw Error('grass contains unexpected geometry '+map);
+   for(let i=0;i<grassVertices.count;i+=3){if(grassVertices.getY(i)!==0||grassVertices.getY(i+1)!==0||grassVertices.getY(i+2)<=0)throw Error('grass contains non-blade geometry '+map);}
    let found=false;
    for(let x=-HALF_WORLD*.72;x<HALF_WORLD*.72&&!found;x+=WORLD_SIZE/8)for(let z=-HALF_WORLD*.72;z<HALF_WORLD*.72&&!found;z+=WORLD_SIZE/8){
     BattleGroundCover.update(cover,{x,z},game.worldColliders,true);

@@ -146,19 +146,42 @@ function buildPickaxeMesh() {
 }
 
 // paraquedas/asa-delta
+// Original ram-air canopy: inflated fabric cells, seam lines, intakes and suspension.
 function makeGlider(colorHex,skin='original') {
- const g=new THREE.Group(),id=battleCosmeticId(skin),pal=BATTLE_COSMETIC_PALETTES[id],cols=12,rows=8;
- const cloth=new THREE.MeshLambertMaterial({color:id==='original'?colorHex:pal.canopy,side:THREE.DoubleSide});
- const stripe=new THREE.MeshLambertMaterial({color:pal.stripe,side:THREE.DoubleSide});
- const shape=(u,v)=>new THREE.Vector3(u*1.95,3.35+.42*(1-u*u)+.12*Math.sin(v*Math.PI), (v-.5)*1.65);
- const positions=[],sections=[[],[]];const geo=new THREE.BufferGeometry();
- for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){const q=shape(i/cols*2-1,j/rows);positions.push(q.x,q.y,q.z);}
- for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){const a=j*(cols+1)+i,b=a+cols+1;sections[(i===0||i===cols-1||i===5||i===6)?1:0].push(a,b,a+1,a+1,b,b+1);}
- geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setIndex(sections.flat());geo.addGroup(0,sections[0].length,0);geo.addGroup(sections[0].length,sections[1].length,1);geo.computeVertexNormals();g.add(new THREE.Mesh(geo,[cloth,stripe]));
- const lineMat=new THREE.LineBasicMaterial({color:0x222a32}),line=[];
- for(const side of [-1,1])for(const u of [.35,.65,.95])for(const v of [0,1]){const a=shape(side*u,v),b=new THREE.Vector3(side*.25,1.75,.10);line.push(a.x,a.y,a.z,b.x,b.y,b.z);}
- const lines=new THREE.BufferGeometry();lines.setAttribute('position',new THREE.Float32BufferAttribute(line,3));g.add(new THREE.LineSegments(lines,lineMat));return g;
+ const g=new THREE.Group(),id=battleCosmeticId(skin),pal=BATTLE_COSMETIC_PALETTES[id],cells=12,across=4,chord=12;
+ const main=id==='original'?colorHex:pal.canopy;
+ const materials=[new THREE.MeshLambertMaterial({color:main,side:THREE.DoubleSide}),new THREE.MeshLambertMaterial({color:pal.stripe,side:THREE.DoubleSide}),new THREE.MeshLambertMaterial({color:new THREE.Color(main).multiplyScalar(.68),side:THREE.DoubleSide}),new THREE.MeshLambertMaterial({color:0x151c23,side:THREE.DoubleSide})];
+ const pattern=c=>id==='neon'?[0,1,10,11].includes(c)?1:0:id==='urban'?[0,3,8,11].includes(c)?1:0:id==='sand'?[1,4,7,10].includes(c)?1:0:[0,5,6,11].includes(c)?1:0;
+ const shape=(c,f,v,top)=>{
+  const u=(c+f)/cells*2-1,arch=3.42+.56*(1-u*u),inflation=Math.sin(Math.PI*f),thick=(.17+.16*Math.sin(Math.PI*v))*(1-.78*v);
+  return new THREE.Vector3(u*2.30,arch+.12*Math.sin(Math.PI*v)+(top?thick+.045*inflation:-.08-.035*inflation),(0.5-v)*1.70-.13*u*u);
+ };
+ const pos=[],sections=[[],[],[],[]],seams=[],cords=[];
+ const vertex=v=>{const n=pos.length/3;pos.push(v.x,v.y,v.z);return n;};
+ const quad=(a,b,c,d,m)=>{const n=[a,b,c,d].map(vertex);sections[m].push(n[0],n[1],n[2],n[0],n[2],n[3]);};
+ const line=(arr,a,b)=>arr.push(a.x,a.y,a.z,b.x,b.y,b.z);
+ for(let c=0;c<cells;c++){
+  for(let i=0;i<across;i++)for(let j=0;j<chord;j++){
+   const f=i/across,h=(i+1)/across,v=j/chord,w=(j+1)/chord,m=pattern(c);
+   quad(shape(c,f,v,true),shape(c,h,v,true),shape(c,h,w,true),shape(c,f,w,true),m);
+   quad(shape(c,f,w,false),shape(c,h,w,false),shape(c,h,v,false),shape(c,f,v,false),m===1?1:2);
+  }
+  for(let i=0;i<across;i++){const f=i/across,h=(i+1)/across;
+   // Dark recessed cell mouths, fabric lips and closed trailing edge.
+   quad(shape(c,f,0,false),shape(c,h,0,false),shape(c,h,0,true),shape(c,f,0,true),3);
+   quad(shape(c,f,1,true),shape(c,h,1,true),shape(c,h,1,false),shape(c,f,1,false),pattern(c));
+  }
+  for(let j=0;j<chord;j++){const v=j/chord,w=(j+1)/chord;line(seams,shape(c,0,v,true),shape(c,0,w,true));line(seams,shape(c,0,v,false),shape(c,0,w,false));
+   if(c===0||c===cells-1){const f=c===0?0:1;quad(shape(c,f,v,true),shape(c,f,w,true),shape(c,f,w,false),shape(c,f,v,false),pattern(c));}}
+  line(seams,shape(c,0,0,true),shape(c,0,0,false));
+  if(c===cells-1){for(let j=0;j<chord;j++)line(seams,shape(c,1,j/chord,true),shape(c,1,(j+1)/chord,true));}
+  if(c%2===0||c===cells-1){const side=c<cells/2?-1:1,riser=new THREE.Vector3(side*.24,1.79,.09);for(const v of [.08,.5,.92])line(cords,shape(c,.5,v,false),riser);line(cords,riser,new THREE.Vector3(side*.21,1.63,.10));}
+ }
+ const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setIndex(sections.flat());let offset=0;sections.forEach((indices,i)=>{if(indices.length)geo.addGroup(offset,indices.length,i);offset+=indices.length;});geo.computeVertexNormals();const canopy=new THREE.Mesh(geo,materials);canopy.name='ram-air-fabric';g.add(canopy);
+ const lines=(name,points,color)=>{const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(points,3));const obj=new THREE.LineSegments(geo,new THREE.LineBasicMaterial({color}));obj.name=name;g.add(obj);};
+ lines('fabric-seams',seams,new THREE.Color(main).multiplyScalar(.55));lines('suspension-lines',cords,0x303944);g.userData.cells=cells;g.userData.skin=id;return g;
 }
+function animateGlider(g,dt){if(!g||g.userData.deploy===undefined)return;const progress=Math.min(1,g.userData.deploy+Math.max(0,dt)/.65);g.userData.deploy=progress;const t=1-Math.pow(1-progress,3);g.scale.set(.15+.85*t,1,.35+.65*t);}
 
 function makeNameTag(name) {
   const cv = document.createElement('canvas');
@@ -366,7 +389,7 @@ class Player {
   deployGlider() {
     if (this.phase !== 'freefall' || this.gliderCut) return;
     this.phase = 'glider';
-    this.glider = makeGlider(0x3fa7ff,this.cosmetics?.gliderSkin);
+    this.glider = makeGlider(0x3fa7ff,this.cosmetics?.gliderSkin);this.glider.userData.deploy=0;animateGlider(this.glider,0);
     this.mesh.add(this.glider);
     AudioSys.play('glider');
   }
@@ -596,7 +619,7 @@ class Player {
   }
 
   syncMesh(walking, dt = 0.016) {
-    this.refreshArmor();this.walking=!!walking;
+    this.refreshArmor();this.walking=!!walking;animateGlider(this.glider,dt);
     const vehicle=BattleVehicles.current(this);if(vehicle){BattleVehicles.sync(this,vehicle);return;}
     this.char.gunMount.visible=this.phase==='playing';this.shadow.visible=this.alive&&this.phase==='playing';
     this.mesh.position.copy(this.pos);

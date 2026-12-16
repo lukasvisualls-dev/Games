@@ -102,7 +102,7 @@ jobs:
           set -euo pipefail
           repo="$GITHUB_REPOSITORY"
           test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "fortzone-1.5.21"
-          gh release create fortzone-1.5.22 --repo "$repo" --target "$GITHUB_SHA" --draft --title "FORTZONE 1.5.22" --notes "FORTZONE: perfil local editável, conquistas, títulos, XP, galeria, desafios diários, temporada pessoal, fundos de lobby e HUD aprovado. Operador original com esqueleto articulado, três uniformes e encaixes de equipamento; vestiário, quatro paletas cosméticas de armas, paraquedas remodelado, pintura de veículos e emotes do Operador, com sincronização cosmética entre amigos. Sem ranking online. Atualização exclusiva do jogo." catalog-out/battle-royale.zip catalog-out/catalog-v3.json catalog-out/catalog-v2.json catalog-out/catalog.json
+          gh release create fortzone-1.5.22 --repo "$repo" --target "$GITHUB_SHA" --draft --title "FORTZONE 1.5.22" --notes "FORTZONE: perfil local editável, conquistas, títulos, XP, galeria, desafios diários, temporada pessoal, fundos de lobby e HUD aprovado. Operador original com esqueleto articulado, três uniformes e encaixes de equipamento; vestiário, quatro paletas cosméticas de armas, paraquedas retangular ram-air com 12 células, costuras, cordas e abertura animada, pintura de veículos e emotes do Operador, com sincronização cosmética entre amigos. Sem ranking online. Atualização exclusiva do jogo." catalog-out/battle-royale.zip catalog-out/catalog-v3.json catalog-out/catalog-v2.json catalog-out/catalog.json
           id=$(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[] | select(.tag_name=="fortzone-1.5.22" and .draft) | .id')
           test -n "$id"
           gh api "repos/$repo/releases/$id" > uploaded.json
@@ -133,3 +133,5 @@ jobs:
 # Validate nine articulated characters and wardrobe cosmetics before publication.
 
 # Validate shared appearance and guest emotes in two-client sessions before release.
+
+# Verify the ram-air canopy and deployment without replacing the approved flight logic.

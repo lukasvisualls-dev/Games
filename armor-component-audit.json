@@ -1,0 +1,46 @@
+{
+  "soldier-rigged.glb": {
+    "vertices": 171277,
+    "triangles": 278969,
+    "componentCount": 1,
+    "components": [
+      {
+        "vertices": 171277,
+        "triangles": 278969,
+        "minimum": [
+          -0.6379051804542542,
+          -4.5157841555010236e-07,
+          -0.23116649687290192
+        ],
+        "maximum": [
+          0.6379061341285706,
+          1.8000009059906006,
+          0.2311667650938034
+        ],
+        "firstVertex": 0
+      }
+    ]
+  },
+  "female-soldier-rigged.glb": {
+    "vertices": 196812,
+    "triangles": 300000,
+    "componentCount": 1,
+    "components": [
+      {
+        "vertices": 196812,
+        "triangles": 300000,
+        "minimum": [
+          -0.49174684286117554,
+          -3.3742932714631024e-07,
+          -0.19212301075458527
+        ],
+        "maximum": [
+          0.4917488694190979,
+          1.7000007629394531,
+          0.19212310016155243
+        ],
+        "firstVertex": 0
+      }
+    ]
+  }
+}

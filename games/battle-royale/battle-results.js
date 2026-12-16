@@ -80,7 +80,7 @@ const BattleResults=(()=>{
   shownGame=g;shownWon=g.victory;tab='summary';
   const p=g.player,won=g.victory,s=p.matchStats||fresh();
   get('resultMedal').textContent=won?'🏆':'◆';get('resultRank').textContent='#'+(won?1:s.placement||g.playerPlacement||'—')+' / '+(g.bots.length+(friendBattle?2:1));
-  get('resultContext').textContent=(BATTLE_MAPS[g.mapId]?.name||'Battle Royale')+' · '+(friendBattle?'Rivais':'Solo');
+  get('resultContext').textContent=(BATTLE_MAPS[g.mapId]?.name||'Battle Royale')+' · '+(friendBattle?'Rivais':g.customRules?'Personalizada · sem classificação':'Solo');
   get('resultDetails').hidden=false;get('resultReplay').hidden=!!friendBattle;
   get('resultDuoHint').hidden=!friendBattle;
   if(invOpen)toggleInventory(false);if(bigMapOpen)toggleBigMap(false);document.exitPointerLock?.();input.keys={};input.mouseDown=false;
@@ -89,6 +89,6 @@ const BattleResults=(()=>{
  function renderFeedback(p){const root=get('combatFeedback');if(!root)return;const s=feedbackState(p),now=performance.now();s.visible=s.visible.filter(e=>now-e.at<1000);root.replaceChildren();if(!p.alive||p.phase!=='playing'||invOpen||bigMapOpen||game.victory||game.matchEnded)return;for(const e of s.visible){const age=(now-e.at)/1000,n=node('span',e.kind==='hit'?'damageFloat':'damageDirection');n.style.opacity=String(1-age);if(e.kind==='hit'){const point=new THREE.Vector3(...e.point).project(camera);if(point.z<=-1||point.z>=1||Math.abs(point.x)>1||Math.abs(point.y)>1)continue;n.textContent=String(e.amount);if(e.head)n.classList.add('critical');n.style.left=(point.x*.5+.5)*100+'%';n.style.top=(.5-point.y*.5)*100+'%';n.style.transform='translate(-50%,-'+(age*35)+'px)';}else{const yaw=Math.atan2(e.point[0]-p.pos.x,e.point[2]-p.pos.z),a=yaw-game.camYaw;n.style.left='calc(50% + '+Math.sin(a)*100+'px)';n.style.top='calc(50% - '+Math.cos(a)*100+'px)';n.style.transform='translate(-50%,-50%) rotate('+a+'rad)';n.textContent='▲';}root.append(n);}}
  function reset(){get('combatFeedback')?.replaceChildren();shownGame=null;shownWon=null;get('resultDetails').hidden=true;get('menuBtn').hidden=false;}
  document.getElementById('resultTabs').addEventListener('click',e=>{const b=e.target.closest('[data-result-tab]');if(b&&shownGame){tab=b.dataset.resultTab;render(shownGame);}});
- document.getElementById('resultReplay').addEventListener('click',()=>{if(game&&!friendBattle&&(game.victory||!game.player.alive))startMatch();});
+ document.getElementById('resultReplay').addEventListener('click',()=>{if(game&&!friendBattle&&(game.victory||!game.player.alive))startMatch(replayBattleOptions());});
  return {fresh,shot,impact,track,wire,receive,show,reset,elimination,updateNotice,feedbackWire,feedbackReceive,renderFeedback};
 })();

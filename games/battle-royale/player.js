@@ -595,7 +595,7 @@ class Player {
     }
 
     // construir (parede/rampa/piso/pirâmide)
-    if (input.buildQueued && !invOpen) {
+    if (input.buildQueued && !invOpen && game.customRules?.building!==false) {
       const kind = input.buildQueued;
       input.buildQueued = null;
       if (game.build.tryPlace(kind, this.pos.x, this.pos.y, this.pos.z, game.camYaw, livingEntities())) {

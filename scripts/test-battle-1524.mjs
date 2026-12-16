@@ -643,6 +643,8 @@ try {
  await page.screenshot({path:'battle-1.5.23-ammo-compact.png'});
  await page.evaluate(()=>quitToMenu());
  assert(events);console.log('PASS: survival events, contract key, locked cache, drop landing, three special effects, lighting, compass, wire validation, spectator and isolated training');
+ await page.evaluate(()=>{const before=localStorage.getItem('br3d_stats');startMatch({mapId:'classic',customRules:{bots:10,storm:false,building:false}});if(game.bots.length!==10||game.nCoins.length!==0||game.customRules.storm!==false||game.customRules.building!==false)throw Error('custom rules not applied');jarvisRecordBattle(true);if(localStorage.getItem('br3d_stats')!==before)throw Error('custom match changes competitive progress');const r=replayBattleOptions();if(r.customRules.bots!==10||r.mapId!=='classic')throw Error('custom replay lost rules');quitToMenu();});
+ console.log('PASS: custom solo bots, rules, rewards isolation and replay');
  // Dedicated two-page test of the actual game authority and wire snapshots.
  await page.close();
  const host=await browser.newPage(),guest=await browser.newPage();

@@ -12,7 +12,7 @@
  const sensitivityOutput=document.getElementById('lobbySensitivityValue');sensitivityOutput.textContent=sens.value+'%';
  cameraSelect.addEventListener('change',()=>write('br3d_camera',cameraSelect.value));
  sens.addEventListener('input',()=>{sensitivityOutput.textContent=sens.value+'%';write('br3d_sensitivity',sens.value);});
- function refreshPlay(){play.disabled=busy||!loaded||mode==='duo';}
+ function refreshPlay(){play.disabled=busy||!loaded||mode==='duo';document.getElementById('customPlay').disabled=busy||!loaded;}
  function setTab(next){
   tab=next;menu.dataset.lobbyTab=next;menu.scrollTop=0;menu.scrollLeft=0;document.querySelectorAll('[data-lobby-panel]').forEach(p=>p.hidden=p.dataset.lobbyPanel!==next);
   menu.querySelector('.lobbyNav [data-lobby-tab="home"]').hidden=next==='home';
@@ -34,7 +34,7 @@
   const b=document.createElement('button');b.type='button';b.className='mapCard';b.dataset.mapId=id;
   const art=document.createElement('div');art.className='mapArt map-'+id;art.style.setProperty('--map-color',map.color);art.innerHTML=mapThumbnail(art.className.split('map-').pop());
   const title=document.createElement('strong');title.textContent=map.name;const detail=document.createElement('span');detail.textContent=map.description;b.append(art,title,detail);document.getElementById('mapChoices').append(b);
-  b.addEventListener('click',async()=>{if(busy)return;busy=true;play.disabled=true;status.textContent=id==='serra'?'Carregando os cenários e a vegetação locais…':'Preparando mapa…';
+  b.addEventListener('click',async()=>{if(busy)return;busy=true;refreshPlay();status.textContent=id==='serra'?'Carregando os cenários e a vegetação locais…':'Preparando mapa…';
    try{if(id==='serra')await BattleAssets.prepareScenery();pref.mapId=id;save();selected();status.textContent=BattleAssets.error||map.name+' · 75 bots · seleção salva';}
    catch(e){status.textContent='Falha ao carregar os cenários. Tente novamente ou selecione outro mapa.';console.warn(e);}finally{busy=false;refreshPlay();}
   });

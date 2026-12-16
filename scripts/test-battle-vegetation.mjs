@@ -479,7 +479,6 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
  console.log('PASS: mapas, veículos, inventário, câmera e moedas',JSON.stringify(results));
  // Pause simulation only for deterministic DOM interaction testing, leaving the actual handlers intact.
  await page.evaluate(()=>{matchPreparing=true;const p=game.player;p.phase='playing';p.alive=true;p.hp=40;p.slots[2]=makeHeal('bandagem');p.slots[3]=makeHeal('mini');p.shield=0;p.healing=null;if(!invOpen)toggleInventory();document.exitPointerLock();renderInventory();});
- assert(await page.evaluate(()=>BattleInventoryArt.equipment.join(',')==='3,2,3'&&game.player.char.helmetMount.children[0]?.userData.equipmentLevel===3&&game.player.char.vestMount.children[0]?.userData.equipmentLevel===2),'actual inventory meshes match gameplay equipment');
 
  await page.waitForFunction(()=>!document.pointerLockElement);
  const row=page.locator('#invSlots [data-idx="2"]'), actions=row.locator('.invHoverActions');
@@ -503,6 +502,8 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
  await page.evaluate(()=>{game.player.healing=null;if(invOpen)toggleInventory(false);matchPreparing=false;});
  console.log('PASS: hover mostra ações, saída oculta, usar e descartar funcionam');
  await page.evaluate(()=>{matchPreparing=true;const p=game.player;p.phase='playing';p.alive=true;p.pickupItem(makeArmor('helmet',3,64));p.pickupItem(makeArmor('vest',2,81));p.slots.fill(null);p.slots[0]=makeWeapon('fuzil',RARITIES[0]);p.slots[39]=makeHeal('medkit');p.refreshArmor();if(!invOpen)toggleInventory();document.exitPointerLock();renderInventory();});
+ assert(await page.evaluate(()=>BattleInventoryArt.equipment.join(',')==='3,2,3'&&game.player.char.helmetMount.children[0]?.userData.equipmentLevel===3&&game.player.char.vestMount.children[0]?.userData.equipmentLevel===2),'actual inventory meshes match gameplay equipment');
+ await page.screenshot({timeout:120000,path:'battle-1.5.28-equipped.png'});
  assert(await page.evaluate(()=>BattleInventoryArt.id===game.player.characterId&&document.querySelectorAll('.invGearStack .gearModel').length===3&&[...document.querySelectorAll('.invGearStack .gearModel')].every(i=>i.src.startsWith('data:image/png'))),'inventory uses selected real model and 3D equipment images');
  const rot=await page.evaluate(()=>{const before=BattleInventoryArt.rotation;document.getElementById('invRotate').click();return BattleInventoryArt.rotation-before;});assert(Math.abs(rot-Math.PI)<.001,'inventory rotate');
  await move({x:1,y:1});await page.locator('#inv-helmet .equipmentActions').waitFor({state:'hidden'});

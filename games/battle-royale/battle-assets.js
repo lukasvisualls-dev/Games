@@ -307,7 +307,18 @@ function buildImportedCharacter(id){
   group.updateMatrixWorld(true);
   const gesture=['wave','hands','dance'].includes(emote);
   if(gesture){const t=motion.t||0;if(emote==='hands'){armIK(rig.R,new THREE.Vector3(-.62,1.94,.24));armIK(rig.L,new THREE.Vector3(.62,1.94,.24));}else if(emote==='wave'){armIK(rig.R,new THREE.Vector3(-.62+Math.sin(t*1.8)*.16,1.93,.25));armIK(rig.L,new THREE.Vector3(.35,1.08,.12));}else{armIK(rig.R,new THREE.Vector3(-.65,1.48+Math.sin(t)*.27,.32));armIK(rig.L,new THREE.Vector3(.65,1.48-Math.sin(t)*.27,.32));}}
-  else if(phase==='glider'||phase==='parachute'){armIK(rig.R,new THREE.Vector3(-.53,1.94,.16));armIK(rig.L,new THREE.Vector3(.53,1.94,.16));}
+  else if(phase==='glider'||phase==='parachute'){
+   // Match the existing ram-air canopy's two risers rather than raising
+   // closed fists beside them. Solve to the palm, not just the wrist.
+   for(const [side,sign] of [['L',1],['R',-1]]){
+    const grip=new THREE.Vector3(sign*.23,1.73,.095),wristTarget=grip.clone();
+    for(let i=0;i<3;i++){
+     armIK(rig[side],wristTarget);group.updateMatrixWorld(true);
+     const palm=group.worldToLocal(rig[side].hand.getWorldPosition(new THREE.Vector3()).lerp(anatomical.fingerBones[side][2][0].bone.getWorldPosition(new THREE.Vector3()),.66));
+     wristTarget.add(grip.clone().sub(palm));
+    }
+   }
+  }
   else{armIK(rig.R,new THREE.Vector3(-.32,1.35-p.drop+pitch*.3+p.strike,.57-p.strike*.2));if(weapon)armIK(rig.L,new THREE.Vector3(.06,1.34-p.drop+pitch*.3,.87));else turn(rig.L.upper,'x',-p.stride*.7);}
   const alpha=dt>0?1-Math.exp(-Math.min(dt,.1)*20):1;for(const b of bones)b.quaternion.copy(prior.get(b).slerp(b.quaternion,alpha));
   group.updateMatrixWorld(true);if(rig.R.hand)gunMount.position.copy(group.worldToLocal(rig.R.hand.getWorldPosition(new THREE.Vector3())));else gunMount.position.set(.35,1.35,.55);

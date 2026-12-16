@@ -45,6 +45,7 @@ try{
      c.group.traverse(o=>{if(!o.position.toArray().every(Number.isFinite)||!o.quaternion.toArray().every(Number.isFinite))throw Error('bad pose');});
    }
    c.animate({phase:'glider',dt:0});if(c.fingerBones.L[2][1].bone.quaternion.angleTo(new THREE.Quaternion())<1)throw Error('glider grip');
+   c.group.updateMatrixWorld(true);for(const [side,sign]of [['L',1],['R',-1]]){const palm=c.group.worldToLocal(c.rig[side].hand.getWorldPosition(new THREE.Vector3()).lerp(c.fingerBones[side][2][0].bone.getWorldPosition(new THREE.Vector3()),.66));if(palm.distanceTo(new THREE.Vector3(sign*.23,1.73,.095))>.18)throw Error('parachute hand alignment '+side);}
    c.animate({emote:'hands',dt:0});if(c.fingerBones.L[2][1].bone.quaternion.angleTo(new THREE.Quaternion())>.0001)throw Error('open hand gesture');
    c.animate({dt:0});r.render(scene,cam);const equipped=r.domElement.toDataURL('image/png');
    for(const m of parts){m.removeFromParent();disposeScene(m);}

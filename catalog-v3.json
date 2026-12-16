@@ -2,18 +2,19 @@
   "version": 3,
   "games": {
     "battle-royale": {
-      "version": "1.3.0",
+      "version": "1.5.8",
       "kind": "web",
       "entry": "index.html",
-      "url": "https://github.com/lukasvisualls/Games/releases/download/battle-royale-1.3.0/battle-royale.zip",
-      "sha256": "1ca66321722665a29a5db5cad5c5fa1fb03bc7f6e9f58af37018441f52952f2c",
-      "size": 301571881,
+      "url": "https://github.com/lukasvisualls-dev/Games/releases/download/battle-royale-1.5.8/battle-royale.zip",
+      "sha256": "a0844feb3f59e120371c39783b89ccb38e33ce1f92f31e2e39378f62073d007a",
+      "size": 304957497,
       "multiplayer": "none",
       "friendMultiplayer": {
         "protocol": 1,
         "minJarvis": "2.1.161",
         "players": 2
-      }
+      },
+      "minJarvis": "2.1.276"
     },
     "tetris": {
       "version": "1.1.0",
@@ -33,12 +34,12 @@
       "size": 17611
     },
     "agario": {
-      "version": "1.2.1",
+      "version": "1.2.2",
       "kind": "web",
       "entry": "index.html",
-      "url": "https://github.com/lukasvisualls/Games/releases/download/games-latencia-2026-10-22/agario.zip",
-      "sha256": "9fd09b9c48101616bd659be1ddfa7c1f2593855a19610f18c9c417378484783c",
-      "size": 16859,
+      "url": "https://github.com/lukasvisualls-dev/Games/releases/download/web-fluidez-20261215/agario.zip",
+      "sha256": "2f39614db90ba717645cc1b4f0820dd2d67f674b0b628879b3bafd7f1ef25007",
+      "size": 17444,
       "multiplayer": "none",
       "friendMultiplayer": {
         "protocol": 1,
@@ -47,12 +48,12 @@
       }
     },
     "nitro-rush": {
-      "version": "1.1.1",
+      "version": "1.1.2",
       "kind": "web",
       "entry": "index.html",
-      "url": "https://github.com/lukasvisualls/Games/releases/download/jarvis-native-2026-10-19/nitro-rush.zip",
-      "sha256": "7a4469d2d731777b117c13180ee8eec923ea461b903740874a12157fb8b243c7",
-      "size": 555591,
+      "url": "https://github.com/lukasvisualls-dev/Games/releases/download/web-fluidez-20261215/nitro-rush.zip",
+      "sha256": "c4ed6211ad04d32d4caedb79065fc84fdfc470e22dfa225c977263e4045ce42f",
+      "size": 576743,
       "multiplayer": "realtime"
     },
     "neon-breaker": {

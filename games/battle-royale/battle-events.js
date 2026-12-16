@@ -97,7 +97,7 @@ const BattleEvents=(()=>{
  function hud(){const e=state();if(!e)return;const p=game.player,s=playerState(p);
   const deg=(Math.round(180-game.camYaw*180/Math.PI)%360+360)%360,dir=['N','NE','L','SE','S','SO','O','NO'][Math.round(deg/45)%8];
   ui('eventCompass').textContent=dir+' '+String(deg).padStart(3,'0')+'° · X '+Math.round(p.pos.x)+' / Z '+Math.round(p.pos.z);
-  ui('eventInfo').textContent=(game.training?'TREINAMENTO · sem recompensas':s.contract===0?'['+keyName(binds.contract)+'] Contrato: abra 3 baús':s.contract===4?'Contrato concluído · chaves '+s.key:'Contrato '+(s.contract-1)+'/3')+' · '+(grenades[s.grenade])+' ×'+s.grenades+' ['+keyName(binds.grenade) +']'+(p.weapon?' · '+(p.weapon.reload>0?'Recarregando…':p.weapon.ammo+'/'+magazineSize(p.weapon))+' ['+keyName(binds.reload)+']':'');
+  ui('eventInfo').textContent=(game.training?'TREINAMENTO · sem recompensas':s.contract===0?'['+keyName(binds.contract)+'] Contrato: abra 3 baús':s.contract===4?'Contrato concluído · chaves '+s.key:'Contrato '+(s.contract-1)+'/3')+' · '+(grenades[s.grenade])+' ×'+s.grenades+' ['+keyName(binds.grenade) +']';
   ui('eventSpectate').hidden=p.alive||game.victory||game.training||!livingEntities().some(a=>a!==p);
   if(e.spectator&&!livingEntities().some(a=>a!==p&&a.phase!=='bus'))e.spectator=false;ui('eventSpectateBar').hidden=!e.spectator||game.victory;ui('eventTrainingExit').hidden=!game.training;
  }

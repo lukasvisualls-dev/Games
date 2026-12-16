@@ -125,7 +125,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
    if(body.type==='hello'){if(body.cosmetics)remote.setCosmetics(body.cosmetics);send('state',worldOut());return;}
    if(body.type==='emote'){const now=performance.now();if(now-(net.lastEmote??-10000)>=4000&&remote.playEmote())net.lastEmote=now;return;}
    if(body.type==='event'){const now=performance.now();if(body.action?.kind!=='grenade'&&body.action?.kind!=='equip'&&now-(net.lastEvent||0)<100)return;net.lastEvent=now;BattleEvents.action(remote,body.action,net.yaw,net.pitch);return;}
-   if(body.type==='inventory'){remote.inventoryAction(body.action);return;}
+   if(body.type==='inventory'){const a=body.action;if(a?.kind==='nearbyPickup'){if(Array.isArray(a.key)&&a.key.length===4)collectNearbyInventory(remote,...a.key);}else remote.inventoryAction(a);return;}
    if(body.type==='action'){
     const action=net.input ||= {};
     if(body.jump===true)action.jump=true;if(body.cutGlider===true)action.cutGlider=true;if(body.interact===true)action.interact=true;if(body.pickup===true)action.pickup=true;if(body.pickaxe===true)action.pickaxe=true;

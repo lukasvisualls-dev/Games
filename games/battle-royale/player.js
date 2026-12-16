@@ -393,7 +393,13 @@ class Player {
     }
     if(!Number.isInteger(action.from)||action.from<0||action.from>=this.slots.length)return false;
     const from=action.from;
-    if(action.kind==='attach'){
+    if(action.kind==='detach'){
+      const w=this.slots[from],bit=attachmentBit(action.id);
+      if(from>1||w?.kind!=='weapon'||!bit||!(w.attachments&bit))return false;
+      const to=action.to===undefined?this.slots.findIndex((item,i)=>i>=2&&!item):action.to;
+      if(!Number.isInteger(to)||to<2||to>=this.slots.length||this.slots[to])return false;
+      this.slots[to]=makeAttachment(action.id);w.attachments&=~bit;w.ammo=Math.min(w.ammo,magazineSize(w));this.refreshHeld();return true;
+    }else if(action.kind==='attach'){
       const part=this.slots[from],to=action.to,w=this.slots[to],bit=attachmentBit(part?.id);
       if(part?.kind!=='attachment'||!Number.isInteger(to)||to<0||to>1||w?.kind!=='weapon'||!bit||w.attachments&bit)return false;
       if(bit===2&&['revolver','escopeta'].includes(weaponClass(w)))return false;

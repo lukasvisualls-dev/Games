@@ -21,7 +21,7 @@
 .invAttachmentSlots{grid-column:1/-1;display:flex;gap:6px;justify-content:center}
 .invAttachmentSlot{display:grid;place-items:center;width:30px;height:30px;border:1px dashed #54717e;border-radius:4px;background:#08131c;color:#7c9ba8;font-size:16px!important}
 .invAttachmentSlot[data-filled=true]{border:1px solid #58d8eb;color:#9cf3ff;background:#163d48}
-</style><style>.invAttachmentSlot{position:relative}.invAttachmentSlot[data-filled=true]{cursor:grab}.attachmentRemove{display:none;position:absolute;bottom:100%;left:50%;transform:translateX(-50%);z-index:4;background:#142a36;color:#e4f6ff;border:1px solid #5bbdd0;border-radius:4px;padding:5px;font-size:11px;cursor:pointer}.invAttachmentSlot:hover .attachmentRemove,.invAttachmentSlot:focus-within .attachmentRemove{display:block}</style></head>
+</style><style>.invAttachmentSlot{position:relative}.invAttachmentSlot[data-filled=true]{cursor:grab}.attachmentRemove{display:none;position:absolute;bottom:100%;left:50%;transform:translateX(-50%);z-index:4;background:#142a36;color:#e4f6ff;border:1px solid #5bbdd0;border-radius:4px;padding:5px;font-size:11px;cursor:pointer}.invAttachmentSlot:hover .attachmentRemove,.invAttachmentSlot:focus-within .attachmentRemove{display:block}</style><style>.hudArmorStatus{position:absolute;right:calc(100% + 8px);width:48px;display:flex;flex-direction:column;align-items:center;gap:1px;background:#10242c99;border-radius:4px;padding:2px;color:var(--dur-color,#a1aab0);font-size:10px;line-height:1}#shieldRow,#healthRow{position:relative;min-height:34px}.hudArmorStatus svg{width:20px;height:17px;fill:#81939b;stroke:#c0d0d4;stroke-width:1}.hudArmorStatus[data-empty=true] svg{opacity:.35}.hudArmorStatus i{display:block;width:40px;height:4px;background:#35434a;border-radius:2px;overflow:hidden}.hudArmorStatus em{display:block;height:100%;width:0;background:var(--dur-color)}</style></head>
 <body>
   <canvas id="game"></canvas>
 
@@ -44,12 +44,12 @@
     <div id="killfeed"></div>
 
     <div id="driverPanel" hidden><small id="driverName"></small><strong><span id="driverSpeed">0</span> <small>km/h</small></strong><div class="driverFuel"><span>COMBUSTÍVEL</span><span id="driverFuelText">100%</span></div><progress id="driverFuelBar" max="100" value="100"></progress><small id="driverStatus"></small></div><div id="hitConfirm" hidden aria-hidden="true">✕</div><div id="combatDock"><div id="bottomLeft">
-      <div id="shieldRow">
+      <div id="shieldRow"><div class="hudArmorStatus" id="hudArmor-helmet" data-empty="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15V10a9 9 0 0 1 18 0v5h-5l-2-4H9l-2 4z"/></svg><b>Vazio</b><i><em></em></i></div>
         <span class="hudLabel">🛡️</span>
         <div id="shieldBar"><div id="shieldFill"></div></div>
         <span id="shieldText">0</span>
       </div>
-      <div id="healthRow">
+      <div id="healthRow"><div class="hudArmorStatus" id="hudArmor-vest" data-empty="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l5-2 4 5 4-5 5 2-2 7 2 12H3l2-12z"/></svg><b>Vazio</b><i><em></em></i></div>
         <span class="hudLabel">❤️</span>
         <div id="healthBar"><div id="healthFill"></div></div>
         <span id="healthText">100</span>

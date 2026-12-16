@@ -78,6 +78,8 @@ jobs:
               credits.append({'title':a['id'],'author':a.get('author','Grab3D'),'license':'CC0-1.0','source':a['source'],'file':'realism/'+a['file'],'bytes':dest.stat().st_size,'sha256':a['sha256']})
           (root/'credits.json').write_text(json.dumps(credits,ensure_ascii=False,indent=2))
           PY
+      - name: Importar coleção alternativa para prévia 3D (sem alterar armas da partida)
+        run: python3 scripts/import-fortzone-preview-assets.py
       - name: Testar regressões e multiplayer rival em dois clientes
         run: |
           set -euo pipefail
@@ -108,3 +110,5 @@ jobs:
 # Alternative licensed equipment meshes and shared geometry; validation only.
 
 # Pin actual downloaded hashes, test original male/female avatars and backpack snapshots in two clients.
+
+# Twelve alternative CC0 fictional animated preview models and equipment wardrobe inspection.

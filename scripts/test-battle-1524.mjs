@@ -490,6 +490,14 @@ try {
  });
  assert(equipmentModels.length===9&&equipmentModels.every(x=>x.id&&x.meshCount&&x.textured),'nine equipment level variants use licensed textured meshes');
  console.log('PASS: realistic equipment level variants',equipmentModels);
+ const previewAssetAudit=await page.evaluate(async()=>{
+  const rows=[];
+  for(const a of BattleAssets.weaponPreviews){const first=await BattleAssets.createWeaponPreview(a.id),second=await BattleAssets.createWeaponPreview(a.id),geos=x=>{const v=[];x.group.traverse(o=>{if(o.isMesh)v.push(o.geometry);});return v;},g1=geos(first),g2=geos(second);
+   const clip=first.clips[0],action=first.mixer.clipAction(clip);action.play();first.mixer.update(Math.min(.1,clip.duration*.5));const shared=g1.length>0&&g1.every((g,i)=>g===g2[i]);const valid=clip.tracks.length>0&&action.time>0;first.mixer.stopAllAction();first.mixer.uncacheRoot(first.group);disposeScene(first.group);disposeScene(second.group);rows.push({id:a.id,shared,valid,clips:first.clips.length});
+  }return rows;
+ });
+ assert(previewAssetAudit.length===12&&previewAssetAudit.every(a=>a.shared&&a.valid&&a.clips>0),'12 alternate licensed models and native preview clips');
+ console.log('PASS: 12 alternative 3D weapon previews with shared geometry',previewAssetAudit);
  const thirdMotion=await page.evaluate(()=>{
   const p=new Player(game.scene,0,0,0,'soldier-male');p.slots[0]=makeWeapon('fuzil',RARITIES[0]);p.activeSlot=0;p.refreshHeld();
   const mesh=p.char.gunMount.children[0],base=mesh.quaternion.clone(),pos=mesh.position.clone();

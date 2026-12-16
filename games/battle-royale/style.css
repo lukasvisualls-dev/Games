@@ -640,3 +640,5 @@ html.fortzone-mouse-locked,html.fortzone-mouse-locked #game,html.fortzone-mouse-
 #hitConfirm{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:900 20px system-ui;color:white;text-shadow:0 1px 3px #000;pointer-events:none;z-index:18}#hitConfirm.critical{color:#ffd35f}#hitConfirm[hidden],#driverPanel[hidden]{display:none!important}#driverPanel{position:absolute;left:16px;bottom:20px;display:grid;gap:4px;width:min(174px,25vw);padding:9px 12px;border:1px solid #91a3aa80;border-radius:7px;background:#08151d80;color:#edf9ff;pointer-events:none;font:600 11px system-ui}#driverPanel strong{font-size:28px;line-height:1}#driverPanel small{font-size:10px;color:#b4d5de}#driverPanel progress{width:100%;height:7px;accent-color:#57e3bf}#driverPanel .driverFuel{display:flex;justify-content:space-between;gap:5px;font-size:9px}#releaseNews{font:600 11px/1.3 system-ui;padding:6px 9px}#releaseNews summary{cursor:pointer;color:#9ceaf4}#releaseNews p{font-weight:400;margin:6px 0}
 
 .wardrobePreview #characterPreview{touch-action:none;cursor:grab}.wardrobePreview #characterPreview:active{cursor:grabbing}
+
+#previewClipLabel[hidden]{display:none!important}

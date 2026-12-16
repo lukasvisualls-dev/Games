@@ -311,6 +311,21 @@ class Player {
     else this.char.gunMount.add(it.kind==='weapon'?buildGunMesh(it,this.cosmetics?.weaponSkin):buildItemMesh(it));
   }
 
+  // Cosmetic third-person animation follows the authoritative reload timer.
+  // The original hand socket and gameplay state are not moved.
+  updateHeldVisual(dt=.016){
+    const mesh=this.char.gunMount.children[0],weapon=this.weapon;
+    if(!mesh||!weapon||BattleEvents.equipped(this))return;
+    const state=mesh.userData.heldMotion??={base:mesh.quaternion.clone(),position:mesh.position.clone(),blend:0};
+    const remaining=Number.isFinite(weapon.reload)?weapon.reload:0;
+    const progress=remaining>0?Math.max(0,Math.min(1,1-remaining/1.3)):0;
+    const target=remaining>0?Math.sin(Math.PI*progress):0;
+    state.blend+=(target-state.blend)*(1-Math.exp(-Math.max(0,Math.min(.1,dt))*20));
+    if(Math.abs(state.blend)<.0001)state.blend=0;
+    mesh.quaternion.copy(state.base).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-.18*state.blend,0,.22*state.blend)));
+    mesh.position.copy(state.position);
+  }
+
   selectSlot(i) {
     if (!Number.isInteger(i)||i<0||i>1||i === this.activeSlot&&!BattleEvents.equipped(this)) return;
     BattleEvents.stow(this);
@@ -633,6 +648,8 @@ class Player {
     if(!emote)this.emoteUntil=0;
     if(emote)this.char.gunMount.visible=false;
     this.char.animate?.({moving:walking,running:this.running,grounded:this.onGround,vy:this.vy,dt,phase:this.phase,pitch:game.camPitch,crouch:this.crouching,swing:this.swingT,weapon:!emote&&(!!this.weapon||BattleEvents.equipped(this)),emote});
+
+    this.updateHeldVisual(dt);
 
     const ground = this.phase === 'playing'
       ? groundAt(this.pos.x, this.pos.z, this.pos.y)

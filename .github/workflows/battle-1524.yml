@@ -102,3 +102,5 @@ jobs:
 # Realism candidates: original assets with pinned digests, native locomotion and wardrobe rotation. No publication.
 
 # Validate cosmetic first-person transitions and preserve existing camera/aim rules.
+
+# Test third-person cosmetic reload pose and recovery after the authoritative reload.

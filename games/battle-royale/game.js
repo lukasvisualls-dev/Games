@@ -955,16 +955,15 @@ const BattleInventoryArt=(()=>{
   if(key===avatarKey)return;clear();
   const c=buildImportedCharacter(p.characterId);if(!c)return;
   const scene=new THREE.Scene();lights(scene);scene.add(c.group);c.animate({dt:.016,weapon:false});
-  if(c.packMount&&levels[2]){const m=buildBackpackMesh(levels[2]);m.scale.setScalar(.9);if(m.userData.realisticAsset)m.rotation.y=Math.PI;c.packMount.add(m);}
-  if(!c.bakedArmor)for(let i=0;i<2;i++){const k=['helmet','vest'][i],mount=c[k==='helmet'?'helmetMount':'vestMount'];if(mount&&levels[i]){const m=buildArmorMesh(makeArmor(k,levels[i]));m.scale.setScalar(k==='helmet'?.64:1.03);mount.add(m);}}
-  avatar={group:c.group,scene,id:p.characterId};avatarKey=key;cv.dataset.character=p.characterId;cv.dataset.bakedArmor=String(!!c.bakedArmor);document.getElementById('invAvatarName').textContent=BATTLE_CHARACTERS[p.characterId]?.name||p.characterId;draw();
+  for(const [i,kind]of ['helmet','vest','backpack'].entries())attachCharacterEquipment(c,kind,levels[i]);
+  avatar={group:c.group,scene,id:p.characterId,char:c};avatarKey=key;cv.dataset.character=p.characterId;cv.dataset.bakedArmor=String(!!c.bakedArmor);document.getElementById('invAvatarName').textContent=BATTLE_CHARACTERS[p.characterId]?.name||p.characterId;draw();
  }
  cv.addEventListener('pointerdown',e=>{drag=e.clientX;cv.setPointerCapture(e.pointerId);});
  cv.addEventListener('pointermove',e=>{if(drag!==null){orbit+=(e.clientX-drag)*.014;drag=e.clientX;draw();}});
  for(const event of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(event,()=>drag=null);
  document.getElementById('invRotate').onclick=()=>{orbit+=Math.PI;draw();};
  new ResizeObserver(()=>{if(invOpen)draw();}).observe(cv);
- return {icon,sync,clear,thumbnail,get id(){return avatar?.id},get rotation(){return orbit}};
+ return {icon,sync,clear,thumbnail,get id(){return avatar?.id},get equipment(){return avatar?['helmetMount','vestMount','packMount'].map(k=>avatar.char[k]?.children[0]?.userData.equipmentLevel||0):[]},get rotation(){return orbit}};
 })();
 function renderInventory(){
  const p=game.player;_invSignature=inventorySignature(p);el.invSlots.replaceChildren();const quick=document.getElementById('invEquipped');quick.replaceChildren();

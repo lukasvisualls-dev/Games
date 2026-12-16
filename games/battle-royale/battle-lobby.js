@@ -57,7 +57,7 @@
    else asset=choice==='weapon'?buildGunMesh(makeWeapon('fuzil',RARITIES[0]),pref.weaponSkin):choice==='glider'?makeGlider(0x3fa7ff,pref.gliderSkin):await BattleVehicles.previewVehicle(choice,pref.vehicleSkin);
   }catch(e){console.warn(e);status.textContent='Não foi possível carregar a prévia 3D.';return;}if(rev!==previewRevision){disposeScene(asset);return;}
   const b=new THREE.Box3().setFromObject(asset),center=b.getCenter(new THREE.Vector3()),size=b.getSize(new THREE.Vector3()),wrapper=new THREE.Group(),pivot=new THREE.Group();pivot.position.copy(center).multiplyScalar(-1);pivot.add(asset);wrapper.add(pivot);wrapper.scale.setScalar(2.15/Math.max(.1,size.x,size.y,size.z));wrapper.position.y=1.05;preview.scene.add(wrapper);preview.asset=wrapper;
-  if(native){preview.native=native;for(const clip of native.clips)previewClip.append(new Option(clip.name,clip.name));previewClipLabel.hidden=false;previewClip.onchange();status.textContent='Modelo fictício alternativo · CC0 · somente prévia; não substitui a arma da partida.';}return;}
+  if(native){preview.native=native;for(const clip of native.clips)previewClip.append(new Option(clip.name,clip.name));previewClipLabel.hidden=false;previewClip.onchange();status.textContent='Modelo fictício · CC0 · disponível para coleta nas partidas.';}return;}
   const c=buildImportedCharacter(pref.characterId)||buildCharacter({shirt:0x3fa7ff,pants:0x2b3a52});preview.character=c;c.group.rotation.y=-.28;c.gunMount.add(buildGunMesh(makeWeapon('fuzil',RARITIES[0]),pref.weaponSkin));preview.scene.add(c.group);
  }
  window.BattleMenu={ready(){

@@ -396,7 +396,7 @@ class Player {
     if(action.kind==='attach'){
       const part=this.slots[from],to=action.to,w=this.slots[to],bit=attachmentBit(part?.id);
       if(part?.kind!=='attachment'||!Number.isInteger(to)||to<0||to>1||w?.kind!=='weapon'||!bit||w.attachments&bit)return false;
-      if(bit===2&&['revolver','escopeta'].includes(w.typeId))return false;
+      if(bit===2&&['revolver','escopeta'].includes(weaponClass(w)))return false;
       w.attachments|=bit;this.slots[from]=null;this.refreshHeld();return true;
     }else if(action.kind==='equipArmor'){
       const item=this.slots[from];if(!item||!['helmet','vest'].includes(item.kind))return false;
@@ -600,7 +600,7 @@ class Player {
           const muzzle = this.pos.clone().add(new THREE.Vector3(fx * 0.7, 1.4, fz * 0.7));
           const dir = aimPoint.sub(muzzle).normalize();
           fireWeapon(this, muzzle, dir, it, 0.35); // jogador atira BEM mais preciso que os bots
-          AudioSys.shot(it.typeId);
+          AudioSys.shot(weaponClass(it));
         }
       } else if (it.kind === 'heal' && !this.healing) {
         const cur = it.stat === 'shield' ? this.shield : this.hp;

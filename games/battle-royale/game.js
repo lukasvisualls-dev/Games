@@ -965,8 +965,30 @@ const BattleInventoryArt=(()=>{
  new ResizeObserver(()=>{if(invOpen)draw();}).observe(cv);
  return {icon,sync,clear,thumbnail,get id(){return avatar?.id},get equipment(){return avatar?['helmetMount','vestMount','packMount'].map(k=>avatar.char[k]?.children[0]?.userData.equipmentLevel||0):[]},get rotation(){return orbit}};
 })();
+function nearbyInventoryItems(p){
+ if(!p.alive||p.phase!=='playing'||BattleVehicles.current(p))return [];
+ return game.pickups.filter(pk=>Math.abs(pk.baseY-p.pos.y)<=2.2&&Math.hypot(pk.x-p.pos.x,pk.z-p.pos.z)<3).sort((a,b)=>Math.hypot(a.x-p.pos.x,a.z-p.pos.z)-Math.hypot(b.x-p.pos.x,b.z-p.pos.z));
+}
+function renderNearbyInventory(p){
+ const list=document.getElementById('invNearby');if(!list)return;
+ list.replaceChildren();
+ const items=nearbyInventoryItems(p);
+ if(!items.length){list.textContent='Nenhum item próximo';return;}
+ for(const pk of items){
+  const button=document.createElement('button');button.type='button';button.className='invCell';button.style.width='100%';
+  const icon=document.createElement('span');icon.className='invIcon';icon.innerHTML=itemArt(pk.item);
+  const label=document.createElement('b');label.textContent=pk.item.name;
+  const distance=document.createElement('small');distance.textContent=Math.hypot(pk.x-p.pos.x,pk.z-p.pos.z).toFixed(1)+' m';
+  button.append(icon,label,distance);
+  button.onclick=()=>{if(!invOpen||game.player!==p||!nearbyInventoryItems(p).includes(pk))return;
+   if(p.pickupItem(pk.item)===false)return;
+   pk.remove(game.scene);game.pickups.splice(game.pickups.indexOf(pk),1);AudioSys.play('pickup');renderInventory();
+  };
+  list.append(button);
+ }
+}
 function renderInventory(){
- const p=game.player;_invSignature=inventorySignature(p);el.invSlots.replaceChildren();const quick=document.getElementById('invEquipped');quick.replaceChildren();
+ const p=game.player;renderNearbyInventory(p);_invSignature=inventorySignature(p);el.invSlots.replaceChildren();const quick=document.getElementById('invEquipped');quick.replaceChildren();
  const count=p.slots.filter(Boolean).length,bag=document.getElementById('bagInfo');
  bag.querySelector('strong').textContent=p.backpackLevel?'Mochila nível '+p.backpackLevel:'Sem mochila';
  bag.querySelector('small').textContent=count+' / '+p.slots.length+' espaços';bag.querySelector('span')?.remove();

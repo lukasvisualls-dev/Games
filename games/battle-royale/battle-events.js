@@ -23,7 +23,7 @@ const BattleEvents=(()=>{
    chosen.forEach((c,i)=>{
     c.eventKind=i<2?'drop':'vault';c.eventIndex=i;c.eventAt=45+i*115;
     c.mat.color.setHex(i<2?0x43a9de:0x8560b3);
-    if(i<2){e.drops.push(c);c.group.visible=false;c.canopy=makeGlider(0xf6c451);c.canopy.position.y=3;c.group.add(c.canopy);}
+    if(i<2){e.drops.push(c);c.group.visible=false;c.canopy=makeGlider(0xf6c451);c.canopy.position.y=3;c.group.add(c.canopy);c.supplySmoke=new THREE.Group();c.supplySmoke.visible=false;for(let n=0;n<10;n++){const puff=new THREE.Mesh(new THREE.SphereGeometry(1,8,6),new THREE.MeshBasicMaterial({color:n%2?0xe83b35:0xc51e26,transparent:true,opacity:0,depthWrite:false}));c.supplySmoke.add(puff);}c.group.add(c.supplySmoke);}
     else e.vaults.push(c);
    });
   }
@@ -32,12 +32,26 @@ const BattleEvents=(()=>{
  function active(c){return c.eventKind!=='drop'||(state()?.time??0)>=c.eventAt+12;}
  function visible(c){return c.eventKind!=='drop'||(state()?.time??0)>=c.eventAt;}
  function advance(dt){const e=state();if(!e)return;e.time=Math.min(36000,e.time+dt);for(const f of e.effects)f.left-=dt;e.effects=e.effects.filter(f=>f.left>0);}
+ // Small bounded red plume, driven by the same authoritative clock on both peers.
+ function supplySmoke(c,t){
+  if(!c.supplySmoke)return;
+  const plume=c.supplySmoke;
+  plume.visible=t>=12&&!c.opened;
+  if(!plume.visible)return;
+  for(let i=0;i<plume.children.length;i++){
+   const puff=plume.children[i],f=((t-12)*.23+i/plume.children.length)%1;
+   const size=.65+f*2.0;
+   puff.position.set(Math.sin(f*5+i)*f*.7,1.2+f*12,Math.cos(f*4+i)*f*.7);
+   puff.scale.set(size,size*1.15,size);
+   puff.material.opacity=.62*Math.sin(Math.PI*Math.min(.99,f+.08));
+  }
+ }
  function render(dt){
   const e=state();if(!e)return;
   const dark=game.training?0:(1-Math.cos(e.time/480*Math.PI*2))*.5;
   if(e.hemi)e.hemi.intensity=.85-dark*.40;if(e.sun)e.sun.intensity=.9-dark*.72;
   e.sky??=new THREE.Color();e.sky.copy(e.day).lerp(e.night,dark);renderer.setClearColor(e.sky);if(game.scene.fog)game.scene.fog.color.copy(e.sky);
-  for(const c of e.drops){const t=e.time-c.eventAt;c.group.visible=t>=0;c.group.position.y=c.baseY+(t>=0?Math.max(0,12-t)*6:0);if(c.canopy)c.canopy.visible=t>=0&&t<12&&!c.opened;}
+  for(const c of e.drops){const t=e.time-c.eventAt;c.group.visible=t>=0;c.group.position.y=c.baseY+(t>=0?Math.max(0,12-t)*6:0);if(c.canopy)c.canopy.visible=t>=0&&t<12&&!c.opened;supplySmoke(c,t);}
   // Bounded effects, no per-frame allocation of geometry.
   e.visuals??=new Map();
   for(const f of e.effects){
@@ -54,7 +68,7 @@ const BattleEvents=(()=>{
   if(c.eventKind==='vault'&&!s.key)return false;
   if(c.eventKind==='vault')s.key--;
   if(c.eventKind){
-   c.opened=true;c.mat.emissiveIntensity=.1;
+   c.opened=true;c.mat.emissiveIntensity=.1;if(c.supplySmoke)c.supplySmoke.visible=false;
    const list=[makeWeapon('fuzil',RARITIES[3]),makeHeal('medkit'),makeHeal('escudo'),makeBackpack(c.eventKind==='vault'?3:2)];
    list.forEach((it,i)=>{const a=i*Math.PI/2,x=c.x+Math.cos(a)*1.6,z=c.z+Math.sin(a)*1.6;spawnPickup(game,x,z,it,groundAt(x,z,c.baseY));});
    s.grenades=Math.min(6,s.grenades+3);const part=makeAttachment(c.eventKind==='vault'?'magazine':'optic');spawnPickup(game,c.x,c.z+2,part,groundAt(c.x,c.z+2,c.baseY));
@@ -112,7 +126,12 @@ const BattleEvents=(()=>{
   const next=e.drops.filter(c=>!c.opened).sort((a,b)=>{const phase=c=>visible(c)?0:1;return phase(a)-phase(b)||(visible(a)?distance(a)-distance(b):a.eventAt-b.eventAt);})[0];
   if(next){const eta=Math.max(0,Math.ceil(next.eventAt-e.time)),landing=Math.max(0,Math.ceil(next.eventAt+12-e.time));dropStatus.textContent=(eta?'SUPRIMENTO AÉREO · chegada em '+eta+'s':landing?'SUPRIMENTO AÉREO · descendo '+landing+'s':'SUPRIMENTO AÉREO · disponível')+' · '+distance(next).toLocaleString('pt-BR')+' m · mapa ['+keyName(binds.map)+']';}
   else dropStatus.textContent='Suprimentos coletados';
-  pingStatus.textContent=s.ping?s.ping.type.toUpperCase()+' · '+distance(s.ping).toLocaleString('pt-BR')+' m · marcar novamente: '+pingHint():'Marcar: '+pingHint()+' · mapa ['+keyName(binds.map)+']';
+  const tip=ui('eventPingText'),detail=ui('eventPingDetail');
+  const message=s.ping?s.ping.type.toUpperCase()+' · '+distance(s.ping).toLocaleString('pt-BR')+' m':'Aponte e clique na bolinha do mouse';
+  if(tip.textContent!==message)tip.textContent=message;
+  const controls='Pressione a roda (não gire) · mapa ['+keyName(binds.map)+']'+(bAvailable()?' · B alternativo':'');
+  if(detail.textContent!==controls)detail.textContent=controls;
+  pingStatus.dataset.marked=String(!!s.ping);
   const list=markers().filter(m=>!m.drop||m.arrived);const ids=new Set(list.map(m=>m.id));
   for(const node of Array.from(root.children))if(!ids.has(node.dataset.marker))node.remove();
   camera.updateMatrixWorld();

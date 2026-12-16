@@ -19,7 +19,7 @@
     </div>
 
     <div id="sniperScope" class="hidden" aria-hidden="true"><svg class="sniperReticle" viewBox="0 0 400 400"><circle cx="200" cy="200" r="194" fill="none" stroke="#283238" stroke-width="10"/><circle cx="200" cy="200" r="187" fill="none" stroke="#77848a" stroke-width="1"/><g stroke="#101719" stroke-width="1.5" fill="none"><path d="M17 200H194M206 200H383M200 17V194M200 206V383"/><path d="M120 195V205M140 195V205M160 195V205M180 195V205M220 195V205M240 195V205M260 195V205M280 195V205M195 240H205M195 260H205M195 280H205M195 300H205"/></g><circle cx="200" cy="200" r="2" fill="#ec5656"/></svg><span class="sniperCaption">MIRA TELESCÓPICA</span></div>
-    <div id="eventCompass" hidden><canvas id="eventCompassScale" width="360" height="48" aria-hidden="true"></canvas><div id="eventCompassReadout"></div></div><aside id="eventInfo" hidden aria-label="Contratos e missões"><div class="contractHeading"><span>◆ CONTRATOS</span><span id="contractState"></span></div><strong id="contractTitle">Busca por suprimentos</strong><div id="contractDescription">Abra 3 baús durante a partida.</div><div class="contractProgress"><progress id="contractProgress" max="3" value="0"></progress><b id="contractCount">0/3</b></div><div id="contractReward"></div><div id="contractAction"></div><div id="contractGrenades"></div></aside><div id="eventDropStatus" hidden></div><div id="eventPingStatus" hidden></div><div id="eventWorldMarkers" hidden aria-hidden="true"></div><div id="eventSpectateBar" hidden><span id="eventSpectateName"></span><button id="eventSpectateNext">Próximo</button><button id="eventSpectateBack">Resultados</button></div><button id="eventTrainingExit" hidden>Encerrar treinamento</button><div id="zoneStatus"></div>
+    <div id="eventCompass" hidden><canvas id="eventCompassScale" width="360" height="48" aria-hidden="true"></canvas><div id="eventCompassReadout"></div></div><aside id="eventInfo" hidden aria-label="Contratos e missões"><div class="contractHeading"><span>◆ CONTRATOS</span><span id="contractState"></span></div><strong id="contractTitle">Busca por suprimentos</strong><div id="contractDescription">Abra 3 baús durante a partida.</div><div class="contractProgress"><progress id="contractProgress" max="3" value="0"></progress><b id="contractCount">0/3</b></div><div id="contractReward"></div><div id="contractAction"></div><div id="contractGrenades"></div></aside><div id="eventDropStatus" hidden></div><aside id="eventPingStatus" hidden aria-label="Tutorial de marcação tática"><strong>MARCAÇÃO TÁTICA</strong><div class="pingTutorialRow"><svg viewBox="0 0 34 48" width="30" height="42" aria-hidden="true"><rect x="3" y="2" width="28" height="44" rx="13" fill="#152b36" stroke="#82b4c4"/><path d="M3 20H31M17 2V20" stroke="#82b4c4"/><rect x="13" y="7" width="8" height="12" rx="4" fill="#52def4"/><path d="M15 11h4m-4 4h4" stroke="#163e50"/><circle cx="17" cy="13" r="9" fill="none" stroke="#52def4" stroke-dasharray="2 2"/></svg><div><span id="eventPingText"></span><small id="eventPingDetail"></small></div></div></aside><div id="eventWorldMarkers" hidden aria-hidden="true"></div><div id="eventSpectateBar" hidden><span id="eventSpectateName"></span><button id="eventSpectateNext">Próximo</button><button id="eventSpectateBack">Resultados</button></div><button id="eventTrainingExit" hidden>Encerrar treinamento</button><div id="zoneStatus"></div>
     <div id="killsBox">◎ <span id="killsCount">0</span> Kills</div><div id="playersBox">👥 <span id="playersCount">4</span> vivos</div>
     <canvas id="minimap" width="150" height="150"></canvas>
     <div id="killfeed"></div>
@@ -65,7 +65,7 @@
 
     <div id="controls">
       WASD mover · Shift correr · Ctrl agachar · clique esquerdo atirar/picaretar · F pegar · E abrir/interagir · V câmera · Espaço freio no veículo ·
-      TAB inventário · 1-2 armas · R recarregar · P reiniciar (Solo) · clique da roda / B marcar
+      TAB inventário · 1-2 armas · R recarregar · P reiniciar (Solo)
     </div>
 
     <div id="vignette"></div>
@@ -92,7 +92,7 @@
 
   <!-- MENU INICIAL -->
   <div id="menu">
-    <header class="lobbyHeader"><div class="lobbyBrand"><span>JARVIS GAMES</span><small>ARENA DE SOBREVIVÊNCIA</small></div><span class="lobbyVersion">FORTZONE · 1.5.13</span></header>
+    <header class="lobbyHeader"><div class="lobbyBrand"><span>JARVIS GAMES</span><small>ARENA DE SOBREVIVÊNCIA</small></div><span class="lobbyVersion">FORTZONE · 1.5.14</span></header>
     <nav class="lobbyNav" aria-label="Menu do jogo">
       <button type="button" data-lobby-tab="home" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10L12 3L21 10V21H15V14H9V21H3Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>LOBBY</span></button>
       <button type="button" data-lobby-tab="maps" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5L9 3L15 5L21 3V19L15 21L9 19L3 21ZM9 3V19M15 5V21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>MAPAS</span></button>

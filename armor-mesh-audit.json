@@ -1,0 +1,336 @@
+{
+  "soldier-rigged.glb": {
+    "nodes": [
+      {
+        "name": "LeftToeBase"
+      },
+      {
+        "name": "LeftFoot",
+        "children": [
+          0
+        ]
+      },
+      {
+        "name": "LeftLeg",
+        "children": [
+          1
+        ]
+      },
+      {
+        "name": "LeftUpLeg",
+        "children": [
+          2
+        ]
+      },
+      {
+        "name": "RightToeBase"
+      },
+      {
+        "name": "RightFoot",
+        "children": [
+          4
+        ]
+      },
+      {
+        "name": "RightLeg",
+        "children": [
+          5
+        ]
+      },
+      {
+        "name": "RightUpLeg",
+        "children": [
+          6
+        ]
+      },
+      {
+        "name": "LeftHand"
+      },
+      {
+        "name": "LeftForeArm",
+        "children": [
+          8
+        ]
+      },
+      {
+        "name": "LeftArm",
+        "children": [
+          9
+        ]
+      },
+      {
+        "name": "LeftShoulder",
+        "children": [
+          10
+        ]
+      },
+      {
+        "name": "head_end"
+      },
+      {
+        "name": "headfront"
+      },
+      {
+        "name": "Head",
+        "children": [
+          12,
+          13
+        ]
+      },
+      {
+        "name": "neck",
+        "children": [
+          14
+        ]
+      },
+      {
+        "name": "RightHand"
+      },
+      {
+        "name": "RightForeArm",
+        "children": [
+          16
+        ]
+      },
+      {
+        "name": "RightArm",
+        "children": [
+          17
+        ]
+      },
+      {
+        "name": "RightShoulder",
+        "children": [
+          18
+        ]
+      },
+      {
+        "name": "Spine",
+        "children": [
+          11,
+          15,
+          19
+        ]
+      },
+      {
+        "name": "Spine01",
+        "children": [
+          20
+        ]
+      },
+      {
+        "name": "Spine02",
+        "children": [
+          21
+        ]
+      },
+      {
+        "name": "Hips",
+        "children": [
+          3,
+          7,
+          22
+        ]
+      },
+      {
+        "name": "char1",
+        "mesh": 0,
+        "skin": 0
+      },
+      {
+        "name": "Armature",
+        "children": [
+          24,
+          23
+        ]
+      }
+    ],
+    "meshes": [
+      {
+        "name": "char1",
+        "primitives": [
+          {
+            "material": 0,
+            "attributes": {
+              "POSITION": 0,
+              "NORMAL": 1,
+              "TEXCOORD_0": 2,
+              "JOINTS_0": 3,
+              "WEIGHTS_0": 4
+            }
+          }
+        ]
+      }
+    ],
+    "materials": [
+      "Material_1"
+    ]
+  },
+  "female-soldier-rigged.glb": {
+    "nodes": [
+      {
+        "name": "LeftToeBase"
+      },
+      {
+        "name": "LeftFoot",
+        "children": [
+          0
+        ]
+      },
+      {
+        "name": "LeftLeg",
+        "children": [
+          1
+        ]
+      },
+      {
+        "name": "LeftUpLeg",
+        "children": [
+          2
+        ]
+      },
+      {
+        "name": "RightToeBase"
+      },
+      {
+        "name": "RightFoot",
+        "children": [
+          4
+        ]
+      },
+      {
+        "name": "RightLeg",
+        "children": [
+          5
+        ]
+      },
+      {
+        "name": "RightUpLeg",
+        "children": [
+          6
+        ]
+      },
+      {
+        "name": "LeftHand"
+      },
+      {
+        "name": "LeftForeArm",
+        "children": [
+          8
+        ]
+      },
+      {
+        "name": "LeftArm",
+        "children": [
+          9
+        ]
+      },
+      {
+        "name": "LeftShoulder",
+        "children": [
+          10
+        ]
+      },
+      {
+        "name": "head_end"
+      },
+      {
+        "name": "headfront"
+      },
+      {
+        "name": "Head",
+        "children": [
+          12,
+          13
+        ]
+      },
+      {
+        "name": "neck",
+        "children": [
+          14
+        ]
+      },
+      {
+        "name": "RightHand"
+      },
+      {
+        "name": "RightForeArm",
+        "children": [
+          16
+        ]
+      },
+      {
+        "name": "RightArm",
+        "children": [
+          17
+        ]
+      },
+      {
+        "name": "RightShoulder",
+        "children": [
+          18
+        ]
+      },
+      {
+        "name": "Spine",
+        "children": [
+          11,
+          15,
+          19
+        ]
+      },
+      {
+        "name": "Spine01",
+        "children": [
+          20
+        ]
+      },
+      {
+        "name": "Spine02",
+        "children": [
+          21
+        ]
+      },
+      {
+        "name": "Hips",
+        "children": [
+          3,
+          7,
+          22
+        ]
+      },
+      {
+        "name": "char1",
+        "mesh": 0,
+        "skin": 0
+      },
+      {
+        "name": "Armature",
+        "children": [
+          24,
+          23
+        ]
+      }
+    ],
+    "meshes": [
+      {
+        "name": "female-soldier",
+        "primitives": [
+          {
+            "material": 0,
+            "attributes": {
+              "POSITION": 0,
+              "NORMAL": 1,
+              "TEXCOORD_0": 2,
+              "JOINTS_0": 3,
+              "WEIGHTS_0": 4
+            }
+          }
+        ]
+      }
+    ],
+    "materials": [
+      "Material_0"
+    ]
+  }
+}

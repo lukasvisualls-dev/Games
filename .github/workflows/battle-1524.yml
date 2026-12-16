@@ -1,10 +1,10 @@
-name: FORTZONE 1.5.24 - validação de desenvolvimento (sem publicação)
+name: FORTZONE 1.5.24 - publicação após testes
 on:
   push:
     branches: [fortzone-1.5.24]
     paths: ['.github/workflows/battle-1524.yml']
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: battle-1524-release
   cancel-in-progress: true
@@ -39,7 +39,7 @@ jobs:
                   assert target.is_relative_to(root) and not stat.S_ISLNK(i.external_attr>>16)
               assert sum(i.file_size for i in z.infolist())<2_000_000_000
               z.extractall(root)
-          names=["battle-results.js","game.js","friend-multiplayer.js","battle-events.js","index.html","style.css","player.js","menu.js","battle-lobby.js","battle-vehicles.js","battle-assets.js","arena-content.js","weapons.js"]
+          names=["battle-results.js","game.js","friend-multiplayer.js","battle-events.js","index.html","style.css","player.js","menu.js","battle-lobby.js","battle-vehicles.js","battle-assets.js","arena-content.js","weapons.js","multiplayer.json"]
           for name in names:
               shutil.copyfile(pathlib.Path('games/battle-royale')/name,root/name)
           assert hashlib.sha256((root/'fortzone-cover.webp').read_bytes()).hexdigest()=='b131fba42ae38b9816ca4e10f4378f5f79811bfda38b6b3e485f87ca7b53d2ce'
@@ -92,25 +92,52 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: battle-1524-capturas
-          path: battle-1.5.23-*.png
+          path: battle-1.5.24-*.png
           if-no-files-found: ignore
 
-# Validate custom solo rules and reward isolation.
+      - name: Empacotar mantendo os demais jogos e os catálogos legados
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import pathlib,zipfile,hashlib,json
+          root=pathlib.Path('battle-package')
+          out=pathlib.Path('catalog-out/battle-royale.zip')
+          with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED,compresslevel=5) as z:
+              for p in sorted(root.rglob('*')):
+                  if p.is_file(): z.write(p,p.relative_to(root).as_posix())
+          assert out.stat().st_size<400_000_000
+          with out.open('rb') as f: sha=hashlib.file_digest(f,'sha256').hexdigest()
+          p=pathlib.Path('catalog-out/catalog-v3.json')
+          catalog=json.loads(p.read_text())
+          item=catalog['games']['battle-royale']
+          item.update(version='1.5.24',displayName='FORTZONE',url='https://github.com/lukasvisualls-dev/Games/releases/download/fortzone-1.5.24/battle-royale.zip',sha256=sha,size=out.stat().st_size)
+          item['minJarvis']='2.1.276'
+          p.write_text(json.dumps(catalog,ensure_ascii=False,indent=2)+'\n')
+          print('FORTZONE 1.5.24:',sha,out.stat().st_size)
+          PY
+      - name: Publicar pacote conferido no canal oficial
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "fortzone-1.5.23"
+          gh release create fortzone-1.5.24 --repo "$repo" --target "$GITHUB_SHA" --draft --title "FORTZONE 1.5.24" --notes "Atualização exclusiva FORTZONE: dois soldados realistas, equipamentos em três níveis, mochilas, vestiário com 12 modelos alternativos somente para prévia, mira e recarga visual, partidas personalizadas, clima, combustível e diagnóstico FPS. Capacete e colete dos soldados Grab3D são fixos; armas originais e animações profissionais completas ainda não integradas. Não altera outros jogos." catalog-out/battle-royale.zip catalog-out/catalog-v3.json catalog-out/catalog-v2.json catalog-out/catalog.json
+          id=$(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[] | select(.tag_name=="fortzone-1.5.24" and .draft) | .id')
+          test -n "$id"
+          gh api "repos/$repo/releases/$id" > uploaded.json
+          python - <<'PY'
+          import json,pathlib,hashlib
+          r=json.load(open('uploaded.json'))
+          assert r['draft'] and len(r['assets'])==4
+          assert {a['name'] for a in r['assets']}=={'battle-royale.zip','catalog-v3.json','catalog-v2.json','catalog.json'}
+          for a in r['assets']:
+              p=pathlib.Path('catalog-out')/a['name']
+              with p.open('rb') as f: sha=hashlib.file_digest(f,'sha256').hexdigest()
+              assert a['size']==p.stat().st_size and a['digest']=='sha256:'+sha
+          PY
+          gh api --method PATCH "repos/$repo/releases/$id" -F draft=false -F prerelease=false -f make_latest=true --jq .html_url
+          test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "fortzone-1.5.24"
+          sha=$(gh api "repos/$repo/contents/catalog-v3.json?ref=main" --jq .sha)
+          gh api --method PUT "repos/$repo/contents/catalog-v3.json" -f branch=main -f sha="$sha" -f message="Sync official FORTZONE 1.5.24 catalog for all users" -f content="$(base64 -w0 catalog-out/catalog-v3.json)" --jq .commit.sha
 
-# Validate fuel bounds, station placement, dashboard and authoritative vehicle snapshot.
-
-# Keep approved home lobby intact; release notes live in the profile panel.
-
-# Realism candidates: original assets with pinned digests, native locomotion and wardrobe rotation. No publication.
-
-# Validate cosmetic first-person transitions and preserve existing camera/aim rules.
-
-# Test third-person cosmetic reload pose and recovery after the authoritative reload.
-
-# Alternative licensed equipment meshes and shared geometry; validation only.
-
-# Pin actual downloaded hashes, test original male/female avatars and backpack snapshots in two clients.
-
-# Twelve alternative CC0 fictional animated preview models and equipment wardrobe inspection.
-
-# Validate optional real frame timing diagnostics and render resolution control.

@@ -66,7 +66,7 @@ try {
   assert(await page.locator('[data-lobby-panel="home"]').evaluate((e,id)=>e.style.getPropertyValue('--lobby-scene').includes(id+'.webp'),id));
  }
  await page.locator('[data-map-id="serra"]').click();
- await page.waitForFunction(()=>BattleAssets.scans.length===18&&!document.querySelector('#playBtn').disabled,null,{timeout:240000});
+ await page.waitForFunction(()=>BattleAssets.scans.length===15&&!document.querySelector('#playBtn').disabled,null,{timeout:240000});
  assert(await page.locator('[data-lobby-panel="home"]').evaluate(e=>e.style.getPropertyValue('--lobby-scene').includes('serra.webp')));
  await page.locator('.lobbyNav [data-lobby-tab="home"]').click();
  await page.screenshot({timeout:120000,path:'battle-1.5.27-lobby.png'});
@@ -219,6 +219,7 @@ try {
    startMatch({mapId:map,characterId:'soldier-male'});
    check(typeof BattleGroundCover==='undefined'&&!game.groundCover,'dynamic vegetation removed');
    check(!game.scene.children.some(o=>/^fortzone-ground-(grass|shrubs)$/.test(o.name)),'no unwanted vegetation instances');
+   check(!BattleAssets.scans.some(s=>['grass-chunks','grass-patches','plants'].includes(s.id)),'no old decorative vegetation scans');
    // Synthetic wall, away from the existing city geometry. Verify escape, prevention and landing recovery.
    let spot=null;
    for(let x=-HALF_WORLD*.65;x<HALF_WORLD*.65&&!spot;x+=WORLD_SIZE/12)for(let z=-HALF_WORLD*.65;z<HALF_WORLD*.65&&!spot;z+=WORLD_SIZE/12){

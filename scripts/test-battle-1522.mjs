@@ -626,7 +626,10 @@ try {
   return true;
  });
  await page.evaluate(()=>{game.player.activeSlot=0;game.player.slots[0]=makeWeapon('lmg',RARITIES[3]);game.player.slots[0].ammo=47;game.player.slots[1]=makeWeapon('sniper',RARITIES[0]);game.player.slots[1].attachments=2;updateHUD();});
- assert(await page.evaluate(()=>{const s=document.querySelector('#hotbar .slot'),b=getComputedStyle(s).backgroundColor;return b.includes('0.2')&&parseFloat(getComputedStyle(s.querySelector('.rar')).fontSize)>=11&&getComputedStyle(document.querySelector('#shieldBar')).height==='21px'&&getComputedStyle(document.querySelector('#healthBar')).height==='24px';}),'approved HUD opacity and thickness');
+ const hudStyle=await page.evaluate(()=>{const slots=[...document.querySelectorAll('#hotbar .slot')],active=slots.find(s=>s.classList.contains('active')),inactive=slots.find(s=>!s.classList.contains('active'));if(!active||!inactive)throw Error('expected selected and unselected weapon cards');return {activeColor:getComputedStyle(active).backgroundColor,activeGradient:getComputedStyle(active).backgroundImage,inactiveColor:getComputedStyle(inactive).backgroundColor,rarity:Math.min(...slots.map(s=>parseFloat(getComputedStyle(s.querySelector('.rar')).fontSize))),shield:getComputedStyle(document.querySelector('#shieldBar')).height,health:getComputedStyle(document.querySelector('#healthBar')).height};});
+ const gradientStops=[...hudStyle.activeGradient.matchAll(/rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([\d.]+)\s*\)/g)].map(m=>Number(m[1]));
+ const alpha=color=>Number(color.match(/^rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([\d.]+)\s*\)$/)?.[1]);
+ assert(hudStyle.activeGradient.startsWith('linear-gradient(')&&gradientStops.length===2&&gradientStops.every(a=>Math.abs(a-.2)<.005)&&alpha(hudStyle.activeColor)===0&&Math.abs(alpha(hudStyle.inactiveColor)-.2)<.005&&hudStyle.rarity>=11&&hudStyle.shield==='21px'&&hudStyle.health==='24px','approved HUD opacity and thickness: '+JSON.stringify(hudStyle));
  await page.screenshot({path:'battle-1.5.22-ammo-hud.png'});
  await page.evaluate(()=>toggleInventory(false));
  await page.screenshot({path:'battle-1.5.22-inventory.png'});

@@ -135,3 +135,5 @@ jobs:
 # Validate shared appearance and guest emotes in two-client sessions before release.
 
 # Verify the ram-air canopy and deployment without replacing the approved flight logic.
+
+# Verify actual selected-card gradient opacity and unselected-card opacity separately; keep HUD thickness checks.

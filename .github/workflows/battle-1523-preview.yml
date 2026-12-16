@@ -1,0 +1,77 @@
+name: FORTZONE 1.5.23 - validation only
+on:
+  push:
+    branches: [fortzone-1.5.23-prep]
+    paths: ['.github/workflows/battle-1523-preview.yml','games/battle-royale/**','scripts/test-battle-1522.mjs']
+permissions:
+  contents: read
+concurrency:
+  group: battle-1523-preview
+  cancel-in-progress: true
+jobs:
+  build:
+    if: github.repository == 'lukasvisualls-dev/Games' && github.ref == 'refs/heads/fortzone-1.5.23-prep'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Recuperar o pacote original e os catálogos públicos atuais
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          mkdir original catalog-out battle-package
+          gh release download fortzone-1.5.22 --repo "$repo" --pattern battle-royale.zip --dir original
+          echo 'e6884973ea53ec807a649128b99bd1ec79a738ae960fec3e929f7cb30f99930c  original/battle-royale.zip' | sha256sum -c -
+          base=$(gh api "repos/$repo/releases/latest" --jq .tag_name)
+          test "$base" = "fortzone-1.5.22"
+          gh release download "$base" --repo "$repo" --pattern 'catalog*.json' --dir catalog-out
+          python - <<'PY'
+          import zipfile,pathlib,json,hashlib,shutil,stat,urllib.request,re
+          root=pathlib.Path('battle-package').resolve()
+          with zipfile.ZipFile('original/battle-royale.zip') as z:
+              for i in z.infolist():
+                  target=(root/i.filename).resolve()
+                  assert target.is_relative_to(root) and not stat.S_ISLNK(i.external_attr>>16)
+              assert sum(i.file_size for i in z.infolist())<2_000_000_000
+              z.extractall(root)
+          names=["game.js","index.html","style.css","battle-profile.js","battle-lobby.js","battle-operator.js","battle-assets.js","player.js","arena-content.js","weapons.js","battle-vehicles.js","friend-multiplayer.js","battle-results.js","battle-events.js","menu.js","multiplayer.json"]
+          for name in names:
+              shutil.copyfile(pathlib.Path('games/battle-royale')/name,root/name)
+          assert hashlib.sha256((root/'fortzone-cover.webp').read_bytes()).hexdigest()=='b131fba42ae38b9816ca4e10f4378f5f79811bfda38b6b3e485f87ca7b53d2ce'
+          meta=json.loads((root/'vehicle-assets-133.json').read_text())
+          vehicles=root/'assets/vehicles'
+          for name,expected in meta['files'].items():
+              assert hashlib.sha256((vehicles/name).read_bytes()).hexdigest()==expected,name
+          data=(vehicles/'Textures'/'colormap.png').read_bytes()
+          assert hashlib.sha1(('blob '+str(len(data))+'\0').encode()+data).hexdigest()=='5c4b1857dafd7abd1ca9836285f1bd589f75ccb0'
+          credits=json.loads((root/'assets/credits.json').read_text())
+          assert len(credits)==22
+          for c in credits:
+              f=root/'assets'/c['file']
+              assert f.stat().st_size==c['bytes']
+              with f.open('rb') as stream:
+                  assert hashlib.file_digest(stream,'sha256').hexdigest()==c['sha256']
+          for c in ['catalog.json','catalog-v2.json','catalog-v3.json']:
+              assert (pathlib.Path('catalog-out')/c).is_file()
+          old=json.loads(pathlib.Path('catalog-out/catalog-v3.json').read_text())['games']['battle-royale']
+          assert old['version']=='1.5.22' and old['sha256']=='e6884973ea53ec807a649128b99bd1ec79a738ae960fec3e929f7cb30f99930c'
+          PY
+      - name: Testar regressões e multiplayer rival em dois clientes
+        run: |
+          set -euo pipefail
+          for file in battle-package/*.js; do node --check "$file"; done
+          npm install --no-save --no-audit --no-fund playwright
+          npx playwright install --with-deps chromium
+          node scripts/test-battle-1522.mjs battle-package
+      - name: Guardar capturas da validação
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: battle-1523-preview-capturas
+          path: battle-1.5.22-*.png
+          if-no-files-found: ignore

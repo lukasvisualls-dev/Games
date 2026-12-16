@@ -11,6 +11,7 @@
 
   <!-- HUD -->
   <div id="hud"><div id="personalKillNotice" hidden aria-live="polite"><strong>ELIMINADO</strong><b id="personalKillName"></b><span id="personalKillMeta"></span><small id="personalKillTotal"></small></div>
+    <div id="battleRain" hidden aria-hidden="true"></div><div id="battleWeather" hidden></div><div id="battleDamageNumbers" hidden aria-hidden="true"></div><div id="battleDamageDirection" hidden aria-hidden="true"><svg viewBox="0 0 160 160"><path d="M35 23 Q80 -4 125 23" fill="none" stroke="#ff5157" stroke-width="7" stroke-linecap="round"/></svg></div>
     <div id="crosshair">
       <span class="circ"></span>
       <span class="ch t"></span><span class="ch b"></span>
@@ -87,7 +88,7 @@
 
   <!-- MENU INICIAL -->
   <div id="menu">
-    <header class="lobbyHeader"><div class="lobbyBrand"><span>JARVIS GAMES</span><small>ARENA DE SOBREVIVÊNCIA</small></div><div class="lobbyHeaderActions"><span class="lobbyVersion">FORTZONE · 1.5.22</span><nav class="lobbyNav" aria-label="Navegação do jogo"><button type="button" data-lobby-tab="home" hidden>VOLTAR AO LOBBY</button><button type="button" class="lobbySettingsGear" data-lobby-tab="settings" aria-pressed="false" aria-label="Configurações" title="Configurações">⚙</button></nav></div></header>
+    <header class="lobbyHeader"><div class="lobbyBrand"><span>JARVIS GAMES</span><small>ARENA DE SOBREVIVÊNCIA</small></div><div class="lobbyHeaderActions"><span class="lobbyVersion">FORTZONE · 1.5.23</span><nav class="lobbyNav" aria-label="Navegação do jogo"><button type="button" data-lobby-tab="home" hidden>VOLTAR AO LOBBY</button><button type="button" class="lobbySettingsGear" data-lobby-tab="settings" aria-pressed="false" aria-label="Configurações" title="Configurações">⚙</button></nav></div></header>
 
     <div class="lobbyContent" data-lobby-panel="home">
       <aside class="lobbyIntro" aria-label="Classificação pessoal"><div class="lobbyPersonal"><small>CLASSIFICAÇÃO PESSOAL</small><div id="profileMini"><span id="profileCardAvatar">◈</span><div><strong id="profileCardName">Jogador local</strong><small id="profileCardLevel">Nível 1 · 0 XP</small></div></div><button type="button" id="profileOpen" class="lobbySecondary" data-lobby-tab="profile">MEU PERFIL</button><p class="subtitle" id="eventRank"></p><p class="subtitle" id="jarvisBattleStats">0 partidas · 0 vitórias</p></div><p class="subtitle lobbyMatchInfo">75 adversários · 4 mapas · Solo ou rivais</p></aside>
@@ -105,7 +106,7 @@
     
     <div class="lobbyContent" data-lobby-panel="settings" hidden>
       <h2>CENTRAL DE CONFIGURAÇÕES</h2><h1>Configurações</h1>
-    <div id="menuPanels">
+    <div id="menuPanels"><section class="panel" id="customBattlePanel"><h3>PARTIDA PERSONALIZADA · SOLO</h3><p>Sem XP, patente ou moedas N. Configure e pratique livremente.</p><label>Mapa <select id="customMap"><option value="classic">Ilha clássica</option><option value="tropical">Horizonte tropical</option><option value="islands">Arquipélago</option><option value="serra">Vale dos cenários</option></select></label><label>Adversários <select id="customBots"><option>10</option><option selected>25</option><option>50</option><option>75</option></select></label><label><input type="checkbox" id="customStorm" checked> Tempestade ativa</label><button id="customPlay" type="button" class="lobbySecondary">INICIAR PERSONALIZADA</button></section>
       <div class="panel">
         <h3>⌨️ Controles configuráveis</h3>
         <div id="bindList"></div><p id="bindStatus" role="status" class="fixed"></p><button type="button" id="resetBinds" class="lobbySecondary">Restaurar controles padrão</button>

@@ -159,7 +159,7 @@ window.addEventListener('keydown', (e) => {
   if(game&&(game.victory||!game.player.alive)&&bindMatches('inventory',e.code))return;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
   if (!game || matchPreparing) return;
-  if(game.victory||!game.player.alive){if(e.code==='KeyP'&&!e.repeat&&!friendBattle){e.preventDefault();startMatch();}return;}
+  if(game.victory||!game.player.alive){if(e.code==='KeyP'&&!e.repeat&&!friendBattle){e.preventDefault();startMatch(repeatBattleOptions(game));}return;}
   if(game.player.phase==='glider'&&e.code==='KeyF'&&!bigMapOpen&&!invOpen){e.preventDefault();if(!e.repeat)input.cutGliderQueued=true;return;}
   if(bindMatches('heal',e.code)||bindMatches('shield',e.code)){e.preventDefault();if(!e.repeat&&!bigMapOpen)useQuickHeal(bindMatches('heal',e.code)?'hp':'shield');return;}
   if(bindMatches('map',e.code)){e.preventDefault();if(!e.repeat)toggleBigMap();return;}
@@ -184,7 +184,7 @@ window.addEventListener('keydown', (e) => {
   if (bindMatches('pickup',e.code) && !e.repeat) input.pickupQueued = true;
   if (bindMatches('slot1',e.code)) input.slotQueued = 0;
   if (bindMatches('slot2',e.code)) input.slotQueued = 1;
-  if (e.code === 'KeyP' && !e.repeat && !invOpen && !friendBattle){e.preventDefault();startMatch(game.training?{mapId:'classic',training:true}:{mapId:game.mapId});}
+  if (e.code === 'KeyP' && !e.repeat && !invOpen && !friendBattle){e.preventDefault();startMatch(repeatBattleOptions(game));}
 });
 window.addEventListener('keyup', (e) => {
   input.keys[e.code] = false;
@@ -344,6 +344,8 @@ function updateBus(dt) {
 
 // ---------- início de partida ----------
 let matchPreparing=false;
+function repeatBattleOptions(g){return g?.training?{mapId:'classic',training:true}:g?.custom?{mapId:g.mapId,custom:{...g.custom}}:{mapId:g?.mapId};}
+function normalizeCustomBattle(v){return v&&typeof v==='object'?{bots:[10,25,50,75].includes(Number(v.bots))?Number(v.bots):25,storm:v.storm!==false}:null;}
 function* buildMatchSteps(options={}) {
   if(friendBattle||!battleBridgeCompatible())return;
   releaseSniper();camera.fov=75;camera.updateProjectionMatrix();
@@ -361,7 +363,7 @@ function* buildMatchSteps(options={}) {
   scene.add(sun);
 
   game = {
-    scene,training:options.training===true,
+    scene,training:options.training===true,custom:options.training===true?null:normalizeCustomBattle(options.custom),
     camYaw: 0,
     camPitch: -0.1,
     flightView: {yaw:0,pitch:0},
@@ -396,16 +398,17 @@ function* buildMatchSteps(options={}) {
   game.zone = new Zone(scene);
   game.build = new BuildSystem(scene);
   game.vehicles=BattleVehicles.spawnAll(game);prepareWorldCollisionIndex(game.worldColliders);
-  game.nCoins=game.training?[]:BattleCoins.spawn(game);
+  game.nCoins=game.training||game.custom?[]:BattleCoins.spawn(game);
 
   game.bus = makeBus(scene);
   game.player = new Player(scene, game.bus.group.position.x, game.bus.group.position.y - 3.2, game.bus.group.position.z,options.characterId||preferences.characterId);
   game.camYaw = game.bus.group.rotation.y + Math.PI; // orientação inicial do salto, independente da câmera do avião
 
   yield 'Preparando adversários';
-  for (let i = 0; i < (game.training?8:BATTLE_BOTS); i++) {
-    if(i>0&&i%8===0)yield `Preparando adversários ${i}/${BATTLE_BOTS}`;
-    game.bots.push(new Bot(scene, i, 0.10 + i/BATTLE_BOTS*.78 + Math.random()*.01));
+  const botTotal=game.training?8:game.custom?.bots||BATTLE_BOTS;
+  for (let i = 0; i < botTotal; i++) {
+    if(i>0&&i%8===0)yield `Preparando adversários ${i}/${botTotal}`;
+    game.bots.push(new Bot(scene, i, 0.10 + i/botTotal*.78 + Math.random()*.01));
   }
   game.botLOD=new THREE.InstancedMesh(new THREE.CapsuleGeometry(.35,1.4,3,5),new THREE.MeshLambertMaterial({color:0xffffff}),BATTLE_BOTS);game.botLOD.frustumCulled=false;
   const empty=new THREE.Matrix4().makeScale(0,0,0);game.bots.forEach((b,i)=>{game.botLOD.setColorAt(i,new THREE.Color(b.colorHex));game.botLOD.setMatrixAt(i,empty);});game.botLOD.count=game.bots.length;scene.add(game.botLOD);
@@ -438,7 +441,7 @@ window.quitToMenu = function () {
     game = null;
   }
   for(const id of ['eventTrainingExit','eventSpectateBar','eventCompass','eventInfo','eventDropStatus','eventPingStatus','eventWorldMarkers'])document.getElementById(id).hidden=true;
-  document.getElementById('grenadeFlash').style.opacity='0';BattleEvents.aim(false);releaseSniper();camera.fov=75;camera.updateProjectionMatrix();document.getElementById('sniperScope').classList.add('hidden');document.getElementById('hud').classList.remove('sniperAiming');
+  BattleResults.resetFeedback();document.getElementById('battleWeather').hidden=true;document.getElementById('battleRain').hidden=true;document.getElementById('grenadeFlash').style.opacity='0';BattleEvents.aim(false);releaseSniper();camera.fov=75;camera.updateProjectionMatrix();document.getElementById('sniperScope').classList.add('hidden');document.getElementById('hud').classList.remove('sniperAiming');
   bigMapOpen=false;el.bigMap.classList.add('hidden');BattleTacticalMap.reset();
   document.exitPointerLock();
   el.overlay.classList.add('hidden');
@@ -635,7 +638,7 @@ function jarvisShowBattleStats() {
 }
 BattleProfile.init();jarvisShowBattleStats();
 function jarvisRecordBattle(won) {
-  if (!game || game.training || game.jarvisRecorded) return;
+  if (!game || game.training || game.custom || game.jarvisRecorded) return;
   game.jarvisRecorded = true;
   let stats;
   try { stats = JSON.parse(localStorage.getItem('br3d_stats') || '{}'); } catch { stats = {}; }
@@ -662,7 +665,7 @@ function damageEntity(ent, dmg, source, fx = true, weaponId='pickaxe', head=fals
     if (fx) spawnParticles(ent.pos.x, ent.pos.y + 1.4, ent.pos.z, 0x3ac6ff, 4, 4);
   }
   ent.hp -= dmg;
-  BattleResults.impact(ent,source,Math.max(0,before-Math.max(0,ent.hp)-Math.max(0,ent.shield||0)),weaponId,head,ent.hp<=0);
+  BattleResults.impact(ent,source,Math.max(0,before-Math.max(0,ent.hp)-Math.max(0,ent.shield||0)),weaponId,head,ent.hp<=0,origin);
   if (fx) {
     ent.flash = 0.12;
     spawnParticles(ent.pos.x, ent.pos.y + 1.2, ent.pos.z, 0xffffff, 4, 4);
@@ -1027,7 +1030,7 @@ function update(dt, t) {
     updateBus(dt);
 
     // a zona só começa a fechar depois que o jogador pousa
-    if (!game.training&&(friendBattle?friendBattle.humans.some(p=>p.alive&&p.phase==='playing'):game.player.phase==='playing')) game.zone.update(dt);
+    if (!game.training&&game.custom?.storm!==false&&(friendBattle?friendBattle.humans.some(p=>p.alive&&p.phase==='playing'):game.player.phase==='playing')) game.zone.update(dt);
     game.zone.updateMeshes();
     BattleEvents.advance(dt);
 
@@ -1040,7 +1043,7 @@ function update(dt, t) {
 
     for (const e of livingEntities()) {
       if (e.phase !== 'playing') continue;
-      if (!game.training&&!game.zone.contains(e.pos.x, e.pos.z)) damageEntity(e, game.zone.dps * dt, 'storm', false);
+      if (!game.training&&game.custom?.storm!==false&&!game.zone.contains(e.pos.x, e.pos.z)) damageEntity(e, game.zone.dps * dt, 'storm', false);
     }
 
     for (const c of game.chests) c.update(dt, t);
@@ -1093,7 +1096,7 @@ function updateHUD() {
   syncGameMouse();
   const p = game.player;
   BattleVehicles.updatePaint(friendBattle?.humans||[p]);
-  BattleResults.updateNotice(p);BattleEvents.hud();if(friendBattle&&(game.victory||!p.alive)){game.playerPlacement=p.matchStats?.placement||game.playerPlacement||1;jarvisRecordBattle(game.victory&&p.alive);}
+  BattleResults.updateNotice(p);BattleResults.updateFeedback(p);BattleEvents.hud();if(friendBattle&&(game.victory||!p.alive)){game.playerPlacement=p.matchStats?.placement||game.playerPlacement||1;jarvisRecordBattle(game.victory&&p.alive);}
   if(bigMapOpen&&(game.victory||!p.alive)){bigMapOpen=false;el.bigMap.classList.add('hidden');}
   if(invOpen&&_dragFrom<0&&_invSignature!==inventorySignature(p))renderInventory();
   if(invOpen)syncInventoryHover();
@@ -1111,7 +1114,7 @@ function updateHUD() {
   document.getElementById('killsCount').textContent=p.matchStats?.kills||0;
 
   el.zoneStatus.textContent =
-    game.training?'Campo de treinamento':p.phase === 'playing' || !p.alive ? game.zone.statusText() : '✈ A caminho da ilha...';
+    game.training?'Campo de treinamento':game.custom?.storm===false?'Personalizada · sem tempestade':p.phase === 'playing' || !p.alive ? game.zone.statusText() : '✈ A caminho da ilha...';
   el.zoneStatus.classList.toggle('warn', game.zone.state === 'shrinking');
 
   el.vignette.classList.toggle(

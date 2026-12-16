@@ -128,11 +128,13 @@ const BattleEvents=(()=>{
    puff.material.opacity=.62*Math.sin(Math.PI*Math.min(.99,f+.08));
   }
  }
+ function weatherAt(seconds,training=false){return ['clear','fog','rain','clear'][training?0:Math.max(0,Math.floor(seconds/90))%4];}
+ function renderWeather(g,e){const mode=weatherAt(e.time,g.training),fog=g.scene.fog,wet=mode!=='clear',baseNear=g.mapId==='classic'?260:900,baseFar=g.mapId==='classic'?780:4600;const strength=wet?Math.max(0,Math.min(1,(e.time%90)/10,(90-e.time%90)/10)):0;if(fog){fog.near=baseNear*(1-strength*(mode==='fog'?.9:.65));fog.far=baseFar*(1-strength*(mode==='fog'?.86:.45));e.weatherTint??=new THREE.Color(0x91a8b7);e.sky.lerp(e.weatherTint,strength*(mode==='fog'?.45:.35));fog.color.copy(e.sky);renderer.setClearColor(e.sky);}const label=ui('battleWeather'),rain=ui('battleRain'),show=g.player.alive&&!g.victory&&!g.matchEnded&&!g.training;label.hidden=!show;label.textContent=mode==='fog'?'NEBLINA':mode==='rain'?'CHUVA':'TEMPO LIMPO';rain.hidden=!show||mode!=='rain';rain.style.opacity=String(strength*.38);}
  function render(dt){
   const e=state();if(!e)return;
   const dark=game.training?0:(1-Math.cos(e.time/480*Math.PI*2))*.5;
   if(e.hemi)e.hemi.intensity=.85-dark*.40;if(e.sun)e.sun.intensity=.9-dark*.72;
-  e.sky??=new THREE.Color();e.sky.copy(e.day).lerp(e.night,dark);renderer.setClearColor(e.sky);if(game.scene.fog)game.scene.fog.color.copy(e.sky);
+  e.sky??=new THREE.Color();e.sky.copy(e.day).lerp(e.night,dark);renderer.setClearColor(e.sky);if(game.scene.fog)game.scene.fog.color.copy(e.sky);renderWeather(game,e);
   for(const c of e.drops){const t=e.time-c.eventAt,show=!!c.site&&!c.skipped;c.group.visible=show&&t>=0;c.group.position.y=c.baseY+(t>=0?Math.max(0,12-t)*6:0);if(c.canopy)c.canopy.visible=show&&t>=0&&t<12&&!c.opened;supplySmoke(c,show?t:-1);const dir=c.eventIndex%2?-1:1;c.plane.visible=show&&t>=-18&&t<=18;c.plane.position.set(c.x+dir*t*WORLD_SIZE/800*25,c.baseY+72,c.z);c.plane.rotation.y=dir*Math.PI/2;}
   e.visuals??=new Map();for(const f of e.effects){let o=e.visuals.get(f.id);if(o&&o.userData.flight!==f.flight){game.scene.remove(o);disposeScene(o);e.visuals.delete(f.id);o=null;}if(!o){o=f.flight?buildItemMesh(makeGrenade(f.kind)):new THREE.Mesh(new THREE.SphereGeometry(f.kind===0?6:f.kind===3?4:1.1,10,6),new THREE.MeshBasicMaterial({color:[0xb5c5ca,0xfff4bd,0xffb04f,0xff7722][f.kind],transparent:true,opacity:.72,depthWrite:false}));o.userData.flight=f.flight;game.scene.add(o);e.visuals.set(f.id,o);if(!f.flight&&Math.hypot(f.x-game.player.pos.x,f.z-game.player.pos.z)<50)AudioSys.play(f.kind===3?'grenadeBlast':f.kind===1?'grenadeBang':'grenadeSmoke');}
   if(f.flight){o.position.copy(arc(f,clamp(1-f.left,0,1)));o.rotation.x=e.time*8;}else{o.position.set(f.x,f.y+1,f.z);o.material.opacity=(f.kind===0?.52:.72)*Math.min(1,f.left/1.5);if(f.kind===2)o.scale.setScalar(1+.5*Math.sin(e.time*8));if(f.kind===3)o.scale.setScalar(1+(1-f.left)*.7);}}
@@ -299,5 +301,5 @@ const BattleEvents=(()=>{
  ui('contractKey').addEventListener('click',ev=>{ev.stopPropagation();const p=game?.player;if(!p?.alive||game.training||invOpen||bigMapOpen||p.phase!=='playing'||game.matchEnded||game.victory)return;request({kind:'contract'});ui('contractKey').blur();hud();});
  ui('eventSpectate').onclick=spectatorNext;ui('eventSpectateNext').onclick=spectatorNext;ui('eventSpectateBack').onclick=()=>{if(state())state().spectator=false;};
  ui('eventTrainingExit').onclick=()=>{if(game?.training)window.quitToMenu();};
- return {init,advance,render,active,visible,chest,label,action,request,keys,wirePlayer,readPlayer,wire,receive,botEffect,obscured,markers,mapDraw,hud,spectatorCamera,rank,rankName,rankBadge,training,credit,supplySound,supplyGround,equipped,heldItem,grant,stow,aim};
+ return {init,advance,render,weatherAt,active,visible,chest,label,action,request,keys,wirePlayer,readPlayer,wire,receive,botEffect,obscured,markers,mapDraw,hud,spectatorCamera,rank,rankName,rankBadge,training,credit,supplySound,supplyGround,equipped,heldItem,grant,stow,aim};
 })();

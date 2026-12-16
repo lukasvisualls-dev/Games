@@ -304,3 +304,22 @@ function resolveMovement3D(ent, dx, dz, colliders) {
     if(sz)tryMove(ent.pos.x,z);
   }
 }
+
+ 
+// Recover a landing capsule only if it is already overlapping solid geometry.
+function recoverLandingOverlap(ent,colliders){
+ const p=ent.pos,r=ent.radius,h=ent.height,edge=HALF_WORLD-1;
+ const blocked=(x,z,y)=>BattleAssets.blockedAt(x,z,y,r,h)||nearbyColliders(colliders,x,z,r).some(a=>!a.removed&&!a.supportOnly&&y<a.top-.2&&(!Number.isFinite(a.bottom)||y+h>=a.bottom)&&circleRectOverlapXZ(x,z,r,a));
+ if(!blocked(p.x,p.z,p.y))return false;
+ const ox=p.x,oz=p.z,oy=p.y;
+ for(let d=.15;d<=2.4+1e-6;d+=.15){
+  for(let i=0;i<32;i++){
+   const angle=i*Math.PI/16,x=ox+Math.cos(angle)*d,z=oz+Math.sin(angle)*d;
+   if(Math.abs(x)>edge||Math.abs(z)>edge)continue;
+   const y=groundAt(x,z,oy);
+   if(Math.abs(y-oy)>.6||blocked(x,z,y))continue;
+   p.x=x;p.z=z;p.y=y;return true;
+  }
+ }
+ return false;
+}

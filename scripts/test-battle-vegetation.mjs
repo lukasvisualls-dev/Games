@@ -771,7 +771,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
    check(p.slots.length-2===capacity&&document.querySelectorAll('#invSlots .invCell').length===capacity,'vest bonus '+level);
    check(document.querySelector('#hudBag [data-bag-count]').textContent==='0 / '+capacity,'HUD capacity '+level);
   }
-  const prior=p.armor.vest;p.slots[8]=makeHeal('medkit');const spill=p.slots[8];p.armorDamage(1000,false);
+  const prior=p.armor.vest;for(let i=2;i<5;i++)p.slots[i]=makeHeal('mini');p.slots[8]=makeHeal('medkit');const spill=p.slots[8];p.armorDamage(1000,false);
   check(p.slots.length===5&&game.pickups.some(pk=>pk.item===spill)&&prior.durability===0,'destroyed vest spills overflow');
   const images=[];
   for(const level of [1,2,3]){p.pickupItem(makeBackpack(level));updateHUD();const hud=document.getElementById('hudBag');check(hud.dataset.level===String(level)&&hud.querySelector('strong').textContent==='Mochila '+level,'actual bag level '+level);images.push(hud.querySelector('img').src);}

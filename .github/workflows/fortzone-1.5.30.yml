@@ -5,9 +5,6 @@ on:
     paths: ['.github/workflows/fortzone-1.5.30.yml', 'games/battle-royale/**', 'scripts/test-fortzone-*.mjs', 'scripts/test-battle-vegetation.mjs']
 permissions:
   contents: write
-concurrency:
-  group: fortzone-official-release
-  cancel-in-progress: false
 jobs:
   build-and-validate:
     if: github.repository == 'lukasvisualls-dev/Games' && github.ref == 'refs/heads/fortzone-1.5.34-inventory'
@@ -82,6 +79,9 @@ jobs:
           compression-level: 0
           if-no-files-found: error
   publish:
+    concurrency:
+      group: fortzone-official-release
+      cancel-in-progress: false
     needs: build-and-validate
     runs-on: ubuntu-latest
     timeout-minutes: 20

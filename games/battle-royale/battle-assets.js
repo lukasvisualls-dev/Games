@@ -1,5 +1,5 @@
 // Bundled licensed models only. Downloads and checksums are resolved at build time.
-const BattleAssets={scans:[],error:null,realism:{},normalizations:{},weaponPreviews:[],weaponPreviewCache:new Map()};
+const BattleAssets={scans:[],error:null,realism:{},normalizations:{},weaponPreviews:[],weaponPreviewCache:new Map(),playableWeapons:new Map()};
 window.BattleAssets=BattleAssets;
 BattleAssets.ready=(async()=>{
  const loader=new BattleGLTF.GLTFLoader();

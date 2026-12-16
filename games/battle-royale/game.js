@@ -431,7 +431,7 @@ window.quitToMenu = function () {
     disposeScene(game.scene);
     game = null;
   }
-  for(const id of ['eventTrainingExit','eventSpectateBar','eventCompass','eventInfo'])document.getElementById(id).hidden=true;
+  for(const id of ['eventTrainingExit','eventSpectateBar','eventCompass','eventInfo','eventDropStatus','eventPingStatus','eventWorldMarkers'])document.getElementById(id).hidden=true;
   releaseSniper();camera.fov=75;camera.updateProjectionMatrix();document.getElementById('sniperScope').classList.add('hidden');document.getElementById('hud').classList.remove('sniperAiming');
   bigMapOpen=false;el.bigMap.classList.add('hidden');BattleTacticalMap.reset();
   document.exitPointerLock();

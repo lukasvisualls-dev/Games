@@ -553,3 +553,7 @@ button:focus-visible,summary:focus-visible{outline:2px solid #c4ffee;outline-off
 #lockHint{pointer-events:auto;cursor:pointer;z-index:25;color:#fff;border:1px solid #79e5ee80;font:700 16px system-ui,sans-serif}
 #lockHint:focus-visible{outline:2px solid #70eafa;outline-offset:3px}
 html.fortzone-mouse-locked,html.fortzone-mouse-locked #game,html.fortzone-mouse-locked #hud,html.fortzone-mouse-locked #hud *{cursor:none!important}
+
+/* Visible, lightweight match events; no additional clickable overlay over the aiming canvas. */
+#eventDropStatus,#eventPingStatus{position:absolute;left:50%;transform:translateX(-50%);max-width:72%;padding:4px 9px;border-radius:5px;font:600 11px system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;background:#081621de}#eventDropStatus{top:94px;color:#ffdd83;border:1px solid #d3a64380}#eventPingStatus{top:118px;color:#b7f4ff;border:1px solid #4d9cb380}#eventWorldMarkers{position:absolute;inset:0;pointer-events:none;overflow:hidden}.eventWorldMarker{position:absolute;transform:translate(-50%,-100%);color:var(--marker-color);background:#09141ddd;padding:4px 7px;border:1px solid var(--marker-color);border-radius:5px;white-space:nowrap;font:700 11px system-ui,sans-serif;text-shadow:0 1px 2px #000}.eventWorldMarker[hidden],#eventDropStatus[hidden],#eventPingStatus[hidden],#eventWorldMarkers[hidden]{display:none!important}
+@media(max-height:600px){#eventDropStatus{top:91px;font-size:10px}#eventPingStatus{top:112px;font-size:10px}}

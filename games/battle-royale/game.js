@@ -921,7 +921,14 @@ function renderInventory(){
 document.getElementById('invClose').addEventListener('click',()=>{if(invOpen)toggleInventory();});
 
 // ---------- câmera em 3ª pessoa ----------
-function updateFirstPersonView(){
+// Cosmetic viewmodel motion only: does not change hit detection, inventory or network rules.
+function battleViewPose(state,opt={}){
+ const dt=Math.max(0,Math.min(.1,opt.dt??.016)),smooth=(v,target,speed)=>v+(target-v)*(1-Math.exp(-dt*speed));
+ state.ads=smooth(state.ads??0,opt.aim?1:0,22);state.raise=smooth(state.raise??1,0,13);state.step=(state.step??0)+dt*(opt.running?12:7);state.move=smooth(state.move??0,opt.moving?1:0,9);
+ const reload=opt.reload>0?Math.sin(Math.PI*clamp(1-opt.reload/1.3,0,1)):0,move=state.move*(1-state.ads*.92),bob=Math.sin(state.step)*move;
+ return {x:-.26*state.ads+bob*.012,y:.17*state.ads+Math.cos(state.step*2)*move*.009-.16*reload-.19*state.raise,z:.07*reload,roll:bob*.014+.20*reload,pitch:-.22*reload-.14*state.raise};
+}
+function updateFirstPersonView(dt=.016){
  const p=game.player,visible=p.alive&&p.phase==='playing'&&(p.firstPerson||standardAiming())&&!sniperAiming()&&!BattleVehicles.current(p);
  if(!visible){if(game.fpView)game.fpView.group.visible=false;return;}
  const it=BattleEvents.heldItem(p)||p.item,key=it?it.kind+':'+it.name+':'+(it.rarity?.idx??'')+':'+(p.cosmetics?.weaponSkin||'original'):'pickaxe';
@@ -935,11 +942,12 @@ function updateFirstPersonView(){
    const hand=new THREE.Mesh(new THREE.BoxGeometry(.12,.12,.13),glove);hand.position.set(.26+side*.085,-.29,-.57);group.add(hand);
   }
   group.traverse(o=>{if(o.isMesh){o.renderOrder=1000;for(const m of Array.isArray(o.material)?o.material:[o.material]){m.depthTest=false;m.depthWrite=false;}}});
-  game.scene.add(group);game.fpView={group,key};
+  game.scene.add(group);game.fpView={group,key,motion:{ads:standardAiming()?1:0,raise:1}};
  }
  const g=game.fpView.group;g.visible=true;g.position.copy(camera.position);g.quaternion.copy(camera.quaternion);
- // Move the existing first-person item and arms together, without touching the sniper scope.
- if(standardAiming())g.position.add(new THREE.Vector3(-.26,.17,0).applyQuaternion(camera.quaternion));
+ const pose=battleViewPose(game.fpView.motion,{dt,aim:standardAiming(),moving:p.walking,running:p.running,reload:p.weapon?.reload||0});
+ g.position.add(new THREE.Vector3(pose.x,pose.y,pose.z).applyQuaternion(camera.quaternion));g.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(pose.pitch,0,pose.roll)));
+
 }
 // Orbit the aircraft independently of flight and parachute controls.
 function flightCameraOffset(heading,view){
@@ -1302,7 +1310,7 @@ function frame(now) {
     update(dt, now / 1000);
     updateHUD();
     updateBattleLOD();
-    renderSniper(dt);updateFirstPersonView();
+    renderSniper(dt);updateFirstPersonView(dt);
     renderer.render(game.scene, camera);
   }
   requestAnimationFrame(frame);

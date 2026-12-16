@@ -100,3 +100,5 @@ jobs:
 # Keep approved home lobby intact; release notes live in the profile panel.
 
 # Realism candidates: original assets with pinned digests, native locomotion and wardrobe rotation. No publication.
+
+# Validate cosmetic first-person transitions and preserve existing camera/aim rules.

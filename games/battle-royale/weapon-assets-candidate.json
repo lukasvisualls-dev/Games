@@ -1,0 +1,114 @@
+{
+  "schema": 1,
+  "note": "Approved visually only. No redistribution until original files and licenses verified. Do not extract viewer resources.",
+  "models": [
+    {
+      "id": "m4",
+      "author": "BarcodeGames",
+      "uid": "662fc74dda2646cfb48fc610705768ef",
+      "source": "https://sketchfab.com/models/662fc74dda2646cfb48fc610705768ef",
+      "license": null,
+      "sha256": null,
+      "status": "awaiting-authorized-download"
+    },
+    {
+      "id": "uzi",
+      "author": "1Matzh",
+      "uid": "73266e9f1eb949b69a3ab11d8f636048",
+      "source": "https://sketchfab.com/models/73266e9f1eb949b69a3ab11d8f636048",
+      "license": null,
+      "sha256": null,
+      "status": "awaiting-authorized-download"
+    },
+    {
+      "id": "mp5sd",
+      "author": "BarcodeGames",
+      "uid": "d08f75b6a7d041f1ae25c04d5a89675d",
+      "source": "https://sketchfab.com/models/d08f75b6a7d041f1ae25c04d5a89675d",
+      "license": null,
+      "sha256": null,
+      "status": "awaiting-authorized-download"
+    },
+    {
+      "id": "tar21",
+      "author": "BarcodeGames",
+      "uid": "cea0ec983fd547cebd96b83b4bd2d83c",
+      "source": "https://sketchfab.com/models/cea0ec983fd547cebd96b83b4bd2d83c",
+      "license": null,
+      "sha256": null,
+      "status": "awaiting-authorized-download"
+    },
+    {
+      "id": "pistol",
+      "author": "1Matzh",
+      "uid": "c26d7f5aa72f4b01a6da4578caa8f07f",
+      "source": "https://sketchfab.com/models/c26d7f5aa72f4b01a6da4578caa8f07f",
+      "license": null,
+      "sha256": null,
+      "status": "awaiting-authorized-download"
+    },
+    {
+      "id": "desert-eagle",
+      "author": "1Matzh",
+      "uid": "09a213d8510a42d1b747135e85712eff",
+      "source": "https://sketchfab.com/models/09a213d8510a42d1b747135e85712eff",
+      "license": null,
+      "sha256": null,
+      "status": "awaiting-authorized-download"
+    },
+    {
+      "id": "shotgun",
+      "author": "dreamyX",
+      "uid": "71714189db144989b829e9905e43c043",
+      "source": "https://sketchfab.com/models/71714189db144989b829e9905e43c043",
+      "license": null,
+      "sha256": null,
+      "status": "awaiting-authorized-download"
+    },
+    {
+      "id": "scorpion",
+      "author": "1Matzh",
+      "uid": "f2bdfac775344004ad38d0318f0664a4",
+      "source": "https://sketchfab.com/models/f2bdfac775344004ad38d0318f0664a4",
+      "license": null,
+      "sha256": null,
+      "status": "awaiting-authorized-download"
+    },
+    {
+      "id": "ak74m",
+      "author": "Cransh",
+      "uid": "94be8385c402474cacd39bc096c6ca14",
+      "source": "https://sketchfab.com/models/94be8385c402474cacd39bc096c6ca14",
+      "license": null,
+      "sha256": null,
+      "status": "awaiting-authorized-download"
+    },
+    {
+      "id": "scar-h",
+      "author": "Jainesh Pathak",
+      "uid": "404b16a45a224163850df34a20391739",
+      "source": "https://sketchfab.com/models/404b16a45a224163850df34a20391739",
+      "license": null,
+      "sha256": null,
+      "status": "awaiting-authorized-download"
+    },
+    {
+      "id": "l96a1",
+      "author": "user77",
+      "uid": "65d65d7e7576400b985130cb150f8e7e",
+      "source": "https://sketchfab.com/models/65d65d7e7576400b985130cb150f8e7e",
+      "license": null,
+      "sha256": null,
+      "status": "awaiting-authorized-download"
+    },
+    {
+      "id": "double-shotgun",
+      "author": "DJMaesen",
+      "uid": "806f8327bed34fc3b0e3911d01f0566d",
+      "source": "https://sketchfab.com/models/806f8327bed34fc3b0e3911d01f0566d",
+      "license": null,
+      "sha256": null,
+      "status": "awaiting-authorized-download"
+    }
+  ]
+}

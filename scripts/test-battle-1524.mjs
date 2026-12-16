@@ -477,6 +477,8 @@ try {
  console.log('PASS: mapa M, marcador, distância, centralização e limpeza');
 
  await page.screenshot({path:'battle-1.5.23-smoke.png'});
+ const viewMotion=await page.evaluate(()=>{const state={ads:0,raise:0};const samples=[];for(let i=0;i<90;i++)samples.push(battleViewPose(state,{dt:1/60,aim:true}));const aimed=samples.at(-1);const reload=battleViewPose(state,{dt:1/60,aim:true,reload:.65});let normal;for(let i=0;i<90;i++)normal=battleViewPose(state,{dt:1/60,aim:false});return {first:samples[0].x,aimed,reload,normal};});
+ assert(viewMotion.first<0&&viewMotion.first>-.26&&Math.abs(viewMotion.aimed.x+.26)<.001,'smooth ADS');assert(viewMotion.reload.y<viewMotion.aimed.y-.1&&Math.abs(viewMotion.normal.x)<.001,'reload visual and ADS recovery');
  const animations=await page.evaluate(()=>{
   const out=[];
   for(const id of Object.keys(BATTLE_CHARACTERS)){

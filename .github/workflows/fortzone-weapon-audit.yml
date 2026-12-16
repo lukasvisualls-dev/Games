@@ -1,0 +1,18 @@
+name: FORTZONE - metadados de armas digitais (sem publicação)
+on:
+  push:
+    branches: [fortzone-1.5.24]
+    paths: ['.github/workflows/fortzone-weapon-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/audit-fortzone-weapons.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: weapon-metadata-audit
+          path: weapon-audit.json

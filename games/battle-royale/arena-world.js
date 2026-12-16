@@ -1,7 +1,7 @@
 // Original low-poly settlements around the provided scans. Shared instance
 // batches keep trees/buildings inexpensive even with 75 independently moving bots.
 function buildArenaWorld(scene){
- const colliders=[],harvestables=[],chestSpots=[],lootSpots=[],houses=[],batches=new Map(),roads=[],details={grass:0,shrubs:0,pebbles:0,cars:0};
+ const colliders=[],harvestables=[],chestSpots=[],lootSpots=[],houses=[],houseParts=[],batches=new Map(),roads=[],details={grass:0,shrubs:0,pebbles:0,cars:0};
  const lambert=options=>{const material=new THREE.MeshLambertMaterial(options);material.color.convertSRGBToLinear();return material;};
  const batch=(shape,color)=>{const key=shape+':'+color;if(!batches.has(key))batches.set(key,{shape,color,items:[],mesh:null});return batches.get(key);};
  const piece=(shape,color,x,y,z,w,h,d,rotation=0)=>{const b=batch(shape,color),i=b.items.length;const matrix=new THREE.Matrix4().compose(new THREE.Vector3(x,y,z),new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),rotation),new THREE.Vector3(w,h,d));b.items.push(matrix);return {batch:b,index:i};};
@@ -60,11 +60,12 @@ function buildArenaWorld(scene){
   const w=office?Math.max(8,office.width-.8):10+(variant%5)*.95,d=office?Math.max(8,office.depth-.8):11+(Math.floor(variant/5)%5)*.9,h=office?4.8:4.0+(variant%3)*.4,y=battleFoundationTop(x,z,w,d,arenaGroundBase),color=office?0x315b52:[0xc8b5a0,0xb38b74,0x9caeac,0xe0cda5,0x9ba6b4][variant%5],parts=[],walls=[];
   const bottom=battleFoundationBottom(x,z,w,d,y,arenaMeshHeight);
   if(y-bottom>.12)parts.push(box(0x82776a,x,(y+bottom)/2,z,w,y-bottom,d));
-  const wall=(cx,cz,ww,dd)=>{parts.push(box(color,cx,y+h/2,cz,ww,h,dd));walls.push(collider(cx,cz,ww,dd,y,y+h));};
-  wall(x-w/2,z,.32,d);wall(x+w/2,z,.32,d);wall(x,z-d/2,w,.32);
+  const houseOwned=[];const wall=(cx,cz,ww,dd,low=0,high=h)=>{parts.push(box(color,cx,y+(low+high)/2,cz,ww,high-low,dd));walls.push(collider(cx,cz,ww,dd,y+low,y+high));};
+  const windowWall=cx=>{const gap=1.8,seg=(d-gap)/2;for(const side of [-1,1])wall(cx,z+side*(gap/2+seg/2),.32,seg);wall(cx,z,.32,gap,0,.85);wall(cx,z,.32,gap,2.5,h);houseOwned.push(BattleHouseParts.add(houseParts,scene,colliders,walls,'window',cx,z,y+.85,gap,1.65,'z'));};
+  windowWall(x-w/2);windowWall(x+w/2);wall(x,z-d/2,w,.32);
   const gap=office?4:2.8,segment=(w-gap)/2;wall(x-gap/2-segment/2,z+d/2,segment,.32);wall(x+gap/2+segment/2,z+d/2,segment,.32);
   parts.push(box(color,x,y+h-.55,z+d/2,gap,1.1,.32));
-  walls.push(collider(x,z+d/2,gap,.32,y+h-1.1,y+h));
+  walls.push(collider(x,z+d/2,gap,.32,y+h-1.1,y+h));houseOwned.push(BattleHouseParts.add(houseParts,scene,colliders,walls,'door',x,z+d/2,y,gap,h-1.1));
   // A solid, unobstructed interior floor, with low furniture at the edges.
   parts.push(box(0x8d806b,x,y-.04,z,w-.32,.14,d-.32));
   const floor=collider(x,z,w-.32,d-.32,y-.11,y+.03);floor.supportOnly=true;walls.push(floor);
@@ -74,11 +75,10 @@ function buildArenaWorld(scene){
   parts.push(box(0xe9d8a0,x,y+h-.07,z,2.3,.12,.8));
   const roof=box([0x755b4c,0x505c65,0x7c6c57][variant%3],x,y+h+.16,z,w+.8,.3,d+.8);parts.push(roof);
   const roofSurface=collider(x,z,w+.8,d+.8,y+h,y+h+.32);roofSurface.supportOnly=true;walls.push(roofSurface);
-  for(const side of [-1,1])parts.push(box(0x45626a,x+side*(w/2+.18),y+1.7,z, .06,1.25,1.6));
   if(variant%2)parts.push(box(0x765d43,x+w*.3,y+h+.9,z-d*.2,.9,1.5,.9));
   const approach=battleDoorApproach(scene,x,z+d/2,y+.03,arenaGroundBase,colliders,walls);
   houses.push({x,z,y,width:w,depth:d,height:h,variant,source:office?.id,door:{x,z:z+d/2}});
-  harvestables.push({kind:'building',aabb:{minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,top:y+h},meshes:[],hp:600,material:'stone',yield:10,cx:x,cz:z,cy:y+h/2,onDestroy(){removePieces(parts);if(approach){scene.remove(approach);approach.geometry.dispose();approach.material.dispose();}for(const a of walls){const at=colliders.indexOf(a);if(at>=0)colliders.splice(at,1);}}});
+  harvestables.push({kind:'building',aabb:{minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,top:y+h},meshes:[],hp:600,material:'stone',yield:10,cx:x,cz:z,cy:y+h/2,onDestroy(){for(const part of houseOwned)BattleHouseParts.remove(part,colliders);removePieces(parts);if(approach){scene.remove(approach);approach.geometry.dispose();approach.material.dispose();}for(const a of walls){const at=colliders.indexOf(a);if(at>=0)colliders.splice(at,1);}}});
   // The doorway is open, the interior is traversable and contains actual loot.
   chestSpots.push({x,z:z-1.5});lootSpots.push({x:x+1.5,z:z+1.5});if(office){chestSpots.push({x:x-w*.22,z:z-d*.22});lootSpots.push({x:x+w*.22,z:z-d*.22});}
  }
@@ -86,6 +86,8 @@ function buildArenaWorld(scene){
  for(const [index,c]of CITIES.entries()){
   const n=c.type==='town'?25:c.type==='village'?10:4;
   for(let i=0;i<n;i++){const col=i%5,row=Math.floor(i/5);house(c.x+[-60,-34,18,44,70][col],c.z-54+row*25,i);}
+  // Additional compact houses outside established blocks, only on clear dry terrain.
+  for(const dx of [-62,62]){const xx=c.x+dx,zz=c.z-90;if(Math.abs(xx)>HALF_WORLD-20||Math.abs(zz)>HALF_WORLD-20||arenaGroundBase(xx,zz)<2||colliders.some(a=>xx+9>a.minX&&xx-9<a.maxX&&zz+9>a.minZ&&zz-9<a.maxZ)||MAP_ROADS.some(({a,b})=>{const vx=b.x-a.x,vz=b.z-a.z,t=clamp01(((xx-a.x)*vx+(zz-a.z)*vz)/(vx*vx+vz*vz||1));return Math.hypot(xx-a.x-t*vx,zz-a.z-t*vz)<14;})||activeMapId==='serra'&&BattleAssets.scans.some(s=>Math.abs(xx-s.x)<s.width/2+12&&Math.abs(zz-s.z)<s.depth/2+12))continue;house(xx,zz,1);}
   // Central lanes and a readable, distinct landmark at every settlement.
   for(const axis of [0,1])roadStrip({x:c.x-(axis?80:0),z:c.z-(axis?0:80)},{x:c.x+(axis?80:0),z:c.z+(axis?0:80)},4,false);
   sign(c.name,c.x,c.z);
@@ -186,5 +188,5 @@ function buildArenaWorld(scene){
    if(asset.file==='tree.glb')spots.forEach((s,i)=>{const solid={minX:s.x-.45,maxX:s.x+.45,minZ:s.z-.45,maxZ:s.z+.45,bottom:s.y-.2,top:s.y+6,tree:true};colliders.push(solid);harvestables.push({kind:'tree',x:s.x,z:s.z,r:1.2,collider:solid,meshes:[],hp:150,material:'wood',yield:10,cy:s.y+3,onDestroy(){removePieces(refs[i]);}});});
   }
  }
- return {colliders,harvestables,chestSpots,lootSpots,houses,roads,details};
+ return {colliders,harvestables,chestSpots,lootSpots,houses,houseParts,roads,details};
 }

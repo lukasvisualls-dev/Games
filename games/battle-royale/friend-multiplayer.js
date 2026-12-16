@@ -93,7 +93,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
  const worldOut=()=>({
   type:'world',revision:++net.revision,
   structures:game.build.structures.map(s=>({kind:s.kind,mat:s.mat,key:s.key,aabb:s.aabb,baseY:s.baseY,topY:s.topY,dirX:s.dirX,dirZ:s.dirZ,hp:s.hp,maxHp:s.maxHp})),
-  harvest:game.harvestables.map(h=>h.netId),
+  harvest:game.harvestables.map(h=>h.netId),houseParts:BattleHouseParts.wire(),
   chests:game.chests.map(c=>c.opened),
   loot:game.pickups.map(p=>[p.x,p.z,itemOut(p.item),p.baseY])
  });
@@ -114,6 +114,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
   });
   const alive=new Set(body.harvest);
   for(const h of [...game.harvestables])if(!alive.has(h.netId))destroyHarvestable(h);
+  if(body.houseParts!==undefined)BattleHouseParts.receive(body.houseParts);
   body.chests.forEach((opened,i)=>{game.chests[i].opened=opened===true;});
   for(const p of game.pickups)p.remove(game.scene);
   game.pickups=body.loot.map(v=>new Pickup(game.scene,v[0],v[1],itemIn(v[2]),v[3]));

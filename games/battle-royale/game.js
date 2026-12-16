@@ -485,6 +485,7 @@ function doPickaxeHit(pl) {
     }
   }
 
+  if(BattleHouseParts.melee(hx,hy,hz))return;
   // objetos do mundo: árvores/pedras/carros/prédios
   for (const h of game.harvestables) {
     let hit = false;
@@ -596,6 +597,7 @@ function updateProjectiles(dt) {
 
       for (const a of nearbyColliders(game.worldColliders,px,pz,.15)) {
         if (py <= a.top && (!Number.isFinite(a.bottom)||py>=a.bottom) && circleRectOverlapXZ(px, pz, 0.15, a)) {
+          if(a.housePart?.kind==='window')BattleHouseParts.smash(a.housePart);
           spawnParticles(px, py, pz, a.tree?0x92704b:0x999999, 4, 4);
           dead = true;
           break;
@@ -776,6 +778,7 @@ function updateInteraction() {
   if(BattleVehicles.current(p)||(!input.pickupQueued&&BattleVehicles.nearby(p))){
     if(input.interactQueued)BattleVehicles.interact(p);input.pickupQueued=input.interactQueued=false;return;
   }
+  const door=!input.pickupQueued&&BattleHouseParts.nearby(p);if(door&&input.interactQueued){BattleHouseParts.toggle(p,door);input.pickupQueued=input.interactQueued=false;return;}
   let bestD = 3;
   for (const c of game.chests) {
     if (c.opened || !BattleEvents.active(c) || input.pickupQueued || Math.abs(c.baseY-p.pos.y)>2.2) continue;
@@ -1182,6 +1185,7 @@ function updateHUD() {
 
   const vehiclePrompt=p.phase==='playing'&&p.alive?BattleVehicles.prompt(p):null;
   if(vehiclePrompt){el.interactPrompt.classList.remove('hidden');el.interactPrompt.textContent=vehiclePrompt.replace(/\[E\]/g,'['+keyName(binds.interact)+']');}
+  else if(p.phase==='playing'&&p.alive&&BattleHouseParts.nearby(p)){const door=BattleHouseParts.nearby(p);el.interactPrompt.classList.remove('hidden');el.interactPrompt.textContent='['+keyName(binds.interact)+'] '+(door.open?'Fechar':'Abrir')+' porta';}
   else if (game.interactTarget && p.phase === 'playing') {
     const t = game.interactTarget;
     el.interactPrompt.classList.remove('hidden');

@@ -125,13 +125,46 @@ function battleDoorApproach(scene,x,z,floor,heightAt,colliders,owned){
  const a={minX:x-width/2,maxX:x+width/2,minZ:near,maxZ:far,bottom:Math.min(floor,outer)-.15,top:Math.max(floor,outer),supportOnly:true,doorApproach:true,surfaceY:(xx,zz)=>floor+(outer-floor)*clamp01((zz-near)/length)};
  colliders.push(a);owned.push(a);return mesh;
 }
+// Shared door and breakable window assemblies, deterministic order per map.
+const BattleHouseParts=(()=>{
+ function add(parts,scene,colliders,owned,kind,x,z,y,w,h,axis='x'){
+  const group=new THREE.Group(),door=kind==='door',thick=door?.14:.08;
+  const panel=new THREE.Mesh(new THREE.BoxGeometry(w-.06,h-.04,thick),new THREE.MeshLambertMaterial(door?{color:0x72533c}:{color:0x83c9e1,transparent:true,opacity:.42,depthWrite:false}));
+  const frameMat=new THREE.MeshLambertMaterial({color:door?0x4a392b:0x4b6269});
+  group.position.set(x,y,z);group.rotation.y=axis==='z'?Math.PI/2:0;
+  const hinge=new THREE.Group();hinge.position.x=-w/2;panel.position.set(w/2,h/2,0);hinge.add(panel);group.add(hinge);
+  if(door){const knob=new THREE.Mesh(new THREE.SphereGeometry(.065,8,6),new THREE.MeshLambertMaterial({color:0xc5a96b}));knob.position.set(w-.18,h*.48,.12);hinge.add(knob);}
+  for(const side of [-1,1]){const frame=new THREE.Mesh(new THREE.BoxGeometry(.075,h,.18),frameMat);frame.position.set(side*w/2,h/2,0);group.add(frame);}
+  const header=new THREE.Mesh(new THREE.BoxGeometry(w+.075,.075,.18),frameMat);header.position.y=h;group.add(header);
+  if(!door){const sill=new THREE.Mesh(new THREE.BoxGeometry(w+.075,.075,.18),frameMat);group.add(sill);}
+  scene.add(group);
+  const a={minX:x-(axis==='x'?w:thick)/2,maxX:x+(axis==='x'?w:thick)/2,minZ:z-(axis==='x'?thick:w)/2,maxZ:z+(axis==='x'?thick:w)/2,bottom:y,top:y+h};
+  const part={id:parts.length,kind,x,z,y,w,h,axis,group,hinge,collider:a,open:door,broken:false,removed:false};a.housePart=part;
+  parts.push(part);owned.push(a);
+  if(!door)colliders.push(a);else hinge.rotation.y=-Math.PI/2;
+  return part;
+ }
+ function set(part,value,colliders,reindex=true){if(part.removed)return false;const door=part.kind==='door';if(door?part.open===value:part.broken===value)return false;if(!door&&part.broken&&!value)return false;
+  if(door){part.open=value;part.hinge.rotation.y=value?-Math.PI/2:0;}else{part.broken=value;part.hinge.visible=!value;}
+  const i=colliders.indexOf(part.collider);if(value){if(i>=0)colliders.splice(i,1);}else if(i<0)colliders.push(part.collider);
+  if(reindex)prepareWorldCollisionIndex(colliders);return true;
+ }
+ function remove(part,colliders){if(part.removed)return;part.removed=true;const i=colliders.indexOf(part.collider);if(i>=0)colliders.splice(i,1);part.group.removeFromParent();disposeScene(part.group);}
+ function nearby(p){let best=null,d=2.8;for(const a of game.world.houseParts||[]){if(a.removed||a.kind!=='door'||Math.abs(p.pos.y-a.y)>1.5)continue;const dist=Math.hypot(p.pos.x-a.x,p.pos.z-a.z);if(dist<d){best=a;d=dist;}}return best;}
+ function toggle(p,part){if(!part||part.removed)return false;if(part.open&&livingEntities().some(e=>e.pos.y<part.collider.top&&e.pos.y+e.height>part.y&&circleRectOverlapXZ(e.pos.x,e.pos.z,e.radius+.05,part.collider)))return false;return set(part,!part.open,game.worldColliders);}
+ function smash(part){if(!part||part.kind!=='window'||part.removed||part.broken)return false;if(!set(part,true,game.worldColliders))return false;spawnParticles(part.x,part.y+.5,part.z,0x9cd7ed,12,5);AudioSys.play('break');return true;}
+ function melee(x,y,z){for(const a of game.world.houseParts||[]){if(a.kind==='window'&&!a.removed&&!a.broken&&y>=a.y-.35&&y<=a.y+a.h+.35&&circleRectOverlapXZ(x,z,1.1,a.collider))return smash(a);}return false;}
+ function wire(){return (game.world.houseParts||[]).filter(a=>!a.removed&&(a.kind==='door'?!a.open:a.broken)).map(a=>a.id);}
+ function receive(ids){const parts=game.world.houseParts||[];if(!Array.isArray(ids)||ids.length>parts.length||!ids.every(i=>Number.isInteger(i)&&i>=0&&i<parts.length))return false;const changed=new Set(ids);let dirty=false;for(const a of parts)if(!a.removed)dirty=set(a,a.kind==='door'?!changed.has(a.id):changed.has(a.id),game.worldColliders,false)||dirty;if(dirty)prepareWorldCollisionIndex(game.worldColliders);return true;}
+ return {add,set,remove,nearby,toggle,smash,melee,wire,receive};
+})();
 // ---------- construção do mundo ----------
 function buildWorld(scene) {
   if(activeMapId!=='classic')return buildArenaWorld(scene);
   const colliders = [];
   const harvestables = [];
   const chestSpots = [];
-  const lootSpots = [];
+  const lootSpots = [],houseParts=[];
 
   // --- terreno com cores por altura ---
   const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, 170, 170);
@@ -178,12 +211,12 @@ function buildWorld(scene) {
 
   for (const city of CITIES) {
     const count = Math.round(city.r / 3.2); // cidades mais densas
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < count+3; i++) {
       const a = Math.random() * Math.PI * 2;
       const d = 10 + Math.random() * (city.r * 0.82 - 10);
       const bx = city.x + Math.cos(a) * d;
       const bz = city.z + Math.sin(a) * d;
-      const openHouse=i%3===0;
+      const openHouse=i%3===0||i>=count;
       const w = (openHouse?10:6) + Math.random() * (openHouse?3:7);
       const dep = (openHouse?11:6) + Math.random() * (openHouse?3:7);
       let h = 8 + Math.random() * 16;
@@ -204,17 +237,18 @@ function buildWorld(scene) {
         const group=new THREE.Group(),walls=[],height=4.25,paint=new THREE.MeshLambertMaterial({color:palettes[i%palettes.length]}),roof=new THREE.MeshLambertMaterial({color:0x555553}),floor=new THREE.MeshLambertMaterial({color:0x92816e});
         const box=(x,y,z,ww,hh,dd,mat)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(ww,hh,dd),mat);m.position.set(x,y,z);group.add(m);};
         const solid=(x,z,ww,dd,low,high,supportOnly=false)=>{const a={minX:x-ww/2,maxX:x+ww/2,minZ:z-dd/2,maxZ:z+dd/2,bottom:low,top:high,supportOnly};walls.push(a);colliders.push(a);};
-        const wall=(x,z,ww,dd)=>{box(x,baseY+height/2,z,ww,height,dd,paint);solid(x,z,ww,dd,baseY,baseY+height);};
+        const houseOwned=[];const wall=(x,z,ww,dd,low=0,high=height)=>{box(x,baseY+(low+high)/2,z,ww,high-low,dd,paint);solid(x,z,ww,dd,baseY+low,baseY+high);};
+        const windowWall=(x)=>{const gap=1.8,seg=(dep-gap)/2;for(const side of [-1,1])wall(x,bz+side*(gap/2+seg/2),.32,seg);wall(x,bz,.32,gap,0,.85);wall(x,bz,.32,gap,2.5,height);houseOwned.push(BattleHouseParts.add(houseParts,scene,colliders,walls,'window',x,bz,baseY+.85,gap,1.65,'z'));};
         if(baseY-baseBottom>.12)box(bx,(baseY+baseBottom)/2,bz,w,baseY-baseBottom,dep,floor);
-        wall(bx-w/2,bz,.32,dep);wall(bx+w/2,bz,.32,dep);wall(bx,bz-dep/2,w,.32);
+        windowWall(bx-w/2);windowWall(bx+w/2);wall(bx,bz-dep/2,w,.32);
         const gap=2.8,seg=(w-gap)/2;
         for(const side of [-1,1])wall(bx+side*(gap/2+seg/2),bz+dep/2,seg,.32);
-        box(bx,baseY+height-.55,bz+dep/2,gap,1.1,.32,paint);solid(bx,bz+dep/2,gap,.32,baseY+height-1.1,baseY+height);
+        box(bx,baseY+height-.55,bz+dep/2,gap,1.1,.32,paint);solid(bx,bz+dep/2,gap,.32,baseY+height-1.1,baseY+height);houseOwned.push(BattleHouseParts.add(houseParts,scene,colliders,walls,'door',bx,bz+dep/2,baseY,gap,height-1.1));
         box(bx,baseY+height+.16,bz,w+.7,.3,dep+.7,roof);solid(bx,bz,w+.7,dep+.7,baseY+height,baseY+height+.31,true);
         box(bx,baseY-.04,bz,w-.32,.14,dep-.32,floor);solid(bx,bz,w-.32,dep-.32,baseY-.11,baseY+.03,true);
         const approach=battleDoorApproach(scene,bx,bz+dep/2,baseY+.03,terrainHeight,colliders,walls);if(approach)group.add(approach);
         scene.add(group);chestSpots.push({x:bx,z:bz-1.5});lootSpots.push({x:bx+1.5,z:bz+1});
-        harvestables.push({kind:'building',aabb:{minX:bx-w/2,maxX:bx+w/2,minZ:bz-dep/2,maxZ:bz+dep/2,top:baseY+height},meshes:[group],hp:600,material:'stone',yield:10,cx:bx,cz:bz,cy:baseY+height/2,onDestroy(){for(const a of walls){const j=colliders.indexOf(a);if(j>=0)colliders.splice(j,1);}}});
+        harvestables.push({kind:'building',aabb:{minX:bx-w/2,maxX:bx+w/2,minZ:bz-dep/2,maxZ:bz+dep/2,top:baseY+height},meshes:[group],hp:600,material:'stone',yield:10,cx:bx,cz:bz,cy:baseY+height/2,onDestroy(){for(const part of houseOwned)BattleHouseParts.remove(part,colliders);for(const a of walls){const j=colliders.indexOf(a);if(j>=0)colliders.splice(j,1);}}});
         continue;
       }
       const winMat = new THREE.MeshLambertMaterial({
@@ -301,7 +335,7 @@ function buildWorld(scene) {
     });
   }
 
-  return { colliders, harvestables, chestSpots, lootSpots };
+  return { colliders, harvestables, chestSpots, lootSpots, houseParts };
 }
 
 function randomSpotInCircle(cx, cz, r, colliders, grassOnly = false) {

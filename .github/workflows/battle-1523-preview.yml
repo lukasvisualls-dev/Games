@@ -39,7 +39,7 @@ jobs:
                   assert target.is_relative_to(root) and not stat.S_ISLNK(i.external_attr>>16)
               assert sum(i.file_size for i in z.infolist())<2_000_000_000
               z.extractall(root)
-          names=["game.js","index.html","style.css","battle-profile.js","battle-lobby.js","battle-operator.js","battle-assets.js","player.js","arena-content.js","weapons.js","battle-vehicles.js","friend-multiplayer.js","battle-results.js","battle-events.js","menu.js","multiplayer.json"]
+          names=["game.js","index.html","style.css","battle-profile.js","battle-lobby.js","battle-operator.js","battle-assets.js","player.js","arena-content.js","weapons.js","battle-vehicles.js","friend-multiplayer.js","battle-results.js","battle-events.js","menu.js","world.js","arena-world.js","multiplayer.json"]
           for name in names:
               shutil.copyfile(pathlib.Path('games/battle-royale')/name,root/name)
           assert hashlib.sha256((root/'fortzone-cover.webp').read_bytes()).hexdigest()=='b131fba42ae38b9816ca4e10f4378f5f79811bfda38b6b3e485f87ca7b53d2ce'
@@ -75,3 +75,5 @@ jobs:
           name: battle-1523-preview-capturas
           path: battle-1.5.22-*.png
           if-no-files-found: ignore
+
+# Validate real door and glass colliders on the same map.

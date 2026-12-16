@@ -33,8 +33,27 @@ const BattleEvents=(()=>{
   e.effects.push({id:++e.serial,kind:s.grenade,x,z,y,left:1,flight:true,from:[p.pos.x,p.pos.y+1.4,p.pos.z],owner:(friendBattle?.humans||[game.player]).indexOf(p)});return true;}
  function tickEffects(dt){const e=state();for(const f of e.effects){if(!f.flight){f.left-=dt;continue;}const prev=arc(f,clamp(1-f.left,0,1));f.left-=dt;const v=arc(f,clamp(1-f.left,0,1));const hit=BattleAssets.solidAt(v.x,v.z,v.y,.1)||nearbyColliders(game.worldColliders,v.x,v.z,.1).some(a=>!a.supportOnly&&v.x>=a.minX&&v.x<=a.maxX&&v.z>=a.minZ&&v.z<=a.maxZ&&v.y<a.top&&v.y>=(a.bottom??-Infinity));if(hit||f.left<=0){const q=hit?prev:v;f.flight=false;f.x=q.x;f.y=q.y;f.z=q.z;f.left=[10,3,7,.65][f.kind];if(f.kind===3){const owner=(friendBattle?.humans||[game.player])[f.owner];if(owner)for(const ent of livingEntities()){if(ent===owner||ent.phase!=='playing')continue;const d=ent.pos.distanceTo(q);if(d<7)damageEntity(ent,Math.max(0,85*(1-d/7)),owner,true,'frag',false,q);}}}}e.effects=e.effects.filter(f=>f.left>0);}
  let aiming=false;
- function aim(active){aiming=active;}
- function renderAim(){const e=state(),p=game.player;if(invOpen||bigMapOpen||!equipped(p)||!p.alive)aiming=false;const show=aiming&&equipped(p)&&p.alive&&p.phase==='playing'&&!invOpen&&!bigMapOpen&&!game.victory&&!game.matchEnded&&document.pointerLockElement===canvas&&!BattleVehicles.current(p);if(!e.aimLine&&show){e.aimLine=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0x64f1ff,transparent:true,opacity:.85}));game.scene.add(e.aimLine);}if(!e.aimLine)return;e.aimLine.visible=show;if(show){const [x,y,z]=target(p,game.camYaw,game.camPitch),f={x,y,z,from:[p.pos.x,p.pos.y+1.4,p.pos.z]};e.aimLine.geometry.setFromPoints(Array.from({length:25},(_,i)=>arc(f,i/24)));}}
+ function aim(active){aiming=active;if(!active){const e=state();if(e?.aimGuide)e.aimGuide.root.visible=false;ui('throwableImpact').hidden=true;}}
+ function makeAimGuide(scene){
+  const root=new THREE.Group(),material=new THREE.MeshBasicMaterial({color:0xff303d,transparent:true,opacity:.93}),tube=new THREE.InstancedMesh(new THREE.CylinderGeometry(.045,.045,1,8),material,24);tube.frustumCulled=false;root.add(tube);
+  const marker=new THREE.Group(),ring=new THREE.Mesh(new THREE.RingGeometry(.79,.88,48),new THREE.MeshBasicMaterial({color:0xff303d,side:THREE.DoubleSide,transparent:true,opacity:.95,depthWrite:false})),disc=new THREE.Mesh(new THREE.CircleGeometry(.79,48),new THREE.MeshBasicMaterial({color:0xff303d,side:THREE.DoubleSide,transparent:true,opacity:.13,depthWrite:false}));ring.rotation.x=disc.rotation.x=-Math.PI/2;ring.position.y=.014;marker.add(disc,ring);root.add(marker);root.visible=false;root.name='throwable-visual-guide';scene.add(root);return {root,tube,marker};
+ }
+ function drawAimGuide(guide,points){
+  const matrix=new THREE.Matrix4(),q=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),dir=new THREE.Vector3(),mid=new THREE.Vector3(),scale=new THREE.Vector3();
+  for(let i=0;i<24;i++){const a=points[i],b=points[i+1];dir.subVectors(b,a);const length=dir.length();mid.copy(a).lerp(b,.5);q.setFromUnitVectors(up,dir.normalize());matrix.compose(mid,q,scale.set(1,length+.005,1));guide.tube.setMatrixAt(i,matrix);}
+  guide.tube.instanceMatrix.needsUpdate=true;guide.marker.position.copy(points[24]);guide.marker.position.y+=.035;guide.root.visible=true;
+ }
+ function renderAim(){
+  const e=state(),p=game.player,label=ui('throwableImpact');if(invOpen||bigMapOpen||!equipped(p)||!p.alive)aiming=false;
+  const show=aiming&&equipped(p)&&p.alive&&p.phase==='playing'&&!invOpen&&!bigMapOpen&&!game.victory&&!game.matchEnded&&document.pointerLockElement===canvas&&!BattleVehicles.current(p);
+  if(!show){if(e.aimGuide)e.aimGuide.root.visible=false;label.hidden=true;return;}
+  if(!e.aimGuide)e.aimGuide=makeAimGuide(game.scene);
+  const [x,y,z]=target(p,game.camYaw,game.camPitch),f={x,y,z,from:[p.pos.x,p.pos.y+1.4,p.pos.z]};
+  drawAimGuide(e.aimGuide,Array.from({length:25},(_,i)=>arc(f,i/24)));
+  const screen=e.aimGuide.marker.position.clone().project(camera);label.hidden=!(screen.z>=-1&&screen.z<=1&&Math.abs(screen.x)<.85&&Math.abs(screen.y)<.85);
+  if(!label.hidden){label.style.left=(screen.x*.5+.5)*100+'%';label.style.top=(-screen.y*.5+.5)*100+'%';}
+ }
+
  const validPoint=(x,z)=>Number.isFinite(x)&&Number.isFinite(z)&&Math.abs(x)<=HALF_WORLD&&Math.abs(z)<=HALF_WORLD;
  const state=()=>game?.events;
  function init(g){aiming=false;
@@ -323,5 +342,5 @@ const BattleEvents=(()=>{
  ui('contractKey').addEventListener('click',ev=>{ev.stopPropagation();const p=game?.player;if(!p?.alive||game.training||invOpen||bigMapOpen||p.phase!=='playing'||game.matchEnded||game.victory)return;request({kind:'contract'});ui('contractKey').blur();hud();});
  ui('eventSpectate').onclick=spectatorNext;ui('eventSpectateNext').onclick=spectatorNext;ui('eventSpectateBack').onclick=()=>{if(state())state().spectator=false;};
  ui('eventTrainingExit').onclick=()=>{if(game?.training)window.quitToMenu();};
- return {weatherAt,init,advance,render,active,visible,chest,label,action,request,keys,wirePlayer,readPlayer,wire,receive,botEffect,obscured,markers,mapDraw,hud,spectatorCamera,rank,rankName,rankBadge,training,credit,supplySound,supplyGround,equipped,heldItem,grant,stow,aim};
+ return {makeAimGuide,drawAimGuide,weatherAt,init,advance,render,active,visible,chest,label,action,request,keys,wirePlayer,readPlayer,wire,receive,botEffect,obscured,markers,mapDraw,hud,spectatorCamera,rank,rankName,rankBadge,training,credit,supplySound,supplyGround,equipped,heldItem,grant,stow,aim};
 })();

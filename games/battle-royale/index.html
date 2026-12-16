@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>FORTZONE</title>
   <link rel="stylesheet" href="style.css">
-</head>
+<style>#inventory .inventoryColumns{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.15fr) minmax(0,1.35fr)}#invNearby{display:grid;gap:6px;max-height:52vh;overflow:auto}#invNearby button{cursor:pointer;color:inherit;text-align:left} @media(max-width:850px){#inventory .inventoryColumns{grid-template-columns:repeat(2,minmax(0,1fr))}}</style></head>
 <body>
   <canvas id="game"></canvas>
 
@@ -79,7 +79,7 @@
     <div id="invItemMenu" hidden></div><div id="inventory" class="hidden">
       <h2>🎒 INVENTÁRIO <button id="invClose" class="invClose" aria-label="Fechar inventário">×</button></h2>
       
-      <div class="inventoryColumns"><section><h3>MOCHILA</h3><div id="invSlots"></div></section><section><h3>PERSONAGEM</h3><div class="invAvatarLayout"><div class="invGearStack"><div id="inv-helmet" class="armorTarget"></div><div id="inv-vest" class="armorTarget"></div><div id="bagInfo" class="bagInfo"><span aria-hidden="true">🎒</span><div><strong>Sem mochila</strong><br><small>0 / 5 espaços utilizados</small><progress max="5" value="0"></progress></div></div></div><div class="invAvatarView"><canvas id="invCharacter" aria-label="Personagem 3D selecionado"></canvas><small id="invAvatarName"></small><button type="button" id="invRotate" aria-label="Girar personagem 180 graus">↻ Girar</button></div></div></section><section><h3>ARMAS EQUIPADAS</h3><div id="invEquipped"></div></section></div>
+      <div class="inventoryColumns"><section><h3>PROXIMIDADES</h3><div id="invNearby" aria-label="Itens próximos"></div></section><section><h3>MOCHILA</h3><div id="invSlots"></div></section><section><h3>PERSONAGEM</h3><div class="invAvatarLayout"><div class="invGearStack"><div id="inv-helmet" class="armorTarget"></div><div id="inv-vest" class="armorTarget"></div><div id="bagInfo" class="bagInfo"><span aria-hidden="true">🎒</span><div><strong>Sem mochila</strong><br><small>0 / 5 espaços utilizados</small><progress max="5" value="0"></progress></div></div></div><div class="invAvatarView"><canvas id="invCharacter" aria-label="Personagem 3D selecionado"></canvas><small id="invAvatarName"></small><button type="button" id="invRotate" aria-label="Girar personagem 180 graus">↻ Girar</button></div></div></section><section><h3>ARMAS EQUIPADAS</h3><div id="invEquipped"></div></section></div>
       <div class="volRow">🔊 Volume <input type="range" id="volInv" min="0" max="100" value="70"></div>
       <p class="tip">Arraste para mover · solte fora para descartar · passe o mouse no equipamento para retirar · arraste o personagem para girar · TAB: fechar</p>
     </div>

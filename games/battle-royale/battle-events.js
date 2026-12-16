@@ -132,6 +132,11 @@ const BattleEvents=(()=>{
   const controls='Pressione a roda (não gire) · mapa ['+keyName(binds.map)+']'+(bAvailable()?' · B alternativo':'');
   if(detail.textContent!==controls)detail.textContent=controls;
   pingStatus.dataset.marked=String(!!s.ping);
+  const update=(id,value)=>{const node=ui(id);if(node.textContent!==value)node.textContent=value;};
+  update('grenadeType',grenades[s.grenade][0].toUpperCase()+grenades[s.grenade].slice(1));
+  update('grenadeCount','×'+s.grenades);
+  update('grenadeThrowKey',keyName(binds.grenade));update('grenadeCycleKey',keyName(binds.grenadeCycle));
+  pingStatus.dataset.grenade=String(s.grenade);
   const list=markers().filter(m=>!m.drop||m.arrived);const ids=new Set(list.map(m=>m.id));
   for(const node of Array.from(root.children))if(!ids.has(node.dataset.marker))node.remove();
   camera.updateMatrixWorld();
@@ -195,8 +200,12 @@ const BattleEvents=(()=>{
   ui('contractProgress').value=training?0:progress;ui('contractProgress').parentElement.hidden=!!training;
   set('contractCount',progress+'/3');
   set('contractReward',training?'Sem recompensa competitiva':complete?'Recebido: chave de cofre + 100 madeira':'Recompensa: chave de cofre + 100 madeira');
-  set('contractAction',training?'':complete?(s.key?'Chaves: '+s.key+' · abra um cofre com ['+keyName(binds.interact)+']':'Chave utilizada ou indisponível')+' · ['+keyName(binds.contract)+'] Novo contrato':started?'Faltam '+(3-progress)+' baú(s)':'['+keyName(binds.contract)+'] Aceitar contrato');
-  set('contractGrenades','Granada: '+grenades[s.grenade]+' ×'+s.grenades+' ['+keyName(binds.grenade)+'] · trocar ['+keyName(binds.grenadeCycle)+']');
+  ui('contractAction').hidden=!!training;
+  ui('contractKey').hidden=!!(started&&!complete);
+  set('contractKey',keyName(binds.contract));
+  set('contractActionText',complete?'Novo contrato':started?'Faltam '+(3-progress)+' baú(s)':'Aceitar contrato');
+  ui('contractKeyReward').hidden=!complete||training;
+  set('contractKeyReward',complete?(s.key?'Chaves: '+s.key+' · abra um cofre com ['+keyName(binds.interact)+']':'Chave utilizada ou indisponível'):'');
  }
  function hud(){const e=state();if(!e)return;const p=game.player,s=playerState(p);
   compassHud(e,p,s);

@@ -1268,6 +1268,10 @@ function updateHUD() {
   el.healthText.textContent = Math.ceil(Math.max(0, p.hp));
 
   // barra azul de escudo
+  for(const kind of ['helmet','vest']){
+    const node=document.getElementById('hudArmor-'+kind),armor=p.armor?.[kind],value=Math.max(0,Math.min(100,Math.ceil(armor?.durability||0)));
+    if(node){node.dataset.empty=String(!armor);node.style.setProperty('--dur-color',!armor?'#a1aab0':value<=25?'#ff4040':value<=60?'#ff9b32':'#49df72');node.querySelector('b').textContent=armor?value+'%':'Vazio';node.querySelector('em').style.width=value+'%';}
+  }
   el.shieldFill.style.width = `${clamp(p.shield / p.maxShield, 0, 1) * 100}%`;
   el.shieldText.textContent = Math.round(Math.max(0, p.shield));
 

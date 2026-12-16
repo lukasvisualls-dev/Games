@@ -2,8 +2,9 @@
 const BattleAssets={scans:[],error:null,realism:{},normalizations:{},weaponPreviews:[],weaponPreviewCache:new Map(),playableWeapons:new Map()};
 window.BattleAssets=BattleAssets;
 BattleAssets.ready=(async()=>{
+ await FortzoneHuman.load();
  const loader=new BattleGLTF.GLTFLoader();
- for(const [id,file] of [['soldier-male','soldier-rigged.glb'],['soldier-female','female-soldier-rigged.glb'],['backpack-1','hiking-backpack.glb'],["helmet-alternative","military-combat-helmet.glb"],["vest-alternative","black-tactical-vest.glb"],["backpack-2","military-tactical-backpack.glb"],["backpack-3","green-hiking-backpack.glb"]]){
+ for(const [id,file] of [['soldier-male','soldier-rigged.glb'],['soldier-female','female-soldier-rigged.glb']]){
   try{const gltf=await loader.loadAsync('assets/realism/'+file);gltf.scene.updateMatrixWorld(true);if(id.startsWith('soldier-')&&(!gltf.animations.some(c=>c.name==='walk')||!gltf.animations.some(c=>c.name==='run')))throw Error('Clipes ausentes');BattleAssets.realism[id]=gltf;}
   catch(e){console.warn('Modelo realista indisponível:',id,e);}
  }
@@ -255,82 +256,6 @@ function flattenBattleScenery(source){
 }
 // Modular uniform candidate using the original imported skeleton and locomotion clips.
 // Original GLB remains untouched. All equipment is attached to separate animated sockets.
-function buildModularUniform(group,model,rig,by,id,mats){
- const female=id==='soldier-female';
- const cloth=new THREE.MeshLambertMaterial({map:makeClothTexture(female?0x77775b:0x656c50)});
- const trousers=new THREE.MeshLambertMaterial({map:makeClothTexture(0x69684d)});
- const seam=new THREE.MeshLambertMaterial({color:0x454a36});
- const boot=new THREE.MeshLambertMaterial({color:0x7d6c51});
- const sole=new THREE.MeshLambertMaterial({color:0x30332b});
- const skin=new THREE.MeshLambertMaterial({color:female?0xc79c80:0xbe9378});
- const hair=new THREE.MeshLambertMaterial({color:female?0x594232:0x3d3027});
- const white=new THREE.MeshLambertMaterial({color:0xe8ddd1});
- const eye=new THREE.MeshLambertMaterial({color:0x51483c});
- const lip=new THREE.MeshLambertMaterial({color:0x916652});
- mats.push(cloth,trousers,seam,boot,sole,skin,hair,white,eye,lip);
- const at=b=>group.worldToLocal(b.getWorldPosition(new THREE.Vector3()));
- const attach=(mesh,bone)=>{group.add(mesh);group.updateMatrixWorld(true);bone.attach(mesh);return mesh;};
- const ell=(bone,center,radii,mat,top=Math.PI)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(1,20,14,0,Math.PI*2,0,top),mat);m.position.copy(center);m.scale.set(...radii);return attach(m,bone);};
- const box=(bone,center,dims,mat)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(...dims),mat);m.position.copy(center);return attach(m,bone);};
- const segment=(bone,a,b,ra,rb,mat,depth=1)=>{
-  const delta=b.clone().sub(a),len=delta.length();
-  const mesh=new THREE.Mesh(new THREE.CylinderGeometry(rb,ra,len,16,3),mat);
-  mesh.position.copy(a).add(b).multiplyScalar(.5);mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());mesh.scale.z=depth;return attach(mesh,bone);
- };
- const hips=by('Hips'),neck=by('neck'),head=rig.head;
- if(!hips||!neck||!head||!rig.spine||!rig.L.hand||!rig.R.hand)throw Error('Esqueleto incompleto para uniforme modular');
- const hp=at(hips),np=at(neck),h=at(head),sp=at(rig.spine),shoulders=[at(rig.L.upper),at(rig.R.upper)];
- const width=shoulders[0].distanceTo(shoulders[1]),tw=Math.max(.29,width*.48),height=np.y-hp.y,depth=female?.165:.185;
- const midpoint=hp.clone().lerp(np,.50);midpoint.z=(hp.z+np.z)/2;
- // Rounded fabric torso and pelvis; independent shirt, collar, pockets and belt.
- ell(rig.spine,midpoint,[tw,height*.57,depth],cloth);
- ell(hips,hp.clone().add(new THREE.Vector3(0,-.045,0)),[tw*.88,.16,depth*.9],trousers);
- box(hips,hp.clone().add(new THREE.Vector3(0,.025,0)),[tw*1.65,.055,depth*1.76],seam);
- box(hips,hp.clone().add(new THREE.Vector3(0,.025,depth*.94)),[.075,.048,.023],boot);
- box(rig.spine,midpoint.clone().add(new THREE.Vector3(0,.015,depth)),[.012,height*.78,.016],seam);
- for(const side of [-1,1]){
-  box(rig.spine,midpoint.clone().add(new THREE.Vector3(side*tw*.45,height*.12,depth*.91)),[tw*.64,.13,.035],cloth);
-  box(rig.spine,midpoint.clone().add(new THREE.Vector3(side*tw*.45,height*.22,depth*.99)),[tw*.66,.035,.025],seam);
- }
- segment(neck,np.clone().add(new THREE.Vector3(0,-.075,0)),h.clone().add(new THREE.Vector3(0,.03,0)),.075,.067,skin);
- ell(rig.spine,np.clone().add(new THREE.Vector3(0,-.065,0)),[.11,.075,.102],cloth);
- // Original skeleton proportions, upper/lower limbs bend with the native clips.
- for(const side of ['L','R']){
-  const r=rig[side],u=at(r.upper),e=at(r.fore),w=at(r.hand),t=at(r.thigh),k=at(r.calf),f=at(r.foot);
-  ell(r.upper,u,[.12,.12,.125],cloth);
-  segment(r.upper,u,e,.105,.083,cloth);
-  ell(r.fore,e,[.085,.085,.085],cloth);
-  segment(r.fore,e,w,.083,.061,cloth);
-  ell(r.hand,w.clone().add(new THREE.Vector3(0,-.035,.005)),[.071,.106,.052],skin);
-  segment(r.thigh,t,k,.135,.101,trousers,.96);
-  ell(r.calf,k,[.10,.10,.10],trousers);
-  segment(r.calf,k,f.clone().add(new THREE.Vector3(0,.08,0)),.102,.077,trousers);
-  const toe=by(side==='L'?'LeftToeBase':'RightToeBase'),tip=toe?at(toe):f.clone().add(new THREE.Vector3(0,0,.12));
-  const footCenter=f.clone().lerp(tip,.55);footCenter.y=Math.max(.09,footCenter.y-.045);
-  ell(r.foot,footCenter,[.103,.095,.18],boot);
-  ell(r.foot,footCenter.clone().add(new THREE.Vector3(0,-.065,.015)),[.11,.035,.19],sole);
- }
- // The bare head is reconstructed because the original helmet is part of the same connected surface.
- const headCenter=h.clone().add(new THREE.Vector3(0,.11,.012));
- ell(head,headCenter,[.125,.165,.123],skin);
- ell(head,headCenter.clone().add(new THREE.Vector3(0,.045,-.025)),[.131,.132,.127],hair,Math.PI*.60);
- if(female)ell(head,headCenter.clone().add(new THREE.Vector3(0,-.02,-.12)),[.10,.12,.07],hair);
- for(const x of [-1,1]){
-  ell(head,headCenter.clone().add(new THREE.Vector3(x*.125,-.012,0)),[.027,.047,.025],skin);
-  ell(head,headCenter.clone().add(new THREE.Vector3(x*.045,.022,.111)),[.032,.015,.014],white);
-  ell(head,headCenter.clone().add(new THREE.Vector3(x*.045,.022,.124)),[.012,.012,.009],eye);
-  box(head,headCenter.clone().add(new THREE.Vector3(x*.045,.052,.112)),[.056,.010,.010],hair);
- }
- ell(head,headCenter.clone().add(new THREE.Vector3(0,-.012,.125)),[.025,.041,.031],skin);
- ell(head,headCenter.clone().add(new THREE.Vector3(0,-.065,.115)),[.043,.009,.009],lip);
- // Remove the original fused surface from rendering; retain its rig and animations.
- model.traverse(o=>{if(o.isSkinnedMesh)o.visible=false;});
- const helmetMount=new THREE.Group(),vestMount=new THREE.Group();
- helmetMount.position.copy(headCenter).add(new THREE.Vector3(0,.075,0));
- vestMount.position.copy(midpoint).add(new THREE.Vector3(0,.025,.015));
- attach(helmetMount,head);attach(vestMount,rig.spine);
- return {helmetMount,vestMount};
-}
 function buildImportedCharacter(id){
  const realistic=id==='soldier-male'||id==='soldier-female',asset=realistic?BattleAssets.realism[id]:null;
  if(!realistic)return null;
@@ -348,7 +273,7 @@ function buildImportedCharacter(id){
  group.updateMatrixWorld(true);
  const rest=new Map(bones.map(b=>[b,{q:b.quaternion.clone(),x:new THREE.Vector3(1,0,0).applyQuaternion(b.getWorldQuaternion(new THREE.Quaternion()).invert()),y:new THREE.Vector3(0,1,0).applyQuaternion(b.getWorldQuaternion(new THREE.Quaternion()).invert())}]));
  const turn=(b,axis,angle)=>{if(b)b.quaternion.copy(rest.get(b).q).multiply(new THREE.Quaternion().setFromAxisAngle(rest.get(b)[axis],angle));};
- const {helmetMount,vestMount}=buildModularUniform(group,model,rig,by,id,mats);
+ const anatomical=FortzoneHuman.create(group,model,rig,by,id,mats),{helmetMount,vestMount,packMount}=anatomical;
  const gunMount=new THREE.Group();group.add(gunMount);
  const orient=(bone,child,target)=>{if(!bone||!child)return;group.updateMatrixWorld(true);const origin=bone.getWorldPosition(new THREE.Vector3()),dir=child.getWorldPosition(new THREE.Vector3()).sub(origin).normalize(),wanted=target.clone().sub(origin).normalize();const q=new THREE.Quaternion().setFromUnitVectors(dir,wanted).multiply(bone.getWorldQuaternion(new THREE.Quaternion()));bone.quaternion.copy(bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q));};
  const armIK=(a,target)=>{
@@ -360,19 +285,19 @@ function buildImportedCharacter(id){
   orient(a.upper,a.fore,elbow);orient(a.fore,a.hand,t);
  };
  const dummy=()=>new THREE.Group();const motion={},baseModelY=model.position.y;
- const packMount=realistic?new THREE.Group():null;if(packMount)group.add(packMount);
+
  const mixer=realistic?new THREE.AnimationMixer(model):null;let nativeAction=null,nativeName='';const actions={};
  if(realistic)for(const clip of asset.animations){if(!['walk','run'].includes(clip.name))continue;const tracks=clip.tracks.filter(t=>/^(Hips|Spine\d*|Left(UpLeg|Leg|Foot|ToeBase)|Right(UpLeg|Leg|Foot|ToeBase))\.quaternion$/.test(t.name));if(!tracks.length)throw Error('Clipes incompatíveis: '+clip.name);actions[clip.name]=mixer.clipAction(new THREE.AnimationClip(clip.name,clip.duration,tracks));}
- function packSocket(){if(!packMount)return;group.updateMatrixWorld(true);packMount.position.copy(group.worldToLocal(rig.spine.getWorldPosition(new THREE.Vector3())));packMount.position.y+=.08;packMount.position.z-=.19;}
+
  function stopNative(){if(nativeAction){nativeAction.stop();nativeAction=null;nativeName='';}}
- const result={group,model,rig,bones,mats,gunMount,packMount,helmetMount,vestMount,bakedArmor:false,nativeClips:Object.keys(actions),legL:dummy(),legR:dummy(),armL:dummy(),armR:dummy(),characterId:id,animate({moving=false,dt=0,phase='playing',pitch=0,crouch=false,swing=0,weapon=false,seated=false,steer=0,running=false,grounded=true,vy=0,emote=null}={}){
+ const result={group,model,rig,bones,mats,gunMount,...anatomical,bakedArmor:false,nativeClips:Object.keys(actions),legL:dummy(),legR:dummy(),armL:dummy(),armR:dummy(),characterId:id,animate({moving=false,dt=0,phase='playing',pitch=0,crouch=false,swing=0,weapon=false,seated=false,steer=0,running=false,grounded=true,vy=0,emote=null}={}){
   const prior=new Map(bones.map(b=>[b,b.quaternion.clone()]));const useNative=realistic&&moving&&grounded&&!crouch&&!seated&&phase==='playing';if(!useNative)stopNative();for(const [b,r]of rest)b.quaternion.copy(r.q);
   if(seated){model.position.y=baseModelY;
    for(const side of ['L','R']){turn(rig[side].thigh,'x',-1.34);turn(rig[side].calf,'x',1.55);turn(rig[side].foot,'x',-.20);}
    turn(rig.spine,'x',.10);group.updateMatrixWorld(true);
    const angle=steer*.45,center=new THREE.Vector3(0,1.32,.63);
    for(const [side,sign] of [['L',1],['R',-1]])armIK(rig[side],center.clone().add(new THREE.Vector3(sign*.29*Math.cos(angle),sign*.29*Math.sin(angle),0)));
-   packSocket();result.animationState='seated';return;
+   result.animationState='seated';return;
   }
   const p=BattleMotion.pose(motion,{moving,dt,phase,pitch,crouch,swing,weapon,running,grounded,vy});
   model.position.y=baseModelY-p.drop+p.bob;
@@ -385,7 +310,7 @@ function buildImportedCharacter(id){
   else{armIK(rig.R,new THREE.Vector3(-.32,1.35-p.drop+pitch*.3+p.strike,.57-p.strike*.2));if(weapon)armIK(rig.L,new THREE.Vector3(.06,1.34-p.drop+pitch*.3,.87));else turn(rig.L.upper,'x',-p.stride*.7);}
   const alpha=dt>0?1-Math.exp(-Math.min(dt,.1)*20):1;for(const b of bones)b.quaternion.copy(prior.get(b).slerp(b.quaternion,alpha));
   group.updateMatrixWorld(true);if(rig.R.hand)gunMount.position.copy(group.worldToLocal(rig.R.hand.getWorldPosition(new THREE.Vector3())));else gunMount.position.set(.35,1.35,.55);
-  gunMount.rotation.x=-pitch;packSocket();result.animationState=gesture?emote:p.state;
+  gunMount.rotation.x=-pitch;result.animationState=gesture?emote:p.state;
  }};
  result.animate();return result;
 }

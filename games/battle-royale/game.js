@@ -930,17 +930,17 @@ const BattleInventoryArt=(()=>{
  const cache=new Map(),cv=document.getElementById('invCharacter');let renderer3d=null,avatar=null,avatarKey='',orbit=-.28,drag=null;
  const lights=scene=>{scene.add(new THREE.HemisphereLight(0xe4f6ff,0x55634c,1.3));const l=new THREE.DirectionalLight(0xffffff,1);l.position.set(3,5,4);scene.add(l);};
  function getRenderer(){if(!renderer3d){renderer3d=new THREE.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true});renderer3d.outputEncoding=THREE.sRGBEncoding;renderer3d.setClearColor(0,0);}return renderer3d;}
- function thumbnail(kind,level){
-  const key=kind+':'+level;if(cache.has(key))return cache.get(key);
+ function thumbnail(kind,level,skin='original'){
+  const key=kind+':'+level+':'+skin;if(cache.has(key))return cache.get(key);
   const scene=new THREE.Scene();lights(scene);
-  const mesh=kind==='backpack'?buildBackpackMesh(level||1):buildArmorMesh(makeArmor(kind,level||1));scene.add(mesh);mesh.updateMatrixWorld(true);
+  const mesh=kind==='backpack'?buildBackpackMesh(level||1,skin):buildArmorMesh(makeArmor(kind,level||1),skin);scene.add(mesh);mesh.updateMatrixWorld(true);
   const box=new THREE.Box3().setFromObject(mesh),center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3()),span=Math.max(size.x,size.y,size.z)*1.38;
   const cam=new THREE.OrthographicCamera(-span/2,span/2,span/2,-span/2,.01,20);cam.position.copy(center).add(new THREE.Vector3(1,.55,kind==='backpack'?-1.65:1.65).multiplyScalar(Math.max(1,span)));cam.lookAt(center);
   const r=getRenderer();r.setSize(112,112,false);r.render(scene,cam);const url=r.domElement.toDataURL('image/png');cache.set(key,url);disposeScene(mesh);return url;
  }
- function icon(target,kind,level){
+ function icon(target,kind,level,prefs={}){
   let img=target.querySelector('.gearModel');if(!img){img=document.createElement('img');img.className='gearModel';img.alt='';target.prepend(img);}
-  img.src=thumbnail(kind,level);img.dataset.empty=String(!level);
+  img.src=thumbnail(kind,level,fortzoneGearSkin(prefs,kind,level));img.dataset.empty=String(!level);
  }
  function clear(){if(avatar){disposeScene(avatar.group);avatar=null;avatarKey='';}const ctx=cv.getContext('2d');ctx.clearRect(0,0,cv.width,cv.height);}
  function draw(){
@@ -951,11 +951,11 @@ const BattleInventoryArt=(()=>{
  }
  function sync(p){
   if(!invOpen)return;
-  const levels=['helmet','vest','backpack'].map(k=>p.equipmentLevel(k)),key=JSON.stringify([p.characterId,...levels]);
+  const levels=['helmet','vest','backpack'].map(k=>p.equipmentLevel(k)),key=JSON.stringify([p.characterId,...levels,battleCosmetics(p.cosmetics)]);
   if(key===avatarKey)return;clear();
-  const c=buildImportedCharacter(p.characterId);if(!c)return;
+  const c=buildImportedCharacter(p.characterId);if(!c)return;c.setCosmetics?.(p.cosmetics);
   const scene=new THREE.Scene();lights(scene);scene.add(c.group);c.animate({dt:.016,weapon:false});
-  for(const [i,kind]of ['helmet','vest','backpack'].entries())attachCharacterEquipment(c,kind,levels[i]);
+  for(const [i,kind]of ['helmet','vest','backpack'].entries())attachCharacterEquipment(c,kind,levels[i],p.cosmetics);
   avatar={group:c.group,scene,id:p.characterId,char:c};avatarKey=key;cv.dataset.character=p.characterId;cv.dataset.bakedArmor=String(!!c.bakedArmor);document.getElementById('invAvatarName').textContent=BATTLE_CHARACTERS[p.characterId]?.name||p.characterId;draw();
  }
  cv.addEventListener('pointerdown',e=>{drag=e.clientX;cv.setPointerCapture(e.pointerId);});
@@ -970,7 +970,7 @@ function renderInventory(){
  const count=p.slots.filter(Boolean).length,bag=document.getElementById('bagInfo');
  bag.querySelector('strong').textContent=p.backpackLevel?'Mochila nível '+p.backpackLevel:'Sem mochila';
  bag.querySelector('small').textContent=count+' / '+p.slots.length+' espaços';bag.querySelector('span')?.remove();
- const meter=bag.querySelector('progress');meter.max=p.slots.length;meter.value=count;equipmentInventoryControls(bag,p,'backpack');if(invOpen)BattleInventoryArt.icon(bag,'backpack',p.backpackLevel);
+ const meter=bag.querySelector('progress');meter.max=p.slots.length;meter.value=count;equipmentInventoryControls(bag,p,'backpack');if(invOpen)BattleInventoryArt.icon(bag,'backpack',p.backpackLevel,p.cosmetics);
  for(let i=0;i<p.slots.length;i++){
   const it=p.slots[i],cell=document.createElement('div');
   cell.className='invCell'+(i===p.activeSlot?' active':'');cell.dataset.idx=i;cell.dataset.quick=String(i<2);cell.draggable=!!it;
@@ -1007,7 +1007,7 @@ function renderInventory(){
  }
  for(const kind of ['helmet','vest']){
  const target=document.getElementById('inv-'+kind),a=p.armor[kind]?.durability>0?p.armor[kind]:null;target.innerHTML='<div><b>'+(kind==='helmet'?'Capacete':'Colete')+(a?' '+a.level:' · vazio')+'</b><small>Durabilidade '+Math.ceil(a?.durability||0)+'%</small><progress max="100" value="'+(a?.durability||0)+'"></progress></div>';
- equipmentInventoryControls(target,p,kind);if(invOpen)BattleInventoryArt.icon(target,kind,a?.level||0);
+ equipmentInventoryControls(target,p,kind);if(invOpen)BattleInventoryArt.icon(target,kind,a?.level||0,p.cosmetics);
  target.ondragover=e=>e.preventDefault();target.ondrop=e=>{e.preventDefault();e.stopPropagation();const from=_dragFrom,valid=from>=0&&game?.player===_dragPlayer&&p.slots[from]===_dragItem&&_dragItem?.kind===kind;clearInventoryDrag();if(valid)applyInventoryAction({kind:'equipArmor',from});};
  }
  document.getElementById('invCharacter').dataset.helmet=p.armor.helmet?.durability>0?p.armor.helmet.level:0;
@@ -1028,18 +1028,21 @@ function updateFirstPersonView(dt=.016){
  const p=game.player,visible=p.alive&&p.phase==='playing'&&(p.firstPerson||standardAiming())&&!sniperAiming()&&!BattleVehicles.current(p);
  if(!visible){if(game.fpView)game.fpView.group.visible=false;return;}
  const it=BattleEvents.heldItem(p)||p.item,key=it?it.kind+':'+(it.typeId||it.id||it.name)+':'+(it.attachments||0)+':'+(it.rarity?.idx??'')+':'+(p.cosmetics?.weaponSkin||'original'):'pickaxe';
- if(!game.fpView||game.fpView.key!==key){
+ const appearance=JSON.stringify([p.characterId,p.cosmetics?.clothesMask,p.cosmetics?.shirtSkin,p.cosmetics?.glovesSkin]);
+ const viewKey=key+appearance;
+ if(!game.fpView||game.fpView.key!==viewKey){
   if(game.fpView){game.scene.remove(game.fpView.group);disposeScene(game.fpView.group);}
   const group=new THREE.Group(),held=it?(it.kind==='weapon'?buildGunMesh(it,p.cosmetics?.weaponSkin):buildItemMesh(it)):buildPickaxeMesh();
   held.rotation.y=Math.PI;held.scale.setScalar(.65);held.position.set(.26,-.29,-.58);group.add(held);
-  // First-person weapon only: remove the oversized old arm and hand meshes.
+  // Rounded five-finger hands are positioned relative to the held visual model.
   // Own the viewmodel materials; imported weapon templates also serve world pickups.
   held.traverse(o=>{if(!o.isMesh)return;const shared=o.userData.sharedBattleMaterial;
    if(shared){o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();o.userData.sharedBattleMaterial=false;}
    o.renderOrder=1000;
    for(const m of Array.isArray(o.material)?o.material:[o.material]){m.depthTest=true;m.depthWrite=true;}
   });
-  game.scene.add(group);game.fpView={group,key,motion:{ads:standardAiming()?1:0,raise:1}};
+  FortzoneModels.viewHands(group,held,it,battleCosmetics(p.cosmetics),p.characterId);
+  game.scene.add(group);game.fpView={group,key:viewKey,motion:{ads:standardAiming()?1:0,raise:1}};
  }
  const g=game.fpView.group;g.visible=true;g.position.copy(camera.position);g.quaternion.copy(camera.quaternion);
  const pose=battleViewPose(game.fpView.motion,{dt,aim:standardAiming(),moving:p.walking,running:p.running,reload:p.weapon?.reload||0});

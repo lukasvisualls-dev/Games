@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import http from 'node:http';
+import {gunzipSync} from 'node:zlib';
+import {chromium} from 'playwright';
+import vm from 'node:vm';
+import {createRequire} from 'node:module';
+const root=path.resolve(process.argv[2]||'battle-package');
+const manifest=JSON.parse(await fs.readFile(path.join(root,'assets/fortzone-human/manifest.json'),'utf8'));
+const data={};
+for(const sex of ['male','female']){
+ const pieces=await Promise.all(manifest[sex].map(n=>fs.readFile(path.join(root,'assets/fortzone-human',n))));
+ const d=JSON.parse(gunzipSync(Buffer.concat(pieces)));data[sex]={joints:d.joints,height:d.height};
+ for(const [name,m]of Object.entries(d.layers)){
+  const p=Buffer.from(m.p,'base64'),i=Buffer.from(m.i,'base64'),b=Buffer.from(m.b,'base64'),w=Buffer.from(m.w,'base64');
+  assert.equal(p.length%6,0);assert.equal(p.length/6,b.length/4);assert.equal(b.length,w.length);assert.equal(i.length%6,0);
+  for(let n=0;n<i.length;n+=2)assert(i.readUInt16LE(n)<p.length/6,name);
+  for(let n=0;n<b.length;n++)assert(b[n]<16);
+  for(let n=0;n<w.length;n+=4)assert(Math.abs(w[n]+w[n+1]+w[n+2]+w[n+3]-255)<=2);
+ }
+ assert(Object.keys(d.layers).some(x=>x.includes('briefs')));if(sex==='female')assert(Object.keys(d.layers).some(x=>x.includes('bra')));
+ console.log('PASS mesh structure, indices, weights and underwear',sex);
+}
+const server=http.createServer(async(req,res)=>{try{const u=new URL(req.url,'http://localhost'),f=path.resolve(root,'.'+u.pathname);if(!f.startsWith(root+path.sep))throw Error('path');res.writeHead(200,{'Content-Type':f.endsWith('.js')?'text/javascript':'application/octet-stream'});res.end(await fs.readFile(f));}catch{res.end();}});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const test=async data=>{
+  const check=(x,m)=>{if(!x)throw Error(m);};
+  const dispose=o=>o.traverse(x=>{if(x.isMesh&&!x.userData.sharedBattleGeometry)x.geometry.dispose();if(x.material&&!x.userData.sharedBattleMaterial)x.material.dispose();});
+  let count=0;await FortzoneHuman.load();
+  for(const k of FORTZONE_GEAR_KINDS)for(let n=1;n<=3;n++)for(const entry of FORTZONE_GEAR_COLLECTIONS){
+   const gear=FortzoneModels.gear(k,n,entry.id),box=new THREE.Box3().setFromObject(gear);check(!box.isEmpty()&&box.getSize(new THREE.Vector3()).toArray().every(x=>Number.isFinite(x)&&x>0),'gear bounds');
+   check(gear.userData.equipmentSkin===entry.id,'skin id');dispose(gear);count++;
+  }
+  check(count===81,'81 variants');check(fortzoneCosmetics({clothesMask:200,helmetSkin1:'hack'}).clothesMask===15,'sanitize');
+  const results={count};
+  for(const [sex,d] of Object.entries(data)){
+   const group=new THREE.Group(),model=new THREE.Group();group.add(model);const bones={},scale=2.15/d.height;
+   const v=a=>new THREE.Vector3(...a).multiplyScalar(scale);
+   const parents={hips:null,spine:'hips',neck:'spine',head:'neck'};
+   for(const side of ['L','R'])Object.assign(parents,{[side+'thigh']:'hips',[side+'calf']:side+'thigh',[side+'foot']:side+'calf',[side+'upper']:'spine',[side+'fore']:side+'upper',[side+'hand']:side+'fore'});
+   for(const [k,p]of Object.entries(parents)){const b=new THREE.Bone();b.position.copy(v(d.joints[k]));if(k==='head')b.position.sub(new THREE.Vector3(0,.11,.012));if(p){const abs=b.position.clone();bones[p].add(b);group.updateMatrixWorld(true);b.position.copy(bones[p].worldToLocal(abs));}else model.add(b);bones[k]=b;}
+   const by=k=>bones[{Hips:'hips',neck:'neck',Head:'head'}[k]],rig={head:bones.head,spine:bones.spine,L:{},R:{}};
+   for(const side of ['L','R'])for(const k of ['thigh','calf','foot','upper','fore','hand'])rig[side][k]=bones[side+k];
+   const a=FortzoneHuman.create(group,model,rig,by,'soldier-'+sex,[]),layers=[];
+   group.traverse(o=>{if(o.userData.anatomicalLayer)layers.push(o);});
+   check(layers.length>8,'anatomical layers');
+   a.setCosmetics({clothesMask:0,hairSkin:'silver'});check(layers.filter(o=>o.userData.anatomicalLayer.startsWith('garment:')).every(o=>!o.visible),'remove clothes');
+   check(layers.some(o=>o.visible&&o.userData.anatomicalLayer.includes('briefs')),'briefs visible');if(sex==='female')check(layers.some(o=>o.visible&&o.userData.anatomicalLayer.includes('bra')),'bra visible');
+   a.setCosmetics({clothesMask:15});check(layers.filter(o=>o.userData.anatomicalLayer.startsWith('garment:')).every(o=>o.visible),'dress');
+   const scene=new THREE.Scene();scene.background=new THREE.Color(0x13242c);scene.add(group,new THREE.HemisphereLight(0xf0f9ff,0x7a7d70,1.8));const light=new THREE.DirectionalLight(0xffffff,1.5);light.position.set(3,5,4);scene.add(light);
+   const renderer=typeof document!=='undefined'?new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}):null;renderer?.setSize(480,560);const cam=new THREE.PerspectiveCamera(35,480/560,.01,20);cam.position.set(.6,1.25,4.1);cam.lookAt(0,1.08,0);
+   const gear=FortzoneModels.gear('helmet',3,'original',false);gear.scale.fromArray(a.gearFit.helmet);a.helmetMount.add(gear);a.setHelmet(3);
+   const vest=FortzoneModels.gear('vest',2,'original',false);vest.scale.fromArray(a.gearFit.vest);a.vestMount.add(vest);
+   if(renderer){renderer.render(scene,cam);results[sex]=renderer.domElement.toDataURL();renderer.dispose();}
+   bones.Lupper.rotation.z=.3;group.updateMatrixWorld(true);for(const layer of layers){const v=new THREE.Vector3();layer.boneTransform(0,v.fromBufferAttribute(layer.geometry.attributes.position,0));check(v.toArray().every(Number.isFinite),'skinning');}
+  }
+  const parent=new THREE.Group(),held=new THREE.Mesh(new THREE.BoxGeometry(.08,.18,.55),new THREE.MeshStandardMaterial());held.position.set(.26,-.29,-.85);parent.add(held);
+  const hands=FortzoneModels.viewHands(parent,held,{kind:'weapon'},fortzoneCosmetics({}), 'soldier-male');check(hands.children.length>=4,'two hands + sleeves');dispose(parent);
+  return results;
+ };
+if(process.env.FZ_NODE_ONLY==='1'){
+ const require=createRequire(import.meta.url),THREE=require(path.join(root,'engine/three.min.js'));
+ const context=vm.createContext({THREE,console,Blob,Response,DecompressionStream,Uint8Array,Int16Array,Uint16Array,Float32Array,atob,fetch:async u=>{const b=await fs.readFile(path.join(root,u));return new Response(b);}});context.window=context;
+ for(const name of ['fortzone-skins.js','fortzone-models.js','fortzone-human.js'])vm.runInContext(await fs.readFile(path.join(root,name),'utf8'),context);
+ const result=await vm.runInContext('('+test.toString()+')',context)(data);
+ assert.equal(result.count,81);console.log('PASS standalone geometry, skinned avatars and five-finger hands (CPU only)');
+ await new Promise(r=>server.close(r));process.exit(0);
+}
+let browser;
+try{
+ browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--enable-unsafe-swiftshader','--no-sandbox']});
+ const page=await browser.newPage();await page.route('**/unit.html',r=>r.fulfill({contentType:'text/html',body:'<html><body></body></html>'}));
+ await page.goto('http://127.0.0.1:'+server.address().port+'/unit.html');
+ for(const script of ['engine/three.min.js','fortzone-skins.js','fortzone-models.js','fortzone-human.js'])await page.addScriptTag({url:'/'+script});
+ const out=await page.evaluate(test,data);
+ assert.equal(out.count,81);
+ for(const sex of ['male','female'])await fs.writeFile('battle-1.5.30-unit-'+sex+'.png',Buffer.from(out[sex].split(',')[1],'base64'));
+ console.log('PASS 81 cosmetic models, both skinned avatars, wardrobe masks and rounded hands');
+}finally{await browser?.close();await new Promise(r=>server.close(r));}

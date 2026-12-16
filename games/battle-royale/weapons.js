@@ -131,36 +131,21 @@ function randomConsumable() {
 // loot geral: 55% arma, 45% consumível
 const BATTLE_BAG_CAPACITY=Object.freeze([5,15,30,40]);
 function makeBackpack(level){if(!Number.isInteger(level)||level<1||level>3)throw Error('invalid backpack');const colors=[0x73ad78,0x589ed9,0xcda84a];return {kind:'backpack',level,name:'Mochila nível '+level,icon:'🎒',colorHex:colors[level-1],color:'#'+colors[level-1].toString(16),usesLeft:1};}
-// Original textures and shared immutable geometry; per-instance materials preserve level variants.
-function buildRealisticEquipment(id,height,tint=0xffffff){
- const template=BattleAssets.realism?.[id]?.scene;if(!template)return null;
- const group=new THREE.Group(),asset=template.clone(true);
- asset.traverse(o=>{if(o.isMesh){o.userData.sharedBattleGeometry=true;o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();for(const m of Array.isArray(o.material)?o.material:[o.material])m.color?.multiply(new THREE.Color(tint));}});
- const bounds=new THREE.Box3().setFromObject(asset),size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3()),s=height/Math.max(.01,size.y);
- const centered=new THREE.Group();centered.add(asset);centered.scale.setScalar(s);centered.position.copy(center).multiplyScalar(-s);group.add(centered);group.userData.realisticAsset=id;return group;
-}
-function buildBackpackMesh(level){const imported=buildRealisticEquipment('backpack-'+level,[.62,.69,.79][level-1]);if(imported)return imported;const group=new THREE.Group(),fabric=new THREE.MeshLambertMaterial({color:[0x4b6551,0x415f7b,0x685b39][level-1]}),trim=new THREE.MeshLambertMaterial({color:0xd9b24c});for(const [w,h,d,x,y,z,mat] of [[.48,.62,.29,0,0,0,fabric],[.34,.23,.11,0,-.11,.19,fabric],[.08,.58,.06,-.15,0,.17,trim],[.08,.58,.06,.15,0,.17,trim]]){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);group.add(m);}return group;}
+// Same original geometry used in loot, wardrobe, inventory and gameplay.
+function buildBackpackMesh(level,skin='original'){return FortzoneModels.gear('backpack',level,skin);}
 function makeArmor(kind,level,durability=100){
  if(!['helmet','vest'].includes(kind)||![1,2,3].includes(level))throw Error('invalid armor');
  const colorHex=[0x829597,0x539ed9,0xad85dc][level-1];
  return {kind,level,durability:Math.max(0,Math.min(100,durability)),name:(kind==='helmet'?'Capacete':'Colete')+' nível '+level,icon:kind==='helmet'?'⛑':'🛡',colorHex,color:'#'+colorHex.toString(16),usesLeft:1};
 }
-function buildArmorMesh(item){
- const helmet=item.kind==='helmet',imported=buildRealisticEquipment(helmet?'helmet-alternative':'vest-alternative',helmet?[.44,.48,.52][item.level-1]:[.62,.66,.70][item.level-1],[0xccccb9,0xffffff,0xb7c6c0][item.level-1]);if(imported){if(helmet)imported.position.y=.06;return imported;}
- const g=new THREE.Group(),mat=new THREE.MeshLambertMaterial({color:item.colorHex});
- if(item.kind==='helmet'){const shell=new THREE.Mesh(new THREE.SphereGeometry(.27,12,8,0,Math.PI*2,0,Math.PI*.62),mat);g.add(shell);}
- else{const plate=new THREE.Mesh(new THREE.BoxGeometry(.48,.42,.24),mat);g.add(plate);for(const x of [-.16,.16]){const strap=new THREE.Mesh(new THREE.BoxGeometry(.09,.15,.22),mat);strap.position.set(x,.27,0);g.add(strap);}}
- return g;
-}
-// Single equipment renderer shared by gameplay and inventory.
-function attachCharacterEquipment(char,kind,level){
+function buildArmorMesh(item,skin='original'){return FortzoneModels.gear(item.kind,item.level,skin);}
+function attachCharacterEquipment(char,kind,level,prefs={}){
  if(![1,2,3].includes(level))return null;
  const socket=kind==='helmet'?char.helmetMount:kind==='vest'?char.vestMount:kind==='backpack'?char.packMount:null;
  if(!socket)return null;
- const mesh=kind==='backpack'?buildBackpackMesh(level):buildArmorMesh(makeArmor(kind,level));
- mesh.scale.setScalar(kind==='helmet'?.64:kind==='vest'?1.03:.9);
- if(kind==='backpack'&&mesh.userData.realisticAsset)mesh.rotation.y=Math.PI;
- mesh.userData.equipmentKind=kind;mesh.userData.equipmentLevel=level;socket.add(mesh);return mesh;
+ const mesh=FortzoneModels.gear(kind,level,fortzoneGearSkin(prefs,kind,level),!char.anatomical);
+ if(char.gearFit?.[kind])mesh.scale.fromArray(char.gearFit[kind]);else mesh.scale.setScalar(1.15);
+ socket.add(mesh);if(kind==='helmet')char.setHelmet?.(level);return mesh;
 }
 function makeGrenade(id){return {kind:'grenade',id,name:['Smoke','Flashbang','Distração','Explosiva'][id],colorHex:[0x809c8a,0xd6c28b,0xc58e56,0x526846][id]};}
 function randomLootItem(luck = 0) {
@@ -175,7 +160,7 @@ function randomLootItem(luck = 0) {
 // ---------- modelos 3D dos itens (cada arma tem silhueta própria) ----------
 function buildGunMesh(weapon,skin='original',detailed=true) {
   const definition=WEAPON_TYPES.find(w=>w.id===weapon.typeId),template=definition?.assetId&&BattleAssets.playableWeapons.get(definition.assetId);
-  if(detailed&&template){const model=template.clone(true);model.userData.importedWeapon=definition.assetId;return model;}
+  if(detailed&&template){const model=template.clone(true),id=battleCosmeticId(skin);model.userData.importedWeapon=definition.assetId;if(id!=='original'){const pal=BATTLE_COSMETIC_PALETTES[id];model.traverse(o=>{if(!o.isMesh)return;const tint=m=>{const copy=m.clone();copy.color?.lerp(new THREE.Color(pal.body),.7);return copy;};o.material=Array.isArray(o.material)?o.material.map(tint):tint(o.material);o.userData.sharedBattleMaterial=false;});}return model;}
   const type=weaponClass(weapon);
   const g = new THREE.Group(),palette=BATTLE_COSMETIC_PALETTES[battleCosmeticId(skin)];
   const metal = new THREE.MeshLambertMaterial({ color: palette.body });
@@ -187,7 +172,7 @@ function buildGunMesh(weapon,skin='original',detailed=true) {
     emissiveIntensity: 0.35,
   });
   const box = (w, h, d, m, x, y, z) => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    const mesh = new THREE.Mesh(detailed?FortzoneModels.roundedBox(w,h,d,Math.min(w,h,d)*.14):new THREE.BoxGeometry(w,h,d), m);
     mesh.position.set(x, y, z);
     g.add(mesh);
     return mesh;

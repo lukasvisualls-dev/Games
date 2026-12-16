@@ -1,0 +1,11 @@
+FORTZONE — Demonstração de personagem 3D
+Base anatômica, targets masculino/feminino e pesos de esqueleto:
+MakeHuman Community, CC0 1.0 Universal.
+Sources:
+https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj
+https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/targets/macrodetails/caucasian-male-young.target
+https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/targets/macrodetails/caucasian-female-young.target
+https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/rigs/default_weights.mhw
+https://www.makehumancommunity.org/about/license.html
+Adaptation: normalized mesh, pose deformation with aggregated anatomical weights, original fitted garment regions and colors, hair geometry and equipment created specifically for the FORTZONE demonstration. No PUBG player or garment asset is used.
+Three.js: MIT, copyright Three.js Authors (see three.min.js header).

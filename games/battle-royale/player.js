@@ -267,7 +267,7 @@ class Player {
 
     characterId=Object.hasOwn(BATTLE_CHARACTERS,characterId)?characterId:'soldier-male';this.characterId=characterId;this.cosmetics=battleCosmetics(battlePreferences());
     const char = buildImportedCharacter(characterId)||buildCharacter({ shirt: 0x3fa7ff, pants: 0x2b3a52 });
-    this.char = char;
+    this.char = char;char.setCosmetics?.(this.cosmetics);
     this.mesh = char.group;
     this.mesh.position.copy(this.pos);
     scene.add(this.mesh);
@@ -280,7 +280,7 @@ class Player {
     if(!Object.hasOwn(BATTLE_CHARACTERS,id)||id===this.characterId)return;
     const old=this.char;for(const o of this.armorParts||[]){o.removeFromParent();disposeScene(o);}this.armorParts=[];this.scene.remove(this.mesh);
     old.group.traverse(o=>{if(o.geometry&&!o.userData.sharedBattleGeometry)o.geometry.dispose();if(o.isSkinnedMesh)o.skeleton.dispose();});old.mats.forEach(m=>m.dispose());
-    this.char=buildImportedCharacter(id)||buildCharacter({shirt:0x3fa7ff,pants:0x2b3a52});this.mesh=this.char.group;this.mesh.position.copy(this.pos);this.scene.add(this.mesh);this.characterId=id;this.refreshHeld();this.refreshArmor();
+    this.char=buildImportedCharacter(id)||buildCharacter({shirt:0x3fa7ff,pants:0x2b3a52});this.char.setCosmetics?.(this.cosmetics);this.mesh=this.char.group;this.mesh.position.copy(this.pos);this.scene.add(this.mesh);this.characterId=id;this.refreshHeld();this.refreshArmor();
   }
 
   // activeSlot -1 = modo picareta (tecla G)
@@ -300,7 +300,7 @@ class Player {
     this.refreshHeld();
   }
 
-  setCosmetics(value){const next=battleCosmetics(value),old=this.cosmetics||{};if(Object.keys(next).every(k=>next[k]===old[k]))return false;this.cosmetics=next;if(old.weaponSkin!==next.weaponSkin)this.refreshHeld();if(this.glider&&old.gliderSkin!==next.gliderSkin){this.mesh.remove(this.glider);disposeScene(this.glider);this.glider=makeGlider(0x3fa7ff,next.gliderSkin);this.mesh.add(this.glider);}return true;}
+  setCosmetics(value){const next=battleCosmetics(value),old=this.cosmetics||{};if(Object.keys(next).every(k=>next[k]===old[k]))return false;this.cosmetics=next;this.char.setCosmetics?.(next);this.refreshArmor();if(old.weaponSkin!==next.weaponSkin)this.refreshHeld();if(this.glider&&old.gliderSkin!==next.gliderSkin){this.mesh.remove(this.glider);disposeScene(this.glider);this.glider=makeGlider(0x3fa7ff,next.gliderSkin);this.mesh.add(this.glider);}return true;}
   playEmote(){if(!this.alive||this.phase!=='playing'||!this.onGround||this.crouching||this.walking||this.running||this.vehicleId>=0||!this.characterId.startsWith('soldier-'))return false;this.emoteUntil=performance.now()+4000;return true;}
   refreshHeld() {
     while (this.char.gunMount.children.length) {
@@ -356,12 +356,12 @@ class Player {
     return true;
   }
   refreshArmor(){
-    const kinds=['helmet','vest','backpack'],levels=kinds.map(k=>this.equipmentLevel(k)),key=JSON.stringify([this.characterId,...levels]);
+    const kinds=['helmet','vest','backpack'],levels=kinds.map(k=>this.equipmentLevel(k)),key=JSON.stringify([this.characterId,...levels,...kinds.map((k,i)=>fortzoneGearSkin(this.cosmetics,k,levels[i]))]);
     if(key===this.armorKey&&this.armorVisual?.parent===this.mesh)return;
     for(const part of this.armorParts||[]){part.removeFromParent();disposeScene(part);}
     if(this.armorVisual){this.armorVisual.removeFromParent();disposeScene(this.armorVisual);}
-    this.armorParts=[];this.armorVisual=new THREE.Group();this.armorKey=key;this.mesh.add(this.armorVisual);
-    for(let i=0;i<kinds.length;i++){const part=attachCharacterEquipment(this.char,kinds[i],levels[i]);if(part)this.armorParts.push(part);}
+    this.char.setHelmet?.(0);this.armorParts=[];this.armorVisual=new THREE.Group();this.armorKey=key;this.mesh.add(this.armorVisual);
+    for(let i=0;i<kinds.length;i++){const part=attachCharacterEquipment(this.char,kinds[i],levels[i],this.cosmetics);if(part)this.armorParts.push(part);}
   }
   armorDamage(damage,head){
     const k=head?'helmet':'vest',a=this.armor[k];if(!a||a.durability<=0)return damage;

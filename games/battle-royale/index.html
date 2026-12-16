@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Battle Royale 3D — Protótipo</title>
+  <title>FORTZONE</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -53,7 +53,7 @@
 
     <!-- mapa grande (tecla M) -->
     <div id="bigMap" class="hidden">
-      <header class="tacHeader"><div><small>JARVIS GAMES / BATTLE ROYALE</small><strong>MAPA TÁTICO</strong></div><button id="tacClose" type="button">Fechar <kbd>M</kbd></button></header>
+      <header class="tacHeader"><div><small>JARVIS GAMES / FORTZONE</small><strong>MAPA TÁTICO</strong></div><button id="tacClose" type="button">Fechar <kbd>M</kbd></button></header>
       <div class="tacInfo"><b id="tacMapName"></b><span id="tacAlive"></span><span id="tacZone"></span><span id="tacGrid"></span></div>
       <div class="tacArea"><canvas id="bigMapCanvas" width="720" height="720" aria-label="Mapa tático interativo da partida"></canvas><div class="tacNorth">▲ N</div><div class="tacZoom"><button id="tacPlus" aria-label="Aproximar">+</button><button id="tacMinus" aria-label="Afastar">−</button><button id="tacCenter" title="Centralizar jogador" aria-label="Centralizar jogador">◎</button></div><span id="tacScale"></span></div>
       <div class="tacLegend"><span class="tacSelf">▲ Você</span><span class="tacFriend">● Amigo</span><label><input type="checkbox" id="tacVehicles" checked> Veículos</label><label><input type="checkbox" id="tacCoins" checked> Moedas N</label><label><input type="checkbox" id="tacChests"> Baús</label><span class="tacStorm">◯ Tempestade</span><span>┄ Próxima zona</span></div>
@@ -92,7 +92,7 @@
 
   <!-- MENU INICIAL -->
   <div id="menu">
-    <header class="lobbyHeader"><div class="lobbyBrand"><span>JARVIS GAMES</span><small>ARENA DE SOBREVIVÊNCIA</small></div><span class="lobbyVersion">BATTLE ROYALE · 1.5.8</span></header>
+    <header class="lobbyHeader"><div class="lobbyBrand"><span>JARVIS GAMES</span><small>ARENA DE SOBREVIVÊNCIA</small></div><span class="lobbyVersion">FORTZONE · 1.5.9</span></header>
     <nav class="lobbyNav" aria-label="Menu do jogo">
       <button type="button" data-lobby-tab="home" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10L12 3L21 10V21H15V14H9V21H3Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>LOBBY</span></button>
       <button type="button" data-lobby-tab="maps" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5L9 3L15 5L21 3V19L15 21L9 19L3 21ZM9 3V19M15 5V21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>MAPAS</span></button>
@@ -100,7 +100,7 @@
       <button type="button" class="lobbySettingsGear" data-lobby-tab="settings" aria-pressed="false" aria-label="Configurações" title="Configurações">⚙</button>
     </nav>
     <div class="lobbyContent" data-lobby-panel="home">
-      <div class="lobbyIntro"><h1>BATTLE ROYALE <span>3D</span></h1><p class="subtitle">75 adversários · 4 mapas · Solo ou rivais</p><p class="subtitle" id="eventRank"></p><details id="rankHistory"><summary>Classificação pessoal · últimas partidas</summary><div id="rankHistoryRows"></div></details><p class="subtitle" id="jarvisBattleStats">0 partidas · 0 vitórias</p></div>
+      <div class="lobbyIntro"><h1>FORTZONE <span>3D</span></h1><p class="subtitle">75 adversários · 4 mapas · Solo ou rivais</p><p class="subtitle" id="eventRank"></p><details id="rankHistory"><summary>Classificação pessoal · últimas partidas</summary><div id="rankHistoryRows"></div></details><p class="subtitle" id="jarvisBattleStats">0 partidas · 0 vitórias</p></div>
       <div class="lobbyMain cinematicLobby"><div class="lobbyCharacter"><div id="lobbyPreviewHome"></div><h3 id="lobbyCharacterName"></h3><button type="button" class="lobbySecondary" data-lobby-tab="characters">Trocar personagem →</button></div><div class="lobbyActions">
 <div class="lobbyCard"><small>MAPA SELECIONADO</small><div id="lobbyMapArt" class="mapArt"></div><h3 id="lobbyMapName"></h3><p id="lobbyMapSize"></p><button type="button" class="lobbySecondary" data-lobby-tab="maps">Alterar mapa →</button></div>
 <div class="lobbyModes"><button type="button" data-lobby-mode="solo" aria-pressed="true">Solo</button><button type="button" data-lobby-mode="duo" aria-pressed="false">Rivais</button></div><p id="lobbyModeHint" class="fixed" hidden>Para disputar a partida contra um amigo, use Jogar com amigo na central JARVIS Games.</p><button id="playBtn" disabled>▶ JOGAR</button><button id="eventTraining" class="lobbySecondary" type="button">Campo de treinamento</button></div></div>

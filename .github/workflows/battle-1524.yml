@@ -79,3 +79,5 @@ jobs:
 # Validate custom solo rules and reward isolation.
 
 # Validate fuel bounds, station placement, dashboard and authoritative vehicle snapshot.
+
+# Keep approved home lobby intact; release notes live in the profile panel.

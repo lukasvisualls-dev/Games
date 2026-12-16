@@ -137,7 +137,6 @@ function buildArenaWorld(scene){
    if(y<3||isInCity(x,z)||onRoad(x,z)||isBlockedAt(x,z,2,colliders))continue;
    if(activeMapId==='serra'&&BattleAssets.scans.some(s=>Math.abs(x-s.x)<s.width/2+6&&Math.abs(z-s.z)<s.depth/2+6))continue;
    const dry=activeMapId==='serra'&&x>80,w=1.4+Math.random()*2;
-   // Grass and shrubs are now distributed by the reusable local ground-cover field.
    if(n%4===0){piece('rock',dry?0x958166:0x71796b,x-2,y+.2,z,1.1,.55,1.4,Math.random()*Math.PI);details.pebbles++;}
   }
  }

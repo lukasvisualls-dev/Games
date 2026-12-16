@@ -7,8 +7,8 @@ const BATTLE_MAPS={
  serra:{name:'Vale dos cenários',size:4000,description:'4 × 4 km · floresta, deserto, cidade, ponte, ruínas e os cenários enviados.',theme:'serra',color:'#c6a068'}
 };
 const BATTLE_CHARACTERS={
- 'soldier-male':{name:'Soldado realista · masculino',tint:0xffffff,description:'Grab3D · uniforme original, caminhada e corrida originais · capacete e colete fixos no modelo'},
- 'soldier-female':{name:'Soldado realista · feminino',tint:0xffffff,description:'Grab3D · uniforme original, caminhada e corrida originais · capacete e colete fixos no modelo'}
+ 'soldier-male':{name:'Soldado realista · masculino',tint:0xffffff,description:'Esqueleto Grab3D · uniforme modular de teste · equipamentos independentes · animações originais'},
+ 'soldier-female':{name:'Soldado realista · feminino',tint:0xffffff,description:'Esqueleto Grab3D · uniforme modular de teste · equipamentos independentes · animações originais'}
 };
 const BATTLE_COSMETIC_PALETTES=Object.freeze({original:{name:'Original',body:0x2b2f36,detail:0x4a5058,cloth:0x6e4a26,canopy:0x3fa7ff,stripe:0xdcecff,vehicle:0xffffff},neon:{name:'Black Neon',body:0x152534,detail:0x22cdeb,cloth:0x263b50,canopy:0x172635,stripe:0x22d6ff,vehicle:0x449fca},sand:{name:'Deserto',body:0x998568,detail:0xd0b78a,cloth:0x5d5143,canopy:0xc4a77a,stripe:0x6b5844,vehicle:0xc9ab7b},urban:{name:'Urbano',body:0x34363e,detail:0xc74943,cloth:0x454951,canopy:0x353942,stripe:0xd95144,vehicle:0xdc6059}});
 function battleCosmeticId(value){return Object.hasOwn(BATTLE_COSMETIC_PALETTES,value)?value:'original';}

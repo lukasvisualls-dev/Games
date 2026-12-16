@@ -127,7 +127,17 @@ function buildCharacter({ shirt, pants, skin = 0xf0c8a0, hair = 0x4a3220 }) {
 }
 
 // picareta
-function buildPickaxeMesh() {
+const BATTLE_MELEE=Object.freeze({pickaxe:{name:'Picareta',damage:20,delay:.5},pan:{name:'Panela',damage:24,delay:.65},crowbar:{name:'Pé de cabra',damage:22,delay:.55},sword:{name:'Espada',damage:28,delay:.8}});
+function meleeId(id){return Object.hasOwn(BATTLE_MELEE,id)?id:'pickaxe';}
+function buildPickaxeMesh(id='pickaxe') {
+ id=meleeId(id);
+ if(id!=='pickaxe'){const g=new THREE.Group(),metal=new THREE.MeshLambertMaterial({color:id==='crowbar'?0x884339:0x949da6}),grip=new THREE.MeshLambertMaterial({color:0x333b41});
+  const bar=(r,h,z,m)=>{const o=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,8),m);o.rotation.x=Math.PI/2;o.position.z=z;g.add(o);return o;};
+  if(id==='pan'){bar(.036,.38,.16,grip);const bowl=new THREE.Mesh(new THREE.CylinderGeometry(.26,.22,.075,20),metal);bowl.position.z=.52;g.add(bowl);const inside=new THREE.Mesh(new THREE.CylinderGeometry(.21,.21,.018,20),grip);inside.position.set(0,.044,.52);g.add(inside);}
+  if(id==='crowbar'){bar(.035,.72,.3,metal);const hook=new THREE.Mesh(new THREE.TorusGeometry(.11,.035,7,12,Math.PI*1.1),metal);hook.rotation.y=Math.PI/2;hook.position.set(0,.095,.69);g.add(hook);}
+  if(id==='sword'){bar(.045,.25,.11,grip);const guard=new THREE.Mesh(new THREE.BoxGeometry(.25,.05,.07),grip);guard.position.z=.27;g.add(guard);const shape=new THREE.Shape();shape.moveTo(-.055,.28);shape.lineTo(.055,.28);shape.lineTo(.045,.95);shape.lineTo(0,1.06);shape.lineTo(-.045,.95);shape.closePath();const blade=new THREE.Mesh(new THREE.ExtrudeGeometry(shape,{depth:.025,bevelEnabled:false}),metal);blade.rotation.x=Math.PI/2;g.add(blade);}
+  return g;
+ }
   const g = new THREE.Group();
   const handle = new THREE.Mesh(
     new THREE.CylinderGeometry(0.035, 0.035, 0.75, 6),
@@ -261,7 +271,7 @@ class Player {
     this.firstPerson=localStorage.getItem('br3d_camera')==='first';
     this.vehicleId=-1;this.vehicleSeat=-1;this.nCoinCollected=0;
     this.activeSlot = 0;
-    this.fireCooldown = 0;
+    this.fireCooldown = 0;this.melee='pickaxe';
     this.swingT = 0;
     this.healing = null; // { left, total, item }
 
@@ -300,6 +310,7 @@ class Player {
     this.refreshHeld();
   }
 
+  cycleMelee(){if(!this.alive||this.phase!=='playing'||this.vehicleId>=0||this.item||BattleEvents.equipped(this))return false;const ids=Object.keys(BATTLE_MELEE);this.melee=ids[(ids.indexOf(meleeId(this.melee))+1)%ids.length];this.refreshHeld();return true;}
   setCosmetics(value){const next=battleCosmetics(value),old=this.cosmetics||{};if(Object.keys(next).every(k=>next[k]===old[k]))return false;this.cosmetics=next;if(old.weaponSkin!==next.weaponSkin)this.refreshHeld();if(this.glider&&old.gliderSkin!==next.gliderSkin){this.mesh.remove(this.glider);disposeScene(this.glider);this.glider=makeGlider(0x3fa7ff,next.gliderSkin);this.mesh.add(this.glider);}return true;}
   playEmote(){if(!this.alive||this.phase!=='playing'||!this.onGround||this.crouching||this.walking||this.running||this.vehicleId>=0||!this.characterId.startsWith('operator'))return false;this.emoteUntil=performance.now()+4000;return true;}
   refreshHeld() {
@@ -307,7 +318,7 @@ class Player {
       const old=this.char.gunMount.children[0];this.char.gunMount.remove(old);disposeScene(old);
     }
     const it = BattleEvents.heldItem(this)||this.item;
-    if (!it) this.char.gunMount.add(buildPickaxeMesh());
+    if (!it) this.char.gunMount.add(buildPickaxeMesh(this.melee));
     else this.char.gunMount.add(it.kind==='weapon'?buildGunMesh(it,this.cosmetics?.weaponSkin):buildItemMesh(it));
   }
 
@@ -550,7 +561,7 @@ class Player {
       if (!it) {
         // picareta
         if (this.fireCooldown <= 0) {
-          this.fireCooldown = 0.5;
+          this.fireCooldown = BATTLE_MELEE[meleeId(this.melee)].delay;
           this.swingT = 0.4;
           doPickaxeHit(this);
         }

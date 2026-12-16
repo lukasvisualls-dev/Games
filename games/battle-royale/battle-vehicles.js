@@ -112,7 +112,7 @@ const BattleVehicles=(()=>{
   const t=templates.get(id);if(!t)throw Error('Veículo não carregado: '+id);
   const group=new THREE.Group(),model=t.model.clone(true);group.add(model);model.updateMatrixWorld(true);
   const wheels=[];model.traverse(node=>{if(!/^wheel/i.test(node.name)||/wheel-back$/.test(node.name))return;const b=new THREE.Box3().setFromObject(node),s=b.getSize(new THREE.Vector3());wheels.push({node,rest:node.quaternion.clone(),front:/front/i.test(node.name),radius:Math.max(.15,Math.max(s.y,s.z)/2),spin:0});});
-  const collider={vehicleId:index};return {...t,id,index,city,group,model,wheels,collider,yaw:0,speed:0,steer:0,driver:null,passenger:null};
+  const collider={vehicleId:index};return {...t,id,index,city,group,model,wheels,collider,yaw:0,speed:0,steer:0,driver:null,passenger:null,fuel:100};
  }
  function spawnAll(gameRef){
   const vehicles=[],used=new Set();
@@ -135,8 +135,11 @@ const BattleVehicles=(()=>{
     v.harvest={kind:'car',aabb:v.collider,collider:v.collider,meshes:[v.group],hp:250,material:'metal',yield:10,cy:v.group.position.y+v.height*.5,onDestroy(){if(v.driver)leave(v.driver,true);if(v.passenger)leave(v.passenger,true);v.destroyed=true;v.speed=0;v.group.visible=false;}};gameRef.harvestables.push(v.harvest);
    }
   }
-  return vehicles;
+  gameRef.fuelStations=spawnFuelStations(gameRef,vehicles);return vehicles;
  }
+ function spawnFuelStations(g,vehicles){const stations=[];for(let city=0;city<CITIES.length;city++){const v=vehicles.find(a=>a.city===city);if(!v)continue;const center=v.group.position;for(let i=0;i<16;i++){const a=i*Math.PI/8,x=center.x+Math.sin(a)*12,z=center.z+Math.cos(a)*12,y=baseGround(x,z);if(y<.6||Math.abs(y-center.y)>2||Math.abs(x)>HALF_WORLD-5||Math.abs(z)>HALF_WORLD-5||g.worldColliders.some(c=>!c.supportOnly&&x+1>c.minX&&x-1<c.maxX&&z+1>c.minZ&&z-1<c.maxZ&&y<c.top&&y+3>=(c.bottom??-Infinity))||BattleAssets.blockedAt(x,z,y,1,2))continue;const model=new THREE.Group(),mat=new THREE.MeshLambertMaterial({color:0x1c829c}),dark=new THREE.MeshLambertMaterial({color:0x29323b}),sign=new THREE.MeshLambertMaterial({color:0xc4f4ff,emissive:0x126b83,emissiveIntensity:.5});const box=(w,h,d,yy,m)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.y=yy;model.add(o);};box(1.15,.18,.85,.09,dark);box(.75,1.55,.55,.91,mat);box(.58,.30,.59,1.45,sign);box(1.05,.15,.8,1.78,dark);const hose=new THREE.Mesh(new THREE.TorusGeometry(.29,.045,5,10),dark);hose.position.set(.42,.85,.32);model.add(hose);model.position.set(x,y,z);g.scene.add(model);stations.push({x,z,y,model});break;}}return stations;}
+ function stationNear(v,g=game){if(!v||!g)return null;return (g.fuelStations||[]).find(s=>Math.hypot(s.x-v.group.position.x,s.z-v.group.position.z)<=7&&Math.abs(s.y-v.group.position.y)<2)||null;}
+ function refuel(p){const v=current(p);if(!p?.alive||!v||p.vehicleSeat!==0||Math.abs(v.speed)>1||!stationNear(v)||v.fuel>=100)return false;v.fuel=100;return true;}
  function current(p){const v=Number.isInteger(p.vehicleId)&&p.vehicleId>=0?game?.vehicles?.[p.vehicleId]:null;return v&&!v.destroyed?v:null;}
  function nearby(p){
   if((p.vehicleExitUntil||0)>performance.now())return null;
@@ -219,6 +222,7 @@ const BattleVehicles=(()=>{
   const throttle=(input.keys.KeyW?1:0)-(input.keys.KeyS?1:0),steer=(input.keys.KeyA?1:0)-(input.keys.KeyD?1:0),brake=!!input.keys.Space||invOpen;
   const max=v.heavy?21:32,accel=v.heavy?7:12;
   if(brake)v.speed*=Math.exp(-dt*8);
+  else if(v.fuel<=0)v.speed*=Math.exp(-dt*2.5);
   else if(throttle)v.speed=Math.max(-max*.34,Math.min(max,v.speed+throttle*accel*dt));
   else v.speed*=Math.exp(-dt*1.6);
   if(Math.abs(v.speed)<.08)v.speed=0;
@@ -230,17 +234,18 @@ const BattleVehicles=(()=>{
    if(!fit||!footprint(v,x,z,yaw,fit.y,game.frameColliders,fit)){v.speed=0;break;}
    setPose(v,x,z,yaw,fit,dist/n,steer);moved+=dist/n;
   }
+  v.fuel=Math.max(0,v.fuel-Math.abs(moved)*.035);
   if(moved!==0&&!p.friendRemote)game.camYaw+=turn;
   sync(p,v);if(v.passenger)sync(v.passenger,v);
   input.jumpQueued=input.pickaxeQueued=false;input.buildQueued=null;input.slotQueued=-1;
   return true;
  }
  function interact(p){const v=current(p);if(v)return leave(p);const n=nearby(p);return n?enter(p,n):false;}
- function prompt(p){const v=current(p);if(v)return Math.abs(v.speed)>2.5?'Reduza a velocidade para sair':'[E] Sair de '+v.name+' · '+Math.round(Math.abs(v.speed)*3.6)+' km/h';const n=nearby(p);return n?'[E] '+(n.driver?'Entrar como passageiro: ':'Dirigir: ')+n.name:null;}
- function state(){return (game.vehicles||[]).map(v=>[v.group.position.x,v.group.position.y,v.group.position.z,v.yaw,v.speed,v.steer,v.model.rotation.x,v.model.rotation.z]);}
+ function prompt(p){const v=current(p);if(v)return Math.abs(v.speed)>2.5?'Reduza a velocidade para sair':'[E] Sair de '+v.name+' · '+Math.round(Math.abs(v.speed)*3.6)+' km/h · '+Math.ceil(v.fuel)+'% combustível'+(stationNear(v)&&Math.abs(v.speed)<=1&&p.vehicleSeat===0?' · [K] Abastecer':'');const n=nearby(p);return n?'[E] '+(n.driver?'Entrar como passageiro: ':'Dirigir: ')+n.name:null;}
+ function state(){return (game.vehicles||[]).map(v=>[v.group.position.x,v.group.position.y,v.group.position.z,v.yaw,v.speed,v.steer,v.model.rotation.x,v.model.rotation.z,v.fuel]);}
  function receiveState(values){
-  if(!Array.isArray(values)||values.length!==game.vehicles.length||!values.every(v=>Array.isArray(v)&&v.length===8&&v.every(Number.isFinite)&&Math.abs(v[0])<HALF_WORLD+10&&Math.abs(v[2])<HALF_WORLD+10&&Math.abs(v[1])<1000&&Math.abs(v[3])<1e7&&Math.abs(v[4])<100&&Math.abs(v[5])<=1&&Math.abs(v[6])<1.6&&Math.abs(v[7])<1.6))return false;
-  values.forEach((a,i)=>{const v=game.vehicles[i],d=Math.hypot(a[0]-v.group.position.x,a[2]-v.group.position.z)*Math.sign(a[4]);v.speed=a[4];setPose(v,a[0],a[2],a[3],{y:a[1],pitch:a[6],roll:a[7]},d,a[5]);v.driver=v.passenger=null;});return true;
+  if(!Array.isArray(values)||values.length!==game.vehicles.length||!values.every(v=>Array.isArray(v)&&v.length===9&&v.every(Number.isFinite)&&v[8]>=0&&v[8]<=100&&Math.abs(v[0])<HALF_WORLD+10&&Math.abs(v[2])<HALF_WORLD+10&&Math.abs(v[1])<1000&&Math.abs(v[3])<1e7&&Math.abs(v[4])<100&&Math.abs(v[5])<=1&&Math.abs(v[6])<1.6&&Math.abs(v[7])<1.6))return false;
+  values.forEach((a,i)=>{const v=game.vehicles[i],d=Math.hypot(a[0]-v.group.position.x,a[2]-v.group.position.z)*Math.sign(a[4]);v.speed=a[4];v.fuel=a[8];setPose(v,a[0],a[2],a[3],{y:a[1],pitch:a[6],roll:a[7]},d,a[5]);v.driver=v.passenger=null;});return true;
  }
  function assign(p,id,seat){
   const v=Number.isInteger(id)&&id>=0&&game.vehicles[id];
@@ -252,5 +257,5 @@ const BattleVehicles=(()=>{
  function clearPaint(changes){for(const {o,old,shared} of changes){for(const m of Array.isArray(o.material)?o.material:[o.material])m.dispose();o.material=old;o.userData.sharedBattleMaterial=shared;}}
  function updatePaint(players){if(paintGame!==game){activePaint.clear();paintGame=game;}const wanted=new Map();for(const p of players){const v=p?.alive&&p.vehicleSeat===0?current(p):null,id=battleCosmeticId(p?.cosmetics?.vehicleSkin);if(v&&id!=='original')wanted.set(v,id);}for(const [v,entry] of activePaint)if(wanted.get(v)!==entry.id){clearPaint(entry.changes);activePaint.delete(v);}for(const [v,id] of wanted)if(!activePaint.has(v))activePaint.set(v,{id,changes:paintModel(v.model,id)});}
  async function previewVehicle(id,skin){await preload();const t=templates.get(id)||templates.get('sedan'),model=t.model.clone(true);paintModel(model,skin);return model;}
- return {roster,preload,paintModel,clearPaint,updatePaint,previewVehicle,spawnAll,current,nearby,drive,interact,prompt,leave,exitPoint,sync,state,receiveState,assign,fitTerrain,groundFit,footprint};
+ return {roster,preload,stationNear,refuel,paintModel,clearPaint,updatePaint,previewVehicle,spawnAll,current,nearby,drive,interact,prompt,leave,exitPoint,sync,state,receiveState,assign,fitTerrain,groundFit,footprint};
 })();

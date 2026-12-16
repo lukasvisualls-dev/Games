@@ -179,6 +179,7 @@ window.addEventListener('keydown', (e) => {
   if(invOpen)return;
   if(BattleEvents.keys(e)){e.preventDefault();return;}
   if(e.code==='KeyN'&&!Object.values(binds).includes(e.code)&&!e.repeat&&game.player.phase==='playing'&&game.player.onGround&&!BattleVehicles.current(game.player)&&game.player.characterId.startsWith('operator')){e.preventDefault();if(game.player.playEmote()&&friendBattle?.role==='guest')friendBattle.sendEmote();return;}
+  if(!e.repeat&&!Object.values(binds).includes(e.code)&&['KeyK','KeyL'].includes(e.code)){const kind=e.code==='KeyK'?'refuel':'melee';if(friendBattle?.role==='guest')friendBattle.sendExtra(kind);else if(kind==='refuel')BattleVehicles.refuel(game.player);else game.player.cycleMelee();return;}
   if (!e.repeat) handleBindPress(e.code);
   if (bindMatches('interact',e.code) && !e.repeat) input.interactQueued = true;
   if (bindMatches('pickup',e.code) && !e.repeat) input.pickupQueued = true;
@@ -441,7 +442,7 @@ window.quitToMenu = function () {
     game = null;
   }
   for(const id of ['eventTrainingExit','eventSpectateBar','eventCompass','eventInfo','eventDropStatus','eventPingStatus','eventWorldMarkers'])document.getElementById(id).hidden=true;
-  BattleResults.resetFeedback();document.getElementById('battleWeather').hidden=true;document.getElementById('battleRain').hidden=true;document.getElementById('grenadeFlash').style.opacity='0';BattleEvents.aim(false);releaseSniper();camera.fov=75;camera.updateProjectionMatrix();document.getElementById('sniperScope').classList.add('hidden');document.getElementById('hud').classList.remove('sniperAiming');
+  BattleResults.resetFeedback();document.getElementById('battleExtraStatus').hidden=true;document.getElementById('battleWeather').hidden=true;document.getElementById('battleRain').hidden=true;document.getElementById('grenadeFlash').style.opacity='0';BattleEvents.aim(false);releaseSniper();camera.fov=75;camera.updateProjectionMatrix();document.getElementById('sniperScope').classList.add('hidden');document.getElementById('hud').classList.remove('sniperAiming');
   bigMapOpen=false;el.bigMap.classList.add('hidden');BattleTacticalMap.reset();
   document.exitPointerLock();
   el.overlay.classList.add('hidden');
@@ -468,7 +469,7 @@ function doPickaxeHit(pl) {
   for (const e of livingEntities()) {
     if (e === pl) continue;
     if (Math.hypot(e.pos.x - hx, e.pos.z - hz) < e.radius + 1.2 && Math.abs(e.pos.y + 1 - hy) < 2.5) {
-      damageEntity(e, 20, pl);
+      damageEntity(e,BATTLE_MELEE[meleeId(pl.melee)].damage,pl,true,meleeId(pl.melee));
       AudioSys.play('hitFlesh');
       return;
     }
@@ -927,10 +928,10 @@ document.getElementById('invClose').addEventListener('click',()=>{if(invOpen)tog
 function updateFirstPersonView(){
  const p=game.player,visible=p.alive&&p.phase==='playing'&&(p.firstPerson||standardAiming())&&!sniperAiming()&&!BattleVehicles.current(p);
  if(!visible){if(game.fpView)game.fpView.group.visible=false;return;}
- const it=BattleEvents.heldItem(p)||p.item,key=it?it.kind+':'+it.name+':'+(it.rarity?.idx??'')+':'+(p.cosmetics?.weaponSkin||'original'):'pickaxe';
+ const it=BattleEvents.heldItem(p)||p.item,key=it?it.kind+':'+it.name+':'+(it.rarity?.idx??'')+':'+(p.cosmetics?.weaponSkin||'original'):'melee:'+meleeId(p.melee);
  if(!game.fpView||game.fpView.key!==key){
   if(game.fpView){game.scene.remove(game.fpView.group);disposeScene(game.fpView.group);}
-  const group=new THREE.Group(),held=it?(it.kind==='weapon'?buildGunMesh(it,p.cosmetics?.weaponSkin):buildItemMesh(it)):buildPickaxeMesh();
+  const group=new THREE.Group(),held=it?(it.kind==='weapon'?buildGunMesh(it,p.cosmetics?.weaponSkin):buildItemMesh(it)):buildPickaxeMesh(p.melee);
   held.rotation.y=Math.PI;held.scale.setScalar(.65);held.position.set(.26,-.29,-.58);group.add(held);
   const cloth=new THREE.MeshLambertMaterial({color:0x415141}),glove=new THREE.MeshLambertMaterial({color:0x242e29});
   for(const side of [-1,1]){
@@ -1183,6 +1184,7 @@ function updateHUD() {
 
   }
 
+  const vehicle=BattleVehicles.current(p),extra=document.getElementById('battleExtraStatus');extra.hidden=!p.alive||p.phase!=='playing'||game.matchEnded||game.victory;extra.textContent=vehicle?'COMBUSTÍVEL '+Math.ceil(vehicle.fuel)+'%'+(BattleVehicles.stationNear(vehicle)?' · POSTO PRÓXIMO':''):!p.item&&!BattleEvents.equipped(p)?BATTLE_MELEE[meleeId(p.melee)].name.toUpperCase()+' · L TROCAR':'';if(!extra.textContent)extra.hidden=true;
   const vehiclePrompt=p.phase==='playing'&&p.alive?BattleVehicles.prompt(p):null;
   if(vehiclePrompt){el.interactPrompt.classList.remove('hidden');el.interactPrompt.textContent=vehiclePrompt.replace(/\[E\]/g,'['+keyName(binds.interact)+']');}
   else if(p.phase==='playing'&&p.alive&&BattleHouseParts.nearby(p)){const door=BattleHouseParts.nearby(p);el.interactPrompt.classList.remove('hidden');el.interactPrompt.textContent='['+keyName(binds.interact)+'] '+(door.open?'Fechar':'Abrir')+' porta';}

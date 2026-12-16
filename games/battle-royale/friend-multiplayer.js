@@ -31,7 +31,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
   if(i[0]==='h'&&HEAL_TYPES.some(h=>h.id===i[1])&&Number.isInteger(i[2])&&i[2]>=0&&i[2]<=3)return {...makeHeal(i[1]),usesLeft:i[2]};
   return null;
  };
- const entityOut=(p,yaw)=>({p:p.pos.toArray(),vy:p.vy||0,onGround:p.onGround===true,yaw,hp:p.hp,shield:p.shield,alive:p.alive,phase:p.phase,gliderCut:p.gliderCut===true,crouching:p.crouching,running:!!p.running,walking:!!p.walking,matchStats:BattleResults.wire(p),events:BattleEvents.wirePlayer(p),coins:p.nCoinCollected,vehicle:p.vehicleId,seat:p.vehicleSeat,bag:p.backpackLevel,armor:[itemOut(p.armor?.helmet),itemOut(p.armor?.vest)],slots:p.slots?.map(itemOut),slot:p.activeSlot??-1,cosmetics:battleCosmetics(p.cosmetics),emoteMs:Math.max(0,Math.min(4000,Math.round((p.emoteUntil||0)-performance.now())))});
+ const entityOut=(p,yaw)=>({p:p.pos.toArray(),vy:p.vy||0,onGround:p.onGround===true,yaw,hp:p.hp,shield:p.shield,alive:p.alive,phase:p.phase,gliderCut:p.gliderCut===true,crouching:p.crouching,running:!!p.running,walking:!!p.walking,matchStats:BattleResults.wire(p),events:BattleEvents.wirePlayer(p),coins:p.nCoinCollected,vehicle:p.vehicleId,seat:p.vehicleSeat,bag:p.backpackLevel,armor:[itemOut(p.armor?.helmet),itemOut(p.armor?.vest)],slots:p.slots?.map(itemOut),slot:p.activeSlot??-1,melee:meleeId(p.melee),cosmetics:battleCosmetics(p.cosmetics),emoteMs:Math.max(0,Math.min(4000,Math.round((p.emoteUntil||0)-performance.now())))});
  const round=(v,n=100)=>Math.round(v*n)/n;
  const botOut=b=>[round(b.pos.x),round(b.pos.y),round(b.pos.z),round(b.yaw,1000),round(b.hp,10),round(b.shield,10),b.alive?1:0,['bus','air','playing'].indexOf(b.phase)];
  const entityIn=(p,v)=>{
@@ -45,6 +45,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
   if(Number.isFinite(v.vy))p.vy=clamp(v.vy,-50,20);p.onGround=v.onGround===true;
   if(p instanceof Player){
    if(p!==local&&v.cosmetics)p.setCosmetics(v.cosmetics);
+   if(v.melee!==undefined&&p.melee!==meleeId(v.melee)){p.melee=meleeId(v.melee);p.refreshHeld();}
    if(p!==local&&Number.isFinite(v.emoteMs)&&v.emoteMs>=0&&v.emoteMs<=4000)p.emoteUntil=v.emoteMs?performance.now()+v.emoteMs:0;
    if(p.glider&&p.phase!=='glider'){p.mesh.remove(p.glider);disposeScene(p.glider);p.glider=null;}
    if(!p.glider&&p.phase==='glider'){p.glider=makeGlider(0x3fa7ff,p.cosmetics?.gliderSkin);p.glider.userData.deploy=0;animateGlider(p.glider,0);p.mesh.add(p.glider);}
@@ -75,7 +76,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
  let inputSeq=0,history=[];
  net.sendEvent=action=>send('input',{type:'event',action});
  net.sendInventory=action=>send('input',{type:'inventory',action});
- net.sendEmote=()=>send('input',{type:'emote'});
+ net.sendEmote=()=>send('input',{type:'emote'});net.sendExtra=kind=>send('input',{type:'extra',kind});
  net.guestStep=(dt,t)=>{
   // Respond on this render frame, without waiting for the round trip.
   const before=local.pos.clone(),phase=local.phase,vehicle=local.vehicleId;
@@ -124,6 +125,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
   if(closed||packet.room!==room)return;const body=packet.body;if(!body||typeof body!=='object')return;
   if(role==='host'&&packet.kind==='input'){
    if(body.type==='hello'){if(body.cosmetics)remote.setCosmetics(body.cosmetics);send('state',worldOut());return;}
+   if(body.type==='extra'){if(!['refuel','melee'].includes(body.kind))return;const now=performance.now();if(now-(net.lastExtra??-1000)<200)return;net.lastExtra=now;if(body.kind==='refuel')BattleVehicles.refuel(remote);else remote.cycleMelee();return;}
    if(body.type==='emote'){const now=performance.now();if(now-(net.lastEmote??-10000)>=4000&&remote.playEmote())net.lastEmote=now;return;}
    if(body.type==='event'){const now=performance.now();if(body.action?.kind!=='grenade'&&body.action?.kind!=='equip'&&now-(net.lastEvent||0)<100)return;net.lastEvent=now;BattleEvents.action(remote,body.action,net.yaw,net.pitch);return;}
    if(body.type==='inventory'){remote.inventoryAction(body.action);return;}

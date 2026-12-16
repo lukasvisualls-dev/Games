@@ -2,7 +2,7 @@
 const BattleResults=(()=>{
  const fresh=()=>({kills:0,assists:0,feedback:[],damage:0,received:0,shots:0,hits:0,heads:0,heals:0,seconds:0,distance:0,placement:0,byWeapon:{},lastKill:null,death:null});
  const stats=p=>p?.matchStats;
- const weaponName=id=>id==='frag'?'Granada explosiva':id==='pickaxe'?'Picareta':WEAPON_TYPES.find(w=>w.id===id)?.name||'Outros';
+ const weaponName=id=>id==='frag'?'Granada explosiva':Object.hasOwn(BATTLE_MELEE,id)?BATTLE_MELEE[id].name:WEAPON_TYPES.find(w=>w.id===id)?.name||'Outros';
  const row=(s,id)=>s.byWeapon[id]??=( {damage:0,kills:0} );
  function shot(p,n){const s=stats(p);if(s)s.shots+=n;}
  const contributions=new WeakMap();let feedbackSequence=0;
@@ -15,7 +15,7 @@ const BattleResults=(()=>{
   if(s){pushFeedback(s,{kind:'damage',amount:Math.max(1,Math.round(amount)),head:!!head,dead:!!dead});let hits=contributions.get(target);if(!hits)contributions.set(target,hits=new Map());const prev=hits.get(source),now=performance.now();hits.set(source,{amount:(prev&&now-prev.at<=20000?prev.amount:0)+amount,at:now});}
   if(!s||source===target||amount<=0)return;
   s.damage+=amount;if(dead)s.kills++;
-  if(id&&id!=='pickaxe'&&id!=='frag'){s.hits++;if(head)s.heads++;}
+  if(id&&!Object.hasOwn(BATTLE_MELEE,id)&&id!=='frag'){s.hits++;if(head)s.heads++;}
   const w=row(s,id||'pickaxe');w.damage+=amount;if(dead)w.kills++;
  }
  function track(p,dt){const s=stats(p);if(!s||!p.alive)return; s.seconds+=dt;
@@ -29,7 +29,7 @@ const BattleResults=(()=>{
   if(s.assists!==undefined){if(!Number.isInteger(s.assists)||s.assists<0||s.assists>77)return false;out.assists=s.assists;}
   if(s.feedback!==undefined){if(!Array.isArray(s.feedback)||s.feedback.length>12||!s.feedback.every((v,i)=>v&&Number.isSafeInteger(v.seq)&&v.seq>0&&(i===0||v.seq>s.feedback[i-1].seq)&&Number.isInteger(v.amount)&&v.amount>=1&&v.amount<=1e8&&(v.kind==='damage'&&typeof v.head==='boolean'&&typeof v.dead==='boolean'||v.kind==='received'&&Number.isFinite(v.yaw)&&Math.abs(v.yaw)<=Math.PI)))return false;out.feedback=s.feedback.map(v=>v.kind==='damage'?{seq:v.seq,kind:v.kind,amount:v.amount,head:v.head,dead:v.dead}:{seq:v.seq,kind:v.kind,amount:v.amount,yaw:v.yaw});}
   if(out.hits>out.shots||out.heads>out.hits||out.placement>77)return false;
-  for(const id of ['pickaxe','frag',...WEAPON_TYPES.map(w=>w.id)]){const w=s.byWeapon[id];if(!w)continue;if(!Number.isFinite(w.damage)||!Number.isFinite(w.kills)||w.damage<0||w.kills<0||w.damage>1e8||w.kills>77)return false;out.byWeapon[id]={damage:w.damage,kills:w.kills};}
+  for(const id of [...Object.keys(BATTLE_MELEE),'frag',...WEAPON_TYPES.map(w=>w.id)]){const w=s.byWeapon[id];if(!w)continue;if(!Number.isFinite(w.damage)||!Number.isFinite(w.kills)||w.damage<0||w.kills<0||w.damage>1e8||w.kills>77)return false;out.byWeapon[id]={damage:w.damage,kills:w.kills};}
   for(const k of ['lastKill','death']){const v=s[k];if(v&&typeof v.name==='string'&&v.name.length<=100&&typeof v.weapon==='string'&&v.weapon.length<=40&&(v.distance===null||Number.isFinite(v.distance)&&v.distance>=0&&v.distance<=1e6))out[k]={name:v.name,weapon:v.weapon,distance:v.distance};}
   p.matchStats=out;return true;
  }

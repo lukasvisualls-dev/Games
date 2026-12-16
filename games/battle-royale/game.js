@@ -247,9 +247,6 @@ const el = {
   shieldFill: document.getElementById('shieldFill'),
   shieldText: document.getElementById('shieldText'),
   bigMap: document.getElementById('bigMap'),
-  matWood: document.getElementById('matWood'),
-  matStone: document.getElementById('matStone'),
-  matMetal: document.getElementById('matMetal'),
   vignette: document.getElementById('vignette'),
   overlay: document.getElementById('overlay'),
   overlayTitle: document.getElementById('overlayTitle'),
@@ -417,6 +414,12 @@ function* buildMatchSteps(options={}) {
   for (const s of world.chestSpots){game.chests.push(new Chest(scene,s.x,s.z,s.y));if(++count%24===0)yield 'Distribuindo baús';}
   for (const s of world.lootSpots){spawnPickup(game,s.x,s.z,randomLootItem(0),s.y);if(++count%24===0)yield 'Distribuindo itens';}
 
+  // Add a balanced extra collectible at every third existing loot location.
+  // Preserve original loot and its walkable floor height.
+  if(!game.training){let grenadeIndex=0;for(let i=0;i<world.lootSpots.length;i+=3){const s=world.lootSpots[i],base=Number.isFinite(s.y)?s.y:terrainHeight(s.x,s.z);let x=s.x,z=s.z,y=base;
+    for(let k=0;k<8;k++){const a=(i+k)*Math.PI/4,xx=s.x+Math.cos(a)*1.8,zz=s.z+Math.sin(a)*1.8;if(Math.abs(xx)>=HALF_WORLD-1||Math.abs(zz)>=HALF_WORLD-1)continue;const yy=groundAt(xx,zz,base+.35);if(Math.abs(yy-base)>.45||BattleAssets.solidAt(xx,zz,yy+.7,.2)||nearbyColliders(game.worldColliders,xx,zz,.2).some(c=>!c.supportOnly&&xx>=c.minX-.2&&xx<=c.maxX+.2&&zz>=c.minZ-.2&&zz<=c.maxZ+.2&&yy+.7<c.top&&yy+.7>=(c.bottom??-Infinity)))continue;x=xx;z=zz;y=yy;break;}
+    spawnPickup(game,x,z,makeGrenade(grenadeIndex++%4),y);if(++count%24===0)yield 'Distribuindo granadas';
+  }}
   BattleEvents.init(game);if(game.training)BattleEvents.training(game);
   if (invOpen) toggleInventory();
   bigMapOpen = false;
@@ -1101,9 +1104,6 @@ function updateHUD() {
 
   el.playersCount.textContent = livingEntities().length;
   document.getElementById('killsCount').textContent=p.matchStats?.kills||0;
-  el.matWood.textContent = game.materials.wood;
-  el.matStone.textContent = game.materials.stone;
-  el.matMetal.textContent = game.materials.metal;
 
   el.zoneStatus.textContent =
     game.training?'Campo de treinamento':p.phase === 'playing' || !p.alive ? game.zone.statusText() : '✈ A caminho da ilha...';

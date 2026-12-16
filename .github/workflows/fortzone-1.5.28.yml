@@ -1,4 +1,4 @@
-name: FORTZONE 1.5.28 - validação sem publicação
+name: FORTZONE 1.5.28 - validação das 19 armas e regressões
 on:
   push:
     branches: [fortzone-1.5.28]
@@ -39,7 +39,7 @@ jobs:
                   assert target.is_relative_to(root) and not stat.S_ISLNK(i.external_attr>>16)
               assert sum(i.file_size for i in z.infolist())<2_000_000_000
               z.extractall(root)
-          names=["battle-events.js","player.js","index.html","style.css","multiplayer.json","arena-content.js","battle-assets.js","battle-lobby.js","bots.js","game.js","friend-multiplayer.js","arena-world.js","build.js","scenery-manifest.json"]
+          names=["battle-events.js","player.js","index.html","style.css","multiplayer.json","arena-content.js","battle-assets.js","battle-lobby.js","bots.js","game.js","friend-multiplayer.js","arena-world.js","build.js","scenery-manifest.json","weapons.js","jarvis-progress.js"]
           for name in names:
               shutil.copyfile(pathlib.Path('games/battle-royale')/name,root/name)
           assert hashlib.sha256((root/'fortzone-cover.webp').read_bytes()).hexdigest()=='b131fba42ae38b9816ca4e10f4378f5f79811bfda38b6b3e485f87ca7b53d2ce'
@@ -115,7 +115,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: battle-1528-capturas
-          path: battle-1.5.27-*.png
+          path: battle-1.5.28-*.png
           if-no-files-found: ignore
 
 

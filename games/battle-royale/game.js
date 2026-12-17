@@ -410,7 +410,7 @@ function* buildMatchSteps(options={}) {
   game.harvestables = world.harvestables;
   game.zone = new Zone(scene);
   game.build = new BuildSystem(scene);
-  game.vehicles=BattleVehicles.spawnAll(game);prepareWorldCollisionIndex(game.worldColliders);
+  game.vehicles=BattleVehicles.spawnAll(game);game.locationLabels=scene.children.filter(o=>o.userData.ownedLocationTexture);prepareWorldCollisionIndex(game.worldColliders);
   game.nCoins=game.training||game.customRules?[]:BattleCoins.spawn(game);
 
   game.bus = makeBus(scene);
@@ -1300,15 +1300,32 @@ const storageColor=(used,total)=>used>=total?'#ff4040':used/total>=.75?'#ff9b32'
 const durabilityColor=value=>value<=25?'#ff4040':value<=60?'#ff9b32':'#49df72';
 function setHudText(node,value){if(node.textContent!==value)node.textContent=value;}
 let driverMode='fixed';try{if(localStorage.getItem('br3d_driver_panel')==='follow')driverMode='follow';}catch{}
-const driverProjection=new THREE.Vector3();
+const driverProjection=new THREE.Vector3(),driverRight=new THREE.Vector3();
+const driverPanelNode=document.getElementById('driverPanel');
 function positionDriverPanel(){
- const panel=document.getElementById('driverPanel');
+ const panel=driverPanelNode;
  if(panel.hidden)return;
- const v=BattleVehicles.current(game.player);
- if(driverMode!=='follow'||!v){panel.classList.remove('follow');return;}
- driverProjection.copy(v.group.position);driverProjection.y+=v.height+1.3;driverProjection.project(camera);
- if(driverProjection.z< -1||driverProjection.z>1||Math.abs(driverProjection.x)>1||Math.abs(driverProjection.y)>1){panel.classList.remove('follow');return;}
- panel.classList.add('follow');panel.style.setProperty('--driver-x',Math.round(Math.max(10,Math.min(innerWidth-174,(driverProjection.x+1)*innerWidth/2-80)))+'px');panel.style.setProperty('--driver-y',Math.round(Math.max(80,Math.min(innerHeight-100,(1-driverProjection.y)*innerHeight/2)))+'px');
+ const v=BattleVehicles.current(game.player),follow=driverMode==='follow'&&!!v;
+ panel.classList.toggle('follow',follow);
+ if(!follow)return;
+ // Screen-right edge of the vehicle, independent of steering/camera direction.
+ driverProjection.copy(v.group.position);driverProjection.y+=v.height*.6;
+ driverRight.setFromMatrixColumn(camera.matrixWorld,0).multiplyScalar(Math.max(v.width,v.length)*.48);
+ driverProjection.add(driverRight).project(camera);
+ const valid=Number.isFinite(driverProjection.x)&&Number.isFinite(driverProjection.y)&&driverProjection.z>=-1&&driverProjection.z<=1;
+ const x=valid?(driverProjection.x+1)*innerWidth/2+10:12;
+ const y=valid?(1-driverProjection.y)*innerHeight/2-20:innerHeight-120;
+ panel.style.setProperty('--driver-x',Math.round(Math.max(8,Math.min(innerWidth-118,x)))+'px');
+ panel.style.setProperty('--driver-y',Math.round(Math.max(8,Math.min(innerHeight-58,y)))+'px');
+}
+function updateWorldProximity(){
+ const p=game.events?.spectator&&game.events.target?.alive?game.events.target:game.player;
+ const pos=p?.pos;
+ for(const label of game.locationLabels||[]){
+  const limit=label.name==='battle-fuel-station'?60:100;
+  label.visible=!!pos&&Math.hypot(label.position.x-pos.x,label.position.z-pos.z)<=limit;
+ }
+ game.zone.updateTargetRing(pos,!game.training&&game.customRules?.storm!==false);
 }
 function updateHUD() {
   syncGameMouse();
@@ -1529,7 +1546,7 @@ function frame(now) {
   last = now;
   if (game && !matchPreparing) {
     update(dt, now / 1000);
-    if(now-lastHud>=50){updateHUD();lastHud=now;}
+    if(now-lastHud>=50){updateHUD();updateWorldProximity();lastHud=now;}
     updateBattleLOD();
     renderSniper(dt);updateFirstPersonView(dt);
     camera.updateMatrixWorld();positionDriverPanel();renderer.render(game.scene, camera);
@@ -1575,4 +1592,5 @@ function closeMatchOptions(){const p=document.getElementById('matchOptionsPanel'
  panel.querySelector('[data-quit]').onclick=()=>view('quit');for(const b of panel.querySelectorAll('[data-back]'))b.onclick=()=>view('menu');
  panel.querySelector('[data-confirm]').onclick=()=>{if(friendBattle){try{const back=window.parent.document.querySelector('button[aria-label="Voltar para JARVIS GAMES"]');if(back){back.click();return;}}catch{};panel.querySelector('[data-quit-status]').textContent='Use a central JARVIS Games para sair da sala online.';return;}window.quitToMenu();};
 })();
+
 

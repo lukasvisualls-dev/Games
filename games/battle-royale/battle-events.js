@@ -257,6 +257,7 @@ const BattleEvents=(()=>{
   const next=e.drops.filter(c=>c.site&&!c.skipped&&!c.opened).sort((a,b)=>{const phase=c=>visible(c)?0:1;return phase(a)-phase(b)||(visible(a)?distance(a)-distance(b):a.eventAt-b.eventAt);})[0];
   if(next){const eta=Math.max(0,Math.ceil(next.eventAt-e.time)),landing=Math.max(0,Math.ceil(next.eventAt+12-e.time));dropStatus.textContent=(eta?'SUPRIMENTO AÉREO · chegada em '+eta+'s':landing?'SUPRIMENTO AÉREO · descendo '+landing+'s':'SUPRIMENTO AÉREO · disponível')+' · '+distance(next).toLocaleString('pt-BR')+' m · mapa ['+keyName(binds.map)+']';}
   else dropStatus.textContent='Sem suprimento disponível na safe';
+  dropStatus.hidden=game.training||!next||Math.hypot(next.x-p.pos.x,next.z-p.pos.z)>50;
   const tip=ui('eventPingText'),detail=ui('eventPingDetail');
   const message=s.ping?s.ping.type.toUpperCase()+' · '+distance(s.ping).toLocaleString('pt-BR')+' m':'Aponte e clique na bolinha do mouse';
   if(tip.textContent!==message)tip.textContent=message;
@@ -266,7 +267,7 @@ const BattleEvents=(()=>{
   const update=(id,value)=>{const node=ui(id);if(node.textContent!==value)node.textContent=value;};
   for(let i=0;i<4;i++){const node=ui('throwableCount'+i),card=node.parentElement;update('throwableCount'+i,'×'+s.counts[i]);card.dataset.empty=String(!s.counts[i]);card.dataset.equipped=String(s.equipped&&s.grenade===i);}update('grenadeMode',s.equipped?'NA MÃO · direito mira · esquerdo lança':keyName(binds.grenade)+' equipa · '+keyName(binds.grenadeCycle)+' troca');
   update('grenadeThrowKey',keyName(binds.grenade));update('grenadeCycleKey',keyName(binds.grenadeCycle));
-  const list=markers().filter(m=>!m.drop||m.arrived);const ids=new Set(list.map(m=>m.id));
+  const list=markers().filter(m=>!m.drop||m.arrived&&Math.hypot(m.x-p.pos.x,m.z-p.pos.z)<=50);const ids=new Set(list.map(m=>m.id));
   for(const node of Array.from(root.children))if(!ids.has(node.dataset.marker))node.remove();
   camera.updateMatrixWorld();
   for(const m of list){
@@ -294,7 +295,7 @@ const BattleEvents=(()=>{
   root.dataset.heading=String(rounded);
   const width=Math.max(1,Math.round(cv.clientWidth||360)),height=48,dpr=Math.min(2,window.devicePixelRatio||1);
   if(cv.width!==Math.round(width*dpr)||cv.height!==Math.round(height*dpr)){cv.width=Math.round(width*dpr);cv.height=Math.round(height*dpr);}
-  const marks=markers().map(m=>({...m})); // only actual event/own ping positions
+  const marks=markers().filter(m=>!m.drop||Math.hypot(m.x-origin.x,m.z-origin.z)<=50).map(m=>({...m})); // only actual event/own ping positions
   if(s.key>0&&!game.training)for(const c of e.vaults){if(!c.opened)marks.push({id:'vault'+c.eventIndex,x:c.x,z:c.z,color:'#c8a5ff',label:'COFRE',vault:true});}
   const projected=marks.map(m=>({...m,distance:Math.round(Math.hypot(m.x-origin.x,m.z-origin.z)),offset:signedHeading(Math.atan2(m.x-origin.x,-(m.z-origin.z))*180/Math.PI-heading)})).filter(m=>m.distance>0&&Math.abs(m.offset)<=60);
   const stamp=[width,dpr,Math.round(heading*10),...projected.map(m=>[m.id,m.label,m.distance,Math.round(m.offset*10)].join(':'))].join('|');
@@ -357,3 +358,4 @@ const BattleEvents=(()=>{
 
  return {botThrow,makeAimGuide,drawAimGuide,weatherAt,init,advance,render,active,visible,chest,label,action,request,keys,wirePlayer,readPlayer,wire,receive,botEffect,obscured,markers,mapDraw,hud,spectatorCamera,rank,rankName,rankBadge,training,credit,supplySound,supplyGround,equipped,heldItem,grant,stow,aim};
 })();
+

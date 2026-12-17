@@ -133,7 +133,7 @@ function addBattleLocationLabel(scene,text,x,z,height=12){
  ctx.lineJoin='round';ctx.lineWidth=3;ctx.strokeStyle='rgba(12,23,32,.82)';ctx.shadowColor='rgba(0,0,0,.45)';ctx.shadowBlur=3;ctx.shadowOffsetY=2;
  ctx.strokeText(String(text),256,48,484);ctx.shadowBlur=0;ctx.shadowOffsetY=0;ctx.fillStyle='#ffffff';ctx.fillText(String(text),256,48,484);
  const texture=new THREE.CanvasTexture(cv),material=new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false,toneMapped:false}),sprite=new THREE.Sprite(material);
- sprite.name='battle-location-label';sprite.userData.locationName=String(text);sprite.userData.ownedLocationTexture=true;sprite.position.set(x,terrainHeight(x,z)+height,z);sprite.scale.set(20,3.75,1);scene.add(sprite);return sprite;
+ sprite.name='battle-location-label';sprite.userData.locationName=String(text);sprite.userData.ownedLocationTexture=true;sprite.visible=false;sprite.position.set(x,terrainHeight(x,z)+height,z);sprite.scale.set(20,3.75,1);scene.add(sprite);return sprite;
 }
 function buildWorld(scene) {
   if(activeMapId!=='classic')return buildArenaWorld(scene);
@@ -330,3 +330,4 @@ function randomSpotInCircle(cx, cz, r, colliders, grassOnly = false) {
   }
   return null;
 }
+

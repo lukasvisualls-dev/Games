@@ -37,15 +37,18 @@ class Zone {
     this.wallMesh.frustumCulled = false;
     scene.add(this.wallMesh);
 
-    // anel branco no chão marcando a próxima zona
-    const ringPos = new Float32Array(64 * 3);
+    // Draw only the local arc, using terrain heights rather than roofs/scans.
+    // A duplicated closing loop permits one contiguous draw range across angle zero.
     const ringGeo = new THREE.BufferGeometry();
-    ringGeo.setAttribute('position', new THREE.BufferAttribute(ringPos, 3));
-    this.targetRing = new THREE.LineLoop(
-      ringGeo,
-      new THREE.LineBasicMaterial({ color: 0xffffff })
-    );
-    this.targetRing.frustumCulled = false;
+    this.targetRing = new THREE.Line(ringGeo, new THREE.ShaderMaterial({
+      uniforms:{viewer:{value:new THREE.Vector2()}},
+      vertexShader:'varying vec2 groundXZ; void main(){groundXZ=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+      fragmentShader:'uniform vec2 viewer; varying vec2 groundXZ; void main(){float a=1.0-smoothstep(85.0,100.0,distance(groundXZ,viewer));if(a<=0.0)discard;gl_FragColor=vec4(1.0,1.0,1.0,a);}',
+      transparent:true,depthTest:true,depthWrite:false
+    }));
+    this.targetRing.frustumCulled=false;
+    this.targetRing.visible=false;
+    this.ringKey='';
     scene.add(this.targetRing);
 
     this.updateMeshes();
@@ -108,17 +111,35 @@ class Zone {
     this.wallMesh.scale.set(this.radius, 1, this.radius);
     this.wallMesh.position.set(this.x, 120, this.z);
 
-    this.targetRing.visible = this.state !== 'done';
-    if (this.targetRing.visible) {
-      const attr = this.targetRing.geometry.attributes.position;
-      for (let i = 0; i < 64; i++) {
-        const a = (i / 64) * Math.PI * 2;
-        const px = this.targetX + Math.cos(a) * this.targetRadius;
-        const pz = this.targetZ + Math.sin(a) * this.targetRadius;
-        attr.setXYZ(i, px, terrainHeight(px, pz) + 0.4, pz);
+  }
+
+  updateTargetRing(viewer, enabled=true) {
+    const ring=this.targetRing, r=this.targetRadius;
+    const d=viewer?Math.hypot(viewer.x-this.targetX,viewer.z-this.targetZ):Infinity;
+    ring.visible=!!viewer&&enabled&&this.state!=='done'&&r>0&&Number.isFinite(d)&&Math.abs(d-r)<100;
+    if(!ring.visible)return;
+    const key=[this.targetX,this.targetZ,r,activeMapId].join(':');
+    if(key!==this.ringKey){
+      this.ringKey=key;
+      // At most 1.25m between samples: avoids long chords cutting over terrain.
+      const n=this.ringCount=Math.max(48,Math.ceil(2*Math.PI*r/1.25));
+      const positions=new Float32Array((2*n+1)*3);
+      for(let i=0;i<n;i++){
+        const a=i/n*Math.PI*2,x=this.targetX+Math.cos(a)*r,z=this.targetZ+Math.sin(a)*r;
+        const y=activeMapId==='classic'?Math.max(-.6,terrainHeight(x,z)):Math.max(0,arenaGroundBase(x,z));
+        positions[i*3]=x;positions[i*3+1]=y+.12;positions[i*3+2]=z;
       }
-      attr.needsUpdate = true;
+      positions.set(positions.subarray(0,n*3),n*3);positions.set(positions.subarray(0,3),2*n*3);
+      const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(positions,3));
+      ring.geometry.dispose();ring.geometry=geo;
     }
+    ring.material.uniforms.viewer.value.set(viewer.x,viewer.z);
+    const n=this.ringCount;
+    if(d+r<100||d<.0001){ring.geometry.setDrawRange(0,n+1);return;}
+    const angle=Math.atan2(viewer.z-this.targetZ,viewer.x-this.targetX);
+    const half=Math.acos(Math.max(-1,Math.min(1,(d*d+r*r-10000)/(2*d*r))));
+    const units=n/(Math.PI*2),start=Math.floor((angle-half)*units)-1,end=Math.ceil((angle+half)*units)+1;
+    ring.geometry.setDrawRange(((start%n)+n)%n,Math.min(n+1,end-start+1));
   }
 
   contains(x, z) {
@@ -133,3 +154,4 @@ class Zone {
     return '⛈️ A tempestade fechou tudo!';
   }
 }
+

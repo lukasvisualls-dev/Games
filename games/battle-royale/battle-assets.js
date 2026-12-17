@@ -35,7 +35,7 @@ BattleAssets.prepareScenery=async()=>{
   // Keep the generated terrain below the actual low floors of urban models.
   // The mesh and baked collision coordinates remain on the same transform.
   scan.urban=['city','abandoned','alley','factory','complex','complex-73','office','store','classroom'].includes(id);
-  if(scan.urban){
+  if(scan.urban||id==='wreck'){
    // An urban scan often has a thick black plinth underneath the real floor.
    // Find the next widespread low horizontal layer above the underside.
    const bins=new Map(),lowest=anchor;
@@ -45,6 +45,7 @@ BattleAssets.prepareScenery=async()=>{
    scan.floorAnchor=walking;
    scan.base=data.base-walking;
    scan.urbanTerrainY=data.base-.045;
+   if(id==='wreck')scan.wreckGroundY=data.base;
    scan.urbanFloorRaw=walking;
   }
   // Ground-like photogrammetry is not a floating platform. Build a continuous

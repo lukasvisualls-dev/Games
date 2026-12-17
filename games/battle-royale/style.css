@@ -752,7 +752,7 @@ html.fortzone-mouse-locked,html.fortzone-mouse-locked #game,html.fortzone-mouse-
 #matchTopRow #killsBox,#matchTopRow #playersBox{position:static;white-space:nowrap;padding:6px 10px}
 #matchOptionsBtn{pointer-events:auto;display:flex;align-items:center;gap:5px;background:#087fbe;color:white;border:0;border-radius:999px;padding:7px 12px;font:900 12px system-ui;cursor:pointer}
 #matchOptionsBtn svg,.matchAction svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-#matchOptionsPanel{position:absolute;top:212px;right:12px;width:min(252px,90vw);z-index:66;pointer-events:auto;padding:10px;background:#101d28f5;border:1px solid #496471;border-radius:8px;box-shadow:0 8px 20px #0006;color:#fff}
+#matchOptionsPanel{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:min(340px,88vw);z-index:66;pointer-events:auto;padding:20px;background:#101d28;border:1px solid #496471;border-radius:12px;box-shadow:0 0 0 100vmax #07101899,0 8px 30px #0008;color:#fff}
 #matchOptionsPanel[hidden],#matchOptionsPanel [hidden]{display:none!important}
 .matchAction{display:flex;align-items:center;gap:8px;width:100%;padding:8px;margin:5px 0;font:900 12px system-ui;border:1px solid #c95260;border-bottom:4px solid #c95260;background:linear-gradient(125deg,#57232c,#35171e);color:#ffaaaa;border-radius:7px;cursor:pointer}
 .matchAction.gold{border-color:#e7bd56;background:linear-gradient(125deg,#574420,#302616);color:#ffe18a}
@@ -762,3 +762,5 @@ html.fortzone-mouse-locked,html.fortzone-mouse-locked #game,html.fortzone-mouse-
 #matchOptionsPanel input[type=range]{width:52%;accent-color:#e7bd56}
 #matchOptionsPanel select{background:#263c49;color:white}
 @media(max-width:700px){#matchTopRow #killsBox,#matchTopRow #playersBox,#matchOptionsBtn{font-size:10px;padding:5px}#matchOptionsBtn svg{width:15px;height:15px}}
+
+#matchOptionsPanel .matchAction span{width:44px;height:44px;flex:0 0 44px;display:grid;place-items:center}#matchOptionsPanel .matchAction svg{width:28px;height:28px}#matchOptionsPanel .matchAction{min-height:60px}#matchOptionsPanel .pauseTitle{text-align:center;margin:0 0 16px;font:600 15px system-ui;letter-spacing:1px}

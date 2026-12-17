@@ -424,6 +424,7 @@ function* buildMatchSteps(options={}) {
     if(i>0&&i%8===0)yield `Preparando adversários ${i}/${BATTLE_BOTS}`;
     game.bots.push(new Bot(scene, i, 0.10 + i/BATTLE_BOTS*.78 + Math.random()*.01,landingSites[i],outfitSeed));
   }
+  for(let i=0;i<game.bots.length;i++){game.bots[i].ensureAppearance();game.bots[i].mesh.visible=false;if(i%2===1)yield `Preparando modelos originais ${i+1}/${game.bots.length}`;}
   game.botLOD=new THREE.InstancedMesh(new THREE.CapsuleGeometry(.35,1.4,3,5),new THREE.MeshLambertMaterial({color:0xffffff}),BATTLE_BOTS);game.botLOD.frustumCulled=false;
   const empty=new THREE.Matrix4().makeScale(0,0,0);game.bots.forEach((b,i)=>{game.botLOD.setColorAt(i,new THREE.Color(b.colorHex));game.botLOD.setMatrixAt(i,empty);});game.botLOD.count=game.bots.length;scene.add(game.botLOD);
 
@@ -466,7 +467,7 @@ function* buildMatchSteps(options={}) {
 // Synchronous entry retained for existing multiplayer and engine callers.
 function startMatch(options={}){if(matchPreparing)return;for(const stage of buildMatchSteps(options)){} }
 window.startMatch = startMatch;
-window.startMatchResponsive=async(options,onStage)=>{if(matchPreparing)return;matchPreparing=true;try{for(const stage of buildMatchSteps(options)){onStage(stage);await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));}}finally{matchPreparing=false;}};
+window.startMatchResponsive=async(options,onStage)=>{if(matchPreparing)return;matchPreparing=true;try{for(const stage of buildMatchSteps(options)){onStage(stage);await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));}if(game&&renderer.compileAsync){onStage('Preparando shaders');await renderer.compileAsync(game.scene,camera);}}finally{matchPreparing=false;}};
 window.quitToMenu = function () {
   closeMatchOptions();
   if(invOpen)toggleInventory(false);else BattleInventoryArt.clear();

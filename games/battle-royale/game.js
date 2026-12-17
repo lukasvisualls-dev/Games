@@ -1192,10 +1192,10 @@ function update(dt, t) {
     }
   }
 
-  BattleEvents.render(dt);
   updateParticles(dt);
   updateKillfeed(dt);
   updateCamera();
+  BattleEvents.render(dt);
   if (!game.player.alive) input.buildQueued = null;
 
   // ambiente sonoro conforme a situação

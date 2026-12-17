@@ -802,7 +802,7 @@ function updateInteraction() {
 // ---------- inventário (TAB) ----------
 function toggleInventory(recapture=true) {
   if (!game) return;
-  invOpen = !invOpen;if(!invOpen)closeMatchOptions();if(invOpen)bagFilter.value='';invPointer=null;clearInventoryDrag();document.getElementById('invItemMenu').hidden=true;
+  invOpen = !invOpen;if(!invOpen)view('menu');closeMatchOptions();if(invOpen)bagFilter.value='';invPointer=null;clearInventoryDrag();document.getElementById('invItemMenu').hidden=true;
   el.inventory.classList.toggle('hidden', !invOpen);
   if (invOpen) {
     releaseSniper();input.mouseDown = false;input.keys={};
@@ -1545,13 +1545,18 @@ function closeMatchOptions(){const p=document.getElementById('matchOptionsPanel'
 (function bindMatchOptions(){
  const panel=document.getElementById('matchOptionsPanel'),btn=document.getElementById('matchOptionsBtn');
  const menu=panel.querySelector('[data-options-menu]'),settings=panel.querySelector('[data-options-settings]'),quit=panel.querySelector('[data-options-quit]');
- function view(name){menu.hidden=name!=='menu';settings.hidden=name!=='settings';quit.hidden=name!=='quit';}
+ const keyPage=settings.querySelector('[data-settings-page="keys"]'),avPage=settings.querySelector('[data-settings-page="av"]'),bindPanel=document.getElementById('bindList').parentElement,bindHome=bindPanel.parentElement,bindNext=bindPanel.nextSibling;
+ function tab(name){window.captureBind=null;avPage.hidden=name!=='av';keyPage.hidden=name!=='keys';for(const b of settings.querySelectorAll('[data-settings-tab]'))b.setAttribute('aria-pressed',String(b.dataset.settingsTab===name));if(name==='keys')keyPage.appendChild(bindPanel);}
+ function view(name){if(name!=='settings'){window.captureBind=null;if(bindPanel.parentElement===keyPage)bindHome.insertBefore(bindPanel,bindNext);}menu.hidden=name!=='menu';settings.hidden=name!=='settings';quit.hidden=name!=='quit';}
+ for(const b of settings.querySelectorAll('[data-settings-tab]'))b.onclick=()=>tab(b.dataset.settingsTab);
+ function quality(){const src=document.getElementById('battleResolution');for(const b of settings.querySelectorAll('[data-quality]'))b.setAttribute('aria-pressed',String(b.dataset.quality===(src.value==='auto'?'1':src.value)));}
+ for(const b of settings.querySelectorAll('[data-quality]'))b.onclick=()=>{const src=document.getElementById('battleResolution');src.value=b.dataset.quality==='1'?'auto':b.dataset.quality;src.dispatchEvent(new Event('change',{bubbles:true}));quality();};
  window.openMatchOptions=()=>{if(!game?.player?.alive||game.victory||matchPreparing)return;if(bigMapOpen)toggleBigMap();if(!invOpen)toggleInventory(false);panel.hidden=false;view('menu');panel.querySelector('[data-quit-label]').textContent=game.training?'SAIR DO TREINAMENTO':'SAIR DA PARTIDA';};
  btn.onclick=()=>{if(panel.hidden)window.openMatchOptions();else panel.querySelector('[data-resume]').click();};
  window.addEventListener('blur',()=>window.openMatchOptions());
  document.addEventListener('visibilitychange',()=>{if(document.hidden)window.openMatchOptions();});
  panel.querySelector('[data-resume]').onclick=()=>{closeMatchOptions();if(invOpen)toggleInventory();};
- panel.querySelector('[data-settings]').onclick=()=>{view('settings');for(const c of panel.querySelectorAll('[data-setting]')){const src=document.getElementById(c.dataset.setting);c.value=src.value;if(c.type==='checkbox')c.checked=src.checked;}};
+ panel.querySelector('[data-settings]').onclick=()=>{view('settings');tab('av');quality();for(const c of panel.querySelectorAll('[data-setting]')){const src=document.getElementById(c.dataset.setting);c.value=src.value;if(c.type==='checkbox')c.checked=src.checked;}};
  for(const c of panel.querySelectorAll('[data-setting]'))c.oninput=()=>{const src=document.getElementById(c.dataset.setting);if(c.type==='checkbox')src.checked=c.checked;else src.value=c.value;src.dispatchEvent(new Event('input',{bubbles:true}));src.dispatchEvent(new Event('change',{bubbles:true}));};
  panel.querySelector('[data-quit]').onclick=()=>view('quit');for(const b of panel.querySelectorAll('[data-back]'))b.onclick=()=>view('menu');
  panel.querySelector('[data-confirm]').onclick=()=>{if(friendBattle){try{const back=window.parent.document.querySelector('button[aria-label="Voltar para JARVIS GAMES"]');if(back){back.click();return;}}catch{};panel.querySelector('[data-quit-status]').textContent='Use a central JARVIS Games para sair da sala online.';return;}window.quitToMenu();};

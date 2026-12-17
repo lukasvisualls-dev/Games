@@ -173,14 +173,9 @@ class Bot {
     const margin=Math.min(8,zone.targetRadius*.2);
     const travel=Math.max(0,nextDistance-zone.targetRadius+margin)/Math.max(1,this.speed*1.2);
     const remaining=zone.timer+(zone.state==='waiting'?(zone.phases[zone.phaseIndex]?.shrink||0):0);
-    const flee=stormEnabled&&(outside||zone.phaseIndex>=1&&nextDistance>Math.max(0,zone.targetRadius-margin)&&(zone.phaseIndex>=3||travel+(zone.phaseIndex>=2?18:10)>=remaining));
-    if(flee){this.lootTarget=null;this.coverPoint=null;this.healing=null;this.crouchTime=0;}
-    this.lootTimer-=dt;
-    if(!flee&&(this.lootTimer<=0||this.lootTarget&&!game.pickups.includes(this.lootTarget))){this.lootTimer=.8+Math.random()*.6;this.lootTarget=this.chooseLoot();}
-    if(this.lootTarget)this.collect(this.lootTarget);
+    const stormRoute=stormEnabled&&(outside||nextDistance>Math.max(0,zone.targetRadius-margin)&&travel+10>=remaining);
+    let flee=stormRoute;
     const needsHeal=this.hp<50&&this.healItem?.usesLeft>0;
-    if(!flee&&needsHeal&&this.threatTime>0&&!this.coverPoint&&this.coverWanted){this.coverPoint=this.findCover(this.threat);this.coverWanted=false;}
-    if(!flee&&(this.healing||needsHeal&&(!this.coverPoint||Math.hypot(this.pos.x-this.coverPoint.x,this.pos.z-this.coverPoint.z)<1.2))){this.coverPoint=null;if(this.healStep(dt)){this.syncMesh(false,dt);return;}}
     let moveX = 0;
     let moveZ = 0;
     let speed = this.speed;
@@ -200,6 +195,23 @@ class Bot {
     const effect=BattleEvents.botEffect(this);
     if(effect?.kind===1){this.target=null;this.syncMesh(false,dt);return;}
     if(effect?.kind===0||target&&BattleEvents.obscured(this,target)){target=null;this.target=null;}
+    const close=!!target&&best<=30&&!!this.weapon;
+    const tactical=!!target&&best<=50&&!!this.weapon&&remaining>travel+15;
+    const critical=outside&&(this.hp<=25||remaining<travel+3);
+    flee=stormRoute&&(critical||!(close||tactical));
+    const healTime=this.healing?.left??this.healItem?.castTime??0;
+    const canWait=!stormEnabled||!outside&&!stormRoute||remaining>travel+healTime+3&&!critical;
+    const threat=target?.pos||(this.threatTime>0?this.threat:null);
+    const exposed=!!threat&&botLineClear(this.pos,threat);
+    if((needsHeal||this.healing)&&canWait&&!exposed&&this.reaction<=0){
+      this.coverPoint=null;if(this.healStep(dt)){this.walking=false;this.syncMesh(false,dt);return;}
+    }
+    if(this.healing)this.healing=null;
+    if(needsHeal&&canWait&&exposed&&!this.coverPoint&&this.coverWanted){this.coverPoint=this.findCover(threat);this.coverWanted=false;}
+    if(flee){this.lootTarget=null;this.coverPoint=null;this.crouchTime=0;}
+    this.lootTimer-=dt;
+    if(!flee&&!close&&(this.lootTimer<=0||this.lootTarget&&!game.pickups.includes(this.lootTarget))){this.lootTimer=.8+Math.random()*.6;this.lootTarget=this.chooseLoot();}
+    if(this.lootTarget&&!close)this.collect(this.lootTarget);
     if (flee) {
       const tx=zone.phaseIndex>=1?zone.targetX:zone.x,tz=zone.phaseIndex>=1?zone.targetZ:zone.z;
       const a = Math.atan2(tx - this.pos.x, tz - this.pos.z);
@@ -207,6 +219,7 @@ class Bot {
       moveZ = Math.cos(a);
       this.yaw = a;
       speed *= 1.2;
+      if(target&&best<=50&&this.weapon&&this.reaction<=0&&this.fireCooldown<=0&&botLineClear(this.pos,target.pos)){const aim=Math.atan2(target.pos.x-this.pos.x,target.pos.z-this.pos.z);this.yaw=aim;this.fireCooldown=this.weapon.fireRate*this.cdMult+Math.random()*.6;const muzzle=this.pos.clone().add(new THREE.Vector3(Math.sin(aim)*.7,1.4,Math.cos(aim)*.7));const dir=target.pos.clone().add(new THREE.Vector3(0,1.3,0)).sub(muzzle).normalize();applySpread(dir,this.aimErr);fireWeapon(this,muzzle,dir,this.weapon);AudioSys.shot(weaponClass(this.weapon));}
     } else if(this.coverPoint){const d=Math.hypot(this.coverPoint.x-this.pos.x,this.coverPoint.z-this.pos.z);if(d<1.2){this.coverPoint=null;this.crouchTime=1.2;}else{const a=Math.atan2(this.coverPoint.x-this.pos.x,this.coverPoint.z-this.pos.z);moveX=Math.sin(a);moveZ=Math.cos(a);this.yaw=a;}}
     else if(effect?.kind===2&&!target){const a=Math.atan2(effect.x-this.pos.x,effect.z-this.pos.z);this.yaw=a;moveX=Math.sin(a)*.65;moveZ=Math.cos(a)*.65;
     } else if (this.lootTarget&&(!this.weapon||best>this.detect)) {
@@ -228,7 +241,7 @@ class Bot {
       moveZ = Math.cos(a) * advance - Math.sin(a) * this.strafeDir * 0.8;
 
       if(this.grenade!==null&&best>=10&&best<22&&this.fireCooldown<=0&&Math.random()<.10&&BattleEvents.botThrow(this,this.grenade,a,best)){this.grenade=null;this.fireCooldown=2;}
-      if (best < 45 && this.reaction<=0&&this.fireCooldown <= 0&&botLineClear(this.pos,target.pos)) {
+      if (best <= 50 && this.reaction<=0&&this.fireCooldown <= 0&&botLineClear(this.pos,target.pos)) {
         this.fireCooldown = this.weapon.fireRate * this.cdMult + Math.random() * 0.6;
         const muzzle = this.pos.clone().add(new THREE.Vector3(Math.sin(a) * 0.7, 1.4, Math.cos(a) * 0.7));
         const aimAt = target.pos.clone().add(new THREE.Vector3(0, 1.3, 0));
@@ -277,7 +290,7 @@ class Bot {
     if(this.doorTimer<=0){
       this.doorTimer=.45;
       const floor=nearbyColliders(game.frameColliders||game.worldColliders,this.pos.x,this.pos.z,1).find(c=>c.botDoor&&!c.removed&&this.pos.x>=c.minX&&this.pos.x<=c.maxX&&this.pos.z>=c.minZ&&this.pos.z<=c.maxZ&&Math.abs(this.pos.y-c.top)<.8);
-      if(floor&&(flee||!this.lootTarget||this.lootTarget.x<floor.minX||this.lootTarget.x>floor.maxX||this.lootTarget.z<floor.minZ||this.lootTarget.z>floor.maxZ))this.exitDoor={x:floor.botDoor.x,z:floor.botDoor.z+2,y:floor.botDoor.y};
+      if(floor&&(flee||!close&&!this.coverPoint&&(!this.lootTarget||this.lootTarget.x<floor.minX||this.lootTarget.x>floor.maxX||this.lootTarget.z<floor.minZ||this.lootTarget.z>floor.maxZ)))this.exitDoor={x:floor.botDoor.x,z:floor.botDoor.z+2,y:floor.botDoor.y};
       else if(floor)this.exitDoor=null;
     }
     if(this.exitDoor){

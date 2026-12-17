@@ -312,32 +312,22 @@ class Pickup {
     this.spin.position.y = 1.1;
     this.group.add(this.spin);
 
-    // feixe de luz vertical na cor da raridade/tipo
-    const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.22, 0.22, 30, 8, 1, true),
-      new THREE.MeshBasicMaterial({
-        color: item.colorHex,
-        transparent: true,
-        opacity: 0.3,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      })
-    );
-    beam.position.y = 15;
-    this.group.add(beam);
-
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(0.55, 0.8, 24),
       new THREE.MeshBasicMaterial({ color: item.colorHex, transparent: true, opacity: 0.65, side: THREE.DoubleSide })
     );
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.15;
+    this.rarityRing = ring;
+    ring.visible = false;
     this.group.add(ring);
 
     scene.add(this.group);
   }
 
   update(dt, t) {
+    const p = game?.player?.pos;
+    this.rarityRing.visible = !!p && (p.x-this.x)**2 + (p.y-this.baseY)**2 + (p.z-this.z)**2 <= 25;
     if(this.detail){const near=game?.player?.pos&&Math.hypot(game.player.pos.x-this.x,game.player.pos.z-this.z)<32;this.detail.visible=!!near;this.proxy.visible=!near;}
     this.spin.position.y = 1.1 + Math.sin(t * 2 + this.phase) * 0.15;
     this.spin.rotation.y += dt * 1.5;

@@ -21,8 +21,8 @@ const BattlePerformance=(()=>{
  function summary(values){const samples=values.filter(v=>Number.isFinite(v)&&v>0&&v<=1000);if(!samples.length)return null;const sorted=[...samples].sort((a,b)=>a-b),mean=samples.reduce((a,b)=>a+b,0)/samples.length,p95=sorted[Math.ceil(sorted.length*.95)-1];return {fps:Math.round(1000/mean),meanMs:Math.round(mean*10)/10,p95Ms:Math.round(p95*10)/10};}
  function apply(){renderer.setPixelRatio(ratio(quality.value,window.devicePixelRatio));renderer.setSize(window.innerWidth,window.innerHeight);write('br3d_render_scale',quality.value);}
  quality.onchange=apply;toggle.onchange=()=>{write('br3d_perf',toggle.checked?'1':'0');if(!toggle.checked)out.hidden=true;};
- const frames=[];let lastReport=0;
- function sample(now,ms,active){if(!active||!toggle.checked||document.hidden){out.hidden=true;frames.length=0;lastReport=0;return;}if(ms>1000||ms<=0)return;frames.push(ms);if(frames.length>180)frames.shift();if(now-lastReport<500)return;lastReport=now;const s=summary(frames);if(!s)return;out.textContent=s.fps+' FPS · '+s.meanMs+' ms';out.hidden=false;}
+ const frames=[];let lastReport=0,lastAdjust=0,autoScale=2;
+ function sample(now,ms,active){if(!active||!toggle.checked||document.hidden){out.hidden=true;frames.length=0;lastReport=0;return;}if(ms>1000||ms<=0)return;frames.push(ms);if(frames.length>180)frames.shift();if(now-lastReport<500)return;lastReport=now;const s=summary(frames);if(!s)return;if(quality.value==='auto'&&now-lastAdjust>2000){lastAdjust=now;const current=renderer.getPixelRatio();autoScale=s.fps<35?Math.max(.5,current*.8):s.fps>58?Math.min(window.devicePixelRatio,2,current+.1):current;if(Math.abs(autoScale-current)>.04){renderer.setPixelRatio(autoScale);renderer.setSize(window.innerWidth,window.innerHeight);}}out.textContent=s.fps+' FPS · '+s.meanMs+' ms';out.hidden=false;}
  return {ratio,summary,apply,sample};
 })();
 renderer.setPixelRatio(BattlePerformance.ratio(document.getElementById('battleResolution').value,window.devicePixelRatio));
@@ -1509,13 +1509,13 @@ function keyName(code) {
 window.keyName = keyName;
 
 // ---------- loop principal ----------
-let last = performance.now();
+let last = performance.now(),lastHud=0;
 function frame(now) {
   const elapsed=now-last,dt = Math.min(0.05, elapsed / 1000);
   last = now;
   if (game && !matchPreparing) {
     update(dt, now / 1000);
-    updateHUD();
+    if(now-lastHud>=50){updateHUD();lastHud=now;}
     updateBattleLOD();
     renderSniper(dt);updateFirstPersonView(dt);
     renderer.render(game.scene, camera);
@@ -1525,11 +1525,12 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
+const botLODMatrix=new THREE.Matrix4();
 function updateBattleLOD(){
- if(!game?.botLOD)return;const matrix=new THREE.Matrix4(),p=game.events?.spectator&&game.events.target?.alive?game.events.target.pos:game.player.pos;
+ if(!game?.botLOD)return;const matrix=botLODMatrix,p=game.events?.spectator&&game.events.target?.alive?game.events.target.pos:game.player.pos;
  for(let i=0;i<game.bots.length;i++){const b=game.bots[i],distance=b.pos.distanceToSquared(p),far=b.alive&&b.phase!=='bus'&&distance>100*100;
   if(b.alive&&b.phase!=='bus'&&!far)b.ensureAppearance();b.mesh.visible=b.alive&&b.phase!=='bus'&&!far;b.shadow.visible=b.mesh.visible&&b.phase==='playing';b.tag.sprite.visible=distance<45*45;
-  if(far)matrix.compose(b.pos.clone().add(new THREE.Vector3(0,1.05,0)),new THREE.Quaternion(),new THREE.Vector3(1,1,1));else matrix.makeScale(0,0,0);game.botLOD.setMatrixAt(i,matrix);
+  if(far)matrix.makeTranslation(b.pos.x,b.pos.y+1.05,b.pos.z);else matrix.makeScale(0,0,0);game.botLOD.setMatrixAt(i,matrix);
  }
  game.botLOD.instanceMatrix.needsUpdate=true;
  if(game.mapId==='serra')for(const object of game.scene.children)if(object.userData.sceneryCenter){const c=object.userData.sceneryCenter;object.visible=Math.hypot(c.x-p.x,c.z-p.z)<500;}

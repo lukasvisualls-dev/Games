@@ -288,6 +288,9 @@ class Bot {
     if(game?.player&&this.pos.distanceToSquared(game.player.pos)>100*100)return;
     this.ensureAppearance();this.mesh.position.copy(this.pos);this.mesh.rotation.y=this.yaw;
     this.mesh.rotation.x=this.phase==='air'&&!this.glider?1.25:0;this.char.gunMount.visible=this.phase==='playing'&&!!this.weapon;
+    this.visualElapsed=(this.visualElapsed||0)+dt;
+    if(this.pos.distanceToSquared(game.player.pos)>45*45&&this.visualElapsed<.066)return;
+    dt=this.visualElapsed;this.visualElapsed=0;
     this.char.animate?.({moving,dt,crouch:this.crouchTime>0,grounded:this.onGround,vy:this.vy,phase:this.phase==='air'?(this.glider?'glider':'freefall'):this.phase,weapon:!!this.weapon&&!this.healing,airMoving:true,pitch:-.2});
     animateGlider(this.glider,dt);
 

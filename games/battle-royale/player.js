@@ -435,7 +435,7 @@ class Player {
     this.phase = 'glider';
     this.glider = makeGlider(0x3fa7ff,this.cosmetics?.gliderSkin);this.glider.userData.deploy=0;animateGlider(this.glider,0);
     this.mesh.add(this.glider);
-    AudioSys.play('glider');
+    AudioSys.play('glider',this.pos);
   }
 
   cutGlider(){
@@ -579,7 +579,7 @@ class Player {
       if (this.onGround && !this.crouching) {
         this.vy = 8.5;
         this.onGround = false;
-        AudioSys.play('jump');
+        AudioSys.play('jump',this.pos);
       }
     }
 
@@ -601,7 +601,7 @@ class Player {
           const muzzle = this.pos.clone().add(new THREE.Vector3(fx * 0.7, 1.4, fz * 0.7));
           const dir = aimPoint.sub(muzzle).normalize();
           fireWeapon(this, muzzle, dir, it, 0.35); // jogador atira BEM mais preciso que os bots
-          AudioSys.shot(weaponClass(it));
+          
         }
       } else if (it?.kind === 'heal' && !this.healing) {
         const cur = it.stat === 'shield' ? this.shield : this.hp;
@@ -623,7 +623,7 @@ class Player {
             this.hp = Math.min(h.item.cap, this.hp + h.item.heal);
           }
           h.item.usesLeft--;this.matchStats.heals++;
-          AudioSys.play('heal');
+          AudioSys.play('heal',this.pos);
           if (h.item.usesLeft <= 0) {
             this.slots[h.slot??this.activeSlot] = null;
             this.refreshHeld();
@@ -638,7 +638,7 @@ class Player {
       const kind = input.buildQueued;
       input.buildQueued = null;
       if (game.build.tryPlace(kind, this.pos.x, this.pos.y, this.pos.z, game.camYaw, livingEntities())) {
-        BattleEvents.credit(this,'build',1);AudioSys.play('build');
+        BattleEvents.credit(this,'build',1);AudioSys.play('build',this.pos);
       }
     } else {
       input.buildQueued = null;
@@ -687,4 +687,5 @@ class Player {
     this.shadow.visible = false;
   }
 }
+
 

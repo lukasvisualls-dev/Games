@@ -296,6 +296,8 @@ function disposeScene(scene) {
   });
 }
 
+function disposeBattleScene(g){for(const pk of g.pickups||[])pk.remove(g.scene);disposeScene(g.scene);}
+
 // ---------- ônibus de batalha ----------
 function makeBus(scene,modelOnly=false) {
   const group = new THREE.Group();
@@ -362,7 +364,7 @@ function replayBattleOptions(){return game?.customRules?{mapId:game.mapId,charac
 function* buildMatchSteps(options={}) {
   if(friendBattle||!battleBridgeCompatible())return;
   releaseSniper();camera.fov=75;camera.updateProjectionMatrix();
-  if (game){window.dispatchEvent(new Event('jarvis-battle-coins-change'));disposeScene(game.scene);}
+  if (game){window.dispatchEvent(new Event('jarvis-battle-coins-change'));disposeBattleScene(game);}
   const preferences=battlePreferences();selectBattleMap(options.mapId||preferences.mapId);
   el.overlay.classList.add('hidden');BattleResults.reset();
 
@@ -473,7 +475,7 @@ window.quitToMenu = function () {
   if(invOpen)toggleInventory(false);else BattleInventoryArt.clear();
   if (game) {
     window.dispatchEvent(new Event('jarvis-battle-coins-change'));
-    disposeScene(game.scene);
+    disposeBattleScene(game);
     game = null;
   }
   for(const id of ['eventSpectateBar','eventCompass','eventInfo','eventDropStatus','eventPingStatus','eventWorldMarkers'])document.getElementById(id).hidden=true;
@@ -511,7 +513,7 @@ function destroyHarvestable(h) {
   const cx = h.aabb ? (h.aabb.minX + h.aabb.maxX) / 2 : h.x;
   const cz = h.aabb ? (h.aabb.minZ + h.aabb.maxZ) / 2 : h.z;
   spawnParticles(cx, h.cy || terrainHeight(cx, cz) + 1, cz, matColor(h.material), 16, 9);
-  AudioSys.play('break');
+  AudioSys.play('break',{x:cx,y:h.cy||terrainHeight(cx,cz)+1,z:cz});
 }
 
 // ---------- projéteis ----------
@@ -540,6 +542,7 @@ function spawnProjectile(owner, muzzle, dir, weapon) {
 // dispara uma arma: escopeta solta vários balins, as outras 1 projétil.
 // spreadMult < 1 deixa o tiro mais preciso (usado pelo jogador)
 function fireWeapon(owner, muzzle, baseDir, weapon, spreadMult = 1) {
+  AudioSys.shot(weaponClass(weapon),owner===(friendBattle?.role==='host'?friendBattle.humans[0]:game.player)?null:muzzle);const audible=game.audioShots??=[];audible.push({id:game.audioShotSerial=(game.audioShotSerial||0)+1,type:weaponClass(weapon),time:game.events?.time??0,x:muzzle.x,y:muzzle.y,z:muzzle.z});if(audible.length>48)audible.shift();
   const sounds=game.botSounds??=[];sounds.push({owner,x:owner.pos.x,z:owner.pos.z,until:performance.now()+1500});if(sounds.length>48)sounds.shift();
   const pellets = weapon.pellets || 1;
   BattleResults.shot(owner,pellets);
@@ -611,7 +614,7 @@ function updateProjectiles(dt) {
   game.build.removeDestroyed((s) => {
     const c = s.mesh.position;
     spawnParticles(c.x, c.y, c.z, matColor(s.mat), 14, 8);
-    AudioSys.play('break');
+    AudioSys.play('break',c);
   });
 }
 
@@ -788,7 +791,7 @@ function updateInteraction() {
     if (t.kind === 'chest') {
       if(!BattleEvents.chest(p,t.obj)){input.pickupQueued=input.interactQueued=false;return;}
       spawnParticles(t.obj.x, t.obj.baseY + 1, t.obj.z, 0xffd94a, 12, 5);
-      AudioSys.play('chest');
+      AudioSys.play('chest',{x:t.obj.x,y:t.obj.baseY,z:t.obj.z});
     } else if(p.pickupItem(t.obj.item)!==false) {
       t.obj.remove(game.scene);
       game.pickups.splice(game.pickups.indexOf(t.obj), 1);
@@ -1143,9 +1146,16 @@ function resolveRivalWinner(){
   if(game.victory){game.playerPlacement=1;AudioSys.play('win');}
 }
 
+let positionalStepAt=0;
+function positionalAmbience(p){
+ const own=BattleVehicles.current(p);let vehicle=own?own.speed:null,vehicleGain=own?1:0;
+ if(!own)for(const v of game.vehicles||[]){if(v.destroyed||Math.abs(v.speed)<.2)continue;const a=AudioSys.spatial('vehicle',v.group.position);if(a&&a.gain>vehicleGain){vehicle=v.speed;vehicleGain=a.gain;}}
+ const now=performance.now();if(now-positionalStepAt>350){positionalStepAt=now;for(const other of [...game.bots,...(friendBattle?.humans||[])])if(other!==p&&other.alive&&other.phase==='playing'&&other.walking&&other.pos.distanceToSquared(p.pos)<1225)AudioSys.play('steps',other.pos);}
+ return {vehicle,vehicleGain};
+}
 // ---------- atualização ----------
 function update(dt, t) {
-  if(friendBattle?.role==='guest'){friendBattle.guestStep(dt,t);BattleEvents.render(dt);BattleCoins.animate(dt);const p=game.player;AudioSys.setAmbience({wind:.1,storm:p.alive&&p.phase==='playing'&&!game.zone.contains(p.pos.x,p.pos.z),bus:p.phase==='bus'||BattleEvents.supplySound(),calm:p.phase==='playing',vehicle:BattleVehicles.current(p)?.speed??null});return;}
+  if(friendBattle?.role==='guest'){friendBattle.guestStep(dt,t);BattleEvents.render(dt);BattleCoins.animate(dt);const p=game.player;AudioSys.setAmbience({wind:.1,storm:p.alive&&p.phase==='playing'&&!game.zone.contains(p.pos.x,p.pos.z),bus:p.phase==='bus'?1:BattleEvents.supplySound(),calm:p.phase==='playing',...positionalAmbience(p)});return;}
   game.frameColliders = frameCollisionList(game.worldColliders,game.build.structures);
 
   if (!game.matchEnded && !game.victory) {
@@ -1180,7 +1190,6 @@ function update(dt, t) {
     }
 
     for (const c of game.chests) c.update(dt, t);
-    for (const pk of game.pickups) pk.update(dt, t);
     updateInteraction();
 
     const botsAlive = game.bots.filter((b) => b.alive).length;
@@ -1195,6 +1204,7 @@ function update(dt, t) {
   updateParticles(dt);
   updateKillfeed(dt);
   updateCamera();
+  for (const pk of game.pickups) pk.update(dt, t);
   BattleEvents.render(dt);
   if (!game.player.alive) input.buildQueued = null;
 
@@ -1204,8 +1214,8 @@ function update(dt, t) {
   AudioSys.setAmbience({
     wind: inAir ? 0.45 : 0.1,
     storm: p.alive && p.phase === 'playing' && game.customRules?.storm!==false && !game.zone.contains(p.pos.x, p.pos.z),
-    bus: p.phase === 'bus'||BattleEvents.supplySound(),
-    vehicle: BattleVehicles.current(p)?.speed ?? null,
+    bus: p.phase === 'bus'?1:BattleEvents.supplySound(),
+    ...positionalAmbience(p),
     calm: p.phase === 'playing' && game.zone.contains(p.pos.x, p.pos.z),
   });
 }
@@ -1592,5 +1602,6 @@ function closeMatchOptions(){const p=document.getElementById('matchOptionsPanel'
  panel.querySelector('[data-quit]').onclick=()=>view('quit');for(const b of panel.querySelectorAll('[data-back]'))b.onclick=()=>view('menu');
  panel.querySelector('[data-confirm]').onclick=()=>{if(friendBattle){try{const back=window.parent.document.querySelector('button[aria-label="Voltar para JARVIS GAMES"]');if(back){back.click();return;}}catch{};panel.querySelector('[data-quit-status]').textContent='Use a central JARVIS Games para sair da sala online.';return;}window.quitToMenu();};
 })();
+
 
 

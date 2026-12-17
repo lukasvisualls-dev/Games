@@ -65,18 +65,23 @@ const BattleEvents=(()=>{
   // Reuse proven chest positions; no extra random map geometry or collision costs.
   if(!g.training){
    const pool=g.chests.filter(c=>Math.abs(c.x)<HALF_WORLD*.75&&Math.abs(c.z)<HALF_WORLD*.75);
-   const chosen=[],rotated=pool.slice(Math.floor(pool.length*.33)).concat(pool.slice(0,Math.floor(pool.length*.33)));
-   // Prefer dry, open locations for parachute drops, retaining the deterministic chest indices shared by both clients.
-   const open=c=>c.baseY>=0&&![4,10,20].some(y=>BattleAssets.solidAt(c.x,c.z,c.baseY+y))&&!nearbyColliders(g.worldColliders,c.x,c.z).some(a=>c.x>=a.minX&&c.x<=a.maxX&&c.z>=a.minZ&&c.z<=a.maxZ&&a.top>c.baseY+3);
-   const pick=(list,limit,spaced)=>{for(const c of list){if(chosen.length>=limit)break;if(chosen.includes(c)||spaced&&chosen.some(o=>Math.hypot(o.x-c.x,o.z-c.z)<HALF_WORLD*.17))continue;chosen.push(c);}};
-   pick(rotated.filter(open),2,true);pick(rotated.filter(open),2,false);pick(rotated,2,true);pick(rotated,2,false);
-   pick(rotated,5,true);pick(rotated,5,false);pick(g.chests,5,false);
-   chosen.forEach((c,i)=>{
-    c.eventKind=i<2?'drop':'vault';c.eventIndex=i;c.eventAt=45+i*115;
-    c.mat.color.setHex(i<2?0x43a9de:0x8560b3);
-    if(i<2){e.drops.push(c);c.group.visible=false;c.site=null;c.skipped=false;c.plane=makeBus(g.scene,true);c.plane.visible=false;c.canopy=makeGlider(0xf6c451);c.canopy.position.y=3;c.group.add(c.canopy);c.supplySmoke=new THREE.Group();c.supplySmoke.visible=false;for(let n=0;n<6;n++){const puff=new THREE.Mesh(e.smokeGeometry??=new THREE.SphereGeometry(1,8,6),new THREE.MeshBasicMaterial({color:n%2?0xe83b35:0xc51e26,transparent:true,opacity:0,depthWrite:false}));c.supplySmoke.add(puff);}c.group.add(c.supplySmoke);}
-    else e.vaults.push(c);
+   const rotated=pool.slice(Math.floor(pool.length*.33)).concat(pool.slice(0,Math.floor(pool.length*.33)));
+   const vaults=[...new Set([...rotated,...g.chests])].slice(0,3);
+   vaults.forEach((c,i)=>{c.eventKind='vault';c.eventIndex=i;c.mat.color.setHex(0x8560b3);e.vaults.push(c);});
+   e.flights=[];const plan=airdropPlan();
+   plan.forEach((slots,phase)=>{
+    const plane=makeBus(g.scene,true);plane.visible=false;
+    const flight={phase,slots,plane,route:null,drops:[],scheduled:false};e.flights.push(flight);
+    for(const slot of slots){
+     const c=new Chest(g.scene,0,0,0);g.chests.push(c);c.eventKind='drop';c.eventIndex=e.drops.length;c.eventAt=Infinity;
+     c.dropPhase=phase;c.slot=slot;c.plane=plane;c.mat.color.setHex(0x43a9de);c.group.visible=false;c.site=null;c.skipped=false;
+     c.lootSeed=Math.floor(Math.random()*4294967296);c.canopy=makeGlider(0xf6c451);c.canopy.position.y=3;c.group.add(c.canopy);
+     c.supplySmoke=new THREE.Group();c.supplySmoke.visible=false;
+     for(let n=0;n<6;n++){const puff=new THREE.Mesh(e.smokeGeometry??=new THREE.SphereGeometry(1,8,6),new THREE.MeshBasicMaterial({color:n%2?0xe83b35:0xc51e26,transparent:true,opacity:0,depthWrite:false}));c.supplySmoke.add(puff);}
+     c.group.add(c.supplySmoke);e.drops.push(c);flight.drops.push(c);
+    }
    });
+
   }
   if(!g.training)prepareDrops();
   ui('eventCompass').hidden=false;ui('eventInfo').hidden=false;ui('eventDropStatus').hidden=g.training;ui('eventPingStatus').hidden=false;ui('eventWorldMarkers').replaceChildren();ui('eventSpectate').hidden=true;ui('eventSpectateBar').hidden=true;
@@ -84,18 +89,6 @@ const BattleEvents=(()=>{
  function active(c){return c.eventKind!=='drop'||!!c.site&&!c.skipped&&(state()?.time??0)>=c.eventAt+12;}
  function visible(c){return c.eventKind!=='drop'||!!c.site&&!c.skipped&&(state()?.time??0)>=c.eventAt;}
  function setSite(c,v){c.site=v;c.x=v.x;c.z=v.z;c.baseY=v.y;c.group.position.set(v.x,v.y,v.z);}
- // Forecast the known next circle at touchdown, including the final moving center.
- function landingCircle(z,seconds){
-  if(!z||z.state==='done'||z.radius<=0)return null;
-  const f=z.phases[z.phaseIndex],duration=z.state==='shrinking'?z.timer:f.shrink;
-  const travel=z.state==='shrinking'?seconds:Math.max(0,seconds-z.timer);
-  const k=clamp(travel/Math.max(.001,duration),0,1);
-  const x=z.x+(z.targetX-z.x)*k,zz=z.z+(z.targetZ-z.z)*k,r=z.radius+(z.targetRadius-z.radius)*k;
-  if(r<4)return null;
-  // Prefer the nested future circle if it is nonzero: more useful after landing.
-  return z.targetRadius>=4?{x:z.targetX,z:z.targetZ,r:z.targetRadius}:{x,z:zz,r};
- }
- function fits(c,z,seconds){const f=landingCircle(z,seconds);return !!(c.site&&f&&z.contains(c.x,c.z)&&Math.hypot(c.x-f.x,c.z-f.z)<=f.r*.8);}
  function supplyGround(x,z){
   const r=4;
   if(activeMapId==='serra'&&BattleAssets.scans.some(s=>!s.decorative&&!s.terrainScan&&Math.abs(x-s.x)<=s.width/2+r&&Math.abs(z-s.z)<=s.depth/2+r))return null;
@@ -108,31 +101,72 @@ const BattleEvents=(()=>{
   }
   return y;
  }
- function chooseSite(c,seconds){
-  const z=game.zone,f=landingCircle(z,seconds);if(!f)return null;
-  const usable=f.r*.65;
-  for(let i=0;i<160;i++){
-   const angle=i*2.399963229728653+c.eventIndex*1.7,dist=usable*Math.sqrt(((i+37*c.eventIndex)%160)/160);
-   const px=f.x+Math.cos(angle)*dist,pz=f.z+Math.sin(angle)*dist;
-   if(!validPoint(px,pz)||Math.abs(px)>HALF_WORLD-5||Math.abs(pz)>HALF_WORLD-5||!z.contains(px,pz))continue;
-   const y=supplyGround(px,pz);if(y===null)continue;
-   return {x:px,z:pz,y};
-  }return null;
+ function airdropPlan(random=Math.random){
+  const two=()=>random()<.5,pair=()=>[[0,1],[0,2],[1,2]][Math.floor(random()*3)],one=()=>[Math.floor(random()*3)];
+  const second=two();
+  return [two()?pair():one(),second?pair():one(),!second||two()?pair():one(),one(),[1]];
  }
- function prepareDrops(){const e=state();if(!e||friendBattle?.role==='guest')return;
-  for(const c of e.drops){
-   if(c.opened||c.skipped||c.landed)continue;
-   const left=Math.max(0,c.eventAt+12-e.time);
-   if(!c.released){
-    if(!fits(c,game.zone,Math.min(13,left+1))||supplyGround(c.x,c.z)===null){const site=chooseSite(c,Math.min(13,left+1));if(site)setSite(c,site);else c.site=null;}
-    if(e.time>=c.eventAt){if(!fits(c,game.zone,left+1)||supplyGround(c.x,c.z)===null){c.skipped=true;continue;}c.released=true;}
+ function dropLoot(ordinal,seed){
+  let n=seed>>>0;const rand=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
+  const gear=[['helmet',makeArmor],['vest',makeArmor],['backpack',(_,l)=>makeBackpack(l)]],mask=1+Math.floor(rand()*7),level=()=>{const x=rand();return x<.3?1:x<.7?2:3;};
+  const out=[makeHeal('bandagem'),makeHeal('medkit'),makeHeal('escudo')];
+  gear.forEach(([k,make],i)=>{if(mask&(1<<i))out.push(make(k,level()));});
+  let weapon=null;
+  if(ordinal<=2&&rand()<.65)weapon='fuzil';
+  if(ordinal>=3&&ordinal<=4&&rand()<.65)weapon=rand()<.5?'fuzil':'sniper';
+  if(ordinal===6||ordinal===5&&rand()<.5)weapon='sniper';
+  if(weapon)out.push(makeWeapon(weapon,RARITIES[rand()<.5?3:4]));
+  return out;
+ }
+ function scheduleFlight(f,e,z){
+  const final=f.phase===4,center={x:z.targetX,z:z.targetZ},radius=final?Math.max(8,z.radius*.35):z.targetRadius;
+  const previous=e.drops.filter(c=>c.site&&c.dropPhase<f.phase&&!c.skipped);
+  const slots=f.slots,offsets=[-.72,0,.72], candidates=[];
+  const desired=[200,150,100,60,30][f.phase]*WORLD_SIZE/800;
+  for(let i=0;i<480;i++){
+   const angle=Math.random()*Math.PI*2,dx=Math.cos(angle),dz=Math.sin(angle),off=final?0:(Math.random()-.5)*radius*.70;
+   const cx=center.x-dz*off,cz=center.z+dx*off,span=Math.sqrt(Math.max(0,radius*radius-off*off))*.94;
+   const points=slots.map(slot=>({x:cx+dx*span*offsets[slot],z:cz+dz*span*offsets[slot]}));
+   if(final&&i>0){const a=i*2.3999632297,dist=Math.min(radius,1+Math.floor(i/12)*2);points[0]={x:center.x+Math.cos(a)*dist,z:center.z+Math.sin(a)*dist};}
+   if(points.some(p=>!validPoint(p.x,p.z)||Math.abs(p.x)>HALF_WORLD-5||Math.abs(p.z)>HALF_WORLD-5||!z.contains(p.x,p.z)))continue;
+   const ds=points.flatMap(p=>previous.map(c=>Math.hypot(c.x-p.x,c.z-p.z)));
+   if(points.length===2)ds.push(Math.hypot(points[0].x-points[1].x,points[0].z-points[1].z));
+   const score=final?-Math.hypot(points[0].x-center.x,points[0].z-center.z):ds.length?Math.min(...ds)+Math.random()*Math.min(10,desired*.02):Math.random();
+   candidates.push({points,dx,dz,span,score});
+  }
+  candidates.sort((a,b)=>b.score-a.score);
+  let selected=null;
+  for(const c of candidates){const sites=c.points.map(p=>({...p,y:supplyGround(p.x,p.z)}));if(sites.every(p=>p.y!==null)){selected={...c,sites};break;}}
+  if(!selected){
+   const sites=[];
+   for(let i=0;i<1200;i++){const a=i*2.3999632297,r=radius*.94*Math.sqrt(i/1200),x=center.x+Math.cos(a)*r,zp=center.z+Math.sin(a)*r;
+    if(!validPoint(x,zp)||Math.abs(x)>HALF_WORLD-5||Math.abs(zp)>HALF_WORLD-5||!z.contains(x,zp))continue;
+    const y=supplyGround(x,zp);if(y!==null)sites.push({x,z:zp,y});if(sites.length>=100)break;
    }
-   if(c.released&&(!game.zone.contains(c.x,c.z)||game.zone.radius<=0)){c.skipped=true;continue;}
+   if(sites.length>=slots.length){const first=sites[0],last=slots.length===2?sites.reduce((best,p)=>Math.hypot(p.x-first.x,p.z-first.z)>Math.hypot(best.x-first.x,best.z-first.z)?p:best,first):first;
+    const d=Math.hypot(last.x-first.x,last.z-first.z);selected={sites:slots.length===2?[first,last]:[first],dx:d?(last.x-first.x)/d:1,dz:d?(last.z-first.z)/d:0,span:radius*.94};
+   }else{f.scheduled=true;f.drops.forEach(c=>{c.skipped=true;});return;}
+  }
+  const first=selected.sites[0],last=selected.sites.at(-1),speed=Math.max(20,WORLD_SIZE/800*25);
+  const start=e.time+(f.phase===0?45:Math.min(5,Math.max(1,z.timer*.18))),gap=selected.sites.length>1?Math.hypot(last.x-first.x,last.z-first.z)/speed:0;
+  const travel=Math.max(speed*8,selected.span*(1+offsets[slots[0]])+speed*2),after=Math.max(8,(selected.span*(1-offsets[slots.at(-1)]))/speed+2),alt=Math.max(...selected.sites.map(p=>p.y))+72;
+  f.route={x:first.x,z:first.z,dx:selected.dx,dz:selected.dz,speed,start,end:start+gap+after,alt,travel};
+  f.scheduled=true;f.drops.forEach((c,i)=>{setSite(c,selected.sites[i]);c.eventAt=start+(i?gap:0);});
+ }
+ function prepareDrops(){
+  const e=state();if(!e||friendBattle?.role==='guest'||game.training||game.customRules?.storm===false)return;
+  const z=game.zone,f=e.flights?.[z.phaseIndex];if(f&&!f.scheduled&&z.state!=='done')scheduleFlight(f,e,z);
+  for(const c of e.drops){
+   if(!c.site||c.opened||c.skipped||c.landed)continue;
+   if(!c.released&&e.time>=c.eventAt){
+    if(!z.contains(c.x,c.z)||supplyGround(c.x,c.z)===null){c.skipped=true;continue;}
+    c.released=true;c.ordinal=(e.releasedCount=(e.releasedCount||0)+1);
+   }
    if(c.released&&e.time>=c.eventAt+12)c.landed=true;
   }
  }
  function advance(dt){const e=state();if(!e)return;e.time=Math.min(36000,e.time+dt);prepareDrops();trackContracts(dt);tickEffects(dt);}
- function supplySound(){return !!state()?.drops.some(c=>c.plane.visible&&Math.hypot(c.plane.position.x-game.player.pos.x,c.plane.position.z-game.player.pos.z)<Math.max(260,WORLD_SIZE*.15));}
+ function supplySound(){let best=0;for(const f of state()?.flights||[])if(f.plane.visible)best=Math.max(best,AudioSys.spatial('airplane',f.plane.position)?.gain||0);return best;}
 
  // Small bounded red plume, driven by the same authoritative clock on both peers.
  const smokeFrustum=new THREE.Frustum(),smokeMatrix=new THREE.Matrix4(),smokeBounds=new THREE.Sphere(new THREE.Vector3(),10);
@@ -187,8 +221,10 @@ const BattleEvents=(()=>{
  if(game.scene.fog){const a=weather.fog,near=activeMapId==='classic'?260:900,far=activeMapId==='classic'?780:4600;game.scene.fog.color.copy(e.sky);game.scene.fog.near=near*(1-a)+12*a;game.scene.fog.far=far*(1-a)+105*a;}
  weatherParticles(e,weather,dt);const status=ui('weatherStatus');status.hidden=game.training;status.textContent=weather.name;
   camera.updateMatrixWorld();smokeFrustum.setFromProjectionMatrix(smokeMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-  for(const c of e.drops){const t=e.time-c.eventAt,show=!!c.site&&!c.skipped;c.group.visible=show&&t>=0;c.group.position.y=c.baseY+(t>=0?Math.max(0,12-t)*6:0);if(c.canopy)c.canopy.visible=show&&t>=0&&t<12&&!c.opened;supplySmoke(c,show?t:-1);const dir=c.eventIndex%2?-1:1;c.plane.visible=show&&t>=-18&&t<=18;c.plane.position.set(c.x+dir*t*WORLD_SIZE/800*25,c.baseY+72,c.z);c.plane.rotation.y=dir*Math.PI/2;}
-  e.visuals??=new Map();for(const f of e.effects){let o=e.visuals.get(f.id);if(o&&o.userData.flight!==f.flight){game.scene.remove(o);disposeScene(o);e.visuals.delete(f.id);o=null;}if(!o){o=f.flight?buildItemMesh(makeGrenade(f.kind)):new THREE.Mesh(new THREE.SphereGeometry(f.kind===0?6:f.kind===3?4:1.1,10,6),new THREE.MeshBasicMaterial({color:[0xb5c5ca,0xfff4bd,0xffb04f,0xff7722][f.kind],transparent:true,opacity:.72,depthWrite:false}));o.userData.flight=f.flight;game.scene.add(o);e.visuals.set(f.id,o);if(!f.flight&&Math.hypot(f.x-game.player.pos.x,f.z-game.player.pos.z)<50)AudioSys.play(f.kind===3?'grenadeBlast':f.kind===1?'grenadeBang':'grenadeSmoke');}
+  for(const f of e.flights||[]){const r=f.route;f.plane.visible=!!r&&e.time>=r.start-r.travel/r.speed&&e.time<=r.end;if(f.plane.visible){const dt=e.time-r.start;f.plane.position.set(r.x+r.dx*dt*r.speed,r.alt,r.z+r.dz*dt*r.speed);f.plane.rotation.y=Math.atan2(r.dx,r.dz);}}
+  for(const c of e.drops){const t=e.time-c.eventAt,show=!!c.site&&!c.skipped;c.group.visible=show&&t>=0;c.group.position.y=c.baseY+(t>=0?Math.max(0,1-t/12)*((e.flights?.[c.dropPhase]?.route?.alt??c.baseY+72)-c.baseY):0);if(c.canopy)c.canopy.visible=show&&t>=0&&t<12&&!c.opened;supplySmoke(c,show?t:-1);}
+
+  e.visuals??=new Map();for(const f of e.effects){let o=e.visuals.get(f.id);if(o&&o.userData.flight!==f.flight){game.scene.remove(o);disposeScene(o);e.visuals.delete(f.id);o=null;}if(!o){o=f.flight?buildItemMesh(makeGrenade(f.kind)):new THREE.Mesh(new THREE.SphereGeometry(f.kind===0?6:f.kind===3?4:1.1,10,6),new THREE.MeshBasicMaterial({color:[0xb5c5ca,0xfff4bd,0xffb04f,0xff7722][f.kind],transparent:true,opacity:.72,depthWrite:false}));o.userData.flight=f.flight;game.scene.add(o);e.visuals.set(f.id,o);if(!f.flight)AudioSys.play(f.kind===3?'grenadeBlast':f.kind===1?'grenadeBang':'grenadeSmoke',f);}
   if(f.flight){o.position.copy(arc(f,clamp(1-f.left,0,1)));o.rotation.x=e.time*8;}else{o.position.set(f.x,f.y+1,f.z);o.material.opacity=(f.kind===0?.52:.72)*Math.min(1,f.left/1.5);if(f.kind===2)o.scale.setScalar(1+.5*Math.sin(e.time*8));if(f.kind===3)o.scale.setScalar(1+(1-f.left)*.7);}}
   const ids=new Set(e.effects.map(f=>f.id));for(const [id,o]of e.visuals)if(!ids.has(id)){game.scene.remove(o);disposeScene(o);e.visuals.delete(id);}
   const p=game.player,flash=ui('grenadeFlash');let alpha=0;if(p.alive)for(const f of e.effects)if(!f.flight&&f.kind===1&&Math.hypot(f.x-p.pos.x,f.z-p.pos.z)<8)alpha=Math.max(alpha,Math.min(.85,f.left/3));flash.style.opacity=String(alpha);renderAim();
@@ -200,9 +236,9 @@ const BattleEvents=(()=>{
   if(c.eventKind==='vault')s.key--;
   if(c.eventKind){
    c.opened=true;c.mat.emissiveIntensity=.1;if(c.supplySmoke)c.supplySmoke.visible=false;
-   const list=[makeWeapon('fuzil',RARITIES[3]),makeHeal('medkit'),makeHeal('escudo'),makeBackpack(c.eventKind==='vault'?3:2)];
-   list.forEach((it,i)=>{const a=i*Math.PI/2,x=c.x+Math.cos(a)*1.6,z=c.z+Math.sin(a)*1.6;spawnPickup(game,x,z,it,groundAt(x,z,c.baseY));});
-   for(const i of [0,1,3])grant(p,i);const part=makeAttachment(c.eventKind==='vault'?'magazine':'optic');spawnPickup(game,c.x,c.z+2,part,groundAt(c.x,c.z+2,c.baseY));
+   const list=c.eventKind==='drop'?dropLoot(c.ordinal||c.eventIndex+1,c.lootSeed):[makeWeapon('fuzil',RARITIES[3]),makeHeal('medkit'),makeHeal('escudo'),makeBackpack(3)];
+   list.forEach((it,i)=>{const a=i*Math.PI*2/list.length,x=c.x+Math.cos(a)*1.6,z=c.z+Math.sin(a)*1.6;spawnPickup(game,x,z,it,groundAt(x,z,c.baseY));if(c.eventKind==='drop')game.pickups.at(-1).airdrop=c.eventIndex+1;});
+   if(p instanceof Bot){if(p.grenade===null)p.grenade=3;}else for(const i of [0,1,3])grant(p,i);const part=makeAttachment(c.eventKind==='vault'?'magazine':'optic');spawnPickup(game,c.x,c.z+2,part,groundAt(c.x,c.z+2,c.baseY));
   }else{c.open(game);credit(p,'chest',1);}
   return true;
  }
@@ -236,8 +272,9 @@ const BattleEvents=(()=>{
  function readPlayer(p,v){if(!v||![v.contract,v.key,v.grenades,v.grenade].every(Number.isInteger)||v.contract<0||v.contract>4||v.key<0||v.key>3||v.grenades<0||v.grenades>12||v.grenade<0||v.grenade>3||!Array.isArray(v.counts)||v.counts.length!==4||!v.counts.every(n=>Number.isInteger(n)&&n>=0&&n<=12)||v.counts.reduce((a,b)=>a+b,0)!==v.grenades||typeof v.equipped!=='boolean'||!Number.isSafeInteger(v.throwSeq)||v.throwSeq<0)return false;
   if(v.ping!==null&&(!v.ping||!types.includes(v.ping.type)||!validPoint(v.ping.x,v.ping.z)))return false;
   if(!Number.isInteger(v.mission??0)||(v.mission??0)<0||(v.mission??0)>=missions.length||!Number.isFinite(v.progress??Math.max(0,v.contract-1))||(v.progress??0)<0||(v.progress??0)>missions[v.mission??0][2])return false;p.events={contract:v.contract,mission:v.mission??0,progress:v.progress??Math.max(0,v.contract-1),key:v.key,grenades:v.grenades,grenade:v.grenade,counts:[...v.counts],equipped:v.equipped,throwSeq:v.throwSeq,ping:v.ping?{...v.ping}:null};return true;}
- function wire(){const e=state();return {time:e.time,effects:e.effects,drops:e.drops.map(c=>({site:c.site,skipped:c.skipped}))};}
- function receive(v){if(!v||!Number.isFinite(v.time)||v.time<0||v.time>36000||!Array.isArray(v.effects)||v.effects.length>12||!v.effects.every(f=>f&&Number.isSafeInteger(f.id)&&[0,1,2,3].includes(f.kind)&&typeof f.flight==='boolean'&&(!f.flight||Array.isArray(f.from)&&f.from.length===3&&f.from.every(Number.isFinite)&&f.left<=1)&&validPoint(f.x,f.z)&&Number.isFinite(f.y)&&Math.abs(f.y)<10000&&Number.isFinite(f.left)&&f.left>0&&f.left<=10))return false;if(v.drops!==undefined&&(!Array.isArray(v.drops)||v.drops.length!==state().drops.length||!v.drops.every(d=>d&&typeof d.skipped==='boolean'&&(d.site===null||d.site&&validPoint(d.site.x,d.site.z)&&Number.isFinite(d.site.y)&&Math.abs(d.site.y)<10000))))return false;if(v.drops)v.drops.forEach((d,i)=>{const c=state().drops[i];if(d.site)setSite(c,d.site);else c.site=null;c.skipped=d.skipped;});state().time=v.time;state().effects=v.effects;return true;}
+ function wire(){const e=state();return {time:e.time,effects:e.effects,drops:e.drops.map(c=>({site:c.site,skipped:c.skipped,at:Number.isFinite(c.eventAt)?c.eventAt:null,ordinal:c.ordinal||0,opened:c.opened})),flights:e.flights?.map(f=>f.route)||[]};}
+ function receive(v){if(!v||!Number.isFinite(v.time)||v.time<0||v.time>36000||!Array.isArray(v.effects)||v.effects.length>12||!v.effects.every(f=>f&&Number.isSafeInteger(f.id)&&[0,1,2,3].includes(f.kind)&&typeof f.flight==='boolean'&&(!f.flight||Array.isArray(f.from)&&f.from.length===3&&f.from.every(Number.isFinite)&&f.left<=1)&&validPoint(f.x,f.z)&&Number.isFinite(f.y)&&Math.abs(f.y)<10000&&Number.isFinite(f.left)&&f.left>0&&f.left<=10))return false;if(v.drops!==undefined&&(!Array.isArray(v.drops)||v.drops.length!==state().drops.length||!v.drops.every(d=>d&&typeof d.skipped==='boolean'&&(d.site===null||d.site&&validPoint(d.site.x,d.site.z)&&Number.isFinite(d.site.y)&&Math.abs(d.site.y)<10000))))return false;if(v.drops&&v.drops.some(d=>d.at!==null&&(!Number.isFinite(d.at)||d.at<0||d.at>36000)||!Number.isInteger(d.ordinal)||d.ordinal<0||d.ordinal>8||typeof d.opened!=='boolean'))return false;if(!Array.isArray(v.flights)||v.flights.length!==(state().flights?.length||0)||v.flights.some(r=>r!==null&&(!['x','z','dx','dz','speed','start','end','alt','travel'].every(k=>Number.isFinite(r[k]))||!validPoint(r.x,r.z)||r.speed<0||r.speed>300||r.end<r.start||r.end>36000)))return false;
+ if(v.drops)v.drops.forEach((d,i)=>{const c=state().drops[i];if(d.site)setSite(c,d.site);else c.site=null;c.skipped=d.skipped;c.eventAt=d.at===null?Infinity:d.at;c.ordinal=d.ordinal;c.opened=d.opened;});v.flights.forEach((r,i)=>{state().flights[i].route=r;});state().time=v.time;state().effects=v.effects;return true;}
  function botEffect(b){const e=state();if(!e)return null;return e.effects.find(f=>!f.flight&&f.kind!==3&&Math.hypot(f.x-b.pos.x,f.z-b.pos.z)<(f.kind===2?18:7));}
  function obscured(b,target){return state()?.effects.some(f=>!f.flight&&f.kind===0&&(Math.hypot(f.x-target.pos.x,f.z-target.pos.z)<6||Math.hypot(f.x-b.pos.x,f.z-b.pos.z)<6));}
  function markers(){const e=state();if(!e)return [];
@@ -356,6 +393,7 @@ const BattleEvents=(()=>{
  ui('contractKey').addEventListener('click',ev=>{ev.stopPropagation();const p=game?.player;if(!p?.alive||game.training||invOpen||bigMapOpen||p.phase!=='playing'||game.matchEnded||game.victory)return;request({kind:'contract'});ui('contractKey').blur();hud();});
  ui('eventSpectate').onclick=spectatorNext;ui('eventSpectateNext').onclick=spectatorNext;ui('eventSpectateBack').onclick=()=>{if(state())state().spectator=false;};
 
- return {botThrow,makeAimGuide,drawAimGuide,weatherAt,init,advance,render,active,visible,chest,label,action,request,keys,wirePlayer,readPlayer,wire,receive,botEffect,obscured,markers,mapDraw,hud,spectatorCamera,rank,rankName,rankBadge,training,credit,supplySound,supplyGround,equipped,heldItem,grant,stow,aim};
+ return {airdropPlan,dropLoot,botThrow,makeAimGuide,drawAimGuide,weatherAt,init,advance,render,active,visible,chest,label,action,request,keys,wirePlayer,readPlayer,wire,receive,botEffect,obscured,markers,mapDraw,hud,spectatorCamera,rank,rankName,rankBadge,training,credit,supplySound,supplyGround,equipped,heldItem,grant,stow,aim};
 })();
+
 

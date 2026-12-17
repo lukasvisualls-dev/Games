@@ -324,19 +324,32 @@ class Pickup {
     ring.visible = false;
     this.group.add(ring);
 
-    scene.add(this.group);
+    // Keep the logical item and reusable mesh, but outside the render scene by default.
+    this.scene = scene;
+    this.group.visible = false;
   }
 
-  update(dt, t) {
-    const p = game?.player?.pos;
-    this.rarityRing.visible = !!p && (p.x-this.x)**2 + (p.y-this.baseY)**2 + (p.z-this.z)**2 <= 25;
-    if(this.detail){const near=game?.player?.pos&&Math.hypot(game.player.pos.x-this.x,game.player.pos.z-this.z)<32;this.detail.visible=!!near;this.proxy.visible=!near;}
+  update(dt, t, viewer = game?.events?.spectator && game.events.target?.alive ? game.events.target.pos : game?.player?.pos) {
+    const d2 = viewer ? (viewer.x-this.x)**2 + (viewer.y-this.baseY)**2 + (viewer.z-this.z)**2 : Infinity;
+    if (!(d2 < 1600)) {
+      if(this.group.parent) this.group.parent.remove(this.group);
+      this.group.visible = false;
+      this.rarityRing.visible = false;
+      return; // No scene traversal, draw calls, shadows or animation for distant pickups.
+    }
+    if(!this.group.parent) this.scene.add(this.group);
+    this.group.visible = true;
+    this.rarityRing.visible = d2 <= 25;
+    if(this.detail){const near=d2<1024;this.detail.visible=near;this.proxy.visible=!near;}
+    const fade = d2<=1225 ? 1 : Math.max(0,(40-Math.sqrt(d2))/5);
+    this.spin.scale.setScalar(1.6*fade*fade*(3-2*fade));
     this.spin.position.y = 1.1 + Math.sin(t * 2 + this.phase) * 0.15;
     this.spin.rotation.y += dt * 1.5;
   }
 
   remove(scene) {
-    scene.remove(this.group);
+    if(this.group.parent) this.group.parent.remove(this.group);
+    if(!this.disposed){this.disposed=true;disposeScene(this.group);}
   }
 }
 
@@ -405,3 +418,4 @@ class Chest {
     addMaterial('wood', 30);
   }
 }
+

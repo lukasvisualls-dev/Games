@@ -78,6 +78,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
  net.hostStep=dt=>{
   const saved={player:game.player,yaw:game.camYaw,pitch:game.camPitch,materials:game.materials,input:{...input},inv:invOpen,target:game.interactTarget,camPos:camera.position.clone(),camQuat:camera.quaternion.clone()};
   const action=net.input&&performance.now()-net.lastInput<500?net.input:{};
+  camera.updateMatrixWorld();net.localAudioRight=camera.matrixWorld.elements.slice(0,3);
   game.player=remote;game.camYaw=net.yaw;game.camPitch=net.pitch;game.materials=net.materials;invOpen=action.inv===true;
   input.remoteScope=action.scope===true;input.keys={KeyW:!!action.w,KeyA:!!action.a,KeyS:!!action.s,KeyD:!!action.d,Space:!!action.brake,[binds.crouch]:!!action.crouch,[binds.sprint]:!!action.sprint};
   Object.assign(input,{mouseDown:!!action.fire,jumpQueued:!!action.jump,cutGliderQueued:!!action.cutGlider,interactQueued:!!action.interact,pickupQueued:!!action.pickup,buildQueued:action.build||null,slotQueued:action.slot??-1});
@@ -108,7 +109,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
   for(const c of game.chests)c.update(dt,t);
   for(const p of game.pickups)p.update(dt,t);
   game.zone.updateMeshes();updateParticles(dt);updateCamera();
-  for(const b of game.bots)if(b.netTarget){const prior=b.pos.clone();b.pos.lerp(b.netTarget,1-Math.exp(-dt*18));b.syncMesh(b.pos.distanceToSquared(prior)>.00001,dt);}
+  for(const b of game.bots)if(b.netTarget){const prior=b.pos.clone();b.pos.lerp(b.netTarget,1-Math.exp(-dt*18));b.walking=b.pos.distanceToSquared(prior)>.00001;b.syncMesh(b.walking,dt);}
  };
  const worldOut=()=>({
   type:'world',revision:++net.revision,
@@ -163,6 +164,8 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
    if(body.type==='world'){worldIn(body);return;}
    if(game.matchEnded||body.type!=='frame'||typeof body.matchEnded!=='boolean'||!Array.isArray(body.bots)||body.bots.length!==game.bots.length||!finite(body.bus,4)||!body.zone||!finite(body.materials,3)||!Array.isArray(body.shots)||body.shots.length>512||!body.shots.every(v=>Array.isArray(v)&&v.length===4&&finite(v.slice(0,3),3)&&Number.isInteger(v[3])&&v[3]>=0&&v[3]<=0xffffff))return;
    if(!BattleEvents.receive(body.events))return;
+   if(Array.isArray(body.audioShots)&&body.audioShots.length<=48){for(const a of body.audioShots){if(!Number.isSafeInteger(a?.id)||a.id<1||!['pistola','revolver','smg','fuzil','lmg','escopeta','sniper'].includes(a.type)||![a.x,a.y,a.z].every(n=>Number.isFinite(n)&&Math.abs(n)<10000)||a.id<=(net.lastAudioShot||0))continue;net.lastAudioShot=a.id;if(Number.isFinite(a.time)&&Math.abs(body.events.time-a.time)<.65)AudioSys.shot(a.type,a);}}
+
    const predicted=local.pos.clone(),phase=local.phase,vehicle=local.vehicleId;
    if(!BattleVehicles.receiveState(body.vehicles)||!BattleCoins.applyMask(body.coinMask)||!entityIn(local,body.own)||!entityIn(remote,body.other))return;
    window.dispatchEvent(new Event('jarvis-battle-coins-change'));
@@ -175,7 +178,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
    }else history=[];
    if(!body.bots.every(v=>finite(v,8)&&[0,1].includes(v[6])&&[0,1,2].includes(v[7])))return;
    body.bots.forEach((v,i)=>{const b=game.bots[i];b.netTarget=new THREE.Vector3(...v.slice(0,3));if(b.pos.distanceToSquared(b.netTarget)>400)b.pos.copy(b.netTarget);b.yaw=v[3];b.hp=clamp(v[4],0,100);b.shield=clamp(v[5],0,100);b.alive=v[6]===1;b.phase=['bus','air','playing'][v[7]];});
-   if(Array.isArray(body.botGear)&&body.botGear.length===game.bots.length)body.botGear.forEach((v,i)=>{if(!Array.isArray(v)||![4,6].includes(v.length))return;const b=game.bots[i];if(v.length===6){b.crouchTime=v[4]===1?1:0;b.onGround=v[5]===1;}const sig=JSON.stringify(v.slice(0,4));if(sig===b.netGear)return;const w=itemIn(v[0]),h=itemIn(v[1]),a=itemIn(v[2]);if((w&&w.kind!=='weapon')||(h&&h.kind!=='helmet')||(a&&a.kind!=='vest'))return;b.netGear=sig;b.lootWeapon=w;b.weapon=w;b.armor={helmet:h,vest:a};b.refreshHeld();b.refreshArmor();if(v[3]===1&&!b.glider){b.glider=makeGlider(b.colorHex);b.mesh.add(b.glider);}else if(v[3]!==1&&b.glider){b.mesh.remove(b.glider);disposeScene(b.glider);b.glider=null;}});
+   if(Array.isArray(body.botGear)&&body.botGear.length===game.bots.length)body.botGear.forEach((v,i)=>{if(!Array.isArray(v)||![4,6,7].includes(v.length))return;const b=game.bots[i];if(v.length>=6){b.crouchTime=v[4]===1?1:0;b.onGround=v[5]===1;}const bag=Number.isInteger(v[6])&&v[6]>=0&&v[6]<=3?v[6]:0;const sig=JSON.stringify([...v.slice(0,4),bag]);if(sig===b.netGear)return;const w=itemIn(v[0]),h=itemIn(v[1]),a=itemIn(v[2]);if((w&&w.kind!=='weapon')||(h&&h.kind!=='helmet')||(a&&a.kind!=='vest'))return;b.netGear=sig;b.lootWeapon=w;b.weapon=w;b.armor={helmet:h,vest:a};b.backpackLevel=bag;b.refreshHeld();b.refreshArmor();if(v[3]===1&&!b.glider){b.glider=makeGlider(b.colorHex);b.mesh.add(b.glider);}else if(v[3]!==1&&b.glider){b.mesh.remove(b.glider);disposeScene(b.glider);b.glider=null;}});
    while(game.projectiles.length>body.shots.length){const p=game.projectiles.pop();game.scene.remove(p.mesh);}
    body.shots.forEach((v,i)=>{let p=game.projectiles[i];if(!p){p={mesh:new THREE.Mesh(_projGeo,projMat(v[3]))};game.projectiles.push(p);game.scene.add(p.mesh);}p.mesh.position.set(...v.slice(0,3));p.mesh.material=projMat(v[3]);});
    for(const key of ['x','z','radius','targetX','targetZ','targetRadius','timer','phaseIndex'])if(Number.isFinite(body.zone[key]))game.zone[key]=body.zone[key];
@@ -197,14 +200,14 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
     if(signature!==worldSignature){worldSignature=signature;send('state',state);}else net.revision--;
    }
    const z=game.zone;
-   send('state',{type:'frame',events:BattleEvents.wire(),ack:net.ack||0,own:entityOut(remote,net.yaw,net.pitch),other:entityOut(local,game.camYaw,game.camPitch),bots:game.bots.map(botOut),botGear:game.bots.map(b=>[itemOut(b.lootWeapon),itemOut(b.armor.helmet),itemOut(b.armor.vest),b.glider?1:0,b.crouchTime>0?1:0,b.onGround?1:0]),vehicles:BattleVehicles.state(),coinMask:BattleCoins.mask(),shots:game.projectiles.slice(0,512).map(p=>[...p.mesh.position.toArray(),p.mesh.material.color.getHex()]),zone:{x:z.x,z:z.z,radius:z.radius,targetX:z.targetX,targetZ:z.targetZ,targetRadius:z.targetRadius,timer:z.timer,phaseIndex:z.phaseIndex,state:z.state},bus:[...game.bus.group.position.toArray(),game.bus.group.rotation.y],busDone:game.bus.done,materials:Object.values(net.materials),victory:game.matchEnded===true&&remote.alive&&remote.matchStats?.placement===1,matchEnded:game.matchEnded===true,placement:remote.matchStats?.placement||0,revision:net.revision});
+   send('state',{type:'frame',events:BattleEvents.wire(),ack:net.ack||0,own:entityOut(remote,net.yaw,net.pitch),other:entityOut(local,game.camYaw,game.camPitch),bots:game.bots.map(botOut),botGear:game.bots.map(b=>[itemOut(b.lootWeapon),itemOut(b.armor.helmet),itemOut(b.armor.vest),b.glider?1:0,b.crouchTime>0?1:0,b.onGround?1:0,b.backpackLevel||0]),audioShots:(game.audioShots||[]).slice(-48),vehicles:BattleVehicles.state(),coinMask:BattleCoins.mask(),shots:game.projectiles.slice(0,512).map(p=>[...p.mesh.position.toArray(),p.mesh.material.color.getHex()]),zone:{x:z.x,z:z.z,radius:z.radius,targetX:z.targetX,targetZ:z.targetZ,targetRadius:z.targetRadius,timer:z.timer,phaseIndex:z.phaseIndex,state:z.state},bus:[...game.bus.group.position.toArray(),game.bus.group.rotation.y],busDone:game.bus.done,materials:Object.values(net.materials),victory:game.matchEnded===true&&remote.alive&&remote.matchStats?.placement===1,matchEnded:game.matchEnded===true,placement:remote.matchStats?.placement||0,revision:net.revision});
   }else{
    send('input',{type:'frame',seq:inputSeq,yaw:game.camYaw,pitch:game.camPitch,w:!!input.keys.KeyW,a:!!input.keys.KeyA,s:!!input.keys.KeyS,d:!!input.keys.KeyD,crouch:heldBind('crouch'),sprint:heldBind('sprint'),fire:input.mouseDown,inv:invOpen,brake:!!input.keys.Space,camera:local.firstPerson,vehicleCamera:!!local.vehicleFirstPerson,scope:sniperAiming()||standardAiming(),cosmetics:battleCosmetics(local.cosmetics)});
   }
  },role==='host'?50:33);
  if(role==='guest')send('input',{type:'hello'});
  window.__jarvisFriendDebug={get own(){return entityOut(local,game.camYaw,game.camPitch);},get remote(){return entityOut(remote,net.yaw,net.pitch);},get mapId(){return game?.mapId;},get characters(){return [local.characterId,remote.characterId];},get world(){return {harvest:game.harvestables.length,chests:game.chests.length,loot:game.pickups.length,structures:game.build.structures.length};},get lastState(){return net.lastState;}};
- return {receive,setRemoteCharacter:id=>remote.setCharacter(id),setRemoteCosmetics:value=>remote.setCosmetics(value),close(){if(closed)return;closed=true;clearInterval(timer);document.exitPointerLock();if(game){disposeScene(game.scene);game=null;}friendBattle=null;syncGameMouse();}};
+ return {receive,setRemoteCharacter:id=>remote.setCharacter(id),setRemoteCosmetics:value=>remote.setCosmetics(value),close(){if(closed)return;closed=true;clearInterval(timer);document.exitPointerLock();if(game){disposeBattleScene(game);game=null;}friendBattle=null;syncGameMouse();}};
 }
 // The reliable setup message is sent before the world. Guest preferences never
 // select the host's terrain or seed; a late duplicate cannot reset the match.
@@ -228,5 +231,6 @@ window.JarvisFriendMultiplayer={connect(options){
   engine?.receive(packet);
  },close(){if(closed)return;closed=true;engine?.close();}};
 }};
+
 
 

@@ -87,27 +87,47 @@ const AudioSys = (() => {
     gainNode.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
   }
 
-  function burst(dur, filterType, freq, peak, decay) {
+  const ranges={pistola:350,revolver:350,smg:450,fuzil:700,lmg:700,escopeta:450,sniper:1000,grenadeBlast:1200,grenadeBang:350,grenadeSmoke:100,vehicle:180,steps:35,jump:35,glider:60,airplane:1500,build:60,break:80,chest:35};
+  function spatial(type,origin,listener=null,right=null){
+   if(!origin)return {gain:1,pan:0,lowpass:18000};
+   const p=listener||(typeof game!=='undefined'?(game?.events?.spectator&&game.events.target?.alive?game.events.target.pos:(typeof friendBattle!=='undefined'&&friendBattle?.role==='host'?friendBattle.humans[0].pos:game?.player?.pos)):null);
+   if(!p)return null;
+   const dx=origin.x-p.x,dy=(origin.y??p.y)-p.y,dz=origin.z-p.z,d=Math.hypot(dx,dy,dz),range=ranges[type]||60;
+   if(!Number.isFinite(d)||d>=range)return null;
+   const m=right||(typeof friendBattle!=='undefined'&&friendBattle?.role==='host'&&game.player!==friendBattle.humans[0]?friendBattle.localAudioRight:null)||(typeof camera!=='undefined'?camera.matrixWorld.elements:null),h=Math.hypot(dx,dz);
+   const pan=h>.01&&m?Math.max(-1,Math.min(1,(m[0]*dx+m[2]*dz)/h)):0;
+   let gain=(1-d/range)**2,lowpass=600+10000*(1-d/range);
+   if(!listener&&d>2&&d<80&&typeof botLineClear==='function'&&!botLineClear(p,{x:origin.x,y:origin.y??p.y,z:origin.z})){gain*=.5;lowpass=Math.min(lowpass,1400);}
+   return {gain,pan,lowpass};
+  }
+  function route(node,space){
+   if(!space){node.connect(master);return;}
+   const filter=ctx.createBiquadFilter();filter.type='lowpass';filter.frequency.value=space.lowpass;
+   node.connect(filter);
+   if(ctx.createStereoPanner){const pan=ctx.createStereoPanner();pan.pan.value=space.pan;filter.connect(pan).connect(master);}else filter.connect(master);
+  }
+
+  function burst(dur, filterType, freq, peak, decay, space=null) {
     const src = ctx.createBufferSource();
     src.buffer = noiseBuffer(dur);
     const f = ctx.createBiquadFilter();
     f.type = filterType;
     f.frequency.value = freq;
     const g = ctx.createGain();
-    src.connect(f).connect(g).connect(master);
-    env(g, peak, 0.005, decay);
+    src.connect(f).connect(g);route(g,space);
+    env(g, Math.max(.0001,peak*(space?.gain??1)), 0.005, decay);
     src.start();
     src.stop(ctx.currentTime + dur + 0.05);
   }
 
-  function tone(type, f0, f1, dur, peak) {
+  function tone(type, f0, f1, dur, peak, space=null) {
     const o = ctx.createOscillator();
     o.type = type;
     o.frequency.setValueAtTime(f0, ctx.currentTime);
     o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), ctx.currentTime + dur);
     const g = ctx.createGain();
-    o.connect(g).connect(master);
-    env(g, peak, 0.008, dur);
+    o.connect(g);route(g,space);
+    env(g, Math.max(.0001,peak*(space?.gain??1)), 0.008, dur);
     o.start();
     o.stop(ctx.currentTime + dur + 0.1);
   }
@@ -119,51 +139,52 @@ const AudioSys = (() => {
   }
 
   // tiro com "personalidade" por tipo de arma
-  function shot(typeId) {
-    if (!ctx) return;
+  function shot(typeId,origin=null) {
+    if (!ctx) return;const space=spatial(typeId,origin);if(!space||space.gain<.0005)return;const b=(...args)=>burst(...args,space),t=(...args)=>tone(...args,space);
     if (typeId === 'sniper') {
-      burst(0.35, 'lowpass', 900, 0.5, 0.3);
-      tone('square', 110, 40, 0.25, 0.25);
+      b(0.35, 'lowpass', 900, 0.5, 0.3);
+      t('square', 110, 40, 0.25, 0.25);
     } else if (typeId === 'escopeta') {
-      burst(0.3, 'lowpass', 600, 0.5, 0.25);
-      tone('square', 90, 45, 0.2, 0.22);
+      b(0.3, 'lowpass', 600, 0.5, 0.25);
+      t('square', 90, 45, 0.2, 0.22);
     } else if (typeId === 'revolver') {
-      burst(0.18, 'bandpass', 1000, 0.38, 0.14);
-      tone('square', 130, 55, 0.12, 0.18);
+      b(0.18, 'bandpass', 1000, 0.38, 0.14);
+      t('square', 130, 55, 0.12, 0.18);
     } else if (typeId === 'lmg') {
-      burst(0.09, 'bandpass', 1300, 0.26, 0.08);
-      tone('square', 160, 75, 0.07, 0.13);
+      b(0.09, 'bandpass', 1300, 0.26, 0.08);
+      t('square', 160, 75, 0.07, 0.13);
     } else if (typeId === 'smg') {
-      burst(0.08, 'bandpass', 1800, 0.22, 0.07);
-      tone('square', 200, 90, 0.06, 0.1);
+      b(0.08, 'bandpass', 1800, 0.22, 0.07);
+      t('square', 200, 90, 0.06, 0.1);
     } else if (typeId === 'pistola') {
-      burst(0.12, 'bandpass', 1400, 0.28, 0.1);
-      tone('square', 170, 70, 0.08, 0.12);
+      b(0.12, 'bandpass', 1400, 0.28, 0.1);
+      t('square', 170, 70, 0.08, 0.12);
     } else {
-      burst(0.15, 'bandpass', 1100, 0.32, 0.12);
-      tone('square', 150, 60, 0.1, 0.15);
+      b(0.15, 'bandpass', 1100, 0.32, 0.12);
+      t('square', 150, 60, 0.1, 0.15);
     }
   }
 
-  function play(name) {
-    if (!ctx) return;
+  function play(name,origin=null) {
+    if (!ctx) return;const space=spatial(name,origin);if(!space||space.gain<.0005)return;const b=(...args)=>burst(...args,space),t=(...args)=>tone(...args,space);
     switch (name) {
-      case 'grenadeBlast': burst(.55,'lowpass',400,.45,.35);tone('sine',90,35,.45,.25);break;
-      case 'grenadeBang': burst(.16,'highpass',1800,.22,.12);break;
-      case 'grenadeSmoke': burst(.25,'highpass',700,.07,.2);break;
-      case 'swing':    burst(0.12, 'highpass', 1200, 0.06, 0.1); break;
-      case 'hit':      burst(0.08, 'lowpass', 700, 0.25, 0.08); tone('sine', 150, 90, 0.08, 0.15); break;
-      case 'hitFlesh': tone('sine', 300, 150, 0.08, 0.15); break;
-      case 'build':    tone('triangle', 220, 160, 0.09, 0.2); burst(0.06, 'lowpass', 900, 0.12, 0.06); break;
-      case 'break':    burst(0.35, 'lowpass', 500, 0.35, 0.3); break;
-      case 'chest':    tone('sine', 520, 520, 0.12, 0.12); setTimeout(() => tone('sine', 660, 660, 0.12, 0.12), 120); setTimeout(() => tone('sine', 880, 880, 0.18, 0.12), 240); break;
-      case 'pickup':   tone('sine', 600, 950, 0.1, 0.12); break;
-      case 'heal':     tone('sine', 700, 700, 0.15, 0.1); setTimeout(() => tone('sine', 1000, 1000, 0.2, 0.1), 150); break;
-      case 'hurt':     tone('sine', 200, 90, 0.12, 0.2); break;
-      case 'jump':     burst(0.08, 'highpass', 900, 0.04, 0.06); break;
-      case 'glider':   burst(0.5, 'highpass', 600, 0.15, 0.4); break;
-      case 'win':      [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone('sine', f, f, 0.3, 0.15), i * 160)); break;
-      case 'lose':     tone('sawtooth', 220, 80, 0.7, 0.15); break;
+      case 'grenadeBlast': b(.55,'lowpass',400,.45,.35);t('sine',90,35,.45,.25);break;
+      case 'grenadeBang': b(.16,'highpass',1800,.22,.12);break;
+      case 'grenadeSmoke': b(.25,'highpass',700,.07,.2);break;
+      case 'swing':    b(0.12, 'highpass', 1200, 0.06, 0.1); break;
+      case 'hit':      b(0.08, 'lowpass', 700, 0.25, 0.08); t('sine', 150, 90, 0.08, 0.15); break;
+      case 'hitFlesh': t('sine', 300, 150, 0.08, 0.15); break;
+      case 'build':    t('triangle', 220, 160, 0.09, 0.2); b(0.06, 'lowpass', 900, 0.12, 0.06); break;
+      case 'break':    b(0.35, 'lowpass', 500, 0.35, 0.3); break;
+      case 'chest':    t('sine', 520, 520, 0.12, 0.12); setTimeout(() => t('sine', 660, 660, 0.12, 0.12), 120); setTimeout(() => t('sine', 880, 880, 0.18, 0.12), 240); break;
+      case 'pickup':   t('sine', 600, 950, 0.1, 0.12); break;
+      case 'heal':     t('sine', 700, 700, 0.15, 0.1); setTimeout(() => t('sine', 1000, 1000, 0.2, 0.1), 150); break;
+      case 'hurt':     t('sine', 200, 90, 0.12, 0.2); break;
+      case 'steps': b(.055,'lowpass',500,.045,.045);break;
+      case 'jump':     b(0.08, 'highpass', 900, 0.04, 0.06); break;
+      case 'glider':   b(0.5, 'highpass', 600, 0.15, 0.4); break;
+      case 'win':      [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => t('sine', f, f, 0.3, 0.15), i * 160)); break;
+      case 'lose':     t('sawtooth', 220, 80, 0.7, 0.15); break;
     }
   }
 
@@ -242,8 +263,8 @@ const AudioSys = (() => {
     const t = ctx.currentTime;
     windGain.gain.setTargetAtTime(f.wind, t, 0.4);
     stormGain.gain.setTargetAtTime(f.storm ? 0.3 : 0, t, 0.5);
-    busGain.gain.setTargetAtTime(f.bus ? 0.12 : 0, t, 0.4);
-    const speed=Number.isFinite(f.vehicle)?Math.abs(f.vehicle):null;motorGain.gain.setTargetAtTime(speed===null?0:.055+Math.min(speed,32)*.002,t,.12);motorOsc.frequency.setTargetAtTime(speed===null?42:42+speed*3,t,.12);
+    busGain.gain.setTargetAtTime(.12*Math.max(0,Math.min(1,Number(f.bus)||0)), t, 0.4);
+    const speed=Number.isFinite(f.vehicle)?Math.abs(f.vehicle):null;motorGain.gain.setTargetAtTime(speed===null?0:(.055+Math.min(speed,32)*.002)*(f.vehicleGain??1),t,.12);motorOsc.frequency.setTargetAtTime(speed===null?42:42+speed*3,t,.12);
   }
 
   function setVolume(v) {
@@ -252,8 +273,9 @@ const AudioSys = (() => {
   }
 
   return {
-    init, play, shot, setAmbience, setVolume,
+    init, play, shot, spatial, setAmbience, setVolume,
     startLobbyMusic, stopLobbyMusic,
     get volume() { return volume; },
   };
 })();
+

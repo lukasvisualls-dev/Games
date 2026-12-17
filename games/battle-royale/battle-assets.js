@@ -318,7 +318,7 @@ function buildImportedCharacter(id){
   turn(rig.spine,'x',p.spine);lookHead(p.head);
   group.updateMatrixWorld(true);
   const gesture=['wave','hands','dance'].includes(emote);
-  if(phase==='freefall'){const dive=Math.max(0,Math.min(1,-pitch/1.1)),stream=airBoost?.72:airMoving?.28:0,t=motion.airT=(motion.airT||0)+Math.max(0,dt);for(const [side,sign] of [['L',1],['R',-1]]){turn(rig[side].thigh,'x',-.12-stream*.15);turn(rig[side].calf,'x',.88-stream*.50+Math.sin(t*2+sign)*.08);turn(rig[side].foot,'x',-.12);armIK(rig[side],new THREE.Vector3(sign*(.72-stream*.45),1.68-stream*.52,.12+Math.sin(t*2+sign)*.035));}turn(rig.spine,'x',.04+stream*.12);lookHead(-dive*.38);}
+  if(phase==='freefall'){const dive=Math.max(0,Math.min(1,-pitch/1.1)),target=airBoost?1:airMoving?.86:0,t=motion.airT=(motion.airT||0)+Math.max(0,dt);motion.stream=(motion.stream||0)+(target-(motion.stream||0))*(1-Math.exp(-Math.max(0,dt)*7));const stream=motion.stream;turn(rig.spine,'x',.02+stream*.17+dive*.10);lookHead(-.12-dive*.32);group.updateMatrixWorld(true);for(const [side,sign] of [['L',1],['R',-1]]){turn(rig[side].thigh,'x',-.1-stream*.06);turn(rig[side].calf,'x',.66-stream*.51+Math.sin(t*2+sign)*.045);turn(rig[side].foot,'x',-.1);armIK(rig[side],new THREE.Vector3(sign*(.72-stream*.48),1.65-stream*.68,-.10-stream*.27+Math.sin(t*2+sign)*.02));}}
   else
   if(gesture){const t=motion.t||0;if(emote==='hands'){armIK(rig.R,new THREE.Vector3(-.62,1.94,.24));armIK(rig.L,new THREE.Vector3(.62,1.94,.24));}else if(emote==='wave'){armIK(rig.R,new THREE.Vector3(-.62+Math.sin(t*1.8)*.16,1.93,.25));armIK(rig.L,new THREE.Vector3(.35,1.08,.12));}else{armIK(rig.R,new THREE.Vector3(-.65,1.48+Math.sin(t)*.27,.32));armIK(rig.L,new THREE.Vector3(.65,1.48-Math.sin(t)*.27,.32));}}
   else if(phase==='glider'||phase==='parachute'){
@@ -338,7 +338,7 @@ function buildImportedCharacter(id){
   group.updateMatrixWorld(true);if(rig.R.hand)gunMount.position.copy(group.worldToLocal(rig.R.hand.getWorldPosition(new THREE.Vector3())));else gunMount.position.set(.35,1.35,.55);
   if(gesture)anatomical.setHandPose(emote==='hands'?0:.15,emote==='dance'?.25:0,dt);
   else if(phase==='glider'||phase==='parachute')anatomical.setHandPose(.88,.88,dt);
-  else if(phase==='freefall')anatomical.setHandPose(.08,.08,dt);
+  else if(phase==='freefall')anatomical.setHandPose(.38,.38,dt);
   else if(weapon)anatomical.setHandPose([.73,.83,.88,.88,.9],[.72,.42,.88,.9,.92],dt);
   else anatomical.setHandPose(.18,swing>.1?.9:.18,dt);
   gunMount.rotation.x=-pitch;result.animationState=gesture?emote:p.state;

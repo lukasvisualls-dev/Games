@@ -18,9 +18,16 @@ function botOutfit(index,seed=0){
  const i=(index*37+seed)%1200,shirt=window.FORTZONE_SKINS.shirt,pants=window.FORTZONE_SKINS.pants,gloves=window.FORTZONE_SKINS.gloves,boots=window.FORTZONE_SKINS.boots;
  return fortzoneCosmetics({clothesMask:15,shirtSkin:shirt[i%shirt.length].id,pantsSkin:pants[Math.floor(i/5)%pants.length].id,glovesSkin:gloves[Math.floor(i/20)%gloves.length].id,bootsSkin:boots[Math.floor(i/80)%boots.length].id,hairSkin:FORTZONE_HAIR[Math.floor(i/320)%FORTZONE_HAIR.length].id});
 }
+// AI uses only locally visible entities and recent, imprecise sound cues.
+function botClear(x,z,y,r=.48,h=1.8){return !BattleAssets.blockedAt(x,z,y,r,h)&&!nearbyColliders(game.frameColliders||game.worldColliders,x,z,r).some(a=>!a.removed&&!a.supportOnly&&y<a.top-.1&&(!Number.isFinite(a.bottom)||y+h>a.bottom)&&circleRectOverlapXZ(x,z,r,a));}
+function botLineClear(from,to){const dx=to.x-from.x,dz=to.z-from.z,dy=to.y-from.y,d=Math.hypot(dx,dz);if(d<.1)return true;
+ const candidates=nearbyColliders(game.frameColliders||game.worldColliders,(from.x+to.x)/2,(from.z+to.z)/2,d/2+1);
+ for(const a of candidates){if(a.removed||a.supportOnly)continue;let lo=0,hi=1;for(const [o,v,min,max] of [[from.x,dx,a.minX,a.maxX],[from.z,dz,a.minZ,a.maxZ],[from.y+1.25,dy,a.bottom??-Infinity,a.top]]){if(Math.abs(v)<1e-6){if(o<min||o>max){lo=2;break;}}else{let e=(min-o)/v,f=(max-o)/v;if(e>f)[e,f]=[f,e];lo=Math.max(lo,e);hi=Math.min(hi,f);if(lo>hi)break;}}if(lo<=hi&&hi>.04&&lo<.98)return false;}
+ if(activeMapId==='serra')for(let i=1,n=Math.ceil(d/1.5);i<n;i++){const t=i/n;if(BattleAssets.solidAt(from.x+dx*t,from.z+dz*t,from.y+1.25+dy*t,.12))return false;}return true;}
+const BOT_PERSONALITIES=[{name:'agressivo',approach:19,cover:.35,walk:1},{name:'defensivo',approach:33,cover:.85,walk:.75},{name:'equilibrado',approach:26,cover:.65,walk:.9},{name:'explorador',approach:38,cover:.75,walk:1.1}];
 class Bot {
   constructor(scene, index, dropT, landSpot=null, outfitSeed=0) {
-    this.index=index;this.scene=scene;this.name = `${BATTLE_BOT_NAMES[index<38?index:40+(index-38)%35]} ${index + 1}`; if(index>=38&&index>=73)this.name=['Lara','Elisa','Cecília','Estela'][index-73]+' '+(index+1);
+    this.index=index;this.scene=scene;this.personality=BOT_PERSONALITIES[index<20?0:index<40?1:index<65?2:3];this.reaction=0;this.crouchTime=0;this.jumpCd=0;this.vy=0;this.onGround=true;this.name = `${BATTLE_BOT_NAMES[index<38?index:40+(index-38)%35]} ${index + 1}`; if(index>=38&&index>=73)this.name=['Lara','Elisa','Cecília','Estela'][index-73]+' '+(index+1);
     this.colorHex = BOT_COLORS[index % BOT_COLORS.length];
     this.pos = new THREE.Vector3(0, 120, 0);
     this.radius = 0.5;
@@ -135,7 +142,7 @@ class Bot {
     this.pos.y=priorY+this.vy*dt;
     if (this.pos.y <= landing) {
       this.pos.y = landing;
-      this.phase = 'playing';
+      this.phase = 'playing';this.vy=0;this.onGround=true;recoverLandingOverlap(this,game.frameColliders||game.worldColliders);
       if (this.glider) {
         this.mesh.remove(this.glider);
         this.glider = null;
@@ -144,6 +151,8 @@ class Bot {
     this.syncMesh(false, dt);
   }
 
+  reactToHit(source){if(!source?.pos||!this.alive)return;this.threat={x:source.pos.x,z:source.pos.z,y:source.pos.y};this.threatTime=3;this.reaction=.18+Math.random()*.45;if(Math.random()<.65)this.crouchTime=.6+Math.random()*.8;else if(this.onGround&&this.jumpCd<=0){this.vy=5.5;this.onGround=false;this.jumpCd=4;}this.coverWanted=Math.random()<(this.personality?.cover??.65);this.coverPoint=null;}
+  findCover(threat){let result=null;for(let i=0;i<12;i++){const a=i*Math.PI/6;const x=this.pos.x+Math.sin(a)*5,z=this.pos.z+Math.cos(a)*5,y=groundAt(x,z,this.pos.y);if(Math.abs(y-this.pos.y)>.6||!botClear(x,z,y))continue;if(!botLineClear({x,y,z},threat)){result={x,y,z};break;}}return result;}
   update(dt) {
     if (!this.alive) return;
     if (this.phase === 'bus') return;
@@ -152,7 +161,7 @@ class Bot {
       return;
     }
 
-    this.fireCooldown -= dt;
+    this.fireCooldown -= dt;this.reaction=Math.max(0,this.reaction-dt);this.threatTime=Math.max(0,(this.threatTime||0)-dt);this.crouchTime=Math.max(0,this.crouchTime-dt);this.jumpCd=Math.max(0,this.jumpCd-dt);this.height=this.crouchTime>0?1.2:2;
     this.decisionTimer -= dt;
     if (this.flash > 0) this.flash -= dt;
 
@@ -160,25 +169,23 @@ class Bot {
     this.lootTimer-=dt;
     if(this.lootTimer<=0||this.lootTarget&&!game.pickups.includes(this.lootTarget)){this.lootTimer=.8+Math.random()*.6;this.lootTarget=this.chooseLoot();}
     if(this.lootTarget)this.collect(this.lootTarget);
-    if(this.healStep(dt)){this.syncMesh(false,dt);return;}
+    const needsHeal=this.hp<50&&this.healItem?.usesLeft>0;
+    if(needsHeal&&this.threatTime>0&&!this.coverPoint&&this.coverWanted){this.coverPoint=this.findCover(this.threat);this.coverWanted=false;}
+    if(this.healing||needsHeal&&(!this.coverPoint||Math.hypot(this.pos.x-this.coverPoint.x,this.pos.z-this.coverPoint.z)<1.2)){this.coverPoint=null;if(this.healStep(dt)){this.syncMesh(false,dt);return;}}
     let moveX = 0;
     let moveZ = 0;
     let speed = this.speed;
 
-    this.senseTimer=(this.senseTimer??Math.random()*.2)-dt;
-    let target = this.target?.alive?this.target:null;
-    let best = target?Math.hypot(target.pos.x-this.pos.x,target.pos.z-this.pos.z):Infinity;
-    if(this.senseTimer<=0){this.senseTimer=.2;best=Infinity;target=null;
-    for (const e of livingEntities()) {
-      if (e === this || e.phase !== 'playing') continue;
-      const d = Math.hypot(e.pos.x - this.pos.x, e.pos.z - this.pos.z);
-      if (d < best) {
-        best = d;
-        target = e;
-      }
+    this.senseTimer=(this.senseTimer??Math.random()*.4)-dt;
+    let target=this.target?.alive?this.target:null,best=target?Math.hypot(target.pos.x-this.pos.x,target.pos.z-this.pos.z):Infinity;
+    if(this.senseTimer<=0){this.senseTimer=.35+Math.random()*.2;let prior=target;target=null;best=Infinity;
+      const nearby=[];for(const e of livingEntities()){if(e===this||e.phase!=='playing')continue;const dx=e.pos.x-this.pos.x,dz=e.pos.z-this.pos.z,d=Math.hypot(dx,dz);if(d>this.detect||d>7&&(Math.sin(this.yaw)*dx+Math.cos(this.yaw)*dz)/d<.15)continue;nearby.push([d,e]);}
+      nearby.sort((a,b)=>a[0]-b[0]);for(const [d,e] of nearby.slice(0,4)){if(botLineClear(this.pos,e.pos)&&!BattleEvents.obscured(this,e)){target=e;best=d;break;}}
+      if(target&&prior!==target)this.reaction=.25+Math.random()*.6;
+      if(!target){const sounds=game.botSounds||[];let cue=sounds.findLast(e=>e.owner!==this&&e.until>performance.now()&&Math.hypot(e.x-this.pos.x,e.z-this.pos.z)<38);if(cue){this.wanderTarget={x:cue.x+(Math.random()-.5)*8,z:cue.z+(Math.random()-.5)*8};this.decisionTimer=2;}else{const walker=nearby.find(([d,e])=>d<8&&e.walking);if(walker){this.wanderTarget={x:walker[1].pos.x+3,z:walker[1].pos.z-3};this.decisionTimer=2;}}}
+      this.target=target;
     }
-    this.target=target;}
-
+    if(this.threatTime>0&&!target&&this.threat){this.yaw=Math.atan2(this.threat.x-this.pos.x,this.threat.z-this.pos.z);if(this.coverWanted&&!this.coverPoint){this.coverPoint=this.findCover(this.threat);this.coverWanted=false;}}
     const outside = !zone.contains(this.pos.x, this.pos.z);
 
     const effect=BattleEvents.botEffect(this);
@@ -190,7 +197,8 @@ class Bot {
       moveZ = Math.cos(a);
       this.yaw = a;
       speed *= 1.2;
-    } else if(effect?.kind===2&&!target){const a=Math.atan2(effect.x-this.pos.x,effect.z-this.pos.z);this.yaw=a;moveX=Math.sin(a)*.65;moveZ=Math.cos(a)*.65;
+    } else if(this.coverPoint){const d=Math.hypot(this.coverPoint.x-this.pos.x,this.coverPoint.z-this.pos.z);if(d<1.2){this.coverPoint=null;this.crouchTime=1.2;}else{const a=Math.atan2(this.coverPoint.x-this.pos.x,this.coverPoint.z-this.pos.z);moveX=Math.sin(a);moveZ=Math.cos(a);this.yaw=a;}}
+    else if(effect?.kind===2&&!target){const a=Math.atan2(effect.x-this.pos.x,effect.z-this.pos.z);this.yaw=a;moveX=Math.sin(a)*.65;moveZ=Math.cos(a)*.65;
     } else if (this.lootTarget&&(!this.weapon||best>this.detect)) {
       const a=Math.atan2(this.lootTarget.x-this.pos.x,this.lootTarget.z-this.pos.z);this.yaw=a;moveX=Math.sin(a);moveZ=Math.cos(a);
     } else if (target && best < this.detect && this.weapon) {
@@ -203,14 +211,14 @@ class Bot {
       }
 
       let advance = 0;
-      if (best > 30) advance = 1;
-      else if (best < 16) advance = -1;
+      if (best > this.personality.approach+6) advance = 1;
+      else if (best < this.personality.approach-7) advance = -1;
 
       moveX = Math.sin(a) * advance + Math.cos(a) * this.strafeDir * 0.8;
       moveZ = Math.cos(a) * advance - Math.sin(a) * this.strafeDir * 0.8;
 
       if(this.grenade!==null&&best>=10&&best<22&&this.fireCooldown<=0&&Math.random()<.10&&BattleEvents.botThrow(this,this.grenade,a,best)){this.grenade=null;this.fireCooldown=2;}
-      if (best < 45 && this.fireCooldown <= 0) {
+      if (best < 45 && this.reaction<=0&&this.fireCooldown <= 0&&botLineClear(this.pos,target.pos)) {
         this.fireCooldown = this.weapon.fireRate * this.cdMult + Math.random() * 0.6;
         const muzzle = this.pos.clone().add(new THREE.Vector3(Math.sin(a) * 0.7, 1.4, Math.cos(a) * 0.7));
         const aimAt = target.pos.clone().add(new THREE.Vector3(0, 1.3, 0));
@@ -241,7 +249,7 @@ class Bot {
       moveX = Math.sin(a);
       moveZ = Math.cos(a);
       this.yaw = a;
-      speed *= 0.6;
+      speed *= .6*this.personality.walk;
     }
 
     for (const b of game.bots) {
@@ -257,16 +265,20 @@ class Bot {
     let moving = false;
     if (len > 0.01) {
       moving = true;
-      const prior=this.pos.clone();resolveMovement3D(this, (moveX / len) * speed * dt, (moveZ / len) * speed * dt, game.frameColliders);
-      if(this.pos.distanceToSquared(prior)<.0001){this.stuckTime=(this.stuckTime||0)+dt;const turn=this.yaw+Math.PI/2;resolveMovement3D(this,Math.sin(turn)*speed*dt,Math.cos(turn)*speed*dt,game.frameColliders);if(this.stuckTime>1){this.wanderTarget={x:this.pos.x+Math.sin(turn)*12,z:this.pos.z+Math.cos(turn)*12};this.decisionTimer=2;}}else this.stuckTime=0;
+      if(this.crouchTime>0)speed*=.55;
+      const prior=this.pos.clone(),heading=Math.atan2(moveX,moveZ);
+      let chosen=heading;if(this.avoidTime>0){this.avoidTime-=dt;chosen=this.avoidYaw;}
+      resolveMovement3D(this,Math.sin(chosen)*speed*dt,Math.cos(chosen)*speed*dt,game.frameColliders);
+      if(Math.hypot(this.pos.x-prior.x,this.pos.z-prior.z)<speed*dt*.2){this.stuckTime=(this.stuckTime||0)+dt;for(const offset of [Math.PI/2,-Math.PI/2,Math.PI*.75,-Math.PI*.75,Math.PI]){const a=heading+offset;resolveMovement3D(this,Math.sin(a)*speed*dt,Math.cos(a)*speed*dt,game.frameColliders);if(Math.hypot(this.pos.x-prior.x,this.pos.z-prior.z)>speed*dt*.3){this.avoidYaw=a;this.avoidTime=1.5;break;}}if(this.stuckTime>1.2){recoverLandingOverlap(this,game.frameColliders);this.stuckTime=0;this.lootTimer=0;this.coverPoint=null;}}
+      else this.stuckTime=0;
     }
 
     // bots acompanham o chão dinâmico (rampas, pisos, telhados)
     const ground = groundAt(this.pos.x, this.pos.z, this.pos.y);
-    this.pos.y += (ground - this.pos.y) * Math.min(1, dt * 10);
+    if(!this.onGround||this.vy>0){this.vy-=22*dt;this.pos.y+=this.vy*dt;if(this.pos.y<=ground){this.pos.y=ground;this.vy=0;this.onGround=true;}}else this.pos.y+=(ground-this.pos.y)*Math.min(1,dt*10);
 
     this.lastHp = this.hp;
-    this.syncMesh(moving, dt);
+    this.walking=moving;this.syncMesh(moving, dt);
   }
 
   syncMesh(moving, dt) {
@@ -275,7 +287,7 @@ class Bot {
     if(game?.player&&this.pos.distanceToSquared(game.player.pos)>100*100)return;
     this.ensureAppearance();this.mesh.position.copy(this.pos);this.mesh.rotation.y=this.yaw;
     this.mesh.rotation.x=this.phase==='air'&&!this.glider?1.25:0;this.char.gunMount.visible=this.phase==='playing'&&!!this.weapon;
-    this.char.animate?.({moving,dt,phase:this.phase==='air'?(this.glider?'glider':'freefall'):this.phase,weapon:!!this.weapon&&!this.healing,airMoving:true,pitch:-.2});
+    this.char.animate?.({moving,dt,crouch:this.crouchTime>0,grounded:this.onGround,vy:this.vy,phase:this.phase==='air'?(this.glider?'glider':'freefall'):this.phase,weapon:!!this.weapon&&!this.healing,airMoving:true,pitch:-.2});
     animateGlider(this.glider,dt);
 
     this.shadow.position.set(this.pos.x, terrainHeight(this.pos.x, this.pos.z) + 0.05, this.pos.z);

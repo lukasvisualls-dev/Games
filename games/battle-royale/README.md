@@ -44,7 +44,7 @@ Este projeto foi desenvolvido inteiramente com o **[Claude Code](https://claude.
 - 🤖 **8 Bots com IA** — níveis variados (ruins a médios), pulam do ônibus, fogem da tempestade, atiram e alguns até constroem!
 - 🎯 **Mira Precisa por Raycast** — o tiro sai exatamente para onde a cruz aponta, com mira diferente para cada arma (scope na Sniper!)
 - 🔊 **Sons 100% Procedurais** — vento, pássaros, tiros, tempestade e até música de lobby, tudo gerado em tempo real com WebAudio
-- ⌨️ **Teclas Configuráveis** — remapeie pulo, agachar, construções, picareta e mapa no menu (salvo no navegador)
+- ⌨️ **Teclas Configuráveis** — remapeie pulo, agachar, construções e mapa no menu (salvo no navegador)
 - 🗺️ **Minimapa + Mapa Grande (M)** — veja cidades, montanhas, baús, ônibus e as safes em tempo real
 - 💀 **Killfeed e Colocação** — acompanhe as eliminações e veja em que posição você terminou
 - 🏆 **Vitória Royale** — seja o último sobrevivente!
@@ -83,14 +83,13 @@ Este projeto foi desenvolvido inteiramente com o **[Claude Code](https://claude.
 | Ação | Tecla |
 | --- | --- |
 | Mover | `W` `A` `S` `D` |
-| Mirar / Atirar / Picaretar | `Mouse` / `Clique esquerdo` |
+| Mirar / Atirar | `Mouse` / `Clique esquerdo` |
 | Pular / Sair do ônibus / Paraquedas | `Espaço` * |
 | Agachar | `Shift` * |
 | Parede | `Q` * |
 | Rampa | `Botão lateral 1 do mouse` * |
 | Chão/Piso | `Botão lateral 2 do mouse` * |
 | Pirâmide | `C` * |
-| Picareta | `G` * |
 | Mapa grande | `M` * |
 | Pegar item / Abrir baú | `E` |
 | Trocar de slot | `1` a `5` |
@@ -102,3 +101,4 @@ _* Teclas configuráveis no menu inicial_
 * * *
 
 Desenvolvido com ❤️ e [Claude Code](https://claude.com/claude-code)
+

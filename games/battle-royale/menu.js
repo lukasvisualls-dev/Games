@@ -16,7 +16,6 @@
     { act: 'ramp',    label: '📐 Rampa' },
     { act: 'floor',   label: '⬜ Chão/Piso' },
     { act: 'pyramid', label: '🔺 Pirâmide' },
-    { act: 'pickaxe', label: '⛏️ Picareta' },
     { act: 'map',     label: '🗺️ Mapa' },
     {act:'pickup',label:'Coletar itens'}, {act:'interact',label:'Interagir / baús / veículos'},
     {act:'inventory',label:'Abrir / fechar inventário'}, {act:'slot1',label:'Arma 1'}, {act:'slot2',label:'Arma 2'},
@@ -34,9 +33,9 @@
       const selected=new Map(),pending=[];
       // Reserve requested controls during one-time migration. Keep other valid
       // assignments; reassign only collisions, preferring their original defaults.
-      const order=['grenade','pickaxe','ping','reload',...BIND_DEFS.map(d=>d.act).filter(a=>!['grenade','pickaxe','ping','reload'].includes(a))];
+      const order=['grenade','ping','reload',...BIND_DEFS.map(d=>d.act).filter(a=>!['grenade','ping','reload'].includes(a))];
       for(const act of order){
-        const code=(migrate&&['ping','reload'].includes(act)||grenadeMigration&&['grenade','pickaxe'].includes(act))?defaultBinds[act]:saved[act]||defaultBinds[act];
+        const code=(migrate&&['ping','reload'].includes(act)||grenadeMigration&&['grenade'].includes(act))?defaultBinds[act]:saved[act]||defaultBinds[act];
         if(typeof code==='string'&&validBinding(act,code)&&!selected.has(canonicalBind(code))){merged[act]=code;selected.set(canonicalBind(code),act);}else pending.push(act);
       }
       for(const act of pending){
@@ -60,7 +59,7 @@
     if(code==='KeyR'&&act!=='reload')return false;
     if(code==='Mouse1'&&act!=='ping')return false;
     if(!/^(Key[A-Z]|Digit[0-9]|Numpad[0-9]|Space|Tab|Shift(Left|Right)|Control(Left|Right)|Alt(Left|Right)|Arrow(Up|Down|Left|Right)|Mouse[134]|F[1-4]|F[6-9]|F10)$/.test(code))return false;
-    if(/^Mouse/.test(code)&&!['jump','wall','ramp','floor','pyramid','pickaxe','map','crouch','sprint','ping'].includes(act))return false;
+    if(/^Mouse/.test(code)&&!['jump','wall','ramp','floor','pyramid','map','crouch','sprint','ping'].includes(act))return false;
     return true;
   }
   function setBinding(act,code){

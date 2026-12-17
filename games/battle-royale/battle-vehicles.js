@@ -236,7 +236,7 @@ const BattleVehicles=(()=>{
   v.fuel=fuelAfter(v.fuel,moved,dt,!throttle&&Math.abs(v.speed)<.25&&fuelStation(v));
   if(moved!==0&&!p.friendRemote)game.camYaw+=turn;
   sync(p,v);if(v.passenger)sync(v.passenger,v);
-  input.jumpQueued=input.pickaxeQueued=false;input.buildQueued=null;input.slotQueued=-1;
+  input.jumpQueued=false;input.buildQueued=null;input.slotQueued=-1;
   return true;
  }
  function interact(p){const v=current(p);if(v)return leave(p);const n=nearby(p);return n?enter(p,n):false;}
@@ -258,3 +258,4 @@ const BattleVehicles=(()=>{
  async function previewVehicle(id,skin){await preload();const t=templates.get(id)||templates.get('sedan'),model=t.model.clone(true);paintModel(model,skin);return model;}
  return {fuelStation,fuelAfter,roster,preload,paintModel,clearPaint,updatePaint,previewVehicle,spawnAll,current,nearby,drive,interact,prompt,leave,exitPoint,sync,state,receiveState,assign,fitTerrain,groundFit,footprint};
 })();
+

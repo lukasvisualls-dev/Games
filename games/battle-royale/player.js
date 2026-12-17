@@ -126,25 +126,6 @@ function buildCharacter({ shirt, pants, skin = 0xf0c8a0, hair = 0x4a3220 }) {
   });
 }
 
-// picareta
-function buildPickaxeMesh() {
-  const g = new THREE.Group();
-  const handle = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.035, 0.035, 0.75, 6),
-    new THREE.MeshLambertMaterial({ color: 0x7a5230 })
-  );
-  handle.rotation.x = Math.PI / 2;
-  handle.position.z = 0.3;
-  g.add(handle);
-  const head = new THREE.Mesh(
-    new THREE.BoxGeometry(0.4, 0.09, 0.09),
-    new THREE.MeshLambertMaterial({ color: 0x9aa3ad })
-  );
-  head.position.set(0, 0.04, 0.65);
-  g.add(head);
-  return g;
-}
-
 // paraquedas/asa-delta
 // Original ram-air canopy: inflated fabric cells, seam lines, intakes and suspension.
 function makeGlider(colorHex,skin='original') {
@@ -262,7 +243,7 @@ class Player {
     this.slots = Array(BATTLE_BAG_CAPACITY[0]).fill(null);
     this.firstPerson=localStorage.getItem('br3d_camera')==='first';
     this.vehicleId=-1;this.vehicleSeat=-1;this.nCoinCollected=0;
-    this.activeSlot = 0;
+    this.activeSlot = -1;
     this.fireCooldown = 0;
     this.swingT = 0;
     this.healing = null; // { left, total, item }
@@ -285,7 +266,7 @@ class Player {
     this.char=buildImportedCharacter(id)||buildCharacter({shirt:0x3fa7ff,pants:0x2b3a52});this.char.setCosmetics?.(this.cosmetics);this.mesh=this.char.group;this.mesh.position.copy(this.pos);this.scene.add(this.mesh);this.characterId=id;this.refreshHeld();this.refreshArmor();
   }
 
-  // activeSlot -1 = modo picareta (tecla G)
+  // activeSlot -1 = mãos livres
   get item() {
     return BattleEvents.equipped(this)?null:this.activeSlot >= 0 ? this.slots[this.activeSlot] : null;
   }
@@ -294,7 +275,7 @@ class Player {
     return it && it.kind === 'weapon' ? it : null;
   }
 
-  selectPickaxe() {
+  selectUnarmed() {
     if (this.activeSlot === -1&&!BattleEvents.equipped(this)) return;
     BattleEvents.stow(this);
     this.activeSlot = -1;
@@ -309,8 +290,7 @@ class Player {
       const old=this.char.gunMount.children[0];this.char.gunMount.remove(old);disposeScene(old);
     }
     const it = BattleEvents.heldItem(this)||this.item;
-    if (!it) this.char.gunMount.add(buildPickaxeMesh());
-    else this.char.gunMount.add(it.kind==='weapon'?buildGunMesh(it,this.cosmetics?.weaponSkin):buildItemMesh(it));
+    if (it) this.char.gunMount.add(it.kind==='weapon'?buildGunMesh(it,this.cosmetics?.weaponSkin):buildItemMesh(it));
   }
 
   // Cosmetic third-person animation follows the authoritative reload timer.
@@ -395,6 +375,7 @@ class Player {
   }
   inventoryAction(action){
     if(!this.alive||this.phase!=='playing'||!action)return false;
+    if(action.kind==='unarmed'){this.selectUnarmed();return true;}
     if(action.kind==='cancelHeal'){if(!this.healing)return false;this.healing=null;return true;}
     if(action.kind==='dropEquipment'){
       const kind=action.equipment,level=this.equipmentLevel(kind);
@@ -535,7 +516,7 @@ class Player {
       resolveMovement3D(this,this.airVX*dt,this.airVZ*dt,game.frameColliders);
       const ground = groundAt(this.pos.x, this.pos.z, priorY);
       this.pos.y = Math.max(ground,priorY+this.vy*dt);
-      this.airTilt=(this.airTilt||0)+((hasMove?(boost?1.45-.95*dive:1.40-.65*dive):1.30)-(this.airTilt||0))*(1-Math.exp(-dt*5));this.mesh.rotation.x=this.airTilt;this.mesh.rotation.z+=( (input.keys.KeyA?.22:input.keys.KeyD?-.22:0)-this.mesh.rotation.z)*(1-Math.exp(-dt*4));
+      this.airTilt=(this.airTilt||0)+((hasMove?(boost?1.62+.80*dive:1.48+.65*dive):1.28)-(this.airTilt||0))*(1-Math.exp(-dt*5));this.mesh.rotation.x=this.airTilt;this.mesh.rotation.z+=( (input.keys.KeyA?.22:input.keys.KeyD?-.22:0)-this.mesh.rotation.z)*(1-Math.exp(-dt*4));
       if (input.jumpQueued) {
         input.jumpQueued = false;
         this.deployGlider();
@@ -605,21 +586,14 @@ class Player {
     // O convidado prevê só movimento. Dano, loot, cura e construção ficam no host.
     if (predictionOnly) { this.syncMesh(hasMove && this.onGround, dt); return; }
 
-    // ---------- clique esquerdo: atirar / picaretar / curar ----------
+    // ---------- clique esquerdo: atirar / curar ----------
     this.fireCooldown -= dt;
     for(const w of this.slots)if(w?.kind==='weapon'&&w.reload>0){w.reload=Math.max(0,w.reload-dt);if(w.reload===0)w.ammo=magazineSize(w);}
     if (this.swingT > 0) this.swingT -= dt;
 
     if (input.mouseDown && !invOpen && !this.healing&&!BattleEvents.equipped(this)) {
       const it = this.item;
-      if (!it) {
-        // picareta
-        if (this.fireCooldown <= 0) {
-          this.fireCooldown = 0.5;
-          this.swingT = 0.4;
-          doPickaxeHit(this);
-        }
-      } else if (it.kind === 'weapon') {
+      if (it?.kind === 'weapon') {
         if(it.ammo<=0&&!it.reload)it.reload=1.3;
         if (this.fireCooldown <= 0 && it.ammo>0 && !it.reload) {
           it.ammo--;this.fireCooldown = it.fireRate;
@@ -629,7 +603,7 @@ class Player {
           fireWeapon(this, muzzle, dir, it, 0.35); // jogador atira BEM mais preciso que os bots
           AudioSys.shot(weaponClass(it));
         }
-      } else if (it.kind === 'heal' && !this.healing) {
+      } else if (it?.kind === 'heal' && !this.healing) {
         const cur = it.stat === 'shield' ? this.shield : this.hp;
         if (cur < it.cap) this.healing = { left: it.castTime, total: it.castTime, item: it };
       }
@@ -670,16 +644,11 @@ class Player {
       input.buildQueued = null;
     }
 
-    // trocar slot / sacar picareta (G)
+    // trocar slot
     if (input.slotQueued >= 0) {
       this.selectSlot(input.slotQueued);
       input.slotQueued = -1;
     }
-    if (input.pickaxeQueued) {
-      input.pickaxeQueued = false;
-      this.selectPickaxe();
-    }
-
     this.syncMesh(hasMove && this.onGround, dt);
   }
 

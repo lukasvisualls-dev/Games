@@ -9,7 +9,7 @@ const BattleEvents=(()=>{
  ['Sobrevivência','Sobreviva 90 segundos após aceitar.',90,'s','survive'],
  ['Exploração','Percorra 300 m a pé.',300,'m','walk'],
  ['Construção','Construa 5 estruturas.',5,'estruturas','build'],
- ['Coleta de materiais','Colete 100 materiais do cenário.',100,'materiais','harvest'],
+ ['Busca de recursos','Abra 2 baús para receber materiais.',2,'baús','chest'],
  ['Piloto','Percorra 300 m em um veículo.',300,'m','drive']
  ];
  const playerState=p=>p.events??={contract:0,mission:0,progress:0,key:0,grenades:0,grenade:0,counts:[0,0,0,0],equipped:false,throwSeq:0,ping:null};
@@ -79,7 +79,7 @@ const BattleEvents=(()=>{
    });
   }
   if(!g.training)prepareDrops();
-  ui('eventCompass').hidden=false;ui('eventInfo').hidden=false;ui('eventDropStatus').hidden=g.training;ui('eventPingStatus').hidden=false;ui('eventWorldMarkers').replaceChildren();ui('eventSpectate').hidden=true;ui('eventTrainingExit').hidden=!g.training;ui('eventSpectateBar').hidden=true;
+  ui('eventCompass').hidden=false;ui('eventInfo').hidden=false;ui('eventDropStatus').hidden=g.training;ui('eventPingStatus').hidden=false;ui('eventWorldMarkers').replaceChildren();ui('eventSpectate').hidden=true;ui('eventSpectateBar').hidden=true;
  }
  function active(c){return c.eventKind!=='drop'||!!c.site&&!c.skipped&&(state()?.time??0)>=c.eventAt+12;}
  function visible(c){return c.eventKind!=='drop'||!!c.site&&!c.skipped&&(state()?.time??0)>=c.eventAt;}
@@ -333,7 +333,7 @@ const BattleEvents=(()=>{
   contractHud(p,s);
   markerHud(e,p,s);
   ui('eventSpectate').hidden=p.alive||game.victory||game.training||!livingEntities().some(a=>a!==p);
-  if(e.spectator&&!livingEntities().some(a=>a!==p&&a.phase!=='bus'))e.spectator=false;ui('eventSpectateBar').hidden=!e.spectator||game.victory;ui('eventTrainingExit').hidden=!game.training;
+  if(e.spectator&&!livingEntities().some(a=>a!==p&&a.phase!=='bus'))e.spectator=false;ui('eventSpectateBar').hidden=!e.spectator||game.victory;
  }
  function spectatorNext(){const e=state();if(!e||game.player.alive||game.victory)return;const list=livingEntities().filter(p=>p!==game.player&&p.phase!=='bus');if(!list.length){e.spectator=false;return;}const i=list.indexOf(e.target);e.target=list[(i+1)%list.length];e.spectator=true;ui('eventSpectateName').textContent='Assistindo: '+e.target.name;}
  function spectatorCamera(){const e=state();if(!e?.spectator||game.player.friendRemote||game.player.alive||game.victory)return false;if(!e.target?.alive)spectatorNext();if(!e.target?.alive)return false;const p=e.target,yaw=p.yaw??game.camYaw;camera.position.set(p.pos.x-Math.sin(yaw)*7,p.pos.y+4,p.pos.z-Math.cos(yaw)*7);camera.lookAt(p.pos.x,p.pos.y+1,p.pos.z);return true;}
@@ -344,6 +344,6 @@ const BattleEvents=(()=>{
  }
  ui('contractKey').addEventListener('click',ev=>{ev.stopPropagation();const p=game?.player;if(!p?.alive||game.training||invOpen||bigMapOpen||p.phase!=='playing'||game.matchEnded||game.victory)return;request({kind:'contract'});ui('contractKey').blur();hud();});
  ui('eventSpectate').onclick=spectatorNext;ui('eventSpectateNext').onclick=spectatorNext;ui('eventSpectateBack').onclick=()=>{if(state())state().spectator=false;};
- ui('eventTrainingExit').onclick=()=>{if(game?.training)window.quitToMenu();};
+
  return {botThrow,makeAimGuide,drawAimGuide,weatherAt,init,advance,render,active,visible,chest,label,action,request,keys,wirePlayer,readPlayer,wire,receive,botEffect,obscured,markers,mapDraw,hud,spectatorCamera,rank,rankName,rankBadge,training,credit,supplySound,supplyGround,equipped,heldItem,grant,stow,aim};
 })();

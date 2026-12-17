@@ -1,5 +1,5 @@
 // game.js — loop principal: cena, câmera, entrada (teclas configuráveis), ônibus,
-// projéteis, picareta/farm, inventário, HUD, minimapa e fim de jogo
+// projéteis, inventário, HUD, minimapa e fim de jogo
 
 const canvas = document.getElementById('game');
 let friendBattle = null;
@@ -90,7 +90,6 @@ const binds = {
   ramp: 'Mouse3',   // botão lateral 1
   floor: 'Mouse4',  // botão lateral 2
   pyramid: 'KeyC',
-  pickaxe: 'KeyT',  // sacar a picareta
   map: 'KeyM',      // abrir o mapa grande
   pickup:'KeyF',interact:'KeyE',inventory:'Tab',slot1:'Digit1',slot2:'Digit2',heal:'Digit0',shield:'Digit9',camera:'KeyV',contract:'KeyJ',ping:'Mouse1',grenadeCycle:'KeyU',grenade:'KeyG',reload:'KeyR',
 };
@@ -107,7 +106,6 @@ const input = {
   slotQueued: -1,
   jumpQueued: false,
   cutGliderQueued: false,
-  pickaxeQueued: false,
 };
 let invOpen = false;
 let bigMapOpen = false;
@@ -151,7 +149,6 @@ function handleBindPress(code) {
   if (code === binds.ramp) input.buildQueued = 'ramp';
   if (code === binds.floor) input.buildQueued = 'floor';
   if (code === binds.pyramid) input.buildQueued = 'pyramid';
-  if (code === binds.pickaxe) input.pickaxeQueued = true;
   if (code === binds.map) toggleBigMap();
 }
 
@@ -159,7 +156,7 @@ function toggleBigMap(recapture=true) {
   if (!game||game.victory||!game.player.alive||invOpen) return;
   bigMapOpen = !bigMapOpen;
   el.bigMap.classList.toggle('hidden', !bigMapOpen);
-  releaseSniper();input.keys={};input.mouseDown=false;input.pickupQueued=input.interactQueued=input.jumpQueued=input.pickaxeQueued=input.cutGliderQueued=false;input.buildQueued=null;input.slotQueued=-1;
+  releaseSniper();input.keys={};input.mouseDown=false;input.pickupQueued=input.interactQueued=input.jumpQueued=input.cutGliderQueued=false;input.buildQueued=null;input.slotQueued=-1;
   if(bigMapOpen){document.exitPointerLock();document.getElementById('lockHint').classList.add('hidden');BattleTacticalMap.draw(true);}
   else if(recapture)captureGameMouse();
   syncGameMouse();
@@ -469,13 +466,14 @@ function startMatch(options={}){if(matchPreparing)return;for(const stage of buil
 window.startMatch = startMatch;
 window.startMatchResponsive=async(options,onStage)=>{if(matchPreparing)return;matchPreparing=true;try{for(const stage of buildMatchSteps(options)){onStage(stage);await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));}}finally{matchPreparing=false;}};
 window.quitToMenu = function () {
+  closeMatchOptions();
   if(invOpen)toggleInventory(false);else BattleInventoryArt.clear();
   if (game) {
     window.dispatchEvent(new Event('jarvis-battle-coins-change'));
     disposeScene(game.scene);
     game = null;
   }
-  for(const id of ['eventTrainingExit','eventSpectateBar','eventCompass','eventInfo','eventDropStatus','eventPingStatus','eventWorldMarkers'])document.getElementById(id).hidden=true;
+  for(const id of ['eventSpectateBar','eventCompass','eventInfo','eventDropStatus','eventPingStatus','eventWorldMarkers'])document.getElementById(id).hidden=true;
   document.getElementById('grenadeFlash').style.opacity='0';BattleEvents.aim(false);releaseSniper();camera.fov=75;camera.updateProjectionMatrix();document.getElementById('sniperScope').classList.add('hidden');document.getElementById('hud').classList.remove('sniperAiming');
   bigMapOpen=false;el.bigMap.classList.add('hidden');BattleTacticalMap.reset();
   document.exitPointerLock();
@@ -490,55 +488,6 @@ function livingEntities() {
   for(const p of friendBattle?.humans||[game.player])if(p.alive)arr.push(p);
   for (const b of game.bots) if (b.alive) arr.push(b);
   return arr;
-}
-
-// ---------- picareta / farm de materiais ----------
-function doPickaxeHit(pl) {
-  const yaw = game.camYaw;
-  const hx = pl.pos.x + Math.sin(yaw) * 2.2;
-  const hz = pl.pos.z + Math.cos(yaw) * 2.2;
-  const hy = pl.pos.y + 1.2;
-
-  // acerta inimigos de perto
-  for (const e of livingEntities()) {
-    if (e === pl) continue;
-    if (Math.hypot(e.pos.x - hx, e.pos.z - hz) < e.radius + 1.2 && Math.abs(e.pos.y + 1 - hy) < 2.5) {
-      damageEntity(e, 20, pl);
-      AudioSys.play('hitFlesh');
-      return;
-    }
-  }
-
-  // estruturas construídas (quebrar devolve um pouco do material)
-  for (const s of game.build.structures) {
-    if (circleRectOverlapXZ(hx, hz, 1.2, s.aabb) && hy >= s.baseY - 1.5 && hy <= s.aabb.top + 1.5) {
-      game.build.damageStructure(s, 50);
-      addMaterial(s.mat, 5);
-      spawnParticles(hx, hy, hz, matColor(s.mat), 5, 5);
-      AudioSys.play('hit');
-      return;
-    }
-  }
-
-  // objetos do mundo: árvores/pedras/carros/prédios
-  for (const h of game.harvestables) {
-    let hit = false;
-    if (h.aabb) {
-      hit = circleRectOverlapXZ(hx, hz, 1.4, h.aabb);
-    } else {
-      hit = Math.hypot(h.x - hx, h.z - hz) < h.r + 1.4;
-    }
-    if (!hit) continue;
-
-    h.hp -= 50;
-    const before=game.materials[h.material];addMaterial(h.material,h.yield);BattleEvents.credit(pl,'harvest',game.materials[h.material]-before);
-    spawnParticles(hx, hy, hz, matColor(h.material), 6, 5);
-    AudioSys.play('hit');
-    if (h.hp <= 0) destroyHarvestable(h);
-    return;
-  }
-
-  AudioSys.play('swing');
 }
 
 function matColor(mat) {
@@ -588,6 +537,7 @@ function spawnProjectile(owner, muzzle, dir, weapon) {
 // dispara uma arma: escopeta solta vários balins, as outras 1 projétil.
 // spreadMult < 1 deixa o tiro mais preciso (usado pelo jogador)
 function fireWeapon(owner, muzzle, baseDir, weapon, spreadMult = 1) {
+  const sounds=game.botSounds??=[];sounds.push({owner,x:owner.pos.x,z:owner.pos.z,until:performance.now()+1500});if(sounds.length>48)sounds.shift();
   const pellets = weapon.pellets || 1;
   BattleResults.shot(owner,pellets);
   const mult = pellets > 1 ? Math.max(spreadMult, 0.8) : spreadMult;
@@ -687,7 +637,7 @@ function jarvisRecordBattle(won) {
   localStorage.setItem('br3d_stats', JSON.stringify(stats));
   jarvisShowBattleStats();
 }
-function damageEntity(ent, dmg, source, fx = true, weaponId='pickaxe', head=false,origin=null) {
+function damageEntity(ent, dmg, source, fx = true, weaponId='other', head=false,origin=null) {
   if (!ent.alive||game.training&&ent===game.player) return;
   if(source===ent||game.matchEnded||friendBattle?.role==='guest')return;
   const before=Math.max(0,ent.hp)+Math.max(0,ent.shield||0);
@@ -700,6 +650,7 @@ function damageEntity(ent, dmg, source, fx = true, weaponId='pickaxe', head=fals
     if (fx) spawnParticles(ent.pos.x, ent.pos.y + 1.4, ent.pos.z, 0x3ac6ff, 4, 4);
   }
   ent.hp -= dmg;
+  if(source&&source.pos&&ent instanceof Bot)ent.reactToHit(source);
   BattleResults.impact(ent,source,Math.max(0,before-Math.max(0,ent.hp)-Math.max(0,ent.shield||0)),weaponId,head,ent.hp<=0,origin);
   if (fx) {
     ent.flash = 0.12;
@@ -848,7 +799,7 @@ function updateInteraction() {
 // ---------- inventário (TAB) ----------
 function toggleInventory(recapture=true) {
   if (!game) return;
-  invOpen = !invOpen;if(invOpen)bagFilter.value='';invPointer=null;clearInventoryDrag();document.getElementById('invItemMenu').hidden=true;
+  invOpen = !invOpen;if(!invOpen)closeMatchOptions();if(invOpen)bagFilter.value='';invPointer=null;clearInventoryDrag();document.getElementById('invItemMenu').hidden=true;
   el.inventory.classList.toggle('hidden', !invOpen);
   if (invOpen) {
     releaseSniper();input.mouseDown = false;input.keys={};
@@ -1088,12 +1039,12 @@ function battleViewPose(state,opt={}){
 function updateFirstPersonView(dt=.016){
  const p=game.player,visible=p.alive&&p.phase==='playing'&&(p.firstPerson||standardAiming())&&!sniperAiming()&&!BattleVehicles.current(p);
  if(!visible){if(game.fpView)game.fpView.group.visible=false;return;}
- const it=BattleEvents.heldItem(p)||p.item,key=it?it.kind+':'+(it.typeId||it.id||it.name)+':'+(it.attachments||0)+':'+(it.rarity?.idx??'')+':'+(p.cosmetics?.weaponSkin||'original'):'pickaxe';
+ const it=BattleEvents.heldItem(p)||p.item,key=it?it.kind+':'+(it.typeId||it.id||it.name)+':'+(it.attachments||0)+':'+(it.rarity?.idx??'')+':'+(p.cosmetics?.weaponSkin||'original'):'unarmed';
  const appearance=JSON.stringify([p.characterId,p.cosmetics?.clothesMask,p.cosmetics?.shirtSkin,p.cosmetics?.glovesSkin]);
  const viewKey=key+appearance;
  if(!game.fpView||game.fpView.key!==viewKey){
   if(game.fpView){game.scene.remove(game.fpView.group);disposeScene(game.fpView.group);}
-  const group=new THREE.Group(),held=it?(it.kind==='weapon'?buildGunMesh(it,p.cosmetics?.weaponSkin):buildItemMesh(it)):buildPickaxeMesh();
+  const group=new THREE.Group(),held=it?(it.kind==='weapon'?buildGunMesh(it,p.cosmetics?.weaponSkin):buildItemMesh(it)):new THREE.Group();
   held.rotation.y=Math.PI;held.scale.setScalar(.65);held.position.set(.26,-.29,-.58);group.add(held);
   // Rounded five-finger hands are positioned relative to the held visual model.
   // Own the viewmodel materials; imported weapon templates also serve world pickups.
@@ -1102,7 +1053,7 @@ function updateFirstPersonView(dt=.016){
    o.renderOrder=1000;
    for(const m of Array.isArray(o.material)?o.material:[o.material]){m.depthTest=true;m.depthWrite=true;}
   });
-  FortzoneModels.viewHands(group,held,it,battleCosmetics(p.cosmetics),p.characterId);
+  if(it)FortzoneModels.viewHands(group,held,it,battleCosmetics(p.cosmetics),p.characterId);
   game.scene.add(group);game.fpView={group,key:viewKey,motion:{ads:standardAiming()?1:0,raise:1}};
  }
  const g=game.fpView.group;g.visible=true;g.position.copy(camera.position);g.quaternion.copy(camera.quaternion);
@@ -1274,7 +1225,7 @@ const quickWheel=(()=>{
   if(entry.slot!==undefined)input.slotQueued=entry.slot;
   else if(entry.stat)useQuickHeal(entry.stat);
   else if(entry.bag)toggleInventory();
-  else input.pickaxeQueued=true;
+  else applyInventoryAction({kind:"unarmed"});
  }
  function point(){
   choice=Math.hypot(x,y)<14?-1:(Math.round(Math.atan2(x,-y)*3/Math.PI)+6)%6;
@@ -1286,7 +1237,7 @@ const quickWheel=(()=>{
   if(e.code!=='KeyZ'||e.repeat||window.captureBind||Object.values(binds).includes(e.code)||!allowed())return;
   e.preventDefault();owner=game.player;x=y=0;input.mouseDown=false;releaseSniper();BattleEvents.aim(false);
   const count=stat=>owner.slots.reduce((n,w)=>n+(w?.kind==='heal'&&w.stat===stat?w.usesLeft:0),0);
-  entries=[{slot:0,name:owner.slots[0]?.name||'Arma 1'},{slot:1,name:owner.slots[1]?.name||'Arma 2'},{stat:'shield',name:'Escudo ×'+count('shield')},{bag:true,name:'Mochila'},{stat:'hp',name:'Cura ×'+count('hp')},{name:'Picareta'}];
+  entries=[{slot:0,name:owner.slots[0]?.name||'Arma 1'},{slot:1,name:owner.slots[1]?.name||'Arma 2'},{stat:'shield',name:'Escudo ×'+count('shield')},{bag:true,name:'Mochila'},{stat:'hp',name:'Cura ×'+count('hp')},{name:'Mãos livres'}];
   wheel.replaceChildren(label);entries.forEach((e,i)=>{const n=e.node=document.createElement('span');n.textContent=e.name;n.style.left=50+36*Math.sin(i*Math.PI/3)+'%';n.style.top=50-36*Math.cos(i*Math.PI/3)+'%';wheel.append(n);});
   wheel.hidden=false;point();
  },true);
@@ -1381,7 +1332,7 @@ function updateHUD() {
     p.alive && p.phase === 'playing' && !game.zone.contains(p.pos.x, p.pos.z)
   );
 
-  // mira: formato muda conforme o TIPO de arma; só um ponto com picareta/cura
+  // mira: formato muda conforme o TIPO de arma; só um ponto com mãos livres/cura
   const wpn = p.phase === 'playing' && p.alive ? p.weapon : null;
   el.crosshair.className = wpn ? `gun ch-${weaponClass(wpn)}` : '';
 
@@ -1416,9 +1367,9 @@ function updateHUD() {
       slot.replaceChildren();
       const identity=document.createElement('div');identity.className='slotIdentity';
       const number=document.createElement('span');number.className='slotNumber';number.textContent=keyName(binds[i===0?'slot1':'slot2']);
-      const icon=document.createElement('span');icon.className='slotIcon';icon.innerHTML=w?itemArt(w):equipped?'⛏️':'—';
+      const icon=document.createElement('span');icon.className='slotIcon';icon.innerHTML=w?itemArt(w):'—';
       const label=document.createElement('div');label.className='slotLabels';
-      const name=document.createElement('span');name.className='slotName';name.textContent=w?.name||(equipped?'Picareta':'Espaço vazio');
+      const name=document.createElement('span');name.className='slotName';name.textContent=w?.name||'Espaço vazio';
       const rarity=document.createElement('span');rarity.className='rar';rarity.textContent=w?.rarity?.name||'';if(w?.color){rarity.style.color=w.color;rarity.style.backgroundColor=w.color+'24';}
       label.append(name,rarity);identity.append(number,icon,label);slot.append(identity);
       if(w?.kind==='weapon'){
@@ -1575,3 +1526,16 @@ function updateBattleLOD(){
 }
 
 
+
+function closeMatchOptions(){const p=document.getElementById('matchOptionsPanel');if(p)p.hidden=true;}
+(function bindMatchOptions(){
+ const panel=document.getElementById('matchOptionsPanel'),btn=document.getElementById('matchOptionsBtn');
+ const menu=panel.querySelector('[data-options-menu]'),settings=panel.querySelector('[data-options-settings]'),quit=panel.querySelector('[data-options-quit]');
+ function view(name){menu.hidden=name!=='menu';settings.hidden=name!=='settings';quit.hidden=name!=='quit';}
+ btn.onclick=()=>{if(!game?.player?.alive||!invOpen)return;panel.hidden=!panel.hidden;view('menu');panel.querySelector('[data-quit-label]').textContent=game.training?'SAIR DO TREINAMENTO':'SAIR DA PARTIDA';};
+ panel.querySelector('[data-resume]').onclick=()=>{closeMatchOptions();if(invOpen)toggleInventory();};
+ panel.querySelector('[data-settings]').onclick=()=>{view('settings');for(const c of panel.querySelectorAll('[data-setting]')){const src=document.getElementById(c.dataset.setting);c.value=src.value;if(c.type==='checkbox')c.checked=src.checked;}};
+ for(const c of panel.querySelectorAll('[data-setting]'))c.oninput=()=>{const src=document.getElementById(c.dataset.setting);if(c.type==='checkbox')src.checked=c.checked;else src.value=c.value;src.dispatchEvent(new Event('input',{bubbles:true}));src.dispatchEvent(new Event('change',{bubbles:true}));};
+ panel.querySelector('[data-quit]').onclick=()=>view('quit');for(const b of panel.querySelectorAll('[data-back]'))b.onclick=()=>view('menu');
+ panel.querySelector('[data-confirm]').onclick=()=>{if(friendBattle){try{const back=window.parent.document.querySelector('button[aria-label="Voltar para JARVIS GAMES"]');if(back){back.click();return;}}catch{};panel.querySelector('[data-quit-status]').textContent='Use a central JARVIS Games para sair da sala online.';return;}window.quitToMenu();};
+})();

@@ -2,7 +2,7 @@
 const BattleResults=(()=>{
  const fresh=()=>({kills:0,assists:0,damage:0,received:0,shots:0,hits:0,heads:0,heals:0,seconds:0,distance:0,placement:0,byWeapon:{},lastKill:null,death:null});
  const stats=p=>p?.matchStats;
- const weaponName=id=>id==='frag'?'Granada explosiva':id==='pickaxe'?'Picareta':WEAPON_TYPES.find(w=>w.id===id)?.name||'Outros';
+ const weaponName=id=>id==='frag'?'Granada explosiva':WEAPON_TYPES.find(w=>w.id===id)?.name||'Outros';
  const row=(s,id)=>s.byWeapon[id]??=( {damage:0,kills:0} );
  function shot(p,n){const s=stats(p);if(s)s.shots+=n;}
  const contributors=new WeakMap(),feedback=new WeakMap();
@@ -23,8 +23,8 @@ const BattleResults=(()=>{
   if(source&&source!=='storm'){let c=contributors.get(target);if(!c){c=new Map();contributors.set(target,c);}const now=performance.now();for(const [p,v] of c)if(now-v.at>20000)c.delete(p);if(s)c.set(source,{at:now,damage:(c.get(source)?.damage||0)+amount});if(dead){for(const [p,v] of c)if(p!==source&&p.matchStats&&v.damage>=10)p.matchStats.assists++;contributors.delete(target);}}else if(dead)contributors.delete(target);
   if(!s)return;
   s.damage+=amount;if(dead)s.kills++;
-  if(id&&id!=='pickaxe'&&id!=='frag'){s.hits++;if(head)s.heads++;}
-  const w=row(s,id||'pickaxe');w.damage+=amount;if(dead)w.kills++;
+  if(id&&id!=='other'&&id!=='frag'){s.hits++;if(head)s.heads++;}
+  const w=row(s,id||'other');w.damage+=amount;if(dead)w.kills++;
  }
  function track(p,dt){const s=stats(p);if(!s||!p.alive)return; s.seconds+=dt;
   if(p.phase==='playing'&&p.lastStatsPos){const d=Math.hypot(p.pos.x-p.lastStatsPos.x,p.pos.z-p.lastStatsPos.z);if(d<=Math.max(2,dt*50))s.distance+=d;}
@@ -35,7 +35,7 @@ const BattleResults=(()=>{
   if(!s||typeof s!=='object'||!s.byWeapon||typeof s.byWeapon!=='object')return false;
   const out=fresh();for(const k of Object.keys(out).filter(k=>!['byWeapon','lastKill','death'].includes(k))){const value=k==='assists'?(s[k]??0):s[k];if(!Number.isFinite(value)||value<0||value>1e8)return false;out[k]=value;}
   if(out.hits>out.shots||out.heads>out.hits||out.placement>77)return false;
-  for(const id of ['pickaxe','frag',...WEAPON_TYPES.map(w=>w.id)]){const w=s.byWeapon[id];if(!w)continue;if(!Number.isFinite(w.damage)||!Number.isFinite(w.kills)||w.damage<0||w.kills<0||w.damage>1e8||w.kills>77)return false;out.byWeapon[id]={damage:w.damage,kills:w.kills};}
+  for(const id of ['other','frag',...WEAPON_TYPES.map(w=>w.id)]){const w=s.byWeapon[id];if(!w)continue;if(!Number.isFinite(w.damage)||!Number.isFinite(w.kills)||w.damage<0||w.kills<0||w.damage>1e8||w.kills>77)return false;out.byWeapon[id]={damage:w.damage,kills:w.kills};}
   for(const k of ['lastKill','death']){const v=s[k];if(v&&typeof v.name==='string'&&v.name.length<=100&&typeof v.weapon==='string'&&v.weapon.length<=40&&(v.distance===null||Number.isFinite(v.distance)&&v.distance>=0&&v.distance<=1e6))out[k]={name:v.name,weapon:v.weapon,distance:v.distance};}
   p.matchStats=out;return true;
  }
@@ -56,7 +56,7 @@ const BattleResults=(()=>{
 
  const get=id=>document.getElementById(id);
  function node(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e;}
- function metric(label,value,icon){const e=node('div','resultMetric'),art=node('span','resultIcon');const paths={'✦':'<path d="M5 13a7 7 0 1 1 14 0v3l-3 1v4H8v-4l-3-1z"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><path d="M10 21v-3m4 3v-3"/>','＋':'<path d="M2 12l4-4 5 4 3-3 8 7-4 5-6-5-3 2-7-6zM14 9l4-4 4 4"/>','⚡':'<path d="M13 2 3 14h8l-1 8 11-13h-9z"/>','◷':'<circle cx="12" cy="13" r="8"/><path d="M12 13V8m0-6v3M9 2h6"/>','◎':'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>','⊕':'<circle cx="12" cy="12" r="7"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/>','N':'<circle cx="12" cy="12" r="9"/><path d="M8 17V7l8 10V7"/>'};art.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">'+paths[icon]+'</svg>';e.append(art,node('strong','',value),node('small','',label));return e;}
+ function metric(label,value,icon){const e=node('div','resultMetric'),art=node('span','resultIcon');const paths={'✦':'<path d="M5 13a7 7 0 1 1 14 0v3l-3 1v4H8v-4l-3-1z"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><path d="M10 21v-3m4 3v-3"/>','＋':'<path d="M2 8l4-4 4 2 3-2 9 6-3 6-2 1-2 3-3-2-2 1-6-6-2-5zm7-1 3 3-2 2 2 2 3-2 4 4m-7-2 4 4m-7-2 3 3"/>','⚡':'<path d="M13 2 3 14h8l-1 8 11-13h-9z"/>','◷':'<circle cx="12" cy="13" r="8"/><path d="M12 13V8m0-6v3M9 2h6"/>','◎':'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>','⊕':'<circle cx="12" cy="12" r="7"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/>','N':'<circle cx="12" cy="12" r="10" fill="#b38b37" stroke="#ffe09a"/><circle cx="12" cy="12" r="8" stroke="#f3ca65"/><path d="M8 17V7l8 10V7" stroke="#fff0b5" stroke-width="2.4"/>'};art.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">'+paths[icon]+'</svg>';e.append(art,node('strong','',value),node('small','',label));return e;}
  function line(label,value){const e=node('div','resultLine');e.append(node('span','',label),node('strong','',value));return e;}
  function render(g){
   const p=g.player,s=p.matchStats||fresh(),won=g.victory,root=get('resultContent');root.replaceChildren();

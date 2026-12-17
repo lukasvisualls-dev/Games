@@ -2,12 +2,12 @@
   "version": 3,
   "games": {
     "battle-royale": {
-      "version": "1.5.45",
+      "version": "1.5.46",
       "kind": "web",
       "entry": "index.html",
-      "url": "https://github.com/lukasvisualls-dev/Games/releases/download/fortzone-1.5.45/battle-royale.zip",
-      "sha256": "ac3ef5ff86dec3709fabda036551c3dbeaa967539ff0883313c3313d1b06574f",
-      "size": 283308677,
+      "url": "https://github.com/lukasvisualls-dev/Games/releases/download/fortzone-1.5.46/battle-royale.zip",
+      "sha256": "fc3322782ee50c1e5a811a561960a61cde9f8538d4dc0d954c28b0cf55b362c2",
+      "size": 283312784,
       "multiplayer": "none",
       "friendMultiplayer": {
         "protocol": 1,

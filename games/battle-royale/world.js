@@ -306,8 +306,11 @@ function buildWorld(scene) {
     rock.position.set(x, y + s * 0.4, z);
     rock.rotation.set(Math.random(), Math.random() * Math.PI, Math.random());
     scene.add(rock);
+    rock.updateMatrixWorld(true);
+    const bounds=new THREE.Box3().setFromObject(rock);
+    const solid={minX:bounds.min.x,maxX:bounds.max.x,minZ:bounds.min.z,maxZ:bounds.max.z,bottom:bounds.min.y,top:bounds.max.y,rock:true};colliders.push(solid);
     harvestables.push({
-      kind: 'rock', x, z, r: s + 0.5, meshes: [rock],
+      kind: 'rock', x, z, r: s + 0.5, collider:solid, meshes: [rock],
       hp: 200, material: 'stone', yield: 10, cy: y + s * 0.4,
     });
   }

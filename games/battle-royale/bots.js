@@ -55,7 +55,7 @@ class Bot {
     this.landSpot = landSpot;
     this.glider = null;
 
-    this.lootWeapon=null;this.weapon=null;this.healItem=null;this.healing=null;this.armor={helmet:null,vest:null};this.grenade=null;this.lootTimer=0;this.lootTarget=null;
+    this.lootWeapon=null;this.weapon=null;this.healItem=null;this.healing=null;this.armor={helmet:null,vest:null};this.grenade=null;this.lootTimer=(index%15)*.06;this.lootTarget=null;
     this.characterId=index<38?'soldier-male':'soldier-female';this.cosmetics=botOutfit(index,outfitSeed);this.colorHex=fortzoneSkin('shirt',this.cosmetics.shirtSkin).colors[0];
     this.fireCooldown = 1 + Math.random();
     this.decisionTimer = 0;
@@ -179,7 +179,7 @@ class Bot {
     this.senseTimer=(this.senseTimer??Math.random()*.4)-dt;
     let target=this.target?.alive?this.target:null,best=target?Math.hypot(target.pos.x-this.pos.x,target.pos.z-this.pos.z):Infinity;
     if(this.senseTimer<=0){this.senseTimer=.35+Math.random()*.2;let prior=target;target=null;best=Infinity;
-      const nearby=[];for(const e of livingEntities()){if(e===this||e.phase!=='playing')continue;const dx=e.pos.x-this.pos.x,dz=e.pos.z-this.pos.z,d=Math.hypot(dx,dz);if(d>this.detect||d>7&&(Math.sin(this.yaw)*dx+Math.cos(this.yaw)*dz)/d<.15)continue;nearby.push([d,e]);}
+      const nearby=[];for(const e of livingEntities()){if(e===this||e.phase!=='playing')continue;const dx=e.pos.x-this.pos.x,dz=e.pos.z-this.pos.z,d2=dx*dx+dz*dz;if(d2>this.detect*this.detect)continue;const d=Math.sqrt(d2);if(d>7&&(Math.sin(this.yaw)*dx+Math.cos(this.yaw)*dz)/d<.15)continue;nearby.push([d,e]);}
       nearby.sort((a,b)=>a[0]-b[0]);for(const [d,e] of nearby.slice(0,4)){if(botLineClear(this.pos,e.pos)&&!BattleEvents.obscured(this,e)){target=e;best=d;break;}}
       if(target&&prior!==target)this.reaction=.25+Math.random()*.6;
       if(!target){const sounds=game.botSounds||[];let cue=sounds.findLast(e=>e.owner!==this&&e.until>performance.now()&&Math.hypot(e.x-this.pos.x,e.z-this.pos.z)<38);if(cue){this.wanderTarget={x:cue.x+(Math.random()-.5)*8,z:cue.z+(Math.random()-.5)*8};this.decisionTimer=2;}else{const walker=nearby.find(([d,e])=>d<8&&e.walking);if(walker){this.wanderTarget={x:walker[1].pos.x+3,z:walker[1].pos.z-3};this.decisionTimer=2;}}}
@@ -254,8 +254,9 @@ class Bot {
 
     for (const b of game.bots) {
       if (b === this || !b.alive) continue;
-      const d = Math.hypot(b.pos.x - this.pos.x, b.pos.z - this.pos.z);
-      if (d < 2.5 && d > 0.01) {
+      const dx=b.pos.x-this.pos.x,dz=b.pos.z-this.pos.z,d2=dx*dx+dz*dz;
+      if (d2 < 6.25 && d2 > 0.0001) {
+        const d=Math.sqrt(d2);
         moveX += ((this.pos.x - b.pos.x) / d) * 0.6;
         moveZ += ((this.pos.z - b.pos.z) / d) * 0.6;
       }
@@ -266,10 +267,10 @@ class Bot {
     if (len > 0.01) {
       moving = true;
       if(this.crouchTime>0)speed*=.55;
-      const prior=this.pos.clone(),heading=Math.atan2(moveX,moveZ);
+      const priorX=this.pos.x,priorZ=this.pos.z,heading=Math.atan2(moveX,moveZ);
       let chosen=heading;if(this.avoidTime>0){this.avoidTime-=dt;chosen=this.avoidYaw;}
       resolveMovement3D(this,Math.sin(chosen)*speed*dt,Math.cos(chosen)*speed*dt,game.frameColliders);
-      if(Math.hypot(this.pos.x-prior.x,this.pos.z-prior.z)<speed*dt*.2){this.stuckTime=(this.stuckTime||0)+dt;for(const offset of [Math.PI/2,-Math.PI/2,Math.PI*.75,-Math.PI*.75,Math.PI]){const a=heading+offset;resolveMovement3D(this,Math.sin(a)*speed*dt,Math.cos(a)*speed*dt,game.frameColliders);if(Math.hypot(this.pos.x-prior.x,this.pos.z-prior.z)>speed*dt*.3){this.avoidYaw=a;this.avoidTime=1.5;break;}}if(this.stuckTime>1.2){recoverLandingOverlap(this,game.frameColliders);this.stuckTime=0;this.lootTimer=0;this.coverPoint=null;}}
+      if(Math.hypot(this.pos.x-priorX,this.pos.z-priorZ)<speed*dt*.2){this.stuckTime=(this.stuckTime||0)+dt;for(const offset of [Math.PI/2,-Math.PI/2,Math.PI*.75,-Math.PI*.75,Math.PI]){const a=heading+offset;resolveMovement3D(this,Math.sin(a)*speed*dt,Math.cos(a)*speed*dt,game.frameColliders);if(Math.hypot(this.pos.x-priorX,this.pos.z-priorZ)>speed*dt*.3){this.avoidYaw=a;this.avoidTime=1.5;break;}}if(this.stuckTime>1.2){recoverLandingOverlap(this,game.frameColliders);this.stuckTime=0;this.lootTimer=0;this.coverPoint=null;}}
       else this.stuckTime=0;
     }
 

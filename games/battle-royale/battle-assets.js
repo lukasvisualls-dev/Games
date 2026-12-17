@@ -275,6 +275,16 @@ function buildImportedCharacter(id){
  const rest=new Map(bones.map(b=>[b,{q:b.quaternion.clone(),x:new THREE.Vector3(1,0,0).applyQuaternion(b.getWorldQuaternion(new THREE.Quaternion()).invert()),y:new THREE.Vector3(0,1,0).applyQuaternion(b.getWorldQuaternion(new THREE.Quaternion()).invert())}]));
  const turn=(b,axis,angle)=>{if(b)b.quaternion.copy(rest.get(b).q).multiply(new THREE.Quaternion().setFromAxisAngle(rest.get(b)[axis],angle));};
  const anatomical=FortzoneHuman.create(group,model,rig,by,id,mats),{helmetMount,vestMount,packMount}=anatomical;
+ // Express looking in the character's own frame, not the animated torso's frame.
+ group.updateMatrixWorld(true);
+ const headRestInGroup=group.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(rig.head.getWorldQuaternion(new THREE.Quaternion()));
+ const lookHead=(angle)=>{
+  group.updateMatrixWorld(true);
+  const desired=group.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),angle)).multiply(headRestInGroup);
+  const target=rig.head.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(desired);
+  const neutral=rest.get(rig.head).q,travel=neutral.angleTo(target);
+  rig.head.quaternion.copy(neutral).slerp(target,Math.min(1,.65/Math.max(travel,1e-6)));
+ };
  const gunMount=new THREE.Group();group.add(gunMount);
  const orient=(bone,child,target)=>{if(!bone||!child)return;group.updateMatrixWorld(true);const origin=bone.getWorldPosition(new THREE.Vector3()),dir=child.getWorldPosition(new THREE.Vector3()).sub(origin).normalize(),wanted=target.clone().sub(origin).normalize();const q=new THREE.Quaternion().setFromUnitVectors(dir,wanted).multiply(bone.getWorldQuaternion(new THREE.Quaternion()));bone.quaternion.copy(bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q));};
  const armIK=(a,target)=>{
@@ -288,7 +298,7 @@ function buildImportedCharacter(id){
  const dummy=()=>new THREE.Group();const motion={},baseModelY=model.position.y;
 
  const mixer=realistic?new THREE.AnimationMixer(model):null;let nativeAction=null,nativeName='';const actions={};
- if(realistic)for(const clip of asset.animations){if(!['walk','run'].includes(clip.name))continue;const tracks=clip.tracks.filter(t=>/^(Hips|Spine\d*|Left(UpLeg|Leg|Foot|ToeBase)|Right(UpLeg|Leg|Foot|ToeBase))\.quaternion$/.test(t.name));if(!tracks.length)throw Error('Clipes incompatíveis: '+clip.name);actions[clip.name]=mixer.clipAction(new THREE.AnimationClip(clip.name,clip.duration,tracks));}
+ if(realistic)for(const clip of asset.animations){if(!['walk','run'].includes(clip.name))continue;const tracks=clip.tracks.filter(t=>/^(Hips|Spine\d*|Left(UpLeg|Leg|Foot|ToeBase)|Right(UpLeg|Leg|Foot|ToeBase))\.quaternion$/.test(t.name)&&t.name!==rig.spine?.name+'.quaternion');if(!tracks.length)throw Error('Clipes incompatíveis: '+clip.name);actions[clip.name]=mixer.clipAction(new THREE.AnimationClip(clip.name,clip.duration,tracks));}
 
  function stopNative(){if(nativeAction){nativeAction.stop();nativeAction=null;nativeName='';}}
  const result={group,model,rig,bones,mats,gunMount,...anatomical,bakedArmor:false,nativeClips:Object.keys(actions),legL:dummy(),legR:dummy(),armL:dummy(),armR:dummy(),characterId:id,animate({moving=false,dt=0,phase='playing',pitch=0,crouch=false,swing=0,weapon=false,seated=false,steer=0,running=false,grounded=true,vy=0,emote=null}={}){
@@ -303,8 +313,9 @@ function buildImportedCharacter(id){
   const p=BattleMotion.pose(motion,{moving,dt,phase,pitch,crouch,swing,weapon,running,grounded,vy});
   model.position.y=baseModelY-p.drop+p.bob;
   for(const side of ['L','R']){turn(rig[side].thigh,'x',p[side].hip);turn(rig[side].calf,'x',p[side].knee);turn(rig[side].foot,'x',p[side].foot);}
-  turn(rig.head,'x',p.head);turn(rig.spine,'x',p.spine);
   if(useNative){const name=running?'run':'walk';if(nativeName!==name){stopNative();nativeName=name;nativeAction=actions[name];nativeAction.reset().play();}mixer.update(Math.max(0,Math.min(.1,dt)));}
+  // The locomotion mixer must not override the upper-body sprint pose.
+  turn(rig.spine,'x',p.spine);lookHead(p.head);
   group.updateMatrixWorld(true);
   const gesture=['wave','hands','dance'].includes(emote);
   if(gesture){const t=motion.t||0;if(emote==='hands'){armIK(rig.R,new THREE.Vector3(-.62,1.94,.24));armIK(rig.L,new THREE.Vector3(.62,1.94,.24));}else if(emote==='wave'){armIK(rig.R,new THREE.Vector3(-.62+Math.sin(t*1.8)*.16,1.93,.25));armIK(rig.L,new THREE.Vector3(.35,1.08,.12));}else{armIK(rig.R,new THREE.Vector3(-.65,1.48+Math.sin(t)*.27,.32));armIK(rig.L,new THREE.Vector3(.65,1.48-Math.sin(t)*.27,.32));}}

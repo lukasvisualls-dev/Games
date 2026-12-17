@@ -44,6 +44,25 @@ try{
      for(let i=0;i<12;i++)c.animate({...opt,dt:1/60});
      c.group.traverse(o=>{if(!o.position.toArray().every(Number.isFinite)||!o.quaternion.toArray().every(Number.isFinite))throw Error('bad pose');});
    }
+   // Standing, sprinting and camera pitch share an intact anatomical skeleton.
+   c.animate({dt:0});c.group.updateMatrixWorld(true);
+   const neutral=c.rig.head.getWorldQuaternion(new THREE.Quaternion());
+   const spineRest=c.rig.spine.quaternion.clone();
+   const bonePositions=c.deformationBones.map(b=>b.position.clone()),boneScales=c.deformationBones.map(b=>b.scale.clone());
+   const layerPositions=layers.map(m=>m.geometry.attributes.position.array);
+   const settle=opt=>{for(let i=0;i<36;i++)c.animate({...opt,dt:1/60});c.group.updateMatrixWorld(true);};
+   settle({moving:true,weapon:true});
+   const walkLean=c.rig.spine.quaternion.angleTo(spineRest);
+   settle({moving:true,running:true,weapon:true});
+   if(c.animationState!=='run'||c.rig.spine.quaternion.angleTo(spineRest)<walkLean+.12)throw Error('sprint upper body does not incline '+id);
+   const heading=()=>{const q=c.group.getWorldQuaternion(new THREE.Quaternion());const rest=q.clone().invert().multiply(neutral);const cur=q.clone().invert().multiply(c.rig.head.getWorldQuaternion(new THREE.Quaternion()));return new THREE.Vector3(0,0,1).applyQuaternion(cur.multiply(rest.invert())).y;};
+   const level=heading();
+   settle({moving:true,running:true,weapon:true,pitch:-.7});const down=heading();
+   settle({moving:true,running:true,weapon:true,pitch:.7});const up=heading();
+   if(!(down<level-.08&&up>down+.2))throw Error('head does not follow camera '+id+' '+[down,level,up]);
+   if(c.deformationBones.some((b,i)=>b.position.distanceTo(bonePositions[i])>1e-8||b.scale.distanceTo(boneScales[i])>1e-8))throw Error('sprint modifies anatomy '+id);
+   for(let i=0;i<layers.length;i++){const m=layers[i];if(m.geometry.attributes.position.array!==layerPositions[i])throw Error('sprint mutates mesh '+id);m.skeleton.update();const a=m.geometry.attributes.position;for(let j=0;j<a.count;j+=Math.max(1,Math.floor(a.count/50))){const v=m.boneTransform(j,new THREE.Vector3().fromBufferAttribute(a,j));if(!v.toArray().every(Number.isFinite)||v.length()>5)throw Error('invalid deformed vertex '+id);}}
+   settle({running:true,moving:false});if(c.rig.spine.quaternion.angleTo(spineRest)>.02||c.animationState==='run')throw Error('sprint fails to reset '+id);
    c.animate({phase:'glider',dt:0});if(c.fingerBones.L[2][1].bone.quaternion.angleTo(new THREE.Quaternion())<1)throw Error('glider grip');
    c.group.updateMatrixWorld(true);for(const [side,sign]of [['L',1],['R',-1]]){const palm=c.group.worldToLocal(c.rig[side].hand.getWorldPosition(new THREE.Vector3()).lerp(c.fingerBones[side][2][0].bone.getWorldPosition(new THREE.Vector3()),.66));if(palm.distanceTo(new THREE.Vector3(sign*.23,1.73,.095))>.18)throw Error('parachute hand alignment '+side);}
    c.animate({emote:'hands',dt:0});if(c.fingerBones.L[2][1].bone.quaternion.angleTo(new THREE.Quaternion())>.0001)throw Error('open hand gesture');

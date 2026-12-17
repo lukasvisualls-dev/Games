@@ -671,3 +671,38 @@ html.fortzone-mouse-locked,html.fortzone-mouse-locked #game,html.fortzone-mouse-
 
 /* Keep the full 3D preview visible while browsing the expanded wardrobe. */
 @media(min-width:701px){#menu .characterPanel{align-items:start}.wardrobePreview{position:sticky;top:0;align-self:start}.wardrobeOptions{max-height:calc(100vh - 115px);overflow-y:auto;padding-right:5px;scrollbar-color:#426475 #111b22}}
+
+/* FORTZONE 1.5.38 */
+#menu{--gold:#ffcc39;--glass:linear-gradient(115deg,#101923ed,#1b2435b8)}
+#menu .lobbyHeader{background:linear-gradient(180deg,#090f19eb,#121924a8);border-bottom:1px solid #f8d77a40}
+#fzNav,.fzShortcuts{display:flex;align-items:center;gap:5px}
+#fzNav button,.fzShortcuts button,#bagFilter{background:#131d2bd9;color:#eff3fc;font:750 12px system-ui;padding:8px 10px;border:1px solid #ffffff26;border-radius:4px;cursor:pointer}
+#fzNav button:hover,.fzShortcuts button:hover,#menu .mapCard[aria-pressed=true],#menu .lobbyModes button[aria-pressed=true],#menu .fz-skin-card[aria-pressed=true]{border-color:var(--gold);box-shadow:inset 0 -3px var(--gold);color:#ffe18b;background-color:#49391c}
+.fzShortcuts{flex-wrap:wrap;margin:6px 0 12px}
+#menu .cinematicLobby #playBtn,#menu [data-lobby-panel=friends] button{background:linear-gradient(115deg,#ffe474,#ffb916);color:#15191e;border:0;border-radius:3px;font-weight:950;cursor:pointer;text-shadow:none}
+#menu [data-lobby-panel=friends] button{padding:14px 22px}
+#menu .lobbyGameTitle{font-style:italic;letter-spacing:-1px}
+#menu .lobbyGameTitle span,#menu .lobbyHeading,#menu .profileGrid h3,#menu .lobbyCard small{color:var(--gold)}
+#menu .lobbyCard,#menu .lobbyPersonal,#menu .wardrobeOptions,#inventory{background:var(--glass,linear-gradient(115deg,#101923ed,#1b2435ce));border-color:#b59e725c}
+#menu .mapCard img{transition:scale .22s}#menu .mapCard:hover img{scale:1.04}
+#menu #profileTrophies>*{border-left:3px solid #deab45;padding-left:10px}
+.fzChart{display:flex;height:110px;gap:5px;align-items:end;border-bottom:1px solid #abb1be;margin:6px 0}
+.fzChart span{flex:1;max-width:42px;text-align:center;background:linear-gradient(#ffc53a,#996311);color:white;font:800 11px system-ui;text-shadow:0 1px 3px #000}
+#profileCombatStats details{margin-top:14px;cursor:pointer}
+#bagFilter{margin-left:8px;padding:3px;font-size:11px;max-width:45%}
+#inventory #invSlots .invCell[hidden]{display:none}
+#crosshair{transition:scale .105s ease-out}
+#combatFeedback .damageDirection{width:82px;height:18px;border-top:6px solid #ff3636;border-radius:50%;filter:drop-shadow(0 0 5px #ba0000);text-align:center;color:#ff4747;font-size:16px}
+#quickWheel:not([hidden]){display:grid;place-items:center;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(370px,76vmin);aspect-ratio:1;border:2px solid #ffcc39aa;border-radius:50%;background:radial-gradient(circle,#0c121cea 26%,#2c3546dc 27%,#101726ee 69%);color:white;z-index:50;pointer-events:none}
+#quickWheel span{position:absolute;transform:translate(-50%,-50%);width:26%;padding:12px 2px;background:#050c19bb;border-radius:8px;text-align:center;font:800 clamp(10px,1.7vmin,14px) system-ui;overflow-wrap:anywhere}
+#quickWheel .selected{background:#ffcc39;color:#131b29}
+#quickWheel strong{max-width:40%;text-align:center;font-size:14px}
+#hud #healBar{overflow:visible;height:6px;border:0;background:#0a101a;pointer-events:none}
+#healFill{border-radius:5px}
+#healLabel{position:absolute;bottom:100%;left:0;right:0;background:#071019df;font:800 14px system-ui;text-align:center;color:white;padding:8px}
+#healLabel:before{display:inline-block;content:'✚';color:#68ef91;margin-right:9px;animation:fzPulse .72s ease-in-out infinite alternate}
+.shieldCast #healLabel:before{content:'◆';color:#63caff}
+.shieldCast #healFill{background:#63caff}
+@keyframes fzPulse{to{transform:scale(1.38);opacity:.65}}
+@media(max-width:1050px){#menu .lobbyBrand small,#menu .lobbyVersion{display:none}#fzNav button{font-size:11px;padding:7px 5px}}
+@media(max-width:700px){#menu .lobbyBrand{display:none}#menu .lobbyHeader{flex-wrap:wrap}#fzNav{flex-wrap:wrap}}

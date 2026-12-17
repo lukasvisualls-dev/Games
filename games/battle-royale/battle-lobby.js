@@ -31,6 +31,47 @@
   if(b.dataset.lobbyTab)setTab(b.dataset.lobbyTab);
   else{mode=b.dataset.lobbyMode;document.querySelectorAll('[data-lobby-mode]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.lobbyMode===mode)));document.getElementById('lobbyModeHint').hidden=mode!=='duo';refreshPlay();}
  });
+ // Shortcuts reuse the wardrobe renderer, saved cosmetics and map controls.
+ const bar=document.createElement('div');bar.id='fzNav';
+ menu.querySelector('.lobbyHeader').insertBefore(bar,menu.querySelector('.lobbyHeaderActions'));
+ function action(root,name,fn){const b=document.createElement('button');b.type='button';b.textContent=name;b.onclick=fn;root.append(b);return b;}
+ function view(id){
+  cosmeticPreview.value=id;setTab('characters');
+  document.querySelector('.wardrobeOptions').scrollTop=0;
+ }
+ action(bar,'Carreira',()=>setTab('profile'));
+ action(bar,'Coleções',()=>view('character'));
+ action(bar,'Garagem',()=>view('sedan'));
+ const friends=document.createElement('section');friends.className='lobbyContent';friends.dataset.lobbyPanel='friends';friends.hidden=true;
+ friends.innerHTML='<h2>AMIGOS · RIVAIS</h2><article class="lobbyCard"><h3>Jogar com amigo</h3><p>Escolha um amigo na lista do JARVIS Games. A partida começa quando ele aceitar o convite.</p><p role="status"></p></article>';
+ menu.append(friends);
+ action(bar,'Amigos',()=>setTab('friends'));
+ const message=friends.querySelector('[role=status]');
+ action(friends.querySelector('article'),'Abrir lista de amigos',()=>{
+  try{
+   const host=window.parent.document,back=host.querySelector('button[aria-label="Voltar para JARVIS GAMES"]');
+   if(!back)throw Error();
+   const Observer=window.parent.MutationObserver;
+   const observer=new Observer(()=>{
+    const title=[...host.querySelectorAll('h2')].find(h=>/^FORTZONE\b/i.test(h.textContent.trim()));
+    const invite=[...(title?.parentElement.querySelectorAll('button')||[])].find(b=>b.textContent.trim()==='Jogar com amigo');
+    if(invite){observer.disconnect();invite.click();}
+   });
+   observer.observe(host.body,{childList:true,subtree:true});window.parent.setTimeout(()=>observer.disconnect(),8000);back.click();
+  }catch{message.textContent='Na central JARVIS Games, selecione FORTZONE e depois Jogar com amigo.';}
+ });
+ const shortcuts=document.createElement('div');shortcuts.className='fzShortcuts';
+ document.querySelector('.wardrobeOptions').prepend(shortcuts);
+ for(const [id,label] of [['character','Trajes'],['weapon','Armas'],['glider','Paraquedas'],['sedan','Carro'],['truck','Caminhão']]){
+  action(shortcuts,label,()=>{cosmeticPreview.value=id;cosmeticPreview.onchange();if(['sedan','truck'].includes(id))document.getElementById('vehicleSkin').scrollIntoView({block:'nearest'});});
+ }
+ const modes=document.createElement('div');modes.className='fzShortcuts';
+ document.getElementById('mapChoices').before(modes);
+ action(modes,'Solo',()=>{document.querySelector('[data-lobby-mode="solo"]').click();setTab('home');});
+ action(modes,'Rivais',()=>{document.querySelector('[data-lobby-mode="duo"]').click();setTab('friends');});
+ action(modes,'Personalizada',()=>{const rules=document.getElementById('customRules');rules.open=true;rules.scrollIntoView({block:'nearest'});});
+ action(modes,'Treinamento',()=>{setTab('home');document.getElementById('eventTraining').click();});
+ document.getElementById('lobbyModeHint').textContent='Abra Amigos para convidar um rival.';
  function mapThumbnail(id){const safe=Object.hasOwn(BATTLE_MAPS,id)?id:'classic';return '<img src="assets/map-previews/'+safe+'.webp" alt="'+BATTLE_MAPS[safe].name+'" decoding="async">';}
  const selected=()=>{document.querySelectorAll('[data-map-id]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mapId===pref.mapId)));document.querySelectorAll('[data-character-id]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.characterId===pref.characterId)));const map=BATTLE_MAPS[pref.mapId];document.querySelector('[data-lobby-panel="home"]').style.setProperty('--lobby-scene','url("assets/map-previews/'+pref.mapId+'.webp")');const art=document.getElementById('lobbyMapArt');art.className='mapArt map-'+pref.mapId;art.style.setProperty('--map-color',map.color);art.innerHTML=mapThumbnail(art.className.split('map-').pop());document.getElementById('lobbyMapName').textContent=map.name;document.getElementById('lobbyMapSize').textContent=map.size>=1000?(map.size/1000)+' × '+(map.size/1000)+' km':map.size+' × '+map.size+' m';document.getElementById('lobbyCharacterName').textContent=BATTLE_CHARACTERS[pref.characterId].name;BattleProfile.applyBackground();};
  for(const [id,map]of Object.entries(BATTLE_MAPS)){
@@ -72,3 +113,4 @@
  selected();setTab('home');
  fetch('assets/credits.json').then(r=>r.json()).then(credits=>{const box=document.getElementById('assetCreditsText');for(const c of credits){const p=document.createElement('p');p.textContent=c.title+' — '+c.author+' · '+c.license+' · '+(c.source||'Original JARVIS')+' · Posicionado/redimensionado; malhas agrupadas e texturas reduzidas em memória.';box.append(p);}}).catch(()=>{});
 })();
+

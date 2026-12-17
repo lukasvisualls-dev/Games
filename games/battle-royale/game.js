@@ -845,7 +845,7 @@ function updateInteraction() {
 // ---------- inventário (TAB) ----------
 function toggleInventory(recapture=true) {
   if (!game) return;
-  invOpen = !invOpen;invPointer=null;clearInventoryDrag();document.getElementById('invItemMenu').hidden=true;
+  invOpen = !invOpen;if(invOpen)bagFilter.value='';invPointer=null;clearInventoryDrag();document.getElementById('invItemMenu').hidden=true;
   el.inventory.classList.toggle('hidden', !invOpen);
   if (invOpen) {
     releaseSniper();input.mouseDown = false;input.keys={};
@@ -1011,6 +1011,8 @@ function renderInventory(){
  for(let i=0;i<p.slots.length;i++){
   const it=p.slots[i],cell=document.createElement('div');
   cell.className='invCell'+(i===p.activeSlot?' active':'');cell.dataset.idx=i;cell.dataset.quick=String(i<2);cell.draggable=!!it;
+  const category=['helmet','vest','backpack'].includes(it?.kind)?'equipment':it?.kind;
+  cell.hidden=i>=2&&!!bagFilter.value&&category!==bagFilter.value;
   const tag=document.createElement('span');tag.textContent=i<2?'Arma '+(i+1):'Mochila '+(i-1);cell.append(tag);
   const icon=document.createElement('span');icon.className='invIcon';icon.innerHTML=itemArt(it);cell.append(icon);
   const label=document.createElement('b');label.textContent=it?.name||'Vazio';cell.append(label);
@@ -1254,6 +1256,57 @@ document.getElementById('hudBag').onclick=()=>{if(game?.player?.alive&&!matchPre
 const combatDock=document.getElementById('combatDock');
 function positionPickupPrompt(){const hud=document.getElementById('hud');const height=hud.getBoundingClientRect().bottom-combatDock.getBoundingClientRect().top;el.interactPrompt.style.bottom=Math.ceil(height+24)+'px';hud.style.setProperty('--throwable-tutorial-clearance',innerWidth<=1100?Math.ceil(height+12)+'px':'16px');}
 new ResizeObserver(positionPickupPrompt).observe(combatDock);window.addEventListener('resize',positionPickupPrompt);
+// Hold Z, point toward a sector and release. Keep the game's pointer lock.
+const quickWheel=(()=>{
+ const wheel=document.createElement('div');wheel.id='quickWheel';wheel.hidden=true;
+ document.getElementById('hud').append(wheel);
+ const label=document.createElement('strong');wheel.append(label);
+ let owner=null,x=0,y=0,choice=-1,entries=[];
+ const allowed=()=>game?.player?.alive&&game.player.phase==='playing'&&!invOpen&&!bigMapOpen&&!game.matchEnded&&!game.victory&&!matchPreparing;
+ function close(commit=false){
+  const entry=entries[choice],p=owner;
+  owner=null;wheel.hidden=true;choice=-1;entries=[];
+  if(!commit||!entry||!allowed()||game.player!==p)return;
+  if(entry.slot!==undefined)input.slotQueued=entry.slot;
+  else if(entry.stat)useQuickHeal(entry.stat);
+  else if(entry.bag)toggleInventory();
+  else input.pickaxeQueued=true;
+ }
+ function point(){
+  choice=Math.hypot(x,y)<14?-1:(Math.round(Math.atan2(x,-y)*3/Math.PI)+6)%6;
+  entries.forEach((e,i)=>e.node.classList.toggle('selected',i===choice));
+  label.textContent=entries[choice]?.name||'Cancelar';
+ }
+ window.addEventListener('keydown',e=>{
+  if(owner&&e.code!=='KeyZ')close();
+  if(e.code!=='KeyZ'||e.repeat||window.captureBind||Object.values(binds).includes(e.code)||!allowed())return;
+  e.preventDefault();owner=game.player;x=y=0;input.mouseDown=false;releaseSniper();BattleEvents.aim(false);
+  const count=stat=>owner.slots.reduce((n,w)=>n+(w?.kind==='heal'&&w.stat===stat?w.usesLeft:0),0);
+  entries=[{slot:0,name:owner.slots[0]?.name||'Arma 1'},{slot:1,name:owner.slots[1]?.name||'Arma 2'},{stat:'shield',name:'Escudo ×'+count('shield')},{bag:true,name:'Mochila'},{stat:'hp',name:'Cura ×'+count('hp')},{name:'Picareta'}];
+  wheel.replaceChildren(label);entries.forEach((e,i)=>{const n=e.node=document.createElement('span');n.textContent=e.name;n.style.left=50+36*Math.sin(i*Math.PI/3)+'%';n.style.top=50-36*Math.cos(i*Math.PI/3)+'%';wheel.append(n);});
+  wheel.hidden=false;point();
+ },true);
+ window.addEventListener('mousemove',e=>{if(!owner)return;e.stopImmediatePropagation();x+=e.movementX;y+=e.movementY;const k=Math.max(1,Math.hypot(x,y)/90);x/=k;y/=k;point();},true);
+ window.addEventListener('mousedown',e=>{if(owner){e.stopImmediatePropagation();close();}},true);
+ window.addEventListener('keyup',e=>{if(owner&&e.code==='KeyZ')close(true);},true);
+ window.addEventListener('blur',()=>close());
+ return ()=>{if(owner&&(!allowed()||game.player!==owner))close();};
+})();
+const bagFilter=document.createElement('select');
+bagFilter.id='bagFilter';bagFilter.setAttribute('aria-label','Categoria da mochila');
+for(const [id,name] of [['','Tudo'],['weapon','Armas'],['heal','Consumíveis'],['equipment','Equipamento'],['attachment','Acessórios']])bagFilter.add(new Option(name,id));
+el.invSlots.previousElementSibling.append(bagFilter);
+bagFilter.onchange=()=>renderInventory();
+const healLabel=document.createElement('span');healLabel.id='healLabel';el.healBar.append(healLabel);
+function combatDisplay(p,weapon){
+ quickWheel();
+ const spread=!weapon?1:standardAiming()||sniperAiming() ? .78:!p.onGround?1.65:p.running?1.55:p.walking?1.28:p.crouching ? .86:1;
+ el.crosshair.style.scale=String(spread);
+ const h=p.healing||p.remoteCast;
+ el.healBar.classList.toggle('hidden',!h||!p.alive||game.matchEnded);
+ if(h){el.healFill.style.width=Math.min(100,Math.max(0,100*(1-h.left/h.total)))+'%';healLabel.textContent=h.item.name+' · '+h.left.toFixed(1)+' s';el.healBar.classList.toggle('shieldCast',h.item.stat==='shield');}
+}
+
 let _lastHotbarKey = '';
 const storageColor=(used,total)=>used>=total?'#ff4040':used/total>=.75?'#ff9b32':'#49df72';
 const durabilityColor=value=>value<=25?'#ff4040':value<=60?'#ff9b32':'#49df72';
@@ -1308,14 +1361,7 @@ function updateHUD() {
   const wpn = p.phase === 'playing' && p.alive ? p.weapon : null;
   el.crosshair.className = wpn ? `gun ch-${weaponClass(wpn)}` : '';
 
-  // barra de cura
-  if (p.healing) {
-    el.healBar.classList.remove('hidden');
-    el.healFill.style.width = `${(1 - p.healing.left / p.healing.total) * 100}%`;
-  } else {
-    el.healBar.classList.add('hidden');
-  }
-
+  combatDisplay(p,wpn);
   // avisos das fases aéreas
   if (p.phase === 'bus') {
     el.airPrompt.classList.remove('hidden');
@@ -1500,3 +1546,4 @@ function updateBattleLOD(){
  game.botLOD.instanceMatrix.needsUpdate=true;
  if(game.mapId==='serra')for(const object of game.scene.children)if(object.userData.sceneryCenter){const c=object.userData.sceneryCenter;object.visible=Math.hypot(c.x-p.x,c.z-p.z)<500;}
 }
+

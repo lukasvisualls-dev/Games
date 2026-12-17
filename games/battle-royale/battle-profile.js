@@ -36,8 +36,23 @@ const BattleProfile=(()=>{
   for(const [label,value] of [['Partidas',m.matches],['Vitórias',m.wins],['Taxa de vitória',m.matches?(100*m.wins/m.matches).toFixed(1)+'%':'—'],['Eliminações',m.kills],['Eliminações por partida',ratio(m.kills,m.matches)],['Dano acumulado',m.damage],['Sobrevivência total',Math.floor(m.seconds/60)+' min']]){
    const row=make('div','','profileDailyRow');row.append(make('small',label),make('strong',String(value)));stats.append(row);
   }
+  const history=Array.isArray(s.rankHistory)?s.rankHistory.filter(Boolean).slice(0,10):[];
+  const chart=make('div','','fzChart');
+  stats.append(make('h3','ELIMINAÇÕES POR PARTIDA'));
+  if(!history.length)stats.append(make('p','O gráfico aparece após sua primeira partida.'));
+  else{
+   const high=Math.max(1,...history.map(h=>count(h.kills)));
+   for(const h of [...history].reverse()){
+    const bar=make('span',String(count(h.kills)));bar.style.height=12+70*count(h.kills)/high+'%';bar.title='#'+count(h.placement)+' · '+h.mode;chart.append(bar);
+   }
+   stats.append(chart,make('small','Da mais antiga à mais recente'));
+   const list=make('details','');list.append(make('summary','Histórico de partidas'));
+   for(const h of history){const row=make('div','','profileDailyRow');row.append(make('strong','#'+count(h.placement)+' · '+h.mode),make('span',count(h.kills)+' elim. · '+count(h.rp)+' RP'));list.append(row);}
+   stats.append(list);
+  }
   applyBackground();
  }
  function init(){const sel=$('profileAvatar');for(const a of avatars)sel.add(new Option(a,a));const bg=$('profileBackground');for(const [id,label]of [['auto','Mapa selecionado'],['classic','Clássico'],['tropical','Tropical'],['islands','Ilhas'],['serra','Vale dos cenários']])bg.add(new Option(label,id));$('profileSave').addEventListener('click',()=>{const s=load(),p=normalize(s);p.nick=$('profileNick').value.trim().replace(/^@+/,'').slice(0,24);p.avatar=avatars.includes(sel.value)?sel.value:p.avatar;p.title=unlocked(s,p).some(a=>a[3]===$('profileTitles').value)?$('profileTitles').value:'';p.background=backgrounds.includes(bg.value)?bg.value:'auto';save(s,p);if(p.background==='auto'){const map=battlePreferences().mapId;document.querySelector('[data-lobby-panel="home"]').style.setProperty('--lobby-scene','url("assets/map-previews/'+map+'.webp")');}});$('profileSeasonClaim').onclick=()=>{const s=load();if(claimSeason(s))save(s,s.profile);};refresh();}
  return {init,refresh,record,normalize,unlocked,claim,claimSeason,level,applyBackground};
 })();
+

@@ -11,6 +11,7 @@
   const BIND_DEFS = [
     { act: 'jump',    label: '🦘 Pular' },
     { act: 'crouch',  label: '🧎 Agachar' },
+    { act: 'prone', label: 'Deitar / rastejar (segurar)' },
     { act: 'sprint', label:'🏃 Correr' },
     { act: 'wall',    label: '🧱 Parede' },
     { act: 'ramp',    label: '📐 Rampa' },

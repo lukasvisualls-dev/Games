@@ -45,10 +45,14 @@ const test=async data=>{
    for(const side of ['L','R'])for(const k of ['thigh','calf','foot','upper','fore','hand'])rig[side][k]=bones[side+k];
    const a=FortzoneHuman.create(group,model,rig,by,'soldier-'+sex,[]),layers=[];
    group.traverse(o=>{if(o.userData.anatomicalLayer)layers.push(o);});
-   check(layers.length>8,'anatomical layers');check(a.deformationBones.length===46,'46 weighted bones');
+   check(layers.length>8,'anatomical layers');check(a.deformationBones.length===120&&a.auxiliaryBones.length===74,'120 deformation bones');
    check(Math.abs(bones.head.getWorldPosition(new THREE.Vector3()).distanceTo(bones.neck.getWorldPosition(new THREE.Vector3()))-v(d.joints.head).distanceTo(v(d.joints.neck)))<.001,'neck length corrected');
    for(const side of ['L','R'])for(const chain of a.fingerBones[side]){check(chain.length===3,'three phalanges');check(chain[0].bone.parent===bones[side+'hand']&&chain[1].bone.parent===chain[0].bone&&chain[2].bone.parent===chain[1].bone,'finger hierarchy');}
-   const glove=layers.find(o=>o.userData.anatomicalLayer==='garment:gloves');check(glove.skeleton.bones.length===46,'gloves share rig');
+   const glove=layers.find(o=>o.userData.anatomicalLayer==='garment:gloves');check(glove.skeleton.bones.length===120,'gloves share rig');
+   const usedAux=new Set();for(const o of layers){const ix=o.geometry.attributes.skinIndex,w=o.geometry.attributes.skinWeight;
+    for(let j=0;j<ix.count;j++){let sum=0;for(let k=0;k<4;k++){const n=j*4+k;sum+=w.array[n];check(ix.array[n]<120,'expanded index bounds');if(w.array[n]>0&&ix.array[n]>=46)usedAux.add(ix.array[n]);}check(Math.abs(sum-1)<.001,'normalized skin weights');}}
+   check(usedAux.size>=30,'auxiliary joints influence original mesh');
+   a.setBodyPose({L:{foot:.5,knee:1},R:{foot:-.5,knee:.8},spine:.3,head:.4,stride:.4},0);check(a.auxiliaryBones.some(j=>j.bone.quaternion.angleTo(new THREE.Quaternion())>.01),'aux joints animate');a.setBodyPose({},0);
    const samples=[];for(const o of layers.filter(o=>o===glove||o.userData.anatomicalLayer.startsWith('body:skin'))){const ids=o.geometry.attributes.skinIndex,ws=o.geometry.attributes.skinWeight;for(let i=0;i<ids.count;i++)if(ids.getX(i)>=16&&ws.getX(i)>.65){samples.push([o,i]);break;}}
    check(samples.some(([o])=>o===glove)&&samples.some(([o])=>o!==glove),'skin and glove finger weights');
    const sample=([o,i])=>o.boneTransform(i,new THREE.Vector3().fromBufferAttribute(o.geometry.attributes.position,i));
@@ -66,7 +70,7 @@ const test=async data=>{
    bones.Lupper.rotation.z=.3;group.updateMatrixWorld(true);for(const layer of layers){const v=new THREE.Vector3();layer.boneTransform(0,v.fromBufferAttribute(layer.geometry.attributes.position,0));check(v.toArray().every(Number.isFinite),'skinning');}
   }
   const parent=new THREE.Group(),held=new THREE.Mesh(new THREE.BoxGeometry(.08,.18,.55),new THREE.MeshStandardMaterial());held.position.set(.26,-.29,-.85);parent.add(held);
-  const hands=FortzoneModels.viewHands(parent,held,{kind:'weapon'},fortzoneCosmetics({}), 'soldier-male');check(hands.children.length>=4,'two hands + sleeves');dispose(parent);
+  const hands=FortzoneModels.viewHands(parent,held,{kind:'weapon'},fortzoneCosmetics({}), 'soldier-male');check(hands.children.length>=4,'two hands + sleeves');const openHands=FortzoneModels.viewHands(parent,new THREE.Group(),null,fortzoneCosmetics({}),'soldier-female');check(openHands.children.filter(o=>o.userData.fingerJointCount===15).length===2,'two articulated five-finger free hands');hands.animate({reload:.65,dt:.016});openHands.animate({moving:true,dt:.016});dispose(parent);
   return results;
  };
 if(process.env.FZ_NODE_ONLY==='1'){
@@ -74,7 +78,7 @@ if(process.env.FZ_NODE_ONLY==='1'){
  const context=vm.createContext({THREE,console,Blob,Response,DecompressionStream,Uint8Array,Int16Array,Uint16Array,Float32Array,atob,fetch:async u=>{const b=await fs.readFile(path.join(root,u));return new Response(b);}});context.window=context;
  for(const name of ['fortzone-skins.js','fortzone-models.js','fortzone-human.js'])vm.runInContext(await fs.readFile(path.join(root,name),'utf8'),context);
  const result=await vm.runInContext('('+test.toString()+')',context)(data);
- assert.equal(result.count,81);console.log('PASS standalone geometry, skinned avatars and 46 bones, articulated gloves and corrected neck (CPU only)');
+ assert.equal(result.count,81);console.log('PASS standalone geometry, skinned avatars and 120 deformation bones, articulated gloves and corrected neck (CPU only)');
  await new Promise(r=>server.close(r));process.exit(0);
 }
 let browser;

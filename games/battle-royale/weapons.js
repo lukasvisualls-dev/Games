@@ -190,7 +190,7 @@ function buildGunMesh(weapon,skin='original',detailed=true) {
     case 'pistola':
       box(0.09, 0.11, L, metal, 0, 0, L / 2);
       box(0.07, 0.05, L * 0.9, metal2, 0, 0.07, L / 2); // ferrolho
-      box(0.07, 0.16, 0.09, metal, 0, -0.12, 0.1);
+      box(0.07, 0.16, 0.09, metal, 0, -0.12, 0.1);box(.064,.055,.078,metal2,0,-.20,.1).name='FZ_magazine';
       break;
     case 'revolver':
       tube(0.028, L, metal2, 0, 0.03, L / 2 + 0.1);  // cano fino e longo
@@ -200,13 +200,13 @@ function buildGunMesh(weapon,skin='original',detailed=true) {
     case 'smg':
       box(0.09, 0.12, L, metal, 0, 0, L / 2);
       box(0.06, 0.18, 0.07, metal, 0, -0.14, L * 0.55); // empunhadura frontal
-      box(0.06, 0.2, 0.08, metal2, 0, -0.15, 0.18);     // pente
+      box(0.06, 0.2, 0.08, metal2, 0, -0.15, 0.18).name='FZ_magazine';     // pente
       tube(0.03, 0.16, metal2, 0, 0.01, L + 0.08);
       break;
     case 'fuzil':
       box(0.09, 0.12, L, metal, 0, 0, L / 2);
       box(0.08, 0.12, 0.22, wood, 0, -0.01, -0.13);     // coronha
-      box(0.06, 0.22, 0.09, metal2, 0, -0.16, L * 0.4); // pente
+      box(0.06, 0.22, 0.09, metal2, 0, -0.16, L * 0.4).name='FZ_magazine'; // pente
       tube(0.028, 0.3, metal, 0, 0.02, L + 0.14);
       break;
     case 'sniper':
@@ -223,7 +223,7 @@ function buildGunMesh(weapon,skin='original',detailed=true) {
       break;
     case 'lmg':
       box(0.11, 0.15, L, metal, 0, 0, L / 2);
-      box(0.1, 0.24, 0.16, metal2, 0, -0.18, L * 0.35); // caixa de munição
+      box(0.1, 0.24, 0.16, metal2, 0, -0.18, L * 0.35).name='FZ_magazine'; // caixa de munição
       tube(0.032, 0.3, metal, 0, 0.02, L + 0.14);
       box(0.02, 0.18, 0.02, metal2, -0.05, -0.15, L * 0.85); // bipé
       box(0.02, 0.18, 0.02, metal2, 0.05, -0.15, L * 0.85);
@@ -235,7 +235,7 @@ function buildGunMesh(weapon,skin='original',detailed=true) {
     box(0.06, 0.14, 0.08, metal, 0, -0.12, 0.06); // gatilho/cabo comum
   }
   if(weapon.attachments&1)box(.085,.075,.15,metal2,0,.15,L*.4);
-  if(weapon.attachments&2)box(.07,.27,.10,metal2,0,-.20,L*.33);
+  if(weapon.attachments&2){const old=g.getObjectByName('FZ_magazine');if(old){old.visible=false;old.name='FZ_magazine_base';}box(.07,.27,.10,metal2,0,-.20,L*.33).name='FZ_magazine';}
   if(weapon.attachments&4)box(.06,.13,.07,metal2,0,-.11,L*.7);
   // detalhe brilhante na cor da raridade
   box(0.1, 0.045, 0.16, accent, 0, 0.085, L * 0.5);

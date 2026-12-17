@@ -61,7 +61,7 @@ function applySpread(dir, spread) {
 // prédio ou inimigo — o tiro sai do cano APONTANDO para esse ponto exato
 function aimRaycast() {
   const f = forwardVec(game.camYaw, game.camPitch);
-  const p = (sniperAiming()||standardAiming())?game.player.pos.clone().add(new THREE.Vector3(0,game.player.crouching?1.2:1.55,0)):camera.position.clone();
+  const p = (sniperAiming()||standardAiming())?game.player.pos.clone().add(new THREE.Vector3(0,game.player.prone?.52:game.player.crouching?1.2:1.55,0)):camera.position.clone();
   const step = f.clone().multiplyScalar(0.25);
   for (let i = 0; i < 1008; i++) {
     p.add(step);
@@ -84,7 +84,7 @@ function aimRaycast() {
 // ---------- teclas configuráveis (menu.js carrega/salva) ----------
 const binds = {
   jump: 'Space',
-  crouch: 'ControlLeft',
+  crouch: 'ControlLeft',prone:'KeyX',
   sprint: 'ShiftLeft',
   wall: 'KeyQ',
   ramp: 'Mouse3',   // botão lateral 1
@@ -1045,7 +1045,7 @@ function battleViewPose(state,opt={}){
 function updateFirstPersonView(dt=.016){
  const p=game.player,visible=p.alive&&p.phase==='playing'&&(p.firstPerson||standardAiming())&&!sniperAiming()&&!BattleVehicles.current(p);
  if(!visible){if(game.fpView)game.fpView.group.visible=false;return;}
- const it=p.healing?.item||BattleEvents.heldItem(p)||p.item,key=it?it.kind+':'+(it.typeId||it.id||it.name)+':'+(it.attachments||0)+':'+(it.rarity?.idx??'')+':'+(p.cosmetics?.weaponSkin||'original'):'unarmed';
+ const it=p.visualItem(),key=it?it.kind+':'+(it.typeId||it.id||it.name)+':'+(it.attachments||0)+':'+(it.rarity?.idx??'')+':'+(p.cosmetics?.weaponSkin||'original'):'unarmed';
  const appearance=JSON.stringify([p.characterId,p.cosmetics?.clothesMask,p.cosmetics?.shirtSkin,p.cosmetics?.glovesSkin]);
  const viewKey=key+appearance;
  if(!game.fpView||game.fpView.key!==viewKey){
@@ -1059,9 +1059,10 @@ function updateFirstPersonView(dt=.016){
    o.renderOrder=1000;
    for(const m of Array.isArray(o.material)?o.material:[o.material]){m.depthTest=true;m.depthWrite=true;}
   });
-  FortzoneModels.viewHands(group,held,it,battleCosmetics(p.cosmetics),p.characterId);
-  game.scene.add(group);game.fpView={group,key:viewKey,motion:{ads:standardAiming()?1:0,raise:1}};
+  const hands=FortzoneModels.viewHands(group,held,it,battleCosmetics(p.cosmetics),p.characterId);
+  game.scene.add(group);game.fpView={group,hands,key:viewKey,motion:{ads:standardAiming()?1:0,raise:1}};
  }
+ game.fpView.hands?.animate({dt,moving:p.walking,running:p.running,reload:it?.kind==='weapon'?p.weapon?.reload||0:0});
  const g=game.fpView.group;g.visible=true;g.position.copy(camera.position);g.quaternion.copy(camera.quaternion);
  const pose=battleViewPose(game.fpView.motion,{dt,aim:standardAiming(),moving:p.walking,running:p.running,reload:p.weapon?.reload||0});
  g.position.add(new THREE.Vector3(pose.x,pose.y,pose.z).applyQuaternion(camera.quaternion));g.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(pose.pitch,0,pose.roll)));
@@ -1078,7 +1079,7 @@ function updateCamera() {
   if(BattleEvents.spectatorCamera())return;
   const p = game.player;
   const vehicle=BattleVehicles.current(p),localView=!p.friendRemote;
-  const camH = p.crouching && p.phase === 'playing' ? 1.2 : 1.55;
+  const camH = p.phase==='playing'&&p.prone?.52:p.crouching && p.phase === 'playing' ? 1.2 : 1.55;
   const target = vehicle?vehicle.group.position.clone().add(new THREE.Vector3(0,vehicle.height+.3,0)):new THREE.Vector3(p.pos.x, p.pos.y + camH, p.pos.z);
   const f = forwardVec(game.camYaw, game.camPitch);
   const right = new THREE.Vector3().crossVectors(f, UP).normalize();

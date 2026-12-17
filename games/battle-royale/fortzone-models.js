@@ -100,13 +100,22 @@ function buildPack(g,level,[m,accent,trim],id){
 function hand(parent,position,basis,grip=false,scale=1,colors){const {worn,main,pad,gloveTrim}=colors;const h=new T.Group();h.position.copy(position);h.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(...basis));h.scale.setScalar(scale);parent.add(h);
  ell(h,main,0,.015,0,.034,.050,.019);ell(h,main,-.019,.018,-.008,.023,.030,.018);
  ell(h,pad,0,.024,-.015,.028,.029,.008);if(worn)box(h,gloveTrim,0,-.018,0,.064,.029,.039,.008);
- const xs=[-.024,-.008,.009,.025],lens=[.052,.063,.058,.044];
- for(let i=0;i<4;i++){const x=xs[i],l=lens[i],y=.048-Math.abs(i-1.5)*.004;
- const pts=grip?[V(x,y,0),V(x,y+l*.44,.001),V(x,y+l*.65,.021),V(x,y+l*.36,.039)]:[V(x,y,0),V(x,y+l*.45,.003),V(x,y+l*.76,.007),V(x,y+l,.012)];
- loft(h,main,pts,[[.010,.011],[.009,.009],[.008,.008],[.0045,.005]],16,12,V(0,0,1));ell(h,main,pts[3].x,pts[3].y,pts[3].z,.005,.006,.005);ell(h,pad,x,y+.004,-.008,.009,.012,.006)
+ const digits=[],xs=[-.024,-.008,.009,.025],lens=[.052,.063,.058,.044];
+ function digit(x,y,z,len,r,thumb=false){
+  let parent=h;const chain=[];
+  for(let k=0;k<3;k++){const part=new T.Group(),l=len*[.43,.32,.25][k];part.name='FZ_viewFinger_'+digits.length+'_'+k;part.position.set(k?0:x,k?len*[.43,.32][k-1]:y,k?0:z);parent.add(part);
+   if(!k&&thumb)part.rotation.z=.64;
+   const width=r*[1,.88,.70][k];ell(part,main,0,l*.48,0,width,l*.64,width*.89);chain.push(part);parent=part;
+  }
+  digits.push(chain);
  }
- const thumb=grip?[V(-.026,.004,-.005),V(-.050,.021,.006),V(-.052,.044,.025),V(-.030,.05,.031)]:[V(-.026,.004,-.005),V(-.048,.018,.004),V(-.058,.034,.007),V(-.058,.047,.009)];
- loft(h,main,thumb,[[.012,.013],[.012,.011],[.009,.009],[.006,.006]],18,14);
+ digit(-.026,.004,-.005,.054,.011,true);
+ for(let i=0;i<4;i++){const y=.048-Math.abs(i-1.5)*.004;digit(xs[i],y,0,lens[i],.010);ell(h,pad,xs[i],y+.004,-.008,.009,.012,.006);}
+ h.userData.fingerJointCount=15;let curls=[0,0,0,0,0];
+ h.setGrip=(value,dt=0)=>{const alpha=dt?1-Math.exp(-Math.min(dt,.1)*24):1;
+  for(let i=0;i<5;i++){const target=Array.isArray(value)?value[i]:value;curls[i]+=(target-curls[i])*alpha;digits[i].forEach((j,k)=>{j.rotation.x=curls[i]*(i===0?[.55,.85,.65][k]:[.85,1.15,.75][k]);});}
+ };
+ h.setGrip(grip?.82:.14);
  return h
 }
 
@@ -131,13 +140,32 @@ function viewHands(group,held,item,prefs,characterId){
  const h=new T.Group();h.userData.viewHands=true;group.add(h);
  const grip=item?V(c.x+s.x*.12, b.min.y+s.y*.28,b.max.z-s.z*.27):V(.24,-.31,-.48);
  const support=item?V(c.x-s.x*.23,c.y-s.y*.25,b.min.z+s.z*.43):V(-.24,-.31,-.48);
- const scale=.69;
- hand(h,grip,item?[V(0,1,0),V(0,0,-1),V(-1,0,0)]:[V(1,0,0),V(0,.6,-.8),V(0,.8,.6)],!!item,scale,colors);
- loft(h,sleeve,[V(.36,-.54,-.12),V(.32,-.44,-.29),grip.clone().add(V(.065,-.10,.055)),grip.clone().add(V(.012,-.025,.025))],[[.065,.067],[.061,.059],[.040,.038],[.024,.026]],18,16,V(0,0,1));
- {
-  const left=hand(h,support,item?[V(0,0,-1),V(1,0,0),V(0,-1,0)]:[V(1,0,0),V(0,.6,-.8),V(0,.8,.6)],!!item,scale,colors);left.scale.x=-scale;
-  loft(h,sleeve,[V(-.32,-.52,-.14),V(-.20,-.42,-.29),support.clone().add(V(-.085,-.085,.09)),support.clone().add(V(-.018,-.019,.027))],[[.063,.065],[.059,.055],[.040,.036],[.025,.026]],18,16,V(0,0,1));
- }
+ const scale=.69,openBasis=[V(1,0,0),V(0,.6,-.8),V(0,.8,.6)];
+ const right=hand(h,grip,item?[V(0,1,0),V(0,0,-1),V(-1,0,0)]:openBasis,!!item,scale,colors);
+ const left=hand(h,support,item?[V(0,0,-1),V(1,0,0),V(0,-1,0)]:openBasis,!!item,scale,colors);left.scale.x=-scale;
+ const arms=[right,left].map((hand,i)=>{const base=V(i?-.32:.36,-.52,-.12);
+  const sleeveMesh=loft(h,sleeve,[V(0,0,0),V(0,.35,0),V(0,.75,0),V(0,1,0)],[[.066,.065],[.056,.055],[.037,.039],[.025,.026]],16,12);
+  return {hand,base,sleeveMesh,rest:hand.position.clone(),q:hand.quaternion.clone()};
+ });
+ const mag=held.getObjectByName('FZ_magazine')||(()=>{let found=null;held.traverse(o=>{if(!found&&o.isMesh&&/^(magazine|mag|clip)([_. -]|$)/i.test(o.name))found=o;});return found;})();
+ const magRest=mag?.position.clone(),magRotation=mag?.quaternion.clone();
+ // Imported models may have a fused magazine; never cut or deform their mesh.
+ const cls=item?.kind==='weapon'&&(typeof weaponClass==='function'?weaponClass(item):item.typeId);
+ const compatible=['fuzil','smg','lmg','pistola','sniper'].includes(cls);
+ const spare=!mag&&compatible?box(h,mat(0x303941,.5,.35),0,0,0,.040,.115,.055,.004):null;if(spare)spare.visible=false;
+ let phase=0,blend=0;
+ h.animate=(state={})=>{const dt=state.dt??0;phase+=dt*(state.running?11:7);const reloading=state.reload>0&&item?.kind==='weapon',t=reloading?Math.max(0,Math.min(1,1-state.reload/1.3)):0,reaching=reloading?Math.sin(Math.PI*t):0;
+  blend+=(reaching-blend)*(dt?1-Math.exp(-dt*19):1);
+  for(const [i,a]of arms.entries()){const move=state.moving&&!item?Math.sin(phase+i*Math.PI)*.032:0;a.hand.position.copy(a.rest);a.hand.position.y+=move;
+   if(i&&item?.kind==='weapon'){a.hand.position.y-=blend*.18;a.hand.position.z+=blend*.10;a.hand.position.x-=blend*.04;}
+   if(item?.kind==='heal'){a.hand.position.y+=Math.sin(phase*.5)*.012;a.hand.position.z+=.025;}
+   a.hand.quaternion.copy(a.q);a.hand.setGrip(!item?(state.running?.35:.14):item.kind==='weapon'?(i?.75:[.72,.32,.85,.87,.9]):.7,dt);
+   const end=a.hand.position,dir=end.clone().sub(a.base);a.sleeveMesh.position.copy(a.base);a.sleeveMesh.quaternion.setFromUnitVectors(V(0,1,0),dir.clone().normalize());a.sleeveMesh.scale.y=dir.length();
+  }
+  if(mag){mag.position.copy(magRest);mag.position.y-=blend*.24;mag.quaternion.copy(magRotation).multiply(new T.Quaternion().setFromAxisAngle(V(1,0,0),blend*.22));}
+  if(spare){spare.visible=reloading&&t>.19&&t<.90;spare.position.copy(left.position).add(V(.018,.021,-.015));}
+ };
+ h.animate({dt:0});
  h.traverse(o=>{if(o.isMesh)o.renderOrder=1000;});return h;
 }
 return {gear,viewHands,roundedBox};

@@ -212,7 +212,7 @@ const BattleVehicles=(()=>{
  }
  function sync(p,v){
   p.pos.copy(seatPosition(v,p));p.vy=0;p.onGround=true;p.crouching=false;
-  p.mesh.position.copy(p.pos);p.mesh.rotation.set(0,v.yaw,0);p.mesh.scale.setScalar(.82);p.height=1.38;
+  p.prone=false;p.radius=.5;p.mesh.position.copy(p.pos);p.mesh.rotation.set(0,v.yaw,0);p.mesh.scale.setScalar(.82);p.height=1.38;
   p.char.gunMount.visible=false;p.shadow.visible=false;
   if(p.char.seatPose)p.char.seatPose(v.steer);
   else {p.char.legL.rotation.x=-1.3;p.char.legR.rotation.x=-1.3;p.char.armL.rotation.x=-1.0;p.char.armR.rotation.x=-1.0;p.char.animate?.({seated:true,steer:v.steer,phase:'playing'});}

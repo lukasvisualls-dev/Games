@@ -231,7 +231,7 @@ class Player {
     this.alive = true;
     this.flash = 0;
     this.animT = 0;
-    this.crouching = false;
+    this.crouching = false;this.prone=false;
     this.running=false;this.moveBlend=0;this.matchStats=BattleResults.fresh();
 
     this.phase = 'bus'; // 'bus' | 'freefall' | 'glider' | 'playing'
@@ -285,11 +285,17 @@ class Player {
 
   setCosmetics(value){const next=battleCosmetics(value),old=this.cosmetics||{};if(Object.keys(next).every(k=>next[k]===old[k]))return false;this.cosmetics=next;this.char.setCosmetics?.(next);this.refreshArmor();if(old.weaponSkin!==next.weaponSkin)this.refreshHeld();if(this.glider&&old.gliderSkin!==next.gliderSkin){this.mesh.remove(this.glider);disposeScene(this.glider);this.glider=makeGlider(0x3fa7ff,next.gliderSkin);this.mesh.add(this.glider);}return true;}
   playEmote(){if(!this.alive||this.phase!=='playing'||!this.onGround||this.crouching||this.walking||this.running||this.vehicleId>=0||!this.characterId.startsWith('soldier-'))return false;this.emoteUntil=performance.now()+4000;return true;}
+  visualItem(){
+    const cast=this.healing||(!this.cancelCastPending&&this.remoteCast);
+    if(cast?.item)return cast.item.kind?cast.item:{...cast.item,kind:'heal'};
+    return BattleEvents.heldItem(this)||this.item;
+  }
+  visualHeldKey(){const it=this.visualItem();return it?JSON.stringify([it.kind,it.id,it.typeId,it.attachments,it.rarity?.idx,this.cosmetics?.weaponSkin]):'empty';}
   refreshHeld() {
     while (this.char.gunMount.children.length) {
       const old=this.char.gunMount.children[0];this.char.gunMount.remove(old);disposeScene(old);
     }
-    const it = BattleEvents.heldItem(this)||this.item;
+    const it = this.visualItem();this.heldVisualKey=this.visualHeldKey();
     if (it) this.char.gunMount.add(it.kind==='weapon'?buildGunMesh(it,this.cosmetics?.weaponSkin):buildItemMesh(it));
   }
 
@@ -297,7 +303,7 @@ class Player {
   // The original hand socket and gameplay state are not moved.
   updateHeldVisual(dt=.016){
     const mesh=this.char.gunMount.children[0],weapon=this.weapon;
-    if(!mesh||!weapon||BattleEvents.equipped(this))return;
+    if(!mesh||!weapon||this.visualItem()?.kind!=='weapon')return;
     const state=mesh.userData.heldMotion??={base:mesh.quaternion.clone(),position:mesh.position.clone(),blend:0};
     const remaining=Number.isFinite(weapon.reload)?weapon.reload:0;
     const progress=remaining>0?Math.max(0,Math.min(1,1-remaining/1.3)):0;
@@ -306,6 +312,7 @@ class Player {
     if(Math.abs(state.blend)<.0001)state.blend=0;
     mesh.quaternion.copy(state.base).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-.18*state.blend,0,.22*state.blend)));
     mesh.position.copy(state.position);
+    const mag=mesh.getObjectByName('FZ_magazine');if(mag){const m=mag.userData.magRest??=mag.position.clone();mag.position.copy(m);mag.position.y-=state.blend*.24;}
   }
 
   selectSlot(i) {
@@ -547,11 +554,16 @@ class Player {
     }
 
     // ---------- JOGANDO ----------
+    // A conservative horizontal collision footprint prevents the lying mesh
+    // from being inserted through a wall. Releasing X stands only when clear.
+    const blockedStance=(radius,height)=>BattleAssets.blockedAt(this.pos.x,this.pos.z,this.pos.y,radius,height)||nearbyColliders(game.frameColliders,this.pos.x,this.pos.z,radius).some(a=>!a.removed&&!a.supportOnly&&this.pos.y<a.top-.2&&(!Number.isFinite(a.bottom)||this.pos.y+height>=a.bottom)&&circleRectOverlapXZ(this.pos.x,this.pos.z,radius,a));
+    const wantsProne=heldBind('prone')&&this.onGround&&!invOpen;
+    this.prone=this.prone?(wantsProne||blockedStance(.5,1.45)):wantsProne&&!blockedStance(1.06,.68);
     const wantsCrouch=heldBind('crouch');
-    this.crouching=wantsCrouch||(this.crouching&&(BattleAssets.blockedAt(this.pos.x,this.pos.z,this.pos.y,this.radius,2)||nearbyColliders(game.frameColliders,this.pos.x,this.pos.z,this.radius).some(a=>!a.supportOnly&&a.bottom>this.pos.y+1.45&&a.bottom<this.pos.y+2&&circleRectOverlapXZ(this.pos.x,this.pos.z,this.radius,a))));
-    this.height=this.crouching?1.45:2;
-    this.running = !this.crouching&&heldBind('sprint')&&!!hasMove&&!invOpen;
-    const targetSpeed=this.crouching?this.speed*.5:this.running?this.speed*1.55:this.speed;
+    this.crouching=!this.prone&&(wantsCrouch||(this.crouching||this.height<2)&&blockedStance(.5,2));
+    this.radius=this.prone?1.06:.5;this.height=this.prone?.68:this.crouching?1.45:2;
+    this.running = !this.prone&&!this.crouching&&heldBind('sprint')&&!!hasMove&&!invOpen;
+    const targetSpeed=this.prone?this.speed*.24:this.crouching?this.speed*.5:this.running?this.speed*1.55:this.speed;
     this.moveBlend+=(targetSpeed-this.moveBlend)*(1-Math.exp(-dt*12));
     const speed=this.moveBlend;
 
@@ -577,7 +589,7 @@ class Player {
     }
     if (input.jumpQueued) {
       input.jumpQueued = false;
-      if (this.onGround && !this.crouching) {
+      if (this.onGround && !this.crouching&&!this.prone) {
         this.vy = 8.5;
         this.onGround = false;
         AudioSys.play('jump',this.pos);
@@ -654,7 +666,7 @@ class Player {
   }
 
   syncMesh(walking, dt = 0.016) {
-    this.refreshArmor();this.walking=!!walking;animateGlider(this.glider,dt);
+    this.refreshArmor();if(this.heldVisualKey!==this.visualHeldKey())this.refreshHeld();this.walking=!!walking;animateGlider(this.glider,dt);
     const vehicle=BattleVehicles.current(this);if(vehicle){BattleVehicles.sync(this,vehicle);return;}
     this.char.gunMount.visible=this.phase==='playing';this.shadow.visible=this.alive&&this.phase==='playing';
     this.mesh.position.copy(this.pos);
@@ -662,12 +674,12 @@ class Player {
 
     // Physical crouch height, separate from articulated mesh pose.
     this.mesh.scale.y=1;
-    this.height=this.crouching&&this.phase==='playing'?1.45:2;
+    this.height=this.phase==='playing'?(this.prone?.68:this.crouching?1.45:2):2;this.radius=this.phase==='playing'&&this.prone?1.06:.5;
 
-    const emote=this.phase==='playing'&&!walking&&!this.running&&this.onGround&&!this.crouching&&(!input.mouseDown||this!==game.player)&&performance.now()<(this.emoteUntil||0)?this.cosmetics?.emote:null;
+    const emote=this.phase==='playing'&&!walking&&!this.running&&this.onGround&&!this.crouching&&!this.prone&&(!input.mouseDown||this!==game.player)&&performance.now()<(this.emoteUntil||0)?this.cosmetics?.emote:null;
     if(!emote)this.emoteUntil=0;
     if(emote)this.char.gunMount.visible=false;
-    this.char.animate?.({moving:walking,running:this.running,grounded:this.onGround,vy:this.vy,dt,phase:this.phase,airBoost:this.airBoost,airMoving:this.airMoving,pitch:game.camPitch,crouch:this.crouching,swing:this.swingT,weapon:!emote&&(!!this.weapon||BattleEvents.equipped(this)),emote});
+    this.char.animate?.({moving:walking,running:this.running,grounded:this.onGround,vy:this.vy,dt,phase:this.phase,airBoost:this.airBoost,airMoving:this.airMoving,pitch:game.camPitch,crouch:this.crouching,swing:this.swingT,weapon:!emote&&(this.visualItem()?.kind==='weapon'||BattleEvents.equipped(this)),heldKind:this.visualItem()?.kind,reload:this.weapon?.reload||0,prone:this.prone,emote});
 
     this.updateHeldVisual(dt);
 

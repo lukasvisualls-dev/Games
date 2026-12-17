@@ -17,7 +17,7 @@ try{
  for(const id of ['soldier-male','soldier-female']){
   const result=await page.evaluate(id=>{
    const c=buildImportedCharacter(id),kinds=['helmet','vest','backpack'],sockets=[c.helmetMount,c.vestMount,c.packMount];
-   if(!c.anatomical||c.bakedArmor||c.bones.length!==24||c.deformationBones.length!==46||c.fingerBones.L.length!==5||c.fingerBones.R.length!==5||c.nativeClips.length!==2||sockets.some(s=>!s||s.children.length))throw Error('not modular '+id);
+   if(!c.anatomical||c.bakedArmor||c.bones.length!==24||c.deformationBones.length!==120||c.fingerBones.L.length!==5||c.fingerBones.R.length!==5||c.nativeClips.length!==2||sockets.some(s=>!s||s.children.length))throw Error('not modular '+id);
    let originals=0;c.model.traverse(o=>{if(o.isSkinnedMesh){originals++;if(o.visible)throw Error('original armor still visible');}});
    if(!originals)throw Error('rig missing');
    const layers=[];c.group.traverse(o=>{if(o.userData.anatomicalLayer)layers.push(o);});
@@ -40,12 +40,12 @@ try{
     if(sockets[i].children.length)throw Error('unequip');
    }
    const parts=kinds.map(k=>attachCharacterEquipment(c,k,2,{[k+'Skin2']:'ember'}));if(parts.some(m=>m.userData.equipmentSkin!=='ember'))throw Error('skin mismatch');
-   for(const opt of [{moving:true},{moving:true,running:true},{crouch:true},{grounded:false,vy:4},{weapon:true}]){
+   for(const opt of [{moving:true},{moving:true,running:true},{crouch:true},{grounded:false,vy:4},{weapon:true},{prone:true,moving:true},{heldKind:'heal'},{weapon:true,reload:.65}]){
      for(let i=0;i<12;i++)c.animate({...opt,dt:1/60});
      c.group.traverse(o=>{if(!o.position.toArray().every(Number.isFinite)||!o.quaternion.toArray().every(Number.isFinite))throw Error('bad pose');});
    }
    // Standing, sprinting and camera pitch share an intact anatomical skeleton.
-   c.animate({dt:0});c.group.updateMatrixWorld(true);
+   c.animate({prone:true,dt:0});if(c.animationState!=='prone')throw Error('prone state');c.animate({dt:0});c.group.updateMatrixWorld(true);
    const neutral=c.rig.head.getWorldQuaternion(new THREE.Quaternion());
    const spineRest=c.rig.spine.quaternion.clone();
    const bonePositions=c.deformationBones.map(b=>b.position.clone()),boneScales=c.deformationBones.map(b=>b.scale.clone());

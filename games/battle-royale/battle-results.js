@@ -56,7 +56,7 @@ const BattleResults=(()=>{
 
  const get=id=>document.getElementById(id);
  function node(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e;}
- function metric(label,value,icon){const e=node('div','resultMetric');e.append(node('span','resultIcon',icon),node('strong','',value),node('small','',label));return e;}
+ function metric(label,value,icon){const e=node('div','resultMetric'),art=node('span','resultIcon');const paths={'✦':'<path d="M5 13a7 7 0 1 1 14 0v3l-3 1v4H8v-4l-3-1z"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><path d="M10 21v-3m4 3v-3"/>','＋':'<path d="M2 12l4-4 5 4 3-3 8 7-4 5-6-5-3 2-7-6zM14 9l4-4 4 4"/>','⚡':'<path d="M13 2 3 14h8l-1 8 11-13h-9z"/>','◷':'<circle cx="12" cy="13" r="8"/><path d="M12 13V8m0-6v3M9 2h6"/>','◎':'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>','⊕':'<circle cx="12" cy="12" r="7"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/>','N':'<circle cx="12" cy="12" r="9"/><path d="M8 17V7l8 10V7"/>'};art.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">'+paths[icon]+'</svg>';e.append(art,node('strong','',value),node('small','',label));return e;}
  function line(label,value){const e=node('div','resultLine');e.append(node('span','',label),node('strong','',value));return e;}
  function render(g){
   const p=g.player,s=p.matchStats||fresh(),won=g.victory,root=get('resultContent');root.replaceChildren();
@@ -92,4 +92,5 @@ const BattleResults=(()=>{
  document.getElementById('resultReplay').addEventListener('click',()=>{if(game&&!friendBattle&&(game.victory||!game.player.alive))startMatch(replayBattleOptions());});
  return {fresh,shot,impact,track,wire,receive,show,reset,elimination,updateNotice,feedbackWire,feedbackReceive,renderFeedback};
 })();
+
 

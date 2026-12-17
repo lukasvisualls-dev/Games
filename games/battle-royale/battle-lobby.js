@@ -39,6 +39,9 @@
   cosmeticPreview.value=id;setTab('characters');
   document.querySelector('.wardrobeOptions').scrollTop=0;
  }
+ action(bar,'Jogar',()=>setTab('home'));
+ action(bar,'Inventário',()=>view('character'));
+ action(bar,'Passe',()=>setTab('profile'));
  action(bar,'Carreira',()=>setTab('profile'));
  action(bar,'Coleções',()=>view('character'));
  action(bar,'Garagem',()=>view('sedan'));
@@ -46,6 +49,7 @@
  friends.innerHTML='<h2>AMIGOS · RIVAIS</h2><article class="lobbyCard"><h3>Jogar com amigo</h3><p>Escolha um amigo na lista do JARVIS Games. A partida começa quando ele aceitar o convite.</p><p role="status"></p></article>';
  menu.append(friends);
  action(bar,'Amigos',()=>setTab('friends'));
+ action(bar,'Loja',()=>view('character'));
  const message=friends.querySelector('[role=status]');
  action(friends.querySelector('article'),'Abrir lista de amigos',()=>{
   try{
@@ -60,6 +64,13 @@
    observer.observe(host.body,{childList:true,subtree:true});window.parent.setTimeout(()=>observer.disconnect(),8000);back.click();
   }catch{message.textContent='Na central JARVIS Games, selecione FORTZONE e depois Jogar com amigo.';}
  });
+ const modeBar=document.createElement('div');modeBar.className='fzMatchModes';const modeActions=document.querySelector('.lobbyActions');modeActions.prepend(modeBar);
+ let selectedMode='normal';const modeButtons={};
+ for(const [id,label] of [['normal','Normal'],['ranked','Ranqueado'],['arcade','Arcade'],['training','Treinamento'],['custom','Personalizado']]){const b=action(modeBar,label,()=>{selectedMode=id;window.fzMatchMode=id;Object.entries(modeButtons).forEach(([name,button])=>button.setAttribute('aria-pressed',String(name===id)));if(id==='custom'){setTab('maps');document.getElementById('customRules').open=true;}else if(id==='training')document.getElementById('eventTraining').click();});b.setAttribute('aria-pressed',String(id==='normal'));modeButtons[id]=b;}
+ window.fzMatchMode='normal';
+ const teamBar=document.querySelector('.lobbyModes');for(const [id,count] of [['solo',1],['duo',2]]){const b=teamBar.querySelector('[data-lobby-mode="'+id+'"]');b.querySelector('svg').outerHTML='<svg class="lobbyActionIcon" viewBox="0 0 48 30" aria-hidden="true">'+Array.from({length:count},(_,i)=>'<g transform="translate('+(24+(i-(count-1)/2)*19)+' 0)" fill="currentColor"><circle cy="6" r="4"/><path d="M-5 12h10l3 10h-4v8h-3v-8h-2v8h-3v-8h-4z"/></g>').join('')+'</svg>';}
+ const perspectives=document.createElement('div');perspectives.className='fzMatchModes';modeActions.prepend(perspectives);
+ for(const [id,label] of [['third','TPP'],['first','FPP']]){const b=action(perspectives,label,()=>{cameraSelect.value=id;cameraSelect.dispatchEvent(new Event('change'));perspectives.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));});b.setAttribute('aria-pressed',String(cameraSelect.value===id));}
  const shortcuts=document.createElement('div');shortcuts.className='fzShortcuts';
  document.querySelector('.wardrobeOptions').prepend(shortcuts);
  for(const [id,label] of [['character','Trajes'],['weapon','Armas'],['glider','Paraquedas'],['sedan','Carro'],['truck','Caminhão']]){
@@ -113,4 +124,5 @@
  selected();setTab('home');
  fetch('assets/credits.json').then(r=>r.json()).then(credits=>{const box=document.getElementById('assetCreditsText');for(const c of credits){const p=document.createElement('p');p.textContent=c.title+' — '+c.author+' · '+c.license+' · '+(c.source||'Original JARVIS')+' · Posicionado/redimensionado; malhas agrupadas e texturas reduzidas em memória.';box.append(p);}}).catch(()=>{});
 })();
+
 

@@ -712,3 +712,37 @@ html.fortzone-mouse-locked,html.fortzone-mouse-locked #game,html.fortzone-mouse-
 #contractKey:disabled{opacity:.55;cursor:default}
 #contractActionText[hidden]{display:none}
 @media(max-height:540px){.healCircle{width:122px;height:122px}#healBar{gap:5px}#healTime{font-size:21px}}
+
+
+/* FORTZONE 1.5.41 — separate ground and carried items. */
+#inventory .invRightTitle{margin-left:calc(22% + 9px);padding-left:6px}
+#inventory .inventoryColumns>#invNearPanel{border-right:1px solid #a0d5dc70;padding-right:12px;min-width:0;min-height:260px;transition:background .15s,border-color .15s}
+#inventory .nearDiscard{color:#9ec5cd;font-size:11px;text-align:center;padding:14px 4px;border:1px dashed #6ea3b650;border-radius:6px;margin-top:10px}
+#inventory.dragging-item #invNearPanel{background:#123b436b;border-color:#69f4ee;box-shadow:inset 0 0 0 1px #69f4ee70}
+#inventory.dragging-item .nearDiscard{color:#a7ffeb;border-color:#69f4ee}
+@media(max-width:850px){#inventory .invRightTitle{margin-left:0}#inventory .inventoryColumns>#invNearPanel{min-height:100px}}
+#airPrompt.deployPrompt{left:62%;top:46%;bottom:auto;transform:translateX(-50%);background:#167fce;border:1px solid #6be5ff;border-radius:999px;color:white;padding:10px 17px;font:900 14px system-ui;letter-spacing:.35px;white-space:nowrap;animation:deployPulse 1.4s ease-in-out infinite}
+@keyframes deployPulse{0%,100%{box-shadow:0 0 0 0 #60d9ff44}50%{box-shadow:0 0 0 7px #60d9ff00;filter:brightness(1.18)}}
+#flightReadout{position:absolute;top:42%;left:12%;right:12%;display:flex;justify-content:space-between;color:#effbff;font:850 13px system-ui;text-shadow:0 2px 5px #000;pointer-events:none}
+#flightReadout[hidden]{display:none}
+#overlay #resultReplay,#overlay #menuBtn{background:#9136b9;color:white;border:1px solid #c16bea;border-radius:999px;font:900 14px system-ui;letter-spacing:.5px;box-shadow:0 3px 0 #662382}
+#overlay #eventSpectate{display:block;margin:10px 0 10px auto;min-width:210px;background:linear-gradient(135deg,#5a461e,#2b2414);border:1px solid #e4b94a;border-bottom:4px solid #f4ca57;border-radius:8px;color:#ffe49a;padding:11px 18px;text-align:center;font:900 14px system-ui;letter-spacing:.5px}
+#overlay #resultReplay:hover,#overlay #menuBtn:hover,#overlay #eventSpectate:hover{filter:brightness(1.2)}
+.resultIcon svg{display:block;width:32px;height:32px;margin:auto}
+.fzMatchModes{display:flex;flex-wrap:wrap;gap:4px}
+.fzMatchModes button{flex:1 0 auto;min-width:0;background:#102832e8;color:#e5f5fa;border:1px solid #486a78;border-radius:4px;padding:5px;font:800 11px system-ui;cursor:pointer}
+.fzMatchModes button[aria-pressed=true]{color:#ffe49a;background:#49391c;border-color:#ffcc39}
+#menu .cinematicLobby #playBtn svg{width:22px;height:22px;vertical-align:middle}
+#menu .lobbyModes .lobbyActionIcon{width:32px;height:24px}
+@media(min-width:701px){#menu [data-lobby-panel="home"] .lobbyIntro{grid-column:3;justify-self:end}.cinematicLobby .lobbyActions{grid-column:1;justify-self:start}#menu .characterPanel{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}.wardrobeOptions{grid-column:1}.wardrobePreview{grid-column:2}}
+@media(max-height:650px){.cinematicLobby .lobbyActions{gap:4px}.cinematicLobby .lobbyCard .mapArt{height:38px}.fzMatchModes button{padding:3px 4px;font-size:10px}.cinematicLobby .lobbyModes button{padding:4px}.cinematicLobby #playBtn{padding:6px;min-height:32px}}
+.fzClothesLayout{display:grid;grid-template-columns:minmax(74px,26%) minmax(0,1fr);gap:8px;margin:8px 0}
+.fzClothesCategories{display:grid;align-content:start;gap:4px}.fzClothesCategories button,.fzClothesCard{background:#172632;color:#d9edf0;border:1px solid #486675;border-radius:5px;padding:6px;font:700 11px system-ui;cursor:pointer}
+.fzClothesCategories button[aria-pressed=true],.fzClothesCard[aria-pressed=true]{border-color:#ffd05b;box-shadow:inset 0 -2px #ffd05b;color:#ffdf8c}
+.fzClothesGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(75px,1fr));gap:5px}.fzClothesCard{display:grid;justify-items:center;gap:4px;min-height:76px}
+.fzClothesShape{display:block;width:36px;height:36px;background:var(--skin);filter:drop-shadow(1px 2px 2px #000);clip-path:polygon(25% 0,42% 12%,58% 12%,75% 0,100% 24%,82% 52%,73% 39%,73% 100%,27% 100%,27% 39%,18% 52%,0 24%)}
+.fzClothesShape[data-kind=pants]{clip-path:polygon(18% 0,82% 0,92% 100%,55% 100%,50% 40%,45% 100%,8% 100%)}
+.fzClothesShape[data-kind=boots]{clip-path:polygon(15% 0,62% 0,62% 64%,94% 75%,100% 100%,15% 100%)}
+.fzClothesShape[data-kind=gloves]{clip-path:polygon(24% 100%,20% 60%,0 37%,14% 23%,33% 40%,35% 0,48% 0,52% 30%,57% 0,70% 0,74% 33%,80% 10%,93% 13%,100% 68%,75% 100%)}
+.fzClothesShape[data-kind=hair]{clip-path:ellipse(48% 35% at 50% 35%)}
+.fzOutfitSlots{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.fzOutfitSlots small{color:#8cf5bf}

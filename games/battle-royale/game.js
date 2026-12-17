@@ -173,6 +173,7 @@ window.addEventListener('keydown', (e) => {
   if (!game || matchPreparing) return;
   if(game.victory||!game.player.alive){if(e.code==='KeyP'&&!e.repeat&&!friendBattle){e.preventDefault();startMatch(replayBattleOptions());}return;}
   if((e.code==='KeyF'||bindMatches('pickup',e.code))&&consumeCancelKey(e))return;
+  if(game.player.phase==='freefall'&&e.code==='KeyF'&&!game.player.gliderCut&&!bigMapOpen&&!invOpen){e.preventDefault();if(!e.repeat)input.jumpQueued=true;return;}
   if(game.player.phase==='glider'&&e.code==='KeyF'&&!bigMapOpen&&!invOpen){e.preventDefault();if(!e.repeat)input.cutGliderQueued=true;return;}
   if(bindMatches('heal',e.code)||bindMatches('shield',e.code)){e.preventDefault();if(!e.repeat&&!bigMapOpen)useQuickHeal(bindMatches('heal',e.code)?'hp':'shield');return;}
   if(bindMatches('map',e.code)){e.preventDefault();if(!e.repeat)toggleBigMap();return;}
@@ -197,7 +198,7 @@ window.addEventListener('keydown', (e) => {
   if (bindMatches('pickup',e.code) && !e.repeat) input.pickupQueued = true;
   if (bindMatches('slot1',e.code)) input.slotQueued = 0;
   if (bindMatches('slot2',e.code)) input.slotQueued = 1;
-  if (e.code === 'KeyP' && !e.repeat && !invOpen && !friendBattle){e.preventDefault();startMatch(game.customRules||game.training?replayBattleOptions():{mapId:game.mapId});}
+  if (e.code === 'KeyP' && !e.repeat && !invOpen && !friendBattle){e.preventDefault();startMatch(replayBattleOptions());}
 });
 window.addEventListener('keyup', (e) => {
   input.keys[e.code] = false;
@@ -358,7 +359,7 @@ function updateBus(dt) {
 // ---------- início de partida ----------
 let matchPreparing=false;
 function normalizeCustomRules(value){if(!value||typeof value!=='object')return null;return {bots:[10,25,50,75].includes(Number(value.bots))?Number(value.bots):75,storm:value.storm!==false,building:value.building!==false};}
-function replayBattleOptions(){return game?.customRules?{mapId:game.mapId,characterId:game.player.characterId,customRules:{...game.customRules}}:game?.training?{mapId:'classic',training:true}:{};}
+function replayBattleOptions(){return game?.customRules?{mapId:game.mapId,characterId:game.player.characterId,customRules:{...game.customRules}}:game?.training?{mapId:'classic',training:true}:{mapId:game?.mapId,characterId:game?.player?.characterId,ranked:!!game?.ranked};}
 function* buildMatchSteps(options={}) {
   if(friendBattle||!battleBridgeCompatible())return;
   releaseSniper();camera.fov=75;camera.updateProjectionMatrix();
@@ -376,7 +377,7 @@ function* buildMatchSteps(options={}) {
   scene.add(sun);
 
   game = {
-    scene,training:options.training===true,customRules:options.training?null:normalizeCustomRules(options.customRules),
+    scene,ranked:options.ranked!==false,training:options.training===true,customRules:options.training?null:normalizeCustomRules(options.customRules),
     camYaw: 0,
     camPitch: -0.1,
     flightView: {yaw:0,pitch:0},
@@ -419,9 +420,10 @@ function* buildMatchSteps(options={}) {
 
   yield 'Preparando adversários';
   const botCount=game.training?8:game.customRules?.bots??BATTLE_BOTS;
+  const landingSites=botLandingSites(world,botCount),outfitSeed=Math.floor(Math.random()*1200);
   for (let i = 0; i < botCount; i++) {
     if(i>0&&i%8===0)yield `Preparando adversários ${i}/${BATTLE_BOTS}`;
-    game.bots.push(new Bot(scene, i, 0.10 + i/BATTLE_BOTS*.78 + Math.random()*.01));
+    game.bots.push(new Bot(scene, i, 0.10 + i/BATTLE_BOTS*.78 + Math.random()*.01,landingSites[i],outfitSeed));
   }
   game.botLOD=new THREE.InstancedMesh(new THREE.CapsuleGeometry(.35,1.4,3,5),new THREE.MeshLambertMaterial({color:0xffffff}),BATTLE_BOTS);game.botLOD.frustumCulled=false;
   const empty=new THREE.Matrix4().makeScale(0,0,0);game.bots.forEach((b,i)=>{game.botLOD.setColorAt(i,new THREE.Color(b.colorHex));game.botLOD.setMatrixAt(i,empty);});game.botLOD.count=game.bots.length;scene.add(game.botLOD);
@@ -676,9 +678,9 @@ function jarvisRecordBattle(won) {
   let stats;
   try { stats = JSON.parse(localStorage.getItem('br3d_stats') || '{}'); } catch { stats = {}; }
   const rpGain=Math.min(75,game.player.matchStats?.kills||0)*10+(won?100:game.playerPlacement<=10?40:5);
-  BattleProfile.record(stats,won,game.player.matchStats,game.playerPlacement,rpGain);
-  stats.rankPoints=Math.max(0,(Number(stats.rankPoints)||0)+rpGain);
-  const rankEntry={placement:won?1:game.playerPlacement,kills:game.player.matchStats?.kills||0,rp:stats.rankPoints,mode:friendBattle?'Rivais':'Solo'};stats.rankHistory=[rankEntry,...(Array.isArray(stats.rankHistory)?stats.rankHistory:[])].slice(0,10);
+  BattleProfile.record(stats,won,game.player.matchStats,game.playerPlacement,game.ranked?rpGain:0);
+  stats.rankPoints=Math.max(0,(Number(stats.rankPoints)||0)+(game.ranked?rpGain:0));
+  const rankEntry={placement:won?1:game.playerPlacement,kills:game.player.matchStats?.kills||0,rp:stats.rankPoints,mode:friendBattle?'Rivais':'Solo'};if(game.ranked)stats.rankHistory=[rankEntry,...(Array.isArray(stats.rankHistory)?stats.rankHistory:[])].slice(0,10);
   stats.matches = (stats.matches || 0) + 1;
   stats.wins = (stats.wins || 0) + (won ? 1 : 0);
   stats.bestPlacement = Math.min(stats.bestPlacement || 99, won ? 1 : game.playerPlacement);
@@ -860,12 +862,13 @@ function toggleInventory(recapture=true) {
 
 let _dragFrom=-1,_dragItem=null,_dragPlayer=null,_dragEquipment=null,_invSignature='';
 function clearInventoryDrag(){_dragFrom=-1;_dragItem=null;_dragPlayer=null;_dragEquipment=null;el.inventory.classList.remove('dragging-item');}
+function proximityDrop(e){const panel=document.getElementById('invNearPanel');return !!panel&&(panel.contains(e.target)||(()=>{const r=panel.getBoundingClientRect(),i=el.inventory.getBoundingClientRect();return e.clientX>=i.left&&e.clientX<=r.right&&e.clientY>=i.top&&e.clientY<=i.bottom;})());}
 function outsideInventory(e){const b=el.inventory.getBoundingClientRect();return e.clientX>=0&&e.clientY>=0&&e.clientX<innerWidth&&e.clientY<innerHeight&&(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom);}
 document.addEventListener('dragover',e=>{if(invOpen&&(_dragFrom>=0||_dragEquipment)){e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect='move';}});
 document.addEventListener('drop',e=>{
  if(!invOpen||(_dragFrom<0&&!_dragEquipment))return;
  e.preventDefault();const from=_dragFrom,gear=_dragEquipment,p=game?.player;
- const valid=p&&p===_dragPlayer&&outsideInventory(e)&&(gear?p.equipmentLevel(gear.equipment)===gear.level:p.slots[from]===_dragItem);
+ const valid=p&&p===_dragPlayer&&(outsideInventory(e)||proximityDrop(e))&&(gear?p.equipmentLevel(gear.equipment)===gear.level:p.slots[from]===_dragItem);
  clearInventoryDrag();if(valid)applyInventoryAction(gear?{kind:'dropEquipment',...gear}:{kind:'drop',from});
 });
 function inventorySignature(p){return JSON.stringify([p.backpackLevel,p.activeSlot,p.armor,p.slots.map(i=>i?[i.kind,i.name,i.usesLeft,i.durability,i.attachments]:null)]);}
@@ -979,7 +982,7 @@ function collectNearbyInventory(p,x,z,y,name){
 let nearbyDrag=null,nearbySignature='',attachmentDrag=null;
 // An accessory dragged to the floor or Proximidades is detached directly to loot.
 document.addEventListener('dragover',e=>{if(invOpen&&attachmentDrag)e.preventDefault();});
-document.addEventListener('drop',e=>{if(!invOpen||!attachmentDrag)return;const d=attachmentDrag;attachmentDrag=null;if(game?.player===d.p&&d.p.slots[d.from]===d.it&&(outsideInventory(e)||e.target.closest('#invNearby'))){e.preventDefault();applyInventoryAction({kind:'detach',from:d.from,id:d.id,ground:true});}});
+document.addEventListener('drop',e=>{if(!invOpen||!attachmentDrag)return;const d=attachmentDrag;attachmentDrag=null;if(game?.player===d.p&&d.p.slots[d.from]===d.it&&(outsideInventory(e)||proximityDrop(e))){e.preventDefault();applyInventoryAction({kind:'detach',from:d.from,id:d.id,ground:true});}});
 function nearbyInventorySignature(p){return JSON.stringify(nearbyInventoryItems(p).map(k=>[k.x,k.z,k.baseY,k.item.name]));}
 function requestNearbyPickup(p,key){
  if(!invOpen||game.player!==p)return;
@@ -1339,7 +1342,7 @@ function updateHUD() {
   BattleResults.updateNotice(p);BattleResults.renderFeedback(p);BattleEvents.hud();if(friendBattle&&(game.victory||!p.alive)){game.playerPlacement=p.matchStats?.placement||game.playerPlacement||1;jarvisRecordBattle(game.victory&&p.alive);}
   if(bigMapOpen&&(game.victory||!p.alive)){bigMapOpen=false;el.bigMap.classList.add('hidden');}
   if(invOpen&&_dragFrom<0&&!_dragEquipment&&!attachmentDrag&&_invSignature!==inventorySignature(p))renderInventory();
-  if(invOpen&&!nearbyDrag&&nearbySignature!==nearbyInventorySignature(p))renderNearbyInventory(p);
+  if(invOpen&&!nearbyDrag&&_dragFrom<0&&!_dragEquipment&&!attachmentDrag&&nearbySignature!==nearbyInventorySignature(p))renderNearbyInventory(p);
   if(invOpen)syncInventoryHover();
 
   const frac = clamp(p.hp / p.maxHp, 0, 1);
@@ -1384,12 +1387,14 @@ function updateHUD() {
 
   combatDisplay(p,wpn);
   // avisos das fases aéreas
+  el.airPrompt.classList.toggle('deployPrompt',p.phase==='freefall'&&!p.gliderCut);
+  const flight=document.getElementById('flightReadout');if(flight){flight.hidden=!['freefall','glider'].includes(p.phase);if(!flight.hidden){flight.querySelector('[data-alt]').textContent=Math.max(0,Math.round(p.pos.y-terrainHeight(p.pos.x,p.pos.z)))+' m';flight.querySelector('[data-speed]').textContent=Math.round(Math.hypot(p.airVX||0,p.airVZ||0,p.vy||0)*3.6)+' km/h';}}
   if (p.phase === 'bus') {
     el.airPrompt.classList.remove('hidden');
     el.airPrompt.textContent = `[${keyName(binds.jump)}] Pular do avião!`;
   } else if (p.phase === 'freefall') {
     el.airPrompt.classList.remove('hidden');
-    el.airPrompt.textContent = p.gliderCut?'Paraquedas solto · Pousando…':`[W] Olhe à frente para ir longe · Olhe para baixo para mergulhar · [${keyName(binds.jump)}] Paraquedas`;
+    el.airPrompt.textContent = p.gliderCut?'Paraquedas solto · Pousando…':'F  ABRIR PARAQUEDAS';
   } else if (p.phase === 'glider') {
     el.airPrompt.classList.remove('hidden');
     el.airPrompt.textContent = 'Paraquedas aberto · WASD para planar · [F] Soltar paraquedas';
@@ -1562,10 +1567,11 @@ requestAnimationFrame(frame);
 function updateBattleLOD(){
  if(!game?.botLOD)return;const matrix=new THREE.Matrix4(),p=game.events?.spectator&&game.events.target?.alive?game.events.target.pos:game.player.pos;
  for(let i=0;i<game.bots.length;i++){const b=game.bots[i],distance=b.pos.distanceToSquared(p),far=b.alive&&b.phase!=='bus'&&distance>100*100;
-  b.mesh.visible=b.alive&&b.phase!=='bus'&&!far;b.shadow.visible=b.mesh.visible&&b.phase==='playing';b.tag.sprite.visible=distance<45*45;
+  if(b.alive&&b.phase!=='bus'&&!far)b.ensureAppearance();b.mesh.visible=b.alive&&b.phase!=='bus'&&!far;b.shadow.visible=b.mesh.visible&&b.phase==='playing';b.tag.sprite.visible=distance<45*45;
   if(far)matrix.compose(b.pos.clone().add(new THREE.Vector3(0,1.05,0)),new THREE.Quaternion(),new THREE.Vector3(1,1,1));else matrix.makeScale(0,0,0);game.botLOD.setMatrixAt(i,matrix);
  }
  game.botLOD.instanceMatrix.needsUpdate=true;
  if(game.mapId==='serra')for(const object of game.scene.children)if(object.userData.sceneryCenter){const c=object.userData.sceneryCenter;object.visible=Math.hypot(c.x-p.x,c.z-p.z)<500;}
 }
+
 

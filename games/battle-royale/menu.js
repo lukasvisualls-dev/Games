@@ -150,7 +150,7 @@
     AudioSys.stopLobbyMusic();
     try {
       playBtn.disabled=true;playBtn.textContent='PREPARANDO PARTIDA…';menuEl.classList.add('preparing');beginGameMouseCapture();
-      await window.startMatchResponsive(battlePreferences(),stage=>document.getElementById('assetStatus').textContent=stage);
+      const mode=window.fzMatchMode||'normal';await window.startMatchResponsive({...battlePreferences(),ranked:mode==='ranked',...(mode==='arcade'?{customRules:{bots:75,storm:true,building:false}}:{})},stage=>document.getElementById('assetStatus').textContent=stage);
       if(!game?.player||game.bots.length!==BATTLE_BOTS)throw Error('Partida não inicializada por completo');
       menuEl.classList.add('hidden');
     }catch(error){
@@ -159,7 +159,7 @@
       menuEl.classList.remove('hidden');
       document.getElementById('assetStatus').textContent='Falha ao iniciar: '+error.message;
       AudioSys.startLobbyMusic();return;
-    }finally{menuEl.classList.remove('preparing');playBtn.disabled=false;playBtn.textContent='▶ JOGAR';finishGameMouseCapture();}
+    }finally{menuEl.classList.remove('preparing');playBtn.disabled=false;playBtn.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3L22 12 5 21Z" fill="currentColor"/></svg> JOGAR';finishGameMouseCapture();}
   });
 
   document.getElementById('customPlay').addEventListener('click',async()=>{if(matchPreparing||friendBattle||!battleBridgeCompatible())return;const button=document.getElementById('customPlay');button.disabled=true;try{AudioSys.init();AudioSys.stopLobbyMusic();menuEl.classList.add('preparing');beginGameMouseCapture();const rules=normalizeCustomRules({bots:Number(document.getElementById('customBots').value),storm:document.getElementById('customStorm').checked,building:document.getElementById('customBuilding').checked});await startMatchResponsive({...battlePreferences(),customRules:rules},stage=>document.getElementById('assetStatus').textContent=stage);if(!game?.customRules||game.bots.length!==rules.bots)throw Error('Partida personalizada não inicializada');menuEl.classList.add('hidden');}catch(e){console.error(e);if(game)window.quitToMenu();document.getElementById('assetStatus').textContent='Falha ao iniciar partida personalizada.';}finally{button.disabled=false;menuEl.classList.remove('preparing');finishGameMouseCapture();}});
@@ -169,3 +169,4 @@
     menuBtn.addEventListener('click', () => window.quitToMenu());
   }
 })();
+

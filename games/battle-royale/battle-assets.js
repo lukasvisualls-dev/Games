@@ -301,7 +301,7 @@ function buildImportedCharacter(id){
  if(realistic)for(const clip of asset.animations){if(!['walk','run'].includes(clip.name))continue;const tracks=clip.tracks.filter(t=>/^(Hips|Spine\d*|Left(UpLeg|Leg|Foot|ToeBase)|Right(UpLeg|Leg|Foot|ToeBase))\.quaternion$/.test(t.name)&&t.name!==rig.spine?.name+'.quaternion');if(!tracks.length)throw Error('Clipes incompatíveis: '+clip.name);actions[clip.name]=mixer.clipAction(new THREE.AnimationClip(clip.name,clip.duration,tracks));}
 
  function stopNative(){if(nativeAction){nativeAction.stop();nativeAction=null;nativeName='';}}
- const result={group,model,rig,bones,mats,gunMount,...anatomical,bakedArmor:false,nativeClips:Object.keys(actions),legL:dummy(),legR:dummy(),armL:dummy(),armR:dummy(),characterId:id,animate({moving=false,dt=0,phase='playing',pitch=0,crouch=false,swing=0,weapon=false,seated=false,steer=0,running=false,grounded=true,vy=0,emote=null}={}){
+ const result={group,model,rig,bones,mats,gunMount,...anatomical,bakedArmor:false,nativeClips:Object.keys(actions),legL:dummy(),legR:dummy(),armL:dummy(),armR:dummy(),characterId:id,animate({moving=false,dt=0,phase='playing',pitch=0,crouch=false,swing=0,weapon=false,seated=false,steer=0,running=false,grounded=true,vy=0,emote=null,airBoost=false,airMoving=false}={}){
   const prior=new Map(bones.map(b=>[b,b.quaternion.clone()]));const useNative=realistic&&moving&&grounded&&!crouch&&!seated&&phase==='playing';if(!useNative)stopNative();for(const [b,r]of rest)b.quaternion.copy(r.q);
   if(seated){model.position.y=baseModelY;
    for(const side of ['L','R']){turn(rig[side].thigh,'x',-1.34);turn(rig[side].calf,'x',1.55);turn(rig[side].foot,'x',-.20);}
@@ -318,6 +318,8 @@ function buildImportedCharacter(id){
   turn(rig.spine,'x',p.spine);lookHead(p.head);
   group.updateMatrixWorld(true);
   const gesture=['wave','hands','dance'].includes(emote);
+  if(phase==='freefall'){const dive=Math.max(0,Math.min(1,-pitch/1.1)),stream=airBoost?.72:airMoving?.28:0,t=motion.airT=(motion.airT||0)+Math.max(0,dt);for(const [side,sign] of [['L',1],['R',-1]]){turn(rig[side].thigh,'x',-.12-stream*.15);turn(rig[side].calf,'x',.88-stream*.50+Math.sin(t*2+sign)*.08);turn(rig[side].foot,'x',-.12);armIK(rig[side],new THREE.Vector3(sign*(.72-stream*.45),1.68-stream*.52,.12+Math.sin(t*2+sign)*.035));}turn(rig.spine,'x',.04+stream*.12);lookHead(-dive*.38);}
+  else
   if(gesture){const t=motion.t||0;if(emote==='hands'){armIK(rig.R,new THREE.Vector3(-.62,1.94,.24));armIK(rig.L,new THREE.Vector3(.62,1.94,.24));}else if(emote==='wave'){armIK(rig.R,new THREE.Vector3(-.62+Math.sin(t*1.8)*.16,1.93,.25));armIK(rig.L,new THREE.Vector3(.35,1.08,.12));}else{armIK(rig.R,new THREE.Vector3(-.65,1.48+Math.sin(t)*.27,.32));armIK(rig.L,new THREE.Vector3(.65,1.48-Math.sin(t)*.27,.32));}}
   else if(phase==='glider'||phase==='parachute'){
    // Match the existing ram-air canopy's two risers rather than raising
@@ -336,10 +338,12 @@ function buildImportedCharacter(id){
   group.updateMatrixWorld(true);if(rig.R.hand)gunMount.position.copy(group.worldToLocal(rig.R.hand.getWorldPosition(new THREE.Vector3())));else gunMount.position.set(.35,1.35,.55);
   if(gesture)anatomical.setHandPose(emote==='hands'?0:.15,emote==='dance'?.25:0,dt);
   else if(phase==='glider'||phase==='parachute')anatomical.setHandPose(.88,.88,dt);
+  else if(phase==='freefall')anatomical.setHandPose(.08,.08,dt);
   else if(weapon)anatomical.setHandPose([.73,.83,.88,.88,.9],[.72,.42,.88,.9,.92],dt);
   else anatomical.setHandPose(.18,swing>.1?.9:.18,dt);
   gunMount.rotation.x=-pitch;result.animationState=gesture?emote:p.state;
  }};
  result.animate();return result;
 }
+
 

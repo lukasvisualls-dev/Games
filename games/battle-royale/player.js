@@ -446,7 +446,7 @@ class Player {
   startFreefall() {
     this.gliderCut=false;
     this.phase = 'freefall';
-    this.vy = -2;this.airVX=0;this.airVZ=0;this.airTilt=0;
+    this.vy = -2;this.airVX=0;this.airVZ=0;this.airTilt=0;this.airBoost=false;this.airMoving=false;
   }
 
   deployGlider() {
@@ -526,7 +526,8 @@ class Player {
     if (this.phase === 'freefall') {
       const priorY=this.pos.y;
       const dive=hasMove?Math.max(0,Math.min(1,-game.camPitch/1.1)):0;
-      const terminal=hasMove?-16-38*dive:-26,forward=hasMove?34-19*dive:0;
+      const boost=!!input.keys[binds.sprint]&&!!hasMove;this.airBoost=boost;this.airMoving=!!hasMove;
+      const terminal=hasMove?-16-38*dive-(boost?12:0):-26,forward=hasMove?(34-19*dive)*(boost?1.28:1):0;
       this.vy+=(terminal-this.vy)*(1-Math.exp(-dt*1.8));
       const blend=1-Math.exp(-dt*3.5);
       this.airVX=(this.airVX||0)+(mx*forward-(this.airVX||0))*blend;
@@ -534,7 +535,7 @@ class Player {
       resolveMovement3D(this,this.airVX*dt,this.airVZ*dt,game.frameColliders);
       const ground = groundAt(this.pos.x, this.pos.z, priorY);
       this.pos.y = Math.max(ground,priorY+this.vy*dt);
-      this.airTilt=(this.airTilt||0)+((hasMove?1.35-.45*dive:.7)-(this.airTilt||0))*(1-Math.exp(-dt*5));this.mesh.rotation.x=this.airTilt;this.mesh.rotation.z+=( (input.keys.KeyA?.22:input.keys.KeyD?-.22:0)-this.mesh.rotation.z)*(1-Math.exp(-dt*4));
+      this.airTilt=(this.airTilt||0)+((hasMove?(boost?1.45-.95*dive:1.40-.65*dive):1.30)-(this.airTilt||0))*(1-Math.exp(-dt*5));this.mesh.rotation.x=this.airTilt;this.mesh.rotation.z+=( (input.keys.KeyA?.22:input.keys.KeyD?-.22:0)-this.mesh.rotation.z)*(1-Math.exp(-dt*4));
       if (input.jumpQueued) {
         input.jumpQueued = false;
         this.deployGlider();
@@ -696,7 +697,7 @@ class Player {
     const emote=this.phase==='playing'&&!walking&&!this.running&&this.onGround&&!this.crouching&&(!input.mouseDown||this!==game.player)&&performance.now()<(this.emoteUntil||0)?this.cosmetics?.emote:null;
     if(!emote)this.emoteUntil=0;
     if(emote)this.char.gunMount.visible=false;
-    this.char.animate?.({moving:walking,running:this.running,grounded:this.onGround,vy:this.vy,dt,phase:this.phase,pitch:game.camPitch,crouch:this.crouching,swing:this.swingT,weapon:!emote&&(!!this.weapon||BattleEvents.equipped(this)),emote});
+    this.char.animate?.({moving:walking,running:this.running,grounded:this.onGround,vy:this.vy,dt,phase:this.phase,airBoost:this.airBoost,airMoving:this.airMoving,pitch:game.camPitch,crouch:this.crouching,swing:this.swingT,weapon:!emote&&(!!this.weapon||BattleEvents.equipped(this)),emote});
 
     this.updateHeldVisual(dt);
 
@@ -717,3 +718,4 @@ class Player {
     this.shadow.visible = false;
   }
 }
+

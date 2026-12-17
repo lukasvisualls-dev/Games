@@ -5,9 +5,22 @@ const BOT_COLORS = [0xff5e5e, 0xffa93d, 0xc66bff, 0x4dd0a6, 0xf06292, 0x7986cb, 
 
 // Stable fictional names by slot: both peers use the same roster.
 const BATTLE_BOT_NAMES=Object.freeze(["Lucas","Rafael","Gabriel","Matheus","Bruno","Gustavo","Felipe","Thiago","Pedro","Vinícius","Daniel","Leonardo","André","Eduardo","Marcelo","Diego","Rodrigo","Henrique","Samuel","Arthur","Miguel","Bernardo","Davi","Enzo","Caio","Vitor","Igor","Nicolas","João","Guilherme","Renan","Leandro","Otávio","Alex","Hugo","Murilo","Heitor","Fábio","Ricardo","César","Alice","Laura","Helena","Sofia","Isabela","Manuela","Júlia","Beatriz","Mariana","Camila","Larissa","Luana","Ana","Clara","Lívia","Valentina","Vitória","Letícia","Gabriela","Amanda","Natália","Fernanda","Carolina","Bianca","Renata","Paula","Aline","Bruna","Nicole","Melissa","Yasmin","Lara","Elisa","Cecília","Estela"]);
+// Spread landing destinations over real loot locations, not a single flight corridor.
+function botLandingSites(world,n){
+ const pool=[...world.lootSpots,...world.chestSpots].filter(s=>Number.isFinite(s.x)&&Number.isFinite(s.z)&&Math.abs(s.x)<HALF_WORLD-8&&Math.abs(s.z)<HALF_WORLD-8);
+ if(!pool.length)return Array.from({length:n},(_,i)=>({x:Math.cos(i*2.4)*HALF_WORLD*.7,z:Math.sin(i*2.4)*HALF_WORLD*.7}));
+ const centers=[],count=Math.ceil(n/3);
+ let site=pool[Math.floor(Math.random()*pool.length)];
+ for(let i=0;i<count;i++){centers.push(site);let best=-1,next=pool[0];for(const candidate of pool){const score=Math.min(...centers.map(c=>(c.x-candidate.x)**2+(c.z-candidate.z)**2));if(score>best){best=score;next=candidate;}}site=next;}
+ return Array.from({length:n},(_,i)=>{const c=centers[Math.floor(i/3)],a=(i%3)*Math.PI*2/3;return {x:clamp(c.x+Math.cos(a)*5,-HALF_WORLD+8,HALF_WORLD-8),z:clamp(c.z+Math.sin(a)*5,-HALF_WORLD+8,HALF_WORLD-8)};});
+}
+function botOutfit(index,seed=0){
+ const i=(index*37+seed)%1200,shirt=window.FORTZONE_SKINS.shirt,pants=window.FORTZONE_SKINS.pants,gloves=window.FORTZONE_SKINS.gloves,boots=window.FORTZONE_SKINS.boots;
+ return fortzoneCosmetics({clothesMask:15,shirtSkin:shirt[i%shirt.length].id,pantsSkin:pants[Math.floor(i/5)%pants.length].id,glovesSkin:gloves[Math.floor(i/20)%gloves.length].id,bootsSkin:boots[Math.floor(i/80)%boots.length].id,hairSkin:FORTZONE_HAIR[Math.floor(i/320)%FORTZONE_HAIR.length].id});
+}
 class Bot {
-  constructor(scene, index, dropT) {
-    this.name = `${BATTLE_BOT_NAMES[index % BATTLE_BOT_NAMES.length]} ${index + 1}`;
+  constructor(scene, index, dropT, landSpot=null, outfitSeed=0) {
+    this.index=index;this.scene=scene;this.name = `${BATTLE_BOT_NAMES[index<38?index:40+(index-38)%35]} ${index + 1}`; if(index>=38&&index>=73)this.name=['Lara','Elisa','Cecília','Estela'][index-73]+' '+(index+1);
     this.colorHex = BOT_COLORS[index % BOT_COLORS.length];
     this.pos = new THREE.Vector3(0, 120, 0);
     this.radius = 0.5;
@@ -32,20 +45,16 @@ class Bot {
 
     this.phase = 'bus'; // 'bus' | 'air' | 'playing'
     this.dropT = dropT; // fração da rota do ônibus em que pula
-    this.landSpot = null;
+    this.landSpot = landSpot;
     this.glider = null;
 
-    this.lootWeapon = randomWeapon(0);
-    this.weapon = {
-      ...this.lootWeapon,
-      damage: Math.max(2, Math.round(this.lootWeapon.damage * (0.4 + this.skill * 0.3))),
-    };
+    this.lootWeapon=null;this.weapon=null;this.healItem=null;this.healing=null;this.armor={helmet:null,vest:null};this.grenade=null;this.lootTimer=0;this.lootTarget=null;
+    this.characterId=index<38?'soldier-male':'soldier-female';this.cosmetics=botOutfit(index,outfitSeed);this.colorHex=fortzoneSkin('shirt',this.cosmetics.shirtSkin).colors[0];
     this.fireCooldown = 1 + Math.random();
     this.decisionTimer = 0;
     this.strafeDir = 1;
     this.wanderTarget = null;
 
-    this.characterId='bot-lightweight';
     const char = buildCharacter({
       shirt: this.colorHex,
       pants: 0x33383f,
@@ -55,7 +64,7 @@ class Bot {
     this.mesh = char.group;
     this.mesh.visible = false; // dentro do ônibus
     scene.add(this.mesh);
-    char.gunMount.add(buildGunMesh(this.weapon,'original',false));
+    this.detailedCharacter=false;
 
     this.tag = makeNameTag(this.name);
     this.mesh.add(this.tag.sprite);
@@ -63,6 +72,30 @@ class Bot {
     this.shadow.visible = false;
   }
 
+  ensureAppearance(){
+    if(this.detailedCharacter)return;
+    const old=this.mesh,next=buildImportedCharacter(this.characterId);next.setCosmetics(this.cosmetics);
+    const glider=this.glider;old.remove(this.tag.sprite);if(glider)old.remove(glider);
+    this.scene.remove(old);disposeScene(old);this.char=next;this.mesh=next.group;this.mesh.add(this.tag.sprite);if(glider)this.mesh.add(glider);
+    this.scene.add(this.mesh);this.mesh.position.copy(this.pos);this.mesh.rotation.y=this.yaw;this.detailedCharacter=true;this.refreshHeld();this.refreshArmor();
+  }
+  refreshHeld(){const mount=this.char.gunMount;for(const o of [...mount.children]){mount.remove(o);disposeScene(o);}if(this.weapon)mount.add(buildGunMesh(this.weapon,'original',false));mount.visible=this.phase==='playing';}
+  refreshArmor(){for(const k of ['helmet','vest']){const mount=this.char[k+'Mount'];if(!mount)continue;for(const o of [...mount.children]){mount.remove(o);disposeScene(o);}if(this.armor[k]?.durability>0)attachCharacterEquipment(this.char,k,this.armor[k].level,this.cosmetics);else if(k==='helmet')this.char.setHelmet?.(0);}}
+  armorDamage(damage,head){const k=head?'helmet':'vest',a=this.armor[k];if(!a||a.durability<=0)return damage;const absorbed=Math.min(a.durability,damage*[0,.2,.35,.5][a.level]);a.durability-=absorbed;if(a.durability<=0)this.refreshArmor();return damage-absorbed;}
+  wants(it){return !!it&&(it.kind==='weapon'?!this.weapon:it.kind==='heal'?it.stat==='hp'&&!this.healItem&&it.usesLeft>0:['helmet','vest'].includes(it.kind)?!this.armor[it.kind]&&it.durability>0:it.kind==='grenade'?it.id!==0&&this.grenade===null:false);}
+  collect(pk){if(!this.wants(pk.item)||!game.pickups.includes(pk)||Math.hypot(pk.x-this.pos.x,pk.z-this.pos.z)>2.6||Math.abs(pk.baseY-this.pos.y)>2.2)return false;
+   const it=pk.item;if(it.kind==='weapon'){this.lootWeapon=it;this.weapon={...it,damage:Math.max(2,Math.round(it.damage*(.4+this.skill*.3)))};this.refreshHeld();}
+   else if(it.kind==='heal')this.healItem=it;else if(it.kind==='grenade')this.grenade=it.id;else{this.armor[it.kind]=it;this.refreshArmor();}
+   pk.remove(game.scene);game.pickups.splice(game.pickups.indexOf(pk),1);disposeScene(pk.group);this.lootTarget=null;return true;
+  }
+  chooseLoot(){
+   let best=null,score=Infinity;for(const pk of game.pickups){if(!this.wants(pk.item))continue;const d=Math.hypot(pk.x-this.pos.x,pk.z-this.pos.z);if(d<2.6&&Math.abs(pk.baseY-this.pos.y)>2.2)continue;const priority=pk.item.kind==='weapon'&&!this.weapon ? .1:pk.item.id==='bandagem'?.65:1;const n=d*priority+Math.abs(pk.baseY-this.pos.y)*3;if(n<score){score=n;best=pk;}}
+   return best;
+  }
+  healStep(dt){
+   if(this.healing){this.healing.left-=dt;if(this.healing.left<=0){const h=this.healItem;if(h){this.hp=Math.min(h.cap,this.hp+h.heal);h.usesLeft--;if(h.usesLeft<=0)this.healItem=null;}this.healing=null;}return true;}
+   if(this.hp<50&&this.healItem?.usesLeft>0){this.healing={left:this.healItem.castTime};return true;}return false;
+  }
   startAir(busPos) {
     this.phase = 'air';
     this.pos.copy(busPos).add(new THREE.Vector3((Math.random() - 0.5) * 4, -3.2, (Math.random() - 0.5) * 4));
@@ -71,17 +104,17 @@ class Bot {
     // escolhe um lugar para pousar perto de onde pulou
     const a = Math.random() * Math.PI * 2;
     const d = 20 + Math.random() * 60;
-    this.landSpot = {
+    this.landSpot ??= {
       x: Math.max(-HALF_WORLD + 10, Math.min(HALF_WORLD - 10, this.pos.x + Math.cos(a) * d)),
       z: Math.max(-HALF_WORLD + 10, Math.min(HALF_WORLD - 10, this.pos.z + Math.sin(a) * d)),
     };
-    this.vy = -10;
+    this.vy = -10;this.landingTime=0;
   }
 
   updateAir(dt) {
     const ground = terrainHeight(this.pos.x, this.pos.z);
     const high = this.pos.y - ground > 30;
-    this.vy = high ? Math.max(-30, this.vy - 25 * dt) : -6;
+    this.landingTime+=dt;this.vy = high ? Math.max(-30, this.vy - 25 * dt) : -6;
     if (!high && !this.glider) {
       this.glider = makeGlider(this.colorHex);
       this.mesh.add(this.glider);
@@ -93,7 +126,8 @@ class Bot {
     const dz = this.landSpot.z - this.pos.z;
     const d = Math.hypot(dx, dz);
     if (d > 2) {
-      resolveMovement3D(this,(dx/d)*8*dt,(dz/d)*8*dt,game.frameColliders);
+      const budget=Math.max(1,(this.pos.y-ground-25)/24+5),speed=Math.min(d/dt,Math.max(8,d/budget*1.8));
+      resolveMovement3D(this,(dx/d)*speed*dt,(dz/d)*speed*dt,game.frameColliders);
       this.yaw = Math.atan2(dx, dz);
     }
 
@@ -123,6 +157,10 @@ class Bot {
     if (this.flash > 0) this.flash -= dt;
 
     const zone = game.zone;
+    this.lootTimer-=dt;
+    if(this.lootTimer<=0||this.lootTarget&&!game.pickups.includes(this.lootTarget)){this.lootTimer=.8+Math.random()*.6;this.lootTarget=this.chooseLoot();}
+    if(this.lootTarget)this.collect(this.lootTarget);
+    if(this.healStep(dt)){this.syncMesh(false,dt);return;}
     let moveX = 0;
     let moveZ = 0;
     let speed = this.speed;
@@ -153,7 +191,9 @@ class Bot {
       this.yaw = a;
       speed *= 1.2;
     } else if(effect?.kind===2&&!target){const a=Math.atan2(effect.x-this.pos.x,effect.z-this.pos.z);this.yaw=a;moveX=Math.sin(a)*.65;moveZ=Math.cos(a)*.65;
-    } else if (target && best < this.detect) {
+    } else if (this.lootTarget&&(!this.weapon||best>this.detect)) {
+      const a=Math.atan2(this.lootTarget.x-this.pos.x,this.lootTarget.z-this.pos.z);this.yaw=a;moveX=Math.sin(a);moveZ=Math.cos(a);
+    } else if (target && best < this.detect && this.weapon) {
       const a = Math.atan2(target.pos.x - this.pos.x, target.pos.z - this.pos.z);
       this.yaw = a;
 
@@ -169,6 +209,7 @@ class Bot {
       moveX = Math.sin(a) * advance + Math.cos(a) * this.strafeDir * 0.8;
       moveZ = Math.cos(a) * advance - Math.sin(a) * this.strafeDir * 0.8;
 
+      if(this.grenade!==null&&best>=10&&best<22&&this.fireCooldown<=0&&Math.random()<.10&&BattleEvents.botThrow(this,this.grenade,a,best)){this.grenade=null;this.fireCooldown=2;}
       if (best < 45 && this.fireCooldown <= 0) {
         this.fireCooldown = this.weapon.fireRate * this.cdMult + Math.random() * 0.6;
         const muzzle = this.pos.clone().add(new THREE.Vector3(Math.sin(a) * 0.7, 1.4, Math.cos(a) * 0.7));
@@ -232,8 +273,10 @@ class Bot {
     this.mesh.position.copy(this.pos);
     this.mesh.rotation.y = this.yaw;
     if(game?.player&&this.pos.distanceToSquared(game.player.pos)>100*100)return;
-
-    this.char.animate?.({moving,dt,phase:this.phase,weapon:true});
+    this.ensureAppearance();this.mesh.position.copy(this.pos);this.mesh.rotation.y=this.yaw;
+    this.mesh.rotation.x=this.phase==='air'&&!this.glider?1.25:0;this.char.gunMount.visible=this.phase==='playing'&&!!this.weapon;
+    this.char.animate?.({moving,dt,phase:this.phase==='air'?(this.glider?'glider':'freefall'):this.phase,weapon:!!this.weapon&&!this.healing,airMoving:true,pitch:-.2});
+    animateGlider(this.glider,dt);
 
     this.shadow.position.set(this.pos.x, terrainHeight(this.pos.x, this.pos.z) + 0.05, this.pos.z);
     this.tag.update(this.hp / this.maxHp);
@@ -246,6 +289,7 @@ class Bot {
     this.alive = false;
     this.mesh.visible = false;
     this.shadow.visible = false;
-    spawnPickup(game, this.pos.x, this.pos.z, this.lootWeapon);
+    for(const item of [this.lootWeapon,this.healItem,this.armor.helmet,this.armor.vest,this.grenade===null?null:makeGrenade(this.grenade)])if(item&&(item.durability??1)>0)spawnPickup(game,this.pos.x,this.pos.z,item,this.pos.y);
   }
 }
+

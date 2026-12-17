@@ -223,7 +223,7 @@ function buildWorld(scene) {
         box(bx,baseY+height+.16,bz,w+.7,.3,dep+.7,roof);solid(bx,bz,w+.7,dep+.7,baseY+height,baseY+height+.31,true);
         box(bx,baseY-.04,bz,w-.32,.14,dep-.32,floor);solid(bx,bz,w-.32,dep-.32,baseY-.11,baseY+.03,true);
         const approach=battleDoorApproach(scene,bx,bz+dep/2,baseY+.03,terrainHeight,colliders,walls);if(approach)group.add(approach);
-        scene.add(group);chestSpots.push({x:bx,z:bz-1.5});lootSpots.push({x:bx+1.5,z:bz+1});
+        scene.add(group);chestSpots.push({x:bx,z:bz-1.5,y:baseY+.03});lootSpots.push({x:bx+1.5,z:bz+1,y:baseY+.03});
         harvestables.push({kind:'building',aabb:{minX:bx-w/2,maxX:bx+w/2,minZ:bz-dep/2,maxZ:bz+dep/2,top:baseY+height},meshes:[group],hp:600,material:'stone',yield:10,cx:bx,cz:bz,cy:baseY+height/2,onDestroy(){for(const a of walls){const j=colliders.indexOf(a);if(j>=0)colliders.splice(j,1);}}});
         continue;
       }

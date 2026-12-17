@@ -320,8 +320,10 @@ const BattleEvents=(()=>{
   set('contractReward',training?'Sem recompensa competitiva':complete?'Recebido: chave de cofre + 100 madeira':'Recompensa: chave de cofre + 100 madeira');
   ui('contractAction').hidden=!!training;
   const keyButton=ui('contractKey');keyButton.hidden=!!(started&&!complete);keyButton.disabled=p.phase!=='playing'||training;keyButton.setAttribute('aria-label',complete?'Novo contrato':'Aceitar contrato');keyButton.title=p.phase!=='playing'?'Disponível após pousar':'Clique ou pressione '+keyName(binds.contract);
-  set('contractKey',keyName(binds.contract));
-  set('contractActionText',complete?'Novo contrato':started?'Faltam '+(m[2]-progress)+' '+m[3]:'Aceitar contrato');
+  set('contractKeyLetter',keyName(binds.contract));
+  set('contractButtonLabel',complete?'NOVO CONTRATO':'ACEITAR CONTRATO');
+  ui('contractActionText').hidden=!started||complete;
+  set('contractActionText',started&&!complete?'Faltam '+(m[2]-progress)+' '+m[3]:'');
   ui('contractKeyReward').hidden=!complete||training;
   set('contractKeyReward',complete?(s.key?'Chaves: '+s.key+' · abra um cofre com ['+keyName(binds.interact)+']':'Chave utilizada ou indisponível'):'');
  }

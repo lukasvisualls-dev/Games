@@ -172,6 +172,7 @@ window.addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
   if (!game || matchPreparing) return;
   if(game.victory||!game.player.alive){if(e.code==='KeyP'&&!e.repeat&&!friendBattle){e.preventDefault();startMatch(replayBattleOptions());}return;}
+  if((e.code==='KeyF'||bindMatches('pickup',e.code))&&consumeCancelKey(e))return;
   if(game.player.phase==='glider'&&e.code==='KeyF'&&!bigMapOpen&&!invOpen){e.preventDefault();if(!e.repeat)input.cutGliderQueued=true;return;}
   if(bindMatches('heal',e.code)||bindMatches('shield',e.code)){e.preventDefault();if(!e.repeat&&!bigMapOpen)useQuickHeal(bindMatches('heal',e.code)?'hp':'shield');return;}
   if(bindMatches('map',e.code)){e.preventDefault();if(!e.repeat)toggleBigMap();return;}
@@ -268,7 +269,7 @@ const el = {
   airPrompt: document.getElementById('airPrompt'),
   crosshair: document.getElementById('crosshair'),
   healBar: document.getElementById('healBar'),
-  healFill: document.getElementById('healFill'),
+  healArc: document.getElementById('healArc'),
   inventory: document.getElementById('inventory'),
   invSlots: document.getElementById('invSlots'),
   slots: [0, 1].map((i) => document.getElementById('slot' + i)),
@@ -1297,14 +1298,34 @@ bagFilter.id='bagFilter';bagFilter.setAttribute('aria-label','Categoria da mochi
 for(const [id,name] of [['','Tudo'],['weapon','Armas'],['heal','Consumíveis'],['equipment','Equipamento'],['attachment','Acessórios']])bagFilter.add(new Option(name,id));
 el.invSlots.previousElementSibling.append(bagFilter);
 bagFilter.onchange=()=>renderInventory();
-const healLabel=document.createElement('span');healLabel.id='healLabel';el.healBar.append(healLabel);
+const healIcon=document.getElementById('healIcon'),healName=document.getElementById('healName'),healTime=document.getElementById('healTime'),healStatus=document.getElementById('healStatus');
+const shieldCastArt='<svg viewBox="0 0 30 34" aria-hidden="true"><path d="M15 2L27 7V17Q26 25 15 32Q4 25 3 17V7Z" fill="#f4f5f5" stroke="#293b40"/><path d="M15 5L24 9V17Q23 24 15 28Q7 24 6 17V9Z" fill="#e83949"/><path d="M15 5V28" stroke="white" stroke-width="1.6"/></svg>';
+function visibleCast(p){return p?.healing||(!p?.cancelCastPending&&p?.remoteCast)||null;}
+function cancelConsumable(){
+ const p=game?.player;if(!p?.alive||!visibleCast(p)||game.matchEnded||game.victory)return false;
+ input.pickupQueued=false;input.mouseDown=false;
+ if(friendBattle?.role==='guest'){p.cancelCastPending=true;friendBattle.sendInventory({kind:'cancelHeal'});}
+ else p.inventoryAction({kind:'cancelHeal'});
+ el.healBar.classList.add('hidden');return true;
+}
+function consumeCancelKey(e){
+ if(!visibleCast(game?.player))return false;
+ e.preventDefault();if(!e.repeat)cancelConsumable();return true;
+}
+document.getElementById('healCancel').onclick=()=>cancelConsumable();
+let lastHealId='';
 function combatDisplay(p,weapon){
  quickWheel();
  const spread=!weapon?1:standardAiming()||sniperAiming() ? .78:!p.onGround?1.65:p.running?1.55:p.walking?1.28:p.crouching ? .86:1;
  el.crosshair.style.scale=String(spread);
- const h=p.healing||p.remoteCast;
- el.healBar.classList.toggle('hidden',!h||!p.alive||game.matchEnded);
- if(h){el.healFill.style.width=Math.min(100,Math.max(0,100*(1-h.left/h.total)))+'%';healLabel.textContent=h.item.name+' · '+h.left.toFixed(1)+' s';el.healBar.classList.toggle('shieldCast',h.item.stat==='shield');}
+ const h=visibleCast(p),show=!!(h&&p.alive&&!game.matchEnded&&!game.victory&&!invOpen&&!bigMapOpen);
+ el.healBar.classList.toggle('hidden',!show);
+ if(show){
+  const shield=h.item.stat==='shield';el.healBar.classList.toggle('shieldCast',shield);
+  if(lastHealId!==h.item.id){lastHealId=h.item.id;healIcon.innerHTML=shield?shieldCastArt:itemArt(h.item);healName.textContent=h.item.id==='mini'?'ESCUDO MÉDIO':h.item.name.toUpperCase();healStatus.textContent=shield?'Aplicando escudo…':'Recuperando vida…';}
+  healTime.textContent=Math.max(0,h.left).toFixed(1)+'s';
+  el.healArc.setAttribute('stroke-dashoffset',String(100*(1-clamp(h.left/h.total,0,1))));
+ }
 }
 
 let _lastHotbarKey = '';
@@ -1410,7 +1431,8 @@ function updateHUD() {
   const vehicle=p.phase==='playing'&&p.alive?BattleVehicles.current(p):null,driverPanel=document.getElementById('driverPanel');driverPanel.hidden=!vehicle||invOpen||bigMapOpen||game.matchEnded||game.victory;
   if(!driverPanel.hidden){document.getElementById('driverName').textContent=vehicle.name;document.getElementById('driverSpeed').textContent=Math.round(Math.abs(vehicle.speed)*3.6);document.getElementById('driverFuelText').textContent=Math.ceil(vehicle.fuel)+'%';document.getElementById('driverFuelBar').value=vehicle.fuel;document.getElementById('driverStatus').textContent=BattleVehicles.fuelStation(vehicle)?'Posto · pare para abastecer':vehicle.fuel<=0?'Sem combustível':' ' ;}
   const vehiclePrompt=p.phase==='playing'&&p.alive?BattleVehicles.prompt(p):null;
-  if(vehiclePrompt){el.interactPrompt.classList.remove('hidden');el.interactPrompt.textContent=vehiclePrompt.replace(/\[E\]/g,'['+keyName(binds.interact)+']');}
+  if(visibleCast(p)){el.interactPrompt.classList.add('hidden');}
+  else if(vehiclePrompt){el.interactPrompt.classList.remove('hidden');el.interactPrompt.textContent=vehiclePrompt.replace(/\[E\]/g,'['+keyName(binds.interact)+']');}
   else if (game.interactTarget && p.phase === 'playing') {
     const t = game.interactTarget;
     el.interactPrompt.classList.remove('hidden');

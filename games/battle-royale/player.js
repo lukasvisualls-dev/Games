@@ -395,6 +395,7 @@ class Player {
   }
   inventoryAction(action){
     if(!this.alive||this.phase!=='playing'||!action)return false;
+    if(action.kind==='cancelHeal'){if(!this.healing)return false;this.healing=null;return true;}
     if(action.kind==='dropEquipment'){
       const kind=action.equipment,level=this.equipmentLevel(kind);
       if(!['helmet','vest','backpack'].includes(kind)||!Number.isInteger(action.level)||level!==action.level||!this.canDropEquipment(kind))return false;

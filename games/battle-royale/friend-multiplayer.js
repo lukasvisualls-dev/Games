@@ -44,7 +44,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
    if(!item||!Number.isFinite(left)||left<0||left>item.castTime)return false;
    cast={item,left,total:item.castTime};
   }
-  p.remoteCast=cast;
+  p.remoteCast=cast;if(!cast)p.cancelCastPending=false;
   const heldBefore=JSON.stringify([p.events?.equipped,p.events?.grenade]),throwBefore=p.events?.throwSeq??0;
   if(!BattleResults.receive(p,v.matchStats)||!BattleEvents.readPlayer(p,v.events)||v.feedback!==undefined&&!BattleResults.feedbackReceive(p,v.feedback))return false;
   if(p instanceof Player){if(heldBefore!==JSON.stringify([p.events.equipped,p.events.grenade]))p.refreshHeld();if(p.events.throwSeq>throwBefore)p.swingT=.4;}

@@ -125,7 +125,8 @@ function buildArenaWorld(scene){
  for(let i=0;i<450;i++){
   const x=(Math.random()-.5)*WORLD_SIZE*.9,z=(Math.random()-.5)*WORLD_SIZE*.9,y=arenaHeight(x,z);if(y<2||isInCity(x,z)||onRoad(x,z))continue;
   const s=1+Math.random()*2,part=piece('rock',0x918a79,x,y+s*.4,z,s*2,s*1.4,s*2,Math.random()*Math.PI);
-  harvestables.push({kind:'rock',x,z,r:s+1,meshes:[],hp:200,material:'stone',yield:10,cy:y+s*.4,onDestroy(){removePieces([part]);}});
+  const solid={minX:x-s*.85,maxX:x+s*.85,minZ:z-s*.85,maxZ:z+s*.85,bottom:y-.3*s,top:y+1.05*s,rock:true};colliders.push(solid);
+  harvestables.push({kind:'rock',x,z,r:s+1,collider:solid,meshes:[],hp:200,material:'stone',yield:10,cy:y+s*.4,onDestroy(){removePieces([part]);}});
  }
  // A coverage grid distributes lightweight detail across the whole land,
  // including the spaces between the imported scenes. Keep roads, entrances,

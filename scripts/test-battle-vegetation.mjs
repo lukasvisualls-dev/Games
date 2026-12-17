@@ -544,7 +544,8 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
    pressV();check(p.firstPerson,'V primeira pessoa');pressV();check(!p.firstPerson,'V terceira pessoa');
    const priorSlots=p.slots.slice(),priorSlot=p.activeSlot;
    const right=(type)=>canvas.dispatchEvent(new MouseEvent(type,{button:2,bubbles:true,cancelable:true}));
-   p.slots[0]=makeWeapon('sniper',RARITIES[0]);p.slots[1]=makeWeapon('fuzil',RARITIES[0]);p.selectSlot(0);
+   p.slots[0]=makeWeapon('sniper',RARITIES[0]);p.slots[1]=makeWeapon('fuzil',RARITIES[0]);p.selectUnarmed();p.selectSlot(0);
+   const savedWeapon=p.weapon;p.selectSlot(0);check(p.activeSlot===-1&&!p.weapon&&p.slots[0]===savedWeapon,'holster keeps weapon');p.firstPerson=true;updateFirstPersonView();check(game.fpView.group.children.some(o=>o.userData.viewHands),'unarmed first-person hands');p.selectSlot(0);check(p.weapon===savedWeapon,'same slot re-equips');p.firstPerson=false;
    for(const first of [false,true]){
     p.firstPerson=first;right('mousedown');check(sniperAiming(),'mira exclusiva sniper');
     for(let i=0;i<30;i++)renderSniper(1/60);
@@ -555,7 +556,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
    }
    p.firstPerson=false;right('mousedown');p.selectSlot(1);renderSniper(1/60);check(!sniperAiming(),'troca de arma fecha mira');
    for(const id of ['fuzil','lmg','pistola']){
-    p.slots[1]=makeWeapon(id,RARITIES[0]);p.selectSlot(1);
+    p.slots[1]=makeWeapon(id,RARITIES[0]);p.selectUnarmed();p.selectSlot(1);
     right('mousedown');check(standardAiming()&&!sniperAiming(),'mira '+id);
     for(let i=0;i<30;i++)renderSniper(1/60);
     updateCamera();updateFirstPersonView();

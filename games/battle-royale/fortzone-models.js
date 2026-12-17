@@ -129,13 +129,13 @@ function viewHands(group,held,item,prefs,characterId){
  const sleeve=prefs.clothesMask&1?mat(fortzoneSkin('shirt',prefs.shirtSkin).colors[0],.92):skin,colors={worn,main,pad,gloveTrim};
  held.updateMatrixWorld(true);const b=new T.Box3().setFromObject(held),s=b.getSize(V()),c=b.getCenter(V());
  const h=new T.Group();h.userData.viewHands=true;group.add(h);
- const grip=V(c.x+s.x*.12, b.min.y+s.y*.28,b.max.z-s.z*.27);
- const support=V(c.x-s.x*.23,c.y-s.y*.25,b.min.z+s.z*.43);
+ const grip=item?V(c.x+s.x*.12, b.min.y+s.y*.28,b.max.z-s.z*.27):V(.24,-.31,-.48);
+ const support=item?V(c.x-s.x*.23,c.y-s.y*.25,b.min.z+s.z*.43):V(-.24,-.31,-.48);
  const scale=.69;
- hand(h,grip,[V(0,1,0),V(0,0,-1),V(-1,0,0)],true,scale,colors);
+ hand(h,grip,item?[V(0,1,0),V(0,0,-1),V(-1,0,0)]:[V(1,0,0),V(0,.6,-.8),V(0,.8,.6)],!!item,scale,colors);
  loft(h,sleeve,[V(.36,-.54,-.12),V(.32,-.44,-.29),grip.clone().add(V(.065,-.10,.055)),grip.clone().add(V(.012,-.025,.025))],[[.065,.067],[.061,.059],[.040,.038],[.024,.026]],18,16,V(0,0,1));
- if(item?.kind==='weapon'){
-  hand(h,support,[V(0,0,-1),V(1,0,0),V(0,-1,0)],true,scale,colors);
+ {
+  const left=hand(h,support,item?[V(0,0,-1),V(1,0,0),V(0,-1,0)]:[V(1,0,0),V(0,.6,-.8),V(0,.8,.6)],!!item,scale,colors);left.scale.x=-scale;
   loft(h,sleeve,[V(-.32,-.52,-.14),V(-.20,-.42,-.29),support.clone().add(V(-.085,-.085,.09)),support.clone().add(V(-.018,-.019,.027))],[[.063,.065],[.059,.055],[.040,.036],[.025,.026]],18,16,V(0,0,1));
  }
  h.traverse(o=>{if(o.isMesh)o.renderOrder=1000;});return h;

@@ -195,8 +195,8 @@ window.addEventListener('keydown', (e) => {
   if (!e.repeat) handleBindPress(e.code);
   if (bindMatches('interact',e.code) && !e.repeat) input.interactQueued = true;
   if (bindMatches('pickup',e.code) && !e.repeat) input.pickupQueued = true;
-  if (bindMatches('slot1',e.code)) input.slotQueued = 0;
-  if (bindMatches('slot2',e.code)) input.slotQueued = 1;
+  if (!e.repeat && bindMatches('slot1',e.code)) input.slotQueued = 0;
+  if (!e.repeat && bindMatches('slot2',e.code)) input.slotQueued = 1;
   if (e.code === 'KeyP' && !e.repeat && !invOpen && !friendBattle){e.preventDefault();startMatch(replayBattleOptions());}
 });
 window.addEventListener('keyup', (e) => {
@@ -1045,7 +1045,7 @@ function battleViewPose(state,opt={}){
 function updateFirstPersonView(dt=.016){
  const p=game.player,visible=p.alive&&p.phase==='playing'&&(p.firstPerson||standardAiming())&&!sniperAiming()&&!BattleVehicles.current(p);
  if(!visible){if(game.fpView)game.fpView.group.visible=false;return;}
- const it=BattleEvents.heldItem(p)||p.item,key=it?it.kind+':'+(it.typeId||it.id||it.name)+':'+(it.attachments||0)+':'+(it.rarity?.idx??'')+':'+(p.cosmetics?.weaponSkin||'original'):'unarmed';
+ const it=p.healing?.item||BattleEvents.heldItem(p)||p.item,key=it?it.kind+':'+(it.typeId||it.id||it.name)+':'+(it.attachments||0)+':'+(it.rarity?.idx??'')+':'+(p.cosmetics?.weaponSkin||'original'):'unarmed';
  const appearance=JSON.stringify([p.characterId,p.cosmetics?.clothesMask,p.cosmetics?.shirtSkin,p.cosmetics?.glovesSkin]);
  const viewKey=key+appearance;
  if(!game.fpView||game.fpView.key!==viewKey){
@@ -1059,7 +1059,7 @@ function updateFirstPersonView(dt=.016){
    o.renderOrder=1000;
    for(const m of Array.isArray(o.material)?o.material:[o.material]){m.depthTest=true;m.depthWrite=true;}
   });
-  if(it)FortzoneModels.viewHands(group,held,it,battleCosmetics(p.cosmetics),p.characterId);
+  FortzoneModels.viewHands(group,held,it,battleCosmetics(p.cosmetics),p.characterId);
   game.scene.add(group);game.fpView={group,key:viewKey,motion:{ads:standardAiming()?1:0,raise:1}};
  }
  const g=game.fpView.group;g.visible=true;g.position.copy(camera.position);g.quaternion.copy(camera.quaternion);

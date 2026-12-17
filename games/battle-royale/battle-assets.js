@@ -333,7 +333,8 @@ function buildImportedCharacter(id){
     }
    }
   }
-  else{armIK(rig.R,new THREE.Vector3(-.32,1.35-p.drop+pitch*.3+p.strike,.57-p.strike*.2));if(weapon)armIK(rig.L,new THREE.Vector3(.06,1.34-p.drop+pitch*.3,.87));else turn(rig.L.upper,'x',-p.stride*.7);}
+  else if(weapon){armIK(rig.R,new THREE.Vector3(-.32,1.35-p.drop+pitch*.3+p.strike,.57-p.strike*.2));armIK(rig.L,new THREE.Vector3(.06,1.34-p.drop+pitch*.3,.87));}
+  else for(const [side,sign] of [['L',1],['R',-1]]){const other=rig[side==='L'?'R':'L'];const thigh=group.worldToLocal(other.thigh.getWorldPosition(new THREE.Vector3())),knee=group.worldToLocal(other.calf.getWorldPosition(new THREE.Vector3()));const stride=useNative?(knee.z-thigh.z)*.8:sign*p.stride*.42;armIK(rig[side],new THREE.Vector3(sign*.34,1.08-p.drop+Math.abs(stride)*.23,.07+stride));}
   const alpha=dt>0?1-Math.exp(-Math.min(dt,.1)*20):1;for(const b of bones)b.quaternion.copy(prior.get(b).slerp(b.quaternion,alpha));
   group.updateMatrixWorld(true);if(rig.R.hand)gunMount.position.copy(group.worldToLocal(rig.R.hand.getWorldPosition(new THREE.Vector3())));else gunMount.position.set(.35,1.35,.55);
   if(gesture)anatomical.setHandPose(emote==='hands'?0:.15,emote==='dance'?.25:0,dt);

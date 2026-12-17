@@ -309,7 +309,8 @@ class Player {
   }
 
   selectSlot(i) {
-    if (!Number.isInteger(i)||i<0||i>1||i === this.activeSlot&&!BattleEvents.equipped(this)) return;
+    if (!Number.isInteger(i)||i<0||i>1) return;
+    if (!this.slots[i] || (i===this.activeSlot&&!BattleEvents.equipped(this))) {this.selectUnarmed();return;}
     BattleEvents.stow(this);
     this.activeSlot = i;
     this.healing = null;
@@ -644,7 +645,7 @@ class Player {
       input.buildQueued = null;
     }
 
-    // trocar slot
+    // Alternar a arma: a segunda pressão guarda sem descartar.
     if (input.slotQueued >= 0) {
       this.selectSlot(input.slotQueued);
       input.slotQueued = -1;

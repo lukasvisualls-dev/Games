@@ -290,7 +290,7 @@ function buildItemMesh(item) {
 }
 
 // ---------- item dropado no chão ----------
-const pickupRingGeometry = new THREE.RingGeometry(0.55, 0.8, 24);
+let pickupRingGeometry;
 const pickupRingMaterials = new Map();
 class Pickup {
   constructor(scene, x, z, item, y) {
@@ -315,7 +315,7 @@ class Pickup {
     this.group.add(this.spin);
 
     if(!pickupRingMaterials.has(item.colorHex)) pickupRingMaterials.set(item.colorHex,new THREE.MeshBasicMaterial({color:item.colorHex,transparent:true,opacity:0.65,side:THREE.DoubleSide}));
-    const ring = new THREE.Mesh(pickupRingGeometry,pickupRingMaterials.get(item.colorHex));
+    const ring = new THREE.Mesh(pickupRingGeometry??=new THREE.RingGeometry(0.55,0.8,24),pickupRingMaterials.get(item.colorHex));
     ring.userData.sharedBattleGeometry=true;
     ring.userData.sharedBattleMaterial=true;
     ring.rotation.x = -Math.PI / 2;

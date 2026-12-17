@@ -19,10 +19,10 @@ const BattlePerformance=(()=>{
  const value=read('br3d_render_scale');quality.value=allowed.includes(value)?value:'auto';toggle.checked=read('br3d_perf')!=='0';
  function ratio(v,dpr){return v==='auto'?Math.min(dpr,2):allowed.includes(v)?Number(v):Math.min(dpr,2);}
  function summary(values){const samples=values.filter(v=>Number.isFinite(v)&&v>0&&v<=1000);if(!samples.length)return null;const sorted=[...samples].sort((a,b)=>a-b),mean=samples.reduce((a,b)=>a+b,0)/samples.length,p95=sorted[Math.ceil(sorted.length*.95)-1];return {fps:Math.round(1000/mean),meanMs:Math.round(mean*10)/10,p95Ms:Math.round(p95*10)/10};}
- function apply(){frames.length=0;lastAdjust=performance.now();renderer.setPixelRatio(ratio(quality.value,window.devicePixelRatio));renderer.setSize(window.innerWidth,window.innerHeight);write('br3d_render_scale',quality.value);}
+ function apply(){frames.length=0;renderer.setPixelRatio(ratio(quality.value,window.devicePixelRatio));renderer.setSize(window.innerWidth,window.innerHeight);write('br3d_render_scale',quality.value);}
  quality.onchange=apply;toggle.onchange=()=>{write('br3d_perf',toggle.checked?'1':'0');if(!toggle.checked)out.hidden=true;};
- const frames=[];let lastReport=0,lastAdjust=0,autoScale=2;
- function sample(now,ms,active){if(!active||!toggle.checked||document.hidden){out.hidden=true;frames.length=0;lastReport=0;return;}if(ms>1000||ms<=0)return;frames.push(ms);if(frames.length>180)frames.shift();if(now-lastReport<500)return;lastReport=now;const s=summary(frames);if(!s)return;if(quality.value==='auto'&&frames.length>=30&&now-lastAdjust>2000){lastAdjust=now;const current=renderer.getPixelRatio();autoScale=s.fps<35?Math.max(.5,current*.8):s.fps>58?Math.min(window.devicePixelRatio,2,current+.1):current;if(Math.abs(autoScale-current)>.04){renderer.setPixelRatio(autoScale);renderer.setSize(window.innerWidth,window.innerHeight);}}out.textContent=s.fps+' FPS · '+s.meanMs+' ms';out.hidden=false;}
+ const frames=[];let lastReport=0;
+ function sample(now,ms,active){if(!active||!toggle.checked||document.hidden){out.hidden=true;frames.length=0;lastReport=0;return;}if(ms>1000||ms<=0)return;frames.push(ms);if(frames.length>180)frames.shift();if(now-lastReport<500)return;lastReport=now;const s=summary(frames);if(!s)return;out.textContent=s.fps+' FPS · '+s.meanMs+' ms';out.hidden=false;}
  return {ratio,summary,apply,sample};
 })();
 renderer.setPixelRatio(BattlePerformance.ratio(document.getElementById('battleResolution').value,window.devicePixelRatio));
@@ -169,6 +169,8 @@ window.addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
   if (!game || matchPreparing) return;
   if(game.victory||!game.player.alive){if(e.code==='KeyP'&&!e.repeat&&!friendBattle){e.preventDefault();startMatch(replayBattleOptions());}return;}
+  if(e.code==='Escape'&&!bigMapOpen&&!e.repeat){e.preventDefault();const panel=document.getElementById('matchOptionsPanel');if(!panel.hidden)panel.querySelector('[data-resume]').click();else openMatchOptions();return;}
+  if(!document.getElementById('matchOptionsPanel').hidden)return;
   if((e.code==='KeyF'||bindMatches('pickup',e.code))&&consumeCancelKey(e))return;
   if(game.player.phase==='freefall'&&e.code==='KeyF'&&!game.player.gliderCut&&!bigMapOpen&&!invOpen){e.preventDefault();if(!e.repeat)input.jumpQueued=true;return;}
   if(game.player.phase==='glider'&&e.code==='KeyF'&&!bigMapOpen&&!invOpen){e.preventDefault();if(!e.repeat)input.cutGliderQueued=true;return;}
@@ -1543,7 +1545,10 @@ function closeMatchOptions(){const p=document.getElementById('matchOptionsPanel'
  const panel=document.getElementById('matchOptionsPanel'),btn=document.getElementById('matchOptionsBtn');
  const menu=panel.querySelector('[data-options-menu]'),settings=panel.querySelector('[data-options-settings]'),quit=panel.querySelector('[data-options-quit]');
  function view(name){menu.hidden=name!=='menu';settings.hidden=name!=='settings';quit.hidden=name!=='quit';}
- btn.onclick=()=>{if(!game?.player?.alive||!invOpen)return;panel.hidden=!panel.hidden;view('menu');panel.querySelector('[data-quit-label]').textContent=game.training?'SAIR DO TREINAMENTO':'SAIR DA PARTIDA';};
+ window.openMatchOptions=()=>{if(!game?.player?.alive||game.victory||matchPreparing)return;if(bigMapOpen)toggleBigMap();if(!invOpen)toggleInventory(false);panel.hidden=false;view('menu');panel.querySelector('[data-quit-label]').textContent=game.training?'SAIR DO TREINAMENTO':'SAIR DA PARTIDA';};
+ btn.onclick=()=>{if(panel.hidden)window.openMatchOptions();else panel.querySelector('[data-resume]').click();};
+ window.addEventListener('blur',()=>window.openMatchOptions());
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)window.openMatchOptions();});
  panel.querySelector('[data-resume]').onclick=()=>{closeMatchOptions();if(invOpen)toggleInventory();};
  panel.querySelector('[data-settings]').onclick=()=>{view('settings');for(const c of panel.querySelectorAll('[data-setting]')){const src=document.getElementById(c.dataset.setting);c.value=src.value;if(c.type==='checkbox')c.checked=src.checked;}};
  for(const c of panel.querySelectorAll('[data-setting]'))c.oninput=()=>{const src=document.getElementById(c.dataset.setting);if(c.type==='checkbox')src.checked=c.checked;else src.value=c.value;src.dispatchEvent(new Event('input',{bubbles:true}));src.dispatchEvent(new Event('change',{bubbles:true}));};

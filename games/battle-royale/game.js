@@ -1158,7 +1158,17 @@ function update(dt, t) {
     friendBattle?.hostStep(dt);
     for(const human of friendBattle?.humans||[game.player])BattleCoins.collect(human);
     BattleCoins.animate(dt);
-    if(!game.training)for (const b of game.bots) b.update(dt);
+    if(!game.training){
+      for(const b of game.bots){
+        if(!b.alive||b.phase==='bus')continue;
+        const near=(friendBattle?.humans||[game.player]).some(p=>p.alive&&b.pos.distanceToSquared(p.pos)<120*120);
+        b.aiElapsed=(b.aiElapsed||0)+dt;
+        const interval=near||b.phase==='air'||b.target?.alive||b.threatTime>0?0:.10+(b.index%5)*.01;
+        if(b.aiElapsed+1e-6<interval)continue;
+        const step=b.aiElapsed;b.aiElapsed=0;
+        b.update(step);
+      }
+    }
     updateProjectiles(dt);
 
     for (const e of livingEntities()) {

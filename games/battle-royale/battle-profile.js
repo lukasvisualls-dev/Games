@@ -29,6 +29,13 @@ const BattleProfile=(()=>{
   $('profileSeason').textContent=p.season.id+' · '+p.season.rp+' RP · '+p.season.wins+' vitórias · '+p.season.matches+' partidas';
   $('profileSeasonClaim').disabled=p.season.claimed||p.season.rp<500;$('profileSeasonClaim').textContent=p.season.claimed?'Recompensa recebida':'Resgatar 500 XP · 500 RP';
   const daily=$('profileDaily');daily.replaceChildren();for(const [i,name,value,max]of [[0,'Complete 2 partidas',p.daily.matches,2],[1,'Faça 5 eliminações',p.daily.kills,5]]){const row=make('div','','profileDailyRow'),label=make('span',name+' · '+Math.min(value,max)+'/'+max),b=make('button',p.daily.claimed.includes(i)?'Resgatado':'Resgatar '+(i===0?150:250)+' XP','lobbySecondary');b.type='button';b.disabled=value<max||p.daily.claimed.includes(i);b.onclick=()=>{const now=load();if(claim(now,i))save(now,now.profile);};row.append(label,b);daily.append(row);}
+  let stats=$('profileCombatStats');
+  if(!stats){stats=make('article','','lobbyCard');stats.id='profileCombatStats';document.querySelector('.profileGrid').append(stats);}
+  const m=metrics(s,p),ratio=(n,d)=>d?(n/d).toFixed(2):'—';
+  stats.replaceChildren(make('h3','ESTATÍSTICAS DE COMBATE'));
+  for(const [label,value] of [['Partidas',m.matches],['Vitórias',m.wins],['Taxa de vitória',m.matches?(100*m.wins/m.matches).toFixed(1)+'%':'—'],['Eliminações',m.kills],['Eliminações por partida',ratio(m.kills,m.matches)],['Dano acumulado',m.damage],['Sobrevivência total',Math.floor(m.seconds/60)+' min']]){
+   const row=make('div','','profileDailyRow');row.append(make('small',label),make('strong',String(value)));stats.append(row);
+  }
   applyBackground();
  }
  function init(){const sel=$('profileAvatar');for(const a of avatars)sel.add(new Option(a,a));const bg=$('profileBackground');for(const [id,label]of [['auto','Mapa selecionado'],['classic','Clássico'],['tropical','Tropical'],['islands','Ilhas'],['serra','Vale dos cenários']])bg.add(new Option(label,id));$('profileSave').addEventListener('click',()=>{const s=load(),p=normalize(s);p.nick=$('profileNick').value.trim().replace(/^@+/,'').slice(0,24);p.avatar=avatars.includes(sel.value)?sel.value:p.avatar;p.title=unlocked(s,p).some(a=>a[3]===$('profileTitles').value)?$('profileTitles').value:'';p.background=backgrounds.includes(bg.value)?bg.value:'auto';save(s,p);if(p.background==='auto'){const map=battlePreferences().mapId;document.querySelector('[data-lobby-panel="home"]').style.setProperty('--lobby-scene','url("assets/map-previews/'+map+'.webp")');}});$('profileSeasonClaim').onclick=()=>{const s=load();if(claimSeason(s))save(s,s.profile);};refresh();}

@@ -145,6 +145,7 @@ class Bot {
       this.phase = 'playing';this.vy=0;this.onGround=true;recoverLandingOverlap(this,game.frameColliders||game.worldColliders);
       if (this.glider) {
         this.mesh.remove(this.glider);
+        disposeScene(this.glider);
         this.glider = null;
       }
     }

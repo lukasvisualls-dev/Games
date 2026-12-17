@@ -74,7 +74,7 @@ const BattleEvents=(()=>{
    chosen.forEach((c,i)=>{
     c.eventKind=i<2?'drop':'vault';c.eventIndex=i;c.eventAt=45+i*115;
     c.mat.color.setHex(i<2?0x43a9de:0x8560b3);
-    if(i<2){e.drops.push(c);c.group.visible=false;c.site=null;c.skipped=false;c.plane=makeBus(g.scene,true);c.plane.visible=false;c.canopy=makeGlider(0xf6c451);c.canopy.position.y=3;c.group.add(c.canopy);c.supplySmoke=new THREE.Group();c.supplySmoke.visible=false;for(let n=0;n<6;n++){const puff=new THREE.Mesh(new THREE.SphereGeometry(1,8,6),new THREE.MeshBasicMaterial({color:n%2?0xe83b35:0xc51e26,transparent:true,opacity:0,depthWrite:false}));c.supplySmoke.add(puff);}c.group.add(c.supplySmoke);}
+    if(i<2){e.drops.push(c);c.group.visible=false;c.site=null;c.skipped=false;c.plane=makeBus(g.scene,true);c.plane.visible=false;c.canopy=makeGlider(0xf6c451);c.canopy.position.y=3;c.group.add(c.canopy);c.supplySmoke=new THREE.Group();c.supplySmoke.visible=false;for(let n=0;n<6;n++){const puff=new THREE.Mesh(e.smokeGeometry??=new THREE.SphereGeometry(1,8,6),new THREE.MeshBasicMaterial({color:n%2?0xe83b35:0xc51e26,transparent:true,opacity:0,depthWrite:false}));c.supplySmoke.add(puff);}c.group.add(c.supplySmoke);}
     else e.vaults.push(c);
    });
   }
@@ -135,11 +135,15 @@ const BattleEvents=(()=>{
  function supplySound(){return !!state()?.drops.some(c=>c.plane.visible&&Math.hypot(c.plane.position.x-game.player.pos.x,c.plane.position.z-game.player.pos.z)<Math.max(260,WORLD_SIZE*.15));}
 
  // Small bounded red plume, driven by the same authoritative clock on both peers.
+ const smokeFrustum=new THREE.Frustum(),smokeMatrix=new THREE.Matrix4(),smokeBounds=new THREE.Sphere(new THREE.Vector3(),10);
  function supplySmoke(c,t){
   if(!c.supplySmoke)return;
   const plume=c.supplySmoke,p=game?.player?.pos;
   const d2=p?(p.x-c.x)**2+(p.z-c.z)**2:Infinity;
   plume.visible=t>=12&&!c.opened&&d2<=22500;
+  if(!plume.visible)return;
+  smokeBounds.center.set(c.x,c.baseY+7,c.z);
+  plume.visible=smokeFrustum.intersectsSphere(smokeBounds);
   if(!plume.visible)return;
   const count=d2<=900?6:3;
   for(let i=0;i<plume.children.length;i++){
@@ -182,6 +186,7 @@ const BattleEvents=(()=>{
  renderer.setClearColor(e.sky);
  if(game.scene.fog){const a=weather.fog,near=activeMapId==='classic'?260:900,far=activeMapId==='classic'?780:4600;game.scene.fog.color.copy(e.sky);game.scene.fog.near=near*(1-a)+12*a;game.scene.fog.far=far*(1-a)+105*a;}
  weatherParticles(e,weather,dt);const status=ui('weatherStatus');status.hidden=game.training;status.textContent=weather.name;
+  camera.updateMatrixWorld();smokeFrustum.setFromProjectionMatrix(smokeMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
   for(const c of e.drops){const t=e.time-c.eventAt,show=!!c.site&&!c.skipped;c.group.visible=show&&t>=0;c.group.position.y=c.baseY+(t>=0?Math.max(0,12-t)*6:0);if(c.canopy)c.canopy.visible=show&&t>=0&&t<12&&!c.opened;supplySmoke(c,show?t:-1);const dir=c.eventIndex%2?-1:1;c.plane.visible=show&&t>=-18&&t<=18;c.plane.position.set(c.x+dir*t*WORLD_SIZE/800*25,c.baseY+72,c.z);c.plane.rotation.y=dir*Math.PI/2;}
   e.visuals??=new Map();for(const f of e.effects){let o=e.visuals.get(f.id);if(o&&o.userData.flight!==f.flight){game.scene.remove(o);disposeScene(o);e.visuals.delete(f.id);o=null;}if(!o){o=f.flight?buildItemMesh(makeGrenade(f.kind)):new THREE.Mesh(new THREE.SphereGeometry(f.kind===0?6:f.kind===3?4:1.1,10,6),new THREE.MeshBasicMaterial({color:[0xb5c5ca,0xfff4bd,0xffb04f,0xff7722][f.kind],transparent:true,opacity:.72,depthWrite:false}));o.userData.flight=f.flight;game.scene.add(o);e.visuals.set(f.id,o);if(!f.flight&&Math.hypot(f.x-game.player.pos.x,f.z-game.player.pos.z)<50)AudioSys.play(f.kind===3?'grenadeBlast':f.kind===1?'grenadeBang':'grenadeSmoke');}
   if(f.flight){o.position.copy(arc(f,clamp(1-f.left,0,1)));o.rotation.x=e.time*8;}else{o.position.set(f.x,f.y+1,f.z);o.material.opacity=(f.kind===0?.52:.72)*Math.min(1,f.left/1.5);if(f.kind===2)o.scale.setScalar(1+.5*Math.sin(e.time*8));if(f.kind===3)o.scale.setScalar(1+(1-f.left)*.7);}}

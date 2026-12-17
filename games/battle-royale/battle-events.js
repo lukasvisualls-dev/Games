@@ -74,7 +74,7 @@ const BattleEvents=(()=>{
    chosen.forEach((c,i)=>{
     c.eventKind=i<2?'drop':'vault';c.eventIndex=i;c.eventAt=45+i*115;
     c.mat.color.setHex(i<2?0x43a9de:0x8560b3);
-    if(i<2){e.drops.push(c);c.group.visible=false;c.site=null;c.skipped=false;c.plane=makeBus(g.scene,true);c.plane.visible=false;c.canopy=makeGlider(0xf6c451);c.canopy.position.y=3;c.group.add(c.canopy);c.supplySmoke=new THREE.Group();c.supplySmoke.visible=false;for(let n=0;n<10;n++){const puff=new THREE.Mesh(new THREE.SphereGeometry(1,8,6),new THREE.MeshBasicMaterial({color:n%2?0xe83b35:0xc51e26,transparent:true,opacity:0,depthWrite:false}));c.supplySmoke.add(puff);}c.group.add(c.supplySmoke);}
+    if(i<2){e.drops.push(c);c.group.visible=false;c.site=null;c.skipped=false;c.plane=makeBus(g.scene,true);c.plane.visible=false;c.canopy=makeGlider(0xf6c451);c.canopy.position.y=3;c.group.add(c.canopy);c.supplySmoke=new THREE.Group();c.supplySmoke.visible=false;for(let n=0;n<6;n++){const puff=new THREE.Mesh(new THREE.SphereGeometry(1,8,6),new THREE.MeshBasicMaterial({color:n%2?0xe83b35:0xc51e26,transparent:true,opacity:0,depthWrite:false}));c.supplySmoke.add(puff);}c.group.add(c.supplySmoke);}
     else e.vaults.push(c);
    });
   }
@@ -137,14 +137,19 @@ const BattleEvents=(()=>{
  // Small bounded red plume, driven by the same authoritative clock on both peers.
  function supplySmoke(c,t){
   if(!c.supplySmoke)return;
-  const plume=c.supplySmoke;
-  plume.visible=t>=12&&!c.opened;
+  const plume=c.supplySmoke,p=game?.player?.pos;
+  const d2=p?(p.x-c.x)**2+(p.z-c.z)**2:Infinity;
+  plume.visible=t>=12&&!c.opened&&d2<=22500;
   if(!plume.visible)return;
+  const count=d2<=900?6:3;
   for(let i=0;i<plume.children.length;i++){
-   const puff=plume.children[i],f=((t-12)*.23+i/plume.children.length)%1;
-   const size=.65+f*2.0;
+   const puff=plume.children[i];
+   puff.visible=i<count;
+   if(!puff.visible)continue;
+   const f=((t-12)*.23+i/count)%1;
+   const size=.8+f*2.0;
    puff.position.set(Math.sin(f*5+i)*f*.7,1.2+f*12,Math.cos(f*4+i)*f*.7);
-   puff.scale.set(size,size*1.15,size);
+   puff.scale.set(size,size*1.35,size);
    puff.material.opacity=.62*Math.sin(Math.PI*Math.min(.99,f+.08));
   }
  }

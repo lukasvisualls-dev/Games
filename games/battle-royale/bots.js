@@ -167,12 +167,20 @@ class Bot {
     if (this.flash > 0) this.flash -= dt;
 
     const zone = game.zone;
+    const stormEnabled=!game.training&&game.customRules?.storm!==false;
+    const outside=stormEnabled&&!zone.contains(this.pos.x,this.pos.z);
+    const nextDistance=Math.hypot(this.pos.x-zone.targetX,this.pos.z-zone.targetZ);
+    const margin=Math.min(8,zone.targetRadius*.2);
+    const travel=Math.max(0,nextDistance-zone.targetRadius+margin)/Math.max(1,this.speed*1.2);
+    const remaining=zone.timer+(zone.state==='waiting'?(zone.phases[zone.phaseIndex]?.shrink||0):0);
+    const flee=stormEnabled&&(outside||zone.phaseIndex>=1&&nextDistance>Math.max(0,zone.targetRadius-margin)&&(zone.phaseIndex>=3||travel+(zone.phaseIndex>=2?18:10)>=remaining));
+    if(flee){this.lootTarget=null;this.coverPoint=null;this.healing=null;this.crouchTime=0;}
     this.lootTimer-=dt;
-    if(this.lootTimer<=0||this.lootTarget&&!game.pickups.includes(this.lootTarget)){this.lootTimer=.8+Math.random()*.6;this.lootTarget=this.chooseLoot();}
+    if(!flee&&(this.lootTimer<=0||this.lootTarget&&!game.pickups.includes(this.lootTarget))){this.lootTimer=.8+Math.random()*.6;this.lootTarget=this.chooseLoot();}
     if(this.lootTarget)this.collect(this.lootTarget);
     const needsHeal=this.hp<50&&this.healItem?.usesLeft>0;
-    if(needsHeal&&this.threatTime>0&&!this.coverPoint&&this.coverWanted){this.coverPoint=this.findCover(this.threat);this.coverWanted=false;}
-    if(this.healing||needsHeal&&(!this.coverPoint||Math.hypot(this.pos.x-this.coverPoint.x,this.pos.z-this.coverPoint.z)<1.2)){this.coverPoint=null;if(this.healStep(dt)){this.syncMesh(false,dt);return;}}
+    if(!flee&&needsHeal&&this.threatTime>0&&!this.coverPoint&&this.coverWanted){this.coverPoint=this.findCover(this.threat);this.coverWanted=false;}
+    if(!flee&&(this.healing||needsHeal&&(!this.coverPoint||Math.hypot(this.pos.x-this.coverPoint.x,this.pos.z-this.coverPoint.z)<1.2))){this.coverPoint=null;if(this.healStep(dt)){this.syncMesh(false,dt);return;}}
     let moveX = 0;
     let moveZ = 0;
     let speed = this.speed;
@@ -187,13 +195,14 @@ class Bot {
       this.target=target;
     }
     if(this.threatTime>0&&!target&&this.threat){this.yaw=Math.atan2(this.threat.x-this.pos.x,this.threat.z-this.pos.z);if(this.coverWanted&&!this.coverPoint){this.coverPoint=this.findCover(this.threat);this.coverWanted=false;}}
-    const outside = !zone.contains(this.pos.x, this.pos.z);
+
 
     const effect=BattleEvents.botEffect(this);
     if(effect?.kind===1){this.target=null;this.syncMesh(false,dt);return;}
     if(effect?.kind===0||target&&BattleEvents.obscured(this,target)){target=null;this.target=null;}
-    if (outside) {
-      const a = Math.atan2(zone.x - this.pos.x, zone.z - this.pos.z);
+    if (flee) {
+      const tx=zone.phaseIndex>=1?zone.targetX:zone.x,tz=zone.phaseIndex>=1?zone.targetZ:zone.z;
+      const a = Math.atan2(tx - this.pos.x, tz - this.pos.z);
       moveX = Math.sin(a);
       moveZ = Math.cos(a);
       this.yaw = a;

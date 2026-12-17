@@ -67,7 +67,7 @@ function buildArenaWorld(scene){
   walls.push(collider(x,z+d/2,gap,.32,y+h-1.1,y+h));
   // A solid, unobstructed interior floor, with low furniture at the edges.
   parts.push(box(0x8d806b,x,y-.04,z,w-.32,.14,d-.32));
-  const floor=collider(x,z,w-.32,d-.32,y-.11,y+.03);floor.supportOnly=true;walls.push(floor);
+  const floor=collider(x,z,w-.32,d-.32,y-.11,y+.03);floor.supportOnly=true;floor.botDoor={x,z:z+d/2,y:y+.03};walls.push(floor);
   const furniture=(cx,cz,ww,dd,hh,shade)=>{parts.push(box(shade,cx,y+hh/2,cz,ww,hh,dd));walls.push(collider(cx,cz,ww,dd,y,y+hh));};
   furniture(x-w/2+1.0,z-d/2+2,1.25,2.8,.9,0x61755a);
   furniture(x+w/2-1.0,z-d/2+1.2,1.2,1.8,1.45,0x665848);
@@ -80,7 +80,7 @@ function buildArenaWorld(scene){
   houses.push({x,z,y,width:w,depth:d,height:h,variant,source:office?.id,door:{x,z:z+d/2}});
   harvestables.push({kind:'building',aabb:{minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,top:y+h},meshes:[],hp:600,material:'stone',yield:10,cx:x,cz:z,cy:y+h/2,onDestroy(){removePieces(parts);if(approach){scene.remove(approach);approach.geometry.dispose();approach.material.dispose();}for(const a of walls){const at=colliders.indexOf(a);if(at>=0)colliders.splice(at,1);}}});
   // The doorway is open, the interior is traversable and contains actual loot.
-  chestSpots.push({x,z:z-1.5});lootSpots.push({x:x+1.5,z:z+1.5});if(office){chestSpots.push({x:x-w*.22,z:z-d*.22});lootSpots.push({x:x+w*.22,z:z-d*.22});}
+  chestSpots.push({x,z:z-1.5,y:y+.03});lootSpots.push({x:x+1.5,z:z+1.5,y:y+.03});if(office){chestSpots.push({x:x-w*.22,z:z-d*.22,y:y+.03});lootSpots.push({x:x+w*.22,z:z-d*.22,y:y+.03});}
  }
 
  for(const [index,c]of CITIES.entries()){

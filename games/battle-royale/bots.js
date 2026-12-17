@@ -272,6 +272,19 @@ class Bot {
       }
     }
 
+    // Route through the actual doorway when leaving a procedural interior.
+    this.doorTimer=(this.doorTimer||0)-dt;
+    if(this.doorTimer<=0){
+      this.doorTimer=.45;
+      const floor=nearbyColliders(game.frameColliders||game.worldColliders,this.pos.x,this.pos.z,1).find(c=>c.botDoor&&!c.removed&&this.pos.x>=c.minX&&this.pos.x<=c.maxX&&this.pos.z>=c.minZ&&this.pos.z<=c.maxZ&&Math.abs(this.pos.y-c.top)<.8);
+      if(floor&&(flee||!this.lootTarget||this.lootTarget.x<floor.minX||this.lootTarget.x>floor.maxX||this.lootTarget.z<floor.minZ||this.lootTarget.z>floor.maxZ))this.exitDoor={x:floor.botDoor.x,z:floor.botDoor.z+2,y:floor.botDoor.y};
+      else if(floor)this.exitDoor=null;
+    }
+    if(this.exitDoor){
+      const dx=this.exitDoor.x-this.pos.x,dz=this.exitDoor.z-this.pos.z;
+      if(Math.hypot(dx,dz)<.7)this.exitDoor=null;
+      else {const a=Math.atan2(dx,dz);moveX=Math.sin(a);moveZ=Math.cos(a);this.yaw=a;}
+    }
     const len = Math.hypot(moveX, moveZ);
     let moving = false;
     if (len > 0.01) {
@@ -280,7 +293,7 @@ class Bot {
       const priorX=this.pos.x,priorZ=this.pos.z,heading=Math.atan2(moveX,moveZ);
       let chosen=heading;if(this.avoidTime>0){this.avoidTime-=dt;chosen=this.avoidYaw;}
       resolveMovement3D(this,Math.sin(chosen)*speed*dt,Math.cos(chosen)*speed*dt,game.frameColliders);
-      if(Math.hypot(this.pos.x-priorX,this.pos.z-priorZ)<speed*dt*.2){this.stuckTime=(this.stuckTime||0)+dt;for(const offset of [Math.PI/2,-Math.PI/2,Math.PI*.75,-Math.PI*.75,Math.PI]){const a=heading+offset;resolveMovement3D(this,Math.sin(a)*speed*dt,Math.cos(a)*speed*dt,game.frameColliders);if(Math.hypot(this.pos.x-priorX,this.pos.z-priorZ)>speed*dt*.3){this.avoidYaw=a;this.avoidTime=1.5;break;}}if(this.stuckTime>1.2){recoverLandingOverlap(this,game.frameColliders);this.stuckTime=0;this.lootTimer=0;this.coverPoint=null;}}
+      if(Math.hypot(this.pos.x-priorX,this.pos.z-priorZ)<speed*dt*.2){this.stuckTime=(this.stuckTime||0)+dt;for(const offset of [Math.PI/2,-Math.PI/2,Math.PI*.75,-Math.PI*.75,Math.PI]){const a=heading+offset;resolveMovement3D(this,Math.sin(a)*speed*dt,Math.cos(a)*speed*dt,game.frameColliders);if(Math.hypot(this.pos.x-priorX,this.pos.z-priorZ)>speed*dt*.3){this.avoidYaw=a;this.avoidTime=1.5;break;}}if(this.stuckTime>1.2){this.stuckTime=0;this.lootTimer=0;this.coverPoint=null;this.decisionTimer=0;this.doorTimer=0;}}
       else this.stuckTime=0;
     }
 

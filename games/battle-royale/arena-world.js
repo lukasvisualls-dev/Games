@@ -140,13 +140,19 @@ function buildArenaWorld(scene){
    if(n%4===0){piece('rock',dry?0x958166:0x71796b,x-2,y+.2,z,1.1,.55,1.4,Math.random()*Math.PI);details.pebbles++;}
   }
  }
-  for(const b of batches.values()){
+ // Register rebuilt buildings before creating the instance buffers, so their
+ // visible geometry and their explicit colliders are built together.
+ if(activeMapId==='serra')for(const scan of BattleAssets.scans){
+  if(!scan.rebuiltOffice)continue;
+  house(scan.x,scan.z,0,scan);addBattleLocationLabel(scene,'Escritório',scan.x,scan.z);
+ }
+ for(const b of batches.values()){
   let geometry;
   geometry=b.shape==='box'?new THREE.BoxGeometry(1,1,1):b.shape==='cone'?new THREE.ConeGeometry(.5,1,6):b.shape==='trunk'?new THREE.CylinderGeometry(.45,.5,1,6):b.shape==='rock'?new THREE.DodecahedronGeometry(.5):new THREE.SphereGeometry(.5,8,5);
   const mesh=new THREE.InstancedMesh(geometry,lambert({color:b.color}),b.items.length);b.items.forEach((m,i)=>mesh.setMatrixAt(i,m));mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere?.();mesh.frustumCulled=false;b.mesh=mesh;scene.add(mesh);
  }
  if(activeMapId==='serra'){
-  for(const scan of BattleAssets.scans){if(scan.rebuiltOffice){house(scan.x,scan.z,0,scan);addBattleLocationLabel(scene,'Escritório',scan.x,scan.z);continue;}const copy=scan.root.clone(true);copy.userData.sceneryCenter={x:scan.x,z:scan.z};copy.traverse(o=>{if(o.isMesh){o.userData.sharedBattleGeometry=true;o.userData.sharedBattleMaterial=true;}});scene.add(copy);addBattleLocationLabel(scene,scan.id,scan.x,scan.z);lootSpots.push({x:scan.x+scan.width/2+4,z:scan.z});}
+  for(const scan of BattleAssets.scans){if(scan.rebuiltOffice)continue;const copy=scan.root.clone(true);copy.userData.sceneryCenter={x:scan.x,z:scan.z};copy.traverse(o=>{if(o.isMesh){o.userData.sharedBattleGeometry=true;o.userData.sharedBattleMaterial=true;}});scene.add(copy);addBattleLocationLabel(scene,scan.id,scan.x,scan.z);lootSpots.push({x:scan.x+scan.width/2+4,z:scan.z});}
   // All imported urban zones: choose deterministic, level, unobstructed
   // positions for street/interior loot and rooftop supplies, with a fixed cap.
   for(const city of BattleAssets.scans.filter(s=>s.urban&&!s.rebuiltOffice)){

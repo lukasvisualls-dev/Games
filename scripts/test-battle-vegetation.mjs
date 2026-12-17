@@ -259,9 +259,35 @@ try {
 const labels=game.scene.children.filter(o=>o.name==='battle-location-label');check(labels.length>=CITIES.length,'all settlements labeled');for(const label of labels){const cv=label.material.map.image,ctx=cv.getContext('2d'),pixels=ctx.getImageData(0,0,cv.width,cv.height).data;check(label.material.transparent&&label.material.depthWrite===false&&pixels[3]===0&&pixels[(cv.width-1)*4+3]===0&&pixels[(cv.width*(cv.height-1))*4+3]===0&&pixels.some((v,i)=>i%4===3&&v>0),'text-only transparent location '+label.userData.locationName);}
    if(map==='serra'){
     const office=game.world.houses.find(h=>h.source==='office');check(office,'rebuilt office present');
+    // Regressão 1.5.36: cada parede física do escritório precisa ter a
+    // geometria correspondente realmente incluída no buffer enviado ao GPU.
+    const {x:ox,z:oz,y:oy,width:ow,depth:od,height:oh}=office;
+    const boxes=game.scene.children.filter(o=>o.isInstancedMesh&&o.visible&&o.geometry.type==='BoxGeometry'&&o.material.visible);
+    const mat=new THREE.Matrix4(),pos=new THREE.Vector3(),scale=new THREE.Vector3(),rotation=new THREE.Quaternion();
+    const hasBox=(cx,cy,cz,w,h,d)=>boxes.some(mesh=>{
+     for(let i=0;i<mesh.count;i++){mesh.getMatrixAt(i,mat);mat.decompose(pos,rotation,scale);
+      if(Math.abs(pos.x-cx)<.02&&Math.abs(pos.y-cy)<.02&&Math.abs(pos.z-cz)<.02&&Math.abs(scale.x-w)<.02&&Math.abs(scale.y-h)<.02&&Math.abs(scale.z-d)<.02)return true;
+     }return false;
+    });
+    for(const side of [-1,1])check(hasBox(ox+side*ow/2,oy+oh/2,oz,.32,oh,od),'office side wall visible '+side);
+    check(hasBox(ox,oy+oh/2,oz-od/2,ow,oh,.32),'office back wall visible');
+    const segment=(ow-4)/2;
+    for(const side of [-1,1])check(hasBox(ox+side*(2+segment/2),oy+oh/2,oz+od/2,segment,oh,.32),'office door jamb visible '+side);
+    check(hasBox(ox,oy+oh-.55,oz+od/2,4,1.1,.32),'office lintel visible');
+    check(hasBox(ox,oy-.04,oz,ow-.32,.14,od-.32),'office floor visible');
+    check(hasBox(ox,oy+oh+.16,oz,ow+.8,.3,od+.8),'office roof visible');
+    const scan=BattleAssets.scans.find(s=>s.id==='office');
+    check(scan?.rebuiltOffice&&!BattleAssets.visitCells(scan,ox,oz,100,()=>true),'original scan collision disabled');
+    check(!game.scene.children.some(o=>o.userData.sceneryCenter?.x===scan.x&&o.userData.sceneryCenter?.z===scan.z),'original scan not duplicated');
     const door=office.door,coll=game.worldColliders,makeWalker=(x,z)=>({pos:{x,y:groundAt(x,z,office.y+.2),z},radius:.45,height:2,vy:0,phase:'playing'});
     const walkerOffice=makeWalker(door.x,door.z+3);resolveMovement3D(walkerOffice,0,-5,coll);check(walkerOffice.pos.z<door.z-1,'office entrance walkable');
     resolveMovement3D(walkerOffice,0,5,coll);check(walkerOffice.pos.z>door.z+1,'office exit walkable');
+    for(const dx of [-.8,.8]){
+     const walker=makeWalker(door.x+dx,door.z+3);
+     resolveMovement3D(walker,0,-5,coll);check(walker.pos.z<door.z-1,'office entrance offset '+dx);
+     resolveMovement3D(walker,0,5,coll);check(walker.pos.z>door.z+1,'office exit offset '+dx);
+    }
+    console.log('PASS: office visible walls, floor, roof, no original scan collision, entrance and exit at three offsets');
     const side=makeWalker(office.x+office.width*.5+2,office.z);resolveMovement3D(side,-4,0,coll);check(side.pos.x>office.x+office.width*.5,'office wall remains solid');
     check(game.chests.some(c=>Math.abs(c.x-office.x)<office.width*.5&&Math.abs(c.z-office.z)<office.depth*.5&&c.baseY<office.y+1),'office loot reachable at floor');
     check(BattleEvents.supplyGround(office.x,office.z)===null,'no supply on office roof');

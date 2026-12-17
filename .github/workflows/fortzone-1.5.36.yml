@@ -45,14 +45,25 @@ jobs:
                   assert (root/i.filename).resolve().is_relative_to(root) and not stat.S_ISLNK(i.external_attr>>16)
               z.extractall(root)
           source=pathlib.Path('games/battle-royale')
-          # Preserve the inventory package byte-for-byte except the character files,
-          # the version identifiers and release note. Reject overlapping changes.
-          for name in ['battle-assets.js','fortzone-human.js']:
-              assert (root/name).is_file(), 'Arquivo-base ausente: '+name
-              shutil.copyfile(source/name,root/name)
-          mesh=root/'assets/fortzone-human'
-          shutil.rmtree(mesh)
-          shutil.copytree(source/'assets/fortzone-human',mesh)
+          # Preserve the published 1.5.35 assets, equipment and all unrelated files.
+          # Apply only the two exact office edits to the verified base package.
+          arena=root/'arena-world.js'
+          old=arena.read_text()
+          before=old
+          edits=[
+              ("  for(const b of batches.values()){"," // Register rebuilt buildings before creating the instance buffers, so their\n // visible geometry and their explicit colliders are built together.\n if(activeMapId==='serra')for(const scan of BattleAssets.scans){\n  if(!scan.rebuiltOffice)continue;\n  house(scan.x,scan.z,0,scan);addBattleLocationLabel(scene,'Escritório',scan.x,scan.z);\n }\n for(const b of batches.values()){"),
+              ("if(scan.rebuiltOffice){house(scan.x,scan.z,0,scan);addBattleLocationLabel(scene,'Escritório',scan.x,scan.z);continue;}","if(scan.rebuiltOffice)continue;"),
+          ]
+          for previous,replacement in edits:
+              assert old.count(previous)==1, 'Conflito na geometria do Escritório; revisão necessária'
+              old=old.replace(previous,replacement,1)
+          assert old!=before
+          assert old==(source/'arena-world.js').read_text(), 'Código-fonte e pacote do mapa divergem'
+          arena.write_text(old)
+          # The old photogrammetry must stay disabled for the rebuilt office.
+          assets=(root/'battle-assets.js').read_text()
+          assert assets==(source/'battle-assets.js').read_text(), 'Colisões do pacote-base divergem'
+          assert "scan.rebuiltOffice=id==='office';" in assets and 'if(s.rebuiltOffice)return false;' in assets
           index=root/'index.html'
           html=index.read_text()
           assert 'FORTZONE · 1.5.35' in html
@@ -68,11 +79,10 @@ jobs:
         run: |
           set -euo pipefail
           for file in battle-package/*.js; do node --check "$file"; done
-          # Inherit the regression suite from the actual published 1.5.35 tag,
-          # including any final inventory corrections made after this branch.
-          for file in test-fortzone-inventory-unit.mjs test-battle-vegetation.mjs; do
-            gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$file?ref=fortzone-1.5.35" --jq .content | base64 -d > "scripts/$file"
-          done
+          # Keep inventory tests from the published tag; the map suite now
+          # contains additional checks for visible geometry and the open doorway.
+          file=test-fortzone-inventory-unit.mjs
+          gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$file?ref=fortzone-1.5.35" --jq .content | base64 -d > "scripts/$file"
           sed -i 's/1\.5\.35/1.5.36/g' scripts/test-battle-vegetation.mjs
           node scripts/test-fortzone-inventory-unit.mjs battle-package
           npm install --no-save --no-audit --no-fund playwright

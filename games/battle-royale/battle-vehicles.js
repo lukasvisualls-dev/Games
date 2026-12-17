@@ -114,6 +114,66 @@ const BattleVehicles=(()=>{
   const wheels=[];model.traverse(node=>{if(!/^wheel/i.test(node.name)||/wheel-back$/.test(node.name))return;const b=new THREE.Box3().setFromObject(node),s=b.getSize(new THREE.Vector3());wheels.push({node,rest:node.quaternion.clone(),front:/front/i.test(node.name),radius:Math.max(.15,Math.max(s.y,s.z)/2),spin:0});});
   const collider={vehicleId:index};return {...t,id,index,city,group,model,wheels,collider,yaw:0,speed:0,steer:0,fuel:100,driver:null,passenger:null};
  }
+ // Service areas are placed beside the road, with an open driveway leading to the pumps.
+ function buildFuelStations(g){
+  const roads=g.world?.roads?.length?g.world.roads:CITIES.flatMap((a,i)=>i+1<CITIES.length?[{a,b:CITIES[i+1]}]:[]);
+  const groundHeight=(x,z)=>baseGround(x,z),stations=g.fuelStations;
+  const material=new Map(),geometry=new THREE.BoxGeometry(1,1,1);
+  const mat=color=>{if(!material.has(color))material.set(color,new THREE.MeshLambertMaterial({color}));return material.get(color);};
+  const distance=(x,z,r)=>{const dx=r.b.x-r.a.x,dz=r.b.z-r.a.z,t=Math.max(0,Math.min(1,((x-r.a.x)*dx+(z-r.a.z)*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-r.a.x-t*dx,z-r.a.z-t*dz);};
+  function site(x,z,angle,road,offset){
+   const y=groundHeight(x,z);
+   if(!Number.isFinite(y)||y<1||Math.max(Math.abs(x),Math.abs(z))>HALF_WORLD-25||stations.some(s=>Math.hypot(s.x-x,s.z-z)<50))return null;
+   if(roads.some(r=>distance(x,z,r)<15))return null;
+   // The forecourt must fit without swallowing a building, vehicle, or tree.
+   if(g.worldColliders.some(a=>!a.removed&&a.minX<x+12&&a.maxX>x-12&&a.minZ<z+12&&a.maxZ>z-12&&a.top>y+.35))return null;
+   for(const dx of [-10,0,10])for(const dz of [-10,0,10]){
+    const sx=x+dx,sz=z+dz;if(Math.abs(groundHeight(sx,sz)-y)>.9)return null;
+    if(activeMapId==='serra'&&BattleAssets.walkContacts(sx,sz,groundHeight(sx,sz),2.5,4).size)return null;
+   }
+   return {x,z,y,angle,road,offset};
+  }
+  for(const city of CITIES){
+   const candidates=[];
+   for(const r of roads){
+    const dx=r.b.x-r.a.x,dz=r.b.z-r.a.z,len=Math.hypot(dx,dz);if(len<45)continue;
+    const cx=dx/len,cz=dz/len,projection=((city.x-r.a.x)*cx+(city.z-r.a.z)*cz);
+    for(const delta of [45,-45,65,-65,85,-85,105,-105,125,-125,160,-160,210,-210,280,-280,350,-350,450,-450,600,-600,750,-750]){
+     const t=Math.max(20,Math.min(len-20,projection+delta)),rx=r.a.x+cx*t,rz=r.a.z+cz*t;
+     for(const side of [-1,1]){const x=rx-cz*side*22,z=rz+cx*side*22;candidates.push({x,z,angle:Math.atan2(-cz*side,cx*side),road:{x:rx,z:rz},offset:22,score:Math.hypot(x-city.x,z-city.z)});}
+    }
+   }
+   candidates.sort((a,b)=>a.score-b.score);
+   let s=null;for(const c of candidates){s=site(c.x,c.z,c.angle,c.road,c.offset);if(s)break;}
+   if(!s){
+    // Classic has no generated intercity pavement. A short paved access joins the nearest open route.
+    for(let radius=24;radius<=180&&!s;radius+=8)for(let i=0;i<24&&!s;i++){
+     const angle=i*Math.PI/12,x=city.x+Math.sin(angle)*radius,z=city.z+Math.cos(angle)*radius;
+     s=site(x,z,angle,{x:x-Math.sin(angle)*22,z:z-Math.cos(angle)*22},22);
+    }
+   }
+   if(!s)throw Error('Sem terreno livre para posto de combustível: '+city.name);
+   const {x,z,y,angle,offset}=s,group=new THREE.Group();group.name='battle-fuel-station-model';group.position.set(x,y,z);group.rotation.y=angle;g.scene.add(group);
+   const world=(lx,lz)=>({x:x+Math.cos(angle)*lx+Math.sin(angle)*lz,z:z-Math.sin(angle)*lx+Math.cos(angle)*lz});
+   function box(lx,ly,lz,w,h,d,color,solid=false){
+    const mesh=new THREE.Mesh(geometry,mat(color));mesh.position.set(lx,ly,lz);mesh.scale.set(w,h,d);group.add(mesh);
+    if(solid){const p=world(lx,lz),hx=(Math.abs(Math.cos(angle))*w+Math.abs(Math.sin(angle))*d)/2,hz=(Math.abs(Math.sin(angle))*w+Math.abs(Math.cos(angle))*d)/2;g.worldColliders.push({minX:p.x-hx,maxX:p.x+hx,minZ:p.z-hz,maxZ:p.z+hz,bottom:y+ly-h/2,top:y+ly+h/2,station:true});}
+   }
+   // Thin pavement follows the terrain, so no raised slab traps a car.
+   function pavement(lx,lz,w,d,color){
+    const geo=new THREE.PlaneGeometry(w,d,Math.ceil(w),Math.ceil(d));geo.rotateX(-Math.PI/2);
+    const p=geo.attributes.position;for(let i=0;i<p.count;i++){const q=world(lx+p.getX(i),lz+p.getZ(i));p.setY(i,groundHeight(q.x,q.z)-y+.045);}
+    geo.computeVertexNormals();const m=new THREE.Mesh(geo,mat(color));m.position.set(lx,0,lz);group.add(m);
+   }
+   pavement(0,0,20,18,0x51565a);pavement(0,-(offset+8)/2,8,offset-8,0x51565a);
+   box(0,4.8,-1,14,.4,10,0xb63235,true);box(0,4.52,-1,13.7,.12,9.7,0xf0eee6);
+   for(const lx of [-6,6])for(const lz of [-5,3])box(lx,2.2,lz,.35,4.4,.35,0xe0dfd6,true);
+   s.pumps=[];
+   for(const lx of [-3,3]){box(lx,.12,0,1.8,.24,1.6,0xc2bfb1);box(lx,1,0,.75,1.8,.65,0xe6e5dc,true);box(lx,1.65,0,.79,.5,.69,0xbd3438);box(lx,1.35,-.34,.48,.28,.035,0x233f50);box(lx+.48,.95,0,.08,1.25,.1,0x25282a);s.pumps.push(world(lx,0));}
+   box(0,1.6,6.8,7,3.2,3.2,0xd6cfb8,true);box(0,3.25,6.8,7.4,.25,3.6,0x833a35);box(-2,1.7,5.17,1.6,1.1,.06,0x4d8298);box(2,1.2,5.17,1.1,2.2,.06,0x3b545b);
+   stations.push(s);const sign=addBattleLocationLabel(g.scene,'Posto de combustível',x,z,5.5);sign.name='battle-fuel-station';sign.scale.set(15,2.8,1);
+  }
+ }
  function spawnAll(gameRef){
   const vehicles=[],used=new Set();gameRef.fuelStations=[];
   for(const [cityIndex,city]of CITIES.entries()){
@@ -132,11 +192,11 @@ const BattleVehicles=(()=>{
      }
     }
     if(!found)throw Error('Sem vaga segura para veículo na cidade '+cityIndex);
-    if(j===0){const p=v.group.position,station={x:p.x,z:p.z,y:p.y};gameRef.fuelStations.push(station);const sign=addBattleLocationLabel(gameRef.scene,'Abastecimento',p.x,p.z,5);sign.name='battle-fuel-station';sign.scale.set(10,1.875,1);}
+
     v.harvest={kind:'car',aabb:v.collider,collider:v.collider,meshes:[v.group],hp:250,material:'metal',yield:10,cy:v.group.position.y+v.height*.5,onDestroy(){if(v.driver)leave(v.driver,true);if(v.passenger)leave(v.passenger,true);v.destroyed=true;v.speed=0;v.group.visible=false;}};gameRef.harvestables.push(v.harvest);
    }
   }
-  return vehicles;
+  buildFuelStations(gameRef);return vehicles;
  }
  function current(p){const v=Number.isInteger(p.vehicleId)&&p.vehicleId>=0?game?.vehicles?.[p.vehicleId]:null;return v&&!v.destroyed?v:null;}
  function nearby(p){
@@ -213,7 +273,7 @@ const BattleVehicles=(()=>{
   if(!p.friendRemote&&game.player===p){game.camPitch=clamp(game.camPitch,-.65,.65);}
   return true;
  }
- function fuelStation(v){return (game.fuelStations||[]).some(s=>Math.hypot(v.group.position.x-s.x,v.group.position.z-s.z)<8&&Math.abs(v.group.position.y-s.y)<3);}
+ function fuelStation(v){return (game.fuelStations||[]).some(s=>(s.pumps||[s]).some(p=>Math.hypot(v.group.position.x-p.x,v.group.position.z-p.z)<4.5)&&Math.abs(v.group.position.y-s.y)<3);}
  function fuelAfter(value,distance,dt,refill){return Math.max(0,Math.min(100,value-Math.abs(distance)*.02+(refill?Math.max(0,dt)*25:0)));}
  function drive(p,dt,predictionOnly=false){
   const v=current(p);if(!v)return false;
@@ -256,6 +316,7 @@ const BattleVehicles=(()=>{
  function clearPaint(changes){for(const {o,old,shared} of changes){for(const m of Array.isArray(o.material)?o.material:[o.material])m.dispose();o.material=old;o.userData.sharedBattleMaterial=shared;}}
  function updatePaint(players){if(paintGame!==game){activePaint.clear();paintGame=game;}const wanted=new Map();for(const p of players){const v=p?.alive&&p.vehicleSeat===0?current(p):null,id=battleCosmeticId(p?.cosmetics?.vehicleSkin);if(v&&id!=='original')wanted.set(v,id);}for(const [v,entry] of activePaint)if(wanted.get(v)!==entry.id){clearPaint(entry.changes);activePaint.delete(v);}for(const [v,id] of wanted)if(!activePaint.has(v))activePaint.set(v,{id,changes:paintModel(v.model,id)});}
  async function previewVehicle(id,skin){await preload();const t=templates.get(id)||templates.get('sedan'),model=t.model.clone(true);paintModel(model,skin);return model;}
- return {fuelStation,fuelAfter,roster,preload,paintModel,clearPaint,updatePaint,previewVehicle,spawnAll,current,nearby,drive,interact,prompt,leave,exitPoint,sync,state,receiveState,assign,fitTerrain,groundFit,footprint};
+ return {buildFuelStations,fuelStation,fuelAfter,roster,preload,paintModel,clearPaint,updatePaint,previewVehicle,spawnAll,current,nearby,drive,interact,prompt,leave,exitPoint,sync,state,receiveState,assign,fitTerrain,groundFit,footprint};
 })();
+
 

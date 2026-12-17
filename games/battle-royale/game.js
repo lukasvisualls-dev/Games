@@ -14,7 +14,7 @@ if (typeof THREE === 'undefined') {
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 const BattlePerformance=(()=>{
- const allowed=['auto','1','0.75','0.5'],read=k=>{try{return localStorage.getItem(k);}catch{return null;}},write=(k,v)=>{try{localStorage.setItem(k,v);}catch{}};
+ const allowed=['auto','1','0.9','0.75','0.5'],read=k=>{try{return localStorage.getItem(k);}catch{return null;}},write=(k,v)=>{try{localStorage.setItem(k,v);}catch{}};
  const toggle=document.getElementById('battlePerformanceToggle'),quality=document.getElementById('battleResolution'),out=document.getElementById('battlePerformance');
  const value=read('br3d_render_scale');quality.value=allowed.includes(value)?value:'auto';toggle.checked=read('br3d_perf')!=='0';
  function ratio(v,dpr){return v==='auto'?Math.min(dpr,2):allowed.includes(v)?Number(v):Math.min(dpr,2);}
@@ -498,7 +498,7 @@ function matColor(mat) {
 }
 
 function destroyHarvestable(h) {
-  if(h.collider?.tree)h.collider.removed=true;
+  if(h.collider?.tree||h.collider?.rock)h.collider.removed=true;
   h.onDestroy?.();
   for (const m of h.meshes) game.scene.remove(m);
   if (h.collider) {
@@ -802,7 +802,7 @@ function updateInteraction() {
 // ---------- inventário (TAB) ----------
 function toggleInventory(recapture=true) {
   if (!game) return;
-  invOpen = !invOpen;if(!invOpen)view('menu');closeMatchOptions();if(invOpen)bagFilter.value='';invPointer=null;clearInventoryDrag();document.getElementById('invItemMenu').hidden=true;
+  invOpen = !invOpen;if(!invOpen)closeMatchOptions();if(invOpen)bagFilter.value='';invPointer=null;clearInventoryDrag();document.getElementById('invItemMenu').hidden=true;
   el.inventory.classList.toggle('hidden', !invOpen);
   if (invOpen) {
     releaseSniper();input.mouseDown = false;input.keys={};
@@ -1299,6 +1299,17 @@ let _lastHotbarKey = '';
 const storageColor=(used,total)=>used>=total?'#ff4040':used/total>=.75?'#ff9b32':'#49df72';
 const durabilityColor=value=>value<=25?'#ff4040':value<=60?'#ff9b32':'#49df72';
 function setHudText(node,value){if(node.textContent!==value)node.textContent=value;}
+let driverMode='fixed';try{if(localStorage.getItem('br3d_driver_panel')==='follow')driverMode='follow';}catch{}
+const driverProjection=new THREE.Vector3();
+function positionDriverPanel(){
+ const panel=document.getElementById('driverPanel');
+ if(panel.hidden)return;
+ const v=BattleVehicles.current(game.player);
+ if(driverMode!=='follow'||!v){panel.classList.remove('follow');return;}
+ driverProjection.copy(v.group.position);driverProjection.y+=v.height+1.3;driverProjection.project(camera);
+ if(driverProjection.z< -1||driverProjection.z>1||Math.abs(driverProjection.x)>1||Math.abs(driverProjection.y)>1){panel.classList.remove('follow');return;}
+ panel.classList.add('follow');panel.style.setProperty('--driver-x',Math.round(Math.max(10,Math.min(innerWidth-174,(driverProjection.x+1)*innerWidth/2-80)))+'px');panel.style.setProperty('--driver-y',Math.round(Math.max(80,Math.min(innerHeight-100,(1-driverProjection.y)*innerHeight/2)))+'px');
+}
 function updateHUD() {
   syncGameMouse();
   const p = game.player;
@@ -1398,7 +1409,7 @@ function updateHUD() {
   }
 
   const vehicle=p.phase==='playing'&&p.alive?BattleVehicles.current(p):null,driverPanel=document.getElementById('driverPanel');driverPanel.hidden=!vehicle||invOpen||bigMapOpen||game.matchEnded||game.victory;
-  if(!driverPanel.hidden){document.getElementById('driverName').textContent=vehicle.name;document.getElementById('driverSpeed').textContent=Math.round(Math.abs(vehicle.speed)*3.6);document.getElementById('driverFuelText').textContent=Math.ceil(vehicle.fuel)+'%';document.getElementById('driverFuelBar').value=vehicle.fuel;document.getElementById('driverStatus').textContent=BattleVehicles.fuelStation(vehicle)?'Posto · pare para abastecer':vehicle.fuel<=0?'Sem combustível':' ' ;}
+  if(!driverPanel.hidden){const speed=Math.round(Math.abs(vehicle.speed)*3.6),fuel=Math.ceil(vehicle.fuel);const put=(id,value)=>{const node=document.getElementById(id);if(node.textContent!==String(value))node.textContent=value;};put('driverName',vehicle.name);put('driverSpeed',speed);put('driverFuelText',fuel+'%');document.getElementById('driverFuelBar').value=fuel;driverPanel.style.setProperty('--speed-angle',Math.min(360,speed/(vehicle.heavy?76:115)*360)+'deg');const kind=/tractor/.test(vehicle.id)?'tractor':/ambulance/.test(vehicle.id)?'ambulance':/truck|delivery|van/.test(vehicle.id)?'truck':'car';driverPanel.dataset.vehicle=kind;put('driverStatus',BattleVehicles.fuelStation(vehicle)?(Math.abs(vehicle.speed)<.25?'Posto de combustível':'Pare para abastecer'):fuel===0?'Sem combustível':'');}
   const vehiclePrompt=p.phase==='playing'&&p.alive?BattleVehicles.prompt(p):null;
   if(visibleCast(p)){el.interactPrompt.classList.add('hidden');}
   else if(vehiclePrompt){el.interactPrompt.classList.remove('hidden');el.interactPrompt.textContent=vehiclePrompt.replace(/\[E\]/g,'['+keyName(binds.interact)+']');}
@@ -1521,7 +1532,7 @@ function frame(now) {
     if(now-lastHud>=50){updateHUD();lastHud=now;}
     updateBattleLOD();
     renderSniper(dt);updateFirstPersonView(dt);
-    renderer.render(game.scene, camera);
+    camera.updateMatrixWorld();positionDriverPanel();renderer.render(game.scene, camera);
   }
   BattlePerformance.sample(now,elapsed,!!game&&!matchPreparing);
   requestAnimationFrame(frame);
@@ -1541,14 +1552,17 @@ function updateBattleLOD(){
 
 
 
-function closeMatchOptions(){const p=document.getElementById('matchOptionsPanel');if(p)p.hidden=true;}
+function closeMatchOptions(){const p=document.getElementById('matchOptionsPanel');if(p)p.hidden=true;window.restoreMatchSettings?.();}
 (function bindMatchOptions(){
  const panel=document.getElementById('matchOptionsPanel'),btn=document.getElementById('matchOptionsBtn');
  const menu=panel.querySelector('[data-options-menu]'),settings=panel.querySelector('[data-options-settings]'),quit=panel.querySelector('[data-options-quit]');
  const keyPage=settings.querySelector('[data-settings-page="keys"]'),avPage=settings.querySelector('[data-settings-page="av"]'),bindPanel=document.getElementById('bindList').parentElement,bindHome=bindPanel.parentElement,bindNext=bindPanel.nextSibling;
  function tab(name){window.captureBind=null;avPage.hidden=name!=='av';keyPage.hidden=name!=='keys';for(const b of settings.querySelectorAll('[data-settings-tab]'))b.setAttribute('aria-pressed',String(b.dataset.settingsTab===name));if(name==='keys')keyPage.appendChild(bindPanel);}
  function view(name){if(name!=='settings'){window.captureBind=null;if(bindPanel.parentElement===keyPage)bindHome.insertBefore(bindPanel,bindNext);}menu.hidden=name!=='menu';settings.hidden=name!=='settings';quit.hidden=name!=='quit';}
+ window.restoreMatchSettings=()=>view('menu');
  for(const b of settings.querySelectorAll('[data-settings-tab]'))b.onclick=()=>tab(b.dataset.settingsTab);
+ function driverChoice(){for(const b of settings.querySelectorAll('[data-driver-mode]'))b.setAttribute('aria-pressed',String(b.dataset.driverMode===driverMode));}
+ for(const b of settings.querySelectorAll('[data-driver-mode]'))b.onclick=()=>{driverMode=b.dataset.driverMode;try{localStorage.setItem('br3d_driver_panel',driverMode);}catch{}driverChoice();};
  function quality(){const src=document.getElementById('battleResolution');for(const b of settings.querySelectorAll('[data-quality]'))b.setAttribute('aria-pressed',String(b.dataset.quality===(src.value==='auto'?'1':src.value)));}
  for(const b of settings.querySelectorAll('[data-quality]'))b.onclick=()=>{const src=document.getElementById('battleResolution');src.value=b.dataset.quality==='1'?'auto':b.dataset.quality;src.dispatchEvent(new Event('change',{bubbles:true}));quality();};
  window.openMatchOptions=()=>{if(!game?.player?.alive||game.victory||matchPreparing)return;if(bigMapOpen)toggleBigMap();if(!invOpen)toggleInventory(false);panel.hidden=false;view('menu');panel.querySelector('[data-quit-label]').textContent=game.training?'SAIR DO TREINAMENTO':'SAIR DA PARTIDA';};
@@ -1556,8 +1570,9 @@ function closeMatchOptions(){const p=document.getElementById('matchOptionsPanel'
  window.addEventListener('blur',()=>window.openMatchOptions());
  document.addEventListener('visibilitychange',()=>{if(document.hidden)window.openMatchOptions();});
  panel.querySelector('[data-resume]').onclick=()=>{closeMatchOptions();if(invOpen)toggleInventory();};
- panel.querySelector('[data-settings]').onclick=()=>{view('settings');tab('av');quality();for(const c of panel.querySelectorAll('[data-setting]')){const src=document.getElementById(c.dataset.setting);c.value=src.value;if(c.type==='checkbox')c.checked=src.checked;}};
+ panel.querySelector('[data-settings]').onclick=()=>{view('settings');tab('av');quality();driverChoice();for(const c of panel.querySelectorAll('[data-setting]')){const src=document.getElementById(c.dataset.setting);c.value=src.value;if(c.type==='checkbox')c.checked=src.checked;}};
  for(const c of panel.querySelectorAll('[data-setting]'))c.oninput=()=>{const src=document.getElementById(c.dataset.setting);if(c.type==='checkbox')src.checked=c.checked;else src.value=c.value;src.dispatchEvent(new Event('input',{bubbles:true}));src.dispatchEvent(new Event('change',{bubbles:true}));};
  panel.querySelector('[data-quit]').onclick=()=>view('quit');for(const b of panel.querySelectorAll('[data-back]'))b.onclick=()=>view('menu');
  panel.querySelector('[data-confirm]').onclick=()=>{if(friendBattle){try{const back=window.parent.document.querySelector('button[aria-label="Voltar para JARVIS GAMES"]');if(back){back.click();return;}}catch{};panel.querySelector('[data-quit-status]').textContent='Use a central JARVIS Games para sair da sala online.';return;}window.quitToMenu();};
 })();
+

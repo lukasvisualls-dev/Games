@@ -45,7 +45,7 @@ class Bot {
     this.speed = 4.8 + this.skill * 1.4;
     this.aimErr = 0.12 - this.skill * 0.12;        // erro de pontaria
     this.cdMult = 3.2 - this.skill * 2;            // demora entre tiros
-    this.detect = 45 + this.skill * 30;            // distância que enxerga
+    this.detect = 50 + this.skill * 25;            // distância que enxerga
     this.canBuild = this.skill > 0.22;             // os médios sabem construir
     this.buildCd = 2;
     this.lastHp = 100;
@@ -152,7 +152,7 @@ class Bot {
     this.syncMesh(false, dt);
   }
 
-  reactToHit(source){if(!source?.pos||!this.alive)return;this.threat={x:source.pos.x,z:source.pos.z,y:source.pos.y};this.threatTime=3;this.reaction=.18+Math.random()*.45;if(Math.random()<.65)this.crouchTime=.6+Math.random()*.8;else if(this.onGround&&this.jumpCd<=0){this.vy=5.5;this.onGround=false;this.jumpCd=4;}this.coverWanted=Math.random()<(this.personality?.cover??.65);this.coverPoint=null;}
+  reactToHit(source){if(!source?.pos||!this.alive)return;this.healing=null;this.threat={x:source.pos.x,z:source.pos.z,y:source.pos.y};this.threatTime=3;this.reaction=.18+Math.random()*.45;if(Math.random()<.65)this.crouchTime=.6+Math.random()*.8;else if(this.onGround&&this.jumpCd<=0){this.vy=5.5;this.onGround=false;this.jumpCd=4;}this.coverWanted=!!(this.hp<50&&this.healItem?.usesLeft>0)||Math.random()<(this.personality?.cover??.65);this.coverPoint=null;}
   findCover(threat){let result=null;for(let i=0;i<12;i++){const a=i*Math.PI/6;const x=this.pos.x+Math.sin(a)*5,z=this.pos.z+Math.cos(a)*5,y=groundAt(x,z,this.pos.y);if(Math.abs(y-this.pos.y)>.6||!botClear(x,z,y))continue;if(!botLineClear({x,y,z},threat)){result={x,y,z};break;}}return result;}
   update(dt) {
     if (!this.alive) return;
@@ -293,6 +293,7 @@ class Bot {
       if(floor&&(flee||!close&&!this.coverPoint&&(!this.lootTarget||this.lootTarget.x<floor.minX||this.lootTarget.x>floor.maxX||this.lootTarget.z<floor.minZ||this.lootTarget.z>floor.maxZ)))this.exitDoor={x:floor.botDoor.x,z:floor.botDoor.z+2,y:floor.botDoor.y};
       else if(floor)this.exitDoor=null;
     }
+    if(close&&!flee)this.exitDoor=null;
     if(this.exitDoor){
       const dx=this.exitDoor.x-this.pos.x,dz=this.exitDoor.z-this.pos.z;
       if(Math.hypot(dx,dz)<.7)this.exitDoor=null;
@@ -344,4 +345,5 @@ class Bot {
     for(const item of [this.lootWeapon,this.healItem,this.armor.helmet,this.armor.vest,this.grenade===null?null:makeGrenade(this.grenade)])if(item&&(item.durability??1)>0)spawnPickup(game,this.pos.x,this.pos.z,item,this.pos.y);
   }
 }
+
 

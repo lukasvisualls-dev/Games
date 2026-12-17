@@ -238,7 +238,7 @@ function nearbyColliders(list,x,z,r=0){
  }
  return out;
 }
-function prepareWorldCollisionIndex(list){if(!treeColliderIndexes.has(list))for(const a of list)if(a.tree)registerTreeCollider(list,a);treeColliderNonTrees.set(list,list.filter(a=>!a.tree));}
+function prepareWorldCollisionIndex(list){if(!treeColliderIndexes.has(list))for(const a of list)if(a.tree||a.rock)registerTreeCollider(list,a);treeColliderNonTrees.set(list,list.filter(a=>!a.tree&&!a.rock));}
 function frameCollisionList(world,structures){const list=(treeColliderNonTrees.get(world)||world).concat(structures.filter(s=>s.kind==='wall').map(s=>s.aabb));const grid=treeColliderIndexes.get(world);if(grid)treeColliderIndexes.set(list,grid);return list;}
 // ---------- chão dinâmico: terreno + estruturas + telhados ----------
 // retorna a altura do "chão" sob (x,z) considerando tudo em que dá para pisar
@@ -323,4 +323,5 @@ function recoverLandingOverlap(ent,colliders){
  }
  return false;
 }
+
 

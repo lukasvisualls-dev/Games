@@ -22,14 +22,14 @@ const FortzoneHuman=(()=>{
  function buildVolume(src,sex){
   const male=sex==='male',axes={};
   for(const side of ['L','R']){
-   for(const [k,next,gain] of [['thigh','calf',.24],['calf','foot',.20],['upper','fore',.18],['fore','hand',.25],['hand','finger3-1',.20]])axes[side+k]=[src[side+k],src[side+next],gain];
-   for(let d=1;d<=5;d++)for(let n=1;n<=3;n++){const k=side+'finger'+d+'-'+n;axes[k]=[src[k],src[side+'finger'+d+'-'+(n+1)],.20];}
+   for(const [k,next,gain] of [['thigh','calf',.10],['calf','foot',.08],['upper','fore',.045],['fore','hand',.075],['hand','finger3-1',.065]])axes[side+k]=[src[side+k],src[side+next],gain];
+   for(let d=1;d<=5;d++)for(let n=1;n<=3;n++){const k=side+'finger'+d+'-'+n;axes[k]=[src[k],src[side+'finger'+d+'-'+(n+1)],.055];}
   }
-  axes.neck=[src.neck,src.head,.075];axes.spine=[src.spine,src.neck,.18];axes.hips=[src.hips,src.spine,.11];
+  axes.neck=[src.neck,src.head,.015];axes.spine=[src.spine,src.neck,.035];axes.hips=[src.hips,src.spine,.055];
   return (p,key)=>{
    const a=axes[key];if(!a)return p;
    const line=a[1].clone().sub(a[0]),t=p.clone().sub(a[0]).dot(line)/Math.max(1e-9,line.lengthSq());
-   const nearest=a[0].clone().addScaledVector(line,t),profile=.65+.35*Math.sin(Math.PI*Math.max(0,Math.min(1,t)));
+   const nearest=a[0].clone().addScaledVector(line,t),profile=Math.sin(Math.PI*Math.max(0,Math.min(1,t)));
    return p.clone().addScaledVector(p.clone().sub(nearest),a[2]*(male?1:.8)*profile);
   };
  }
@@ -162,8 +162,8 @@ const FortzoneHuman=(()=>{
      if(candidates&&weights[off+dominant]>.50){
       let nearest=null,best=Infinity;for(const x of candidates){const dist=x.point.distanceToSquared(a);if(dist<best){nearest=x;best=dist;}}
       let free=-1;for(let k=0;k<4;k++)if(k!==dominant&&(free<0||weights[off+k]<weights[off+free]))free=k;
-      if(nearest&&free>=0&&weights[off+free]<.12&&best<.12){
-       const prior=weights[off+free],share=weights[off+dominant]*.24;
+      if(nearest&&free>=0&&weights[off+free]===0&&best<.12){
+       const prior=weights[off+free],share=weights[off+dominant]*.14;
        weights[off+dominant]-=share;weights[off+free]=share+prior;indices[off+free]=nearest.index;
       }
      }

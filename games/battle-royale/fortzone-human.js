@@ -64,7 +64,12 @@ const FortzoneHuman=(()=>{
      const toward=digit===1?palm.clone().sub(p(digit,seg)).normalize().addScaledVector(normal,.45):normal;
      const localAxis=dir.cross(toward).normalize().transformDirection(group.matrixWorld).applyQuaternion(b.getWorldQuaternion(new THREE.Quaternion()).invert()).normalize();
      if(localAxis.lengthSq()<.5)localAxis.set(1,0,0);
-     boneMap[key]=b;transforms[key]=hand;chain.push({bone:b,axis:localAxis});parent=b;
+     boneMap[key]=b;
+     // Preserve each phalanx length and joint center while refining its cross section.
+     const center=src[key],longitudinal=src[side+'finger'+digit+'-'+(seg+1)].clone().sub(center).normalize();
+     const thickness=digit===1?1.045:1.055;
+     transforms[key]={apply:a=>{const delta=a.clone().sub(center),axial=longitudinal.clone().multiplyScalar(delta.dot(longitudinal));return hand.apply(center.clone().add(axial).add(delta.sub(axial).multiplyScalar(thickness)));}};
+     chain.push({bone:b,axis:localAxis});parent=b;
     }
     fingers[side].push(chain);
    }

@@ -358,7 +358,7 @@ class Bot {
     this.mesh.rotation.y = this.yaw;
     if(game?.player&&this.pos.distanceToSquared(game.player.pos)>100*100)return;
     this.ensureAppearance();this.mesh.position.copy(this.pos);this.mesh.rotation.y=this.yaw;
-    this.mesh.rotation.x=this.phase==='air'&&!this.glider?1.25:0;if(this.visualHeld!==(this.healing?.item||this.weapon))this.refreshHeld();this.char.gunMount.visible=this.phase==='playing'&&!!this.visualHeld;
+    this.mesh.rotation.order='YXZ';const airTarget=this.phase==='air'?(this.glider?.10:1.48):0;this.mesh.rotation.x+=(airTarget-this.mesh.rotation.x)*(1-Math.exp(-Math.max(0,dt)*8));if(this.visualHeld!==(this.healing?.item||this.weapon))this.refreshHeld();this.char.gunMount.visible=this.phase==='playing'&&!!this.visualHeld;
     this.visualElapsed=(this.visualElapsed||0)+dt;
     const distance=this.pos.distanceToSquared(game.events?.spectator&&game.events.target?.alive?game.events.target.pos:game.player.pos);const interval=distance>65*65?.10:distance>35*35?.05:0;
     if(this.visualElapsed<interval)return;

@@ -261,7 +261,7 @@ function buildImportedCharacter(id){
  const realistic=id==='soldier-male'||id==='soldier-female',asset=realistic?BattleAssets.realism[id]:null;
  if(!realistic)return null;
  if(!asset)throw Error('Modelo original não carregado: '+id);
- const group=new THREE.Group(),model=BattleGLTF.clone(asset.scene);group.add(model);
+ const group=new THREE.Group(),model=BattleGLTF.clone(asset.scene);group.rotation.order="YXZ";group.add(model);
  if(realistic){model.updateMatrixWorld(true);const toe=model.getObjectByName('LeftToeBase'),foot=model.getObjectByName('LeftFoot');if(toe&&foot&&toe.getWorldPosition(new THREE.Vector3()).z<foot.getWorldPosition(new THREE.Vector3()).z)model.rotateY(Math.PI);}
  model.updateMatrixWorld(true);
  const normKey=id;
@@ -297,6 +297,17 @@ function buildImportedCharacter(id){
   const elbow=s.clone().addScaledVector(dir,along).addScaledVector(bend,Math.sqrt(Math.max(0,l1*l1-along*along)));
   orient(a.upper,a.fore,elbow);orient(a.fore,a.hand,t);
  };
+ // Orient the hand along the forearm in airborne and unarmed poses; retain the
+ // original hand twist and individual digit rig rather than stretching the mesh.
+ const alignWrist=(side,amount=1)=>{
+  const a=rig[side],finger=anatomical.fingerBones[side][2][0].bone;
+  const w=a.hand.getWorldPosition(new THREE.Vector3());
+  const direction=w.clone().sub(a.fore.getWorldPosition(new THREE.Vector3())).normalize();
+  const palm=finger.getWorldPosition(new THREE.Vector3()).sub(w).normalize();
+  const delta=new THREE.Quaternion().setFromUnitVectors(palm,direction);
+  const world=a.hand.getWorldQuaternion(new THREE.Quaternion());
+  a.hand.quaternion.copy(a.hand.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(world.premultiply(new THREE.Quaternion().slerp(delta,amount))));
+ };
  const dummy=()=>new THREE.Group();const motion={},baseModelY=model.position.y,baseModelPos=model.position.clone(),baseModelQ=model.quaternion.clone(),hipPivot=group.worldToLocal(by('Hips').getWorldPosition(new THREE.Vector3()));
 
  const mixer=realistic?new THREE.AnimationMixer(model):null;let nativeAction=null,nativeName='';const actions={},freeActions={};
@@ -313,7 +324,7 @@ function buildImportedCharacter(id){
  const soleY=()=>{let y=Infinity;for(const sample of solePoints){if(!sample.mesh.visible)continue;const p=new THREE.Vector3().fromBufferAttribute(sample.mesh.geometry.attributes.position,sample.index);sample.mesh.boneTransform(sample.index,p);y=Math.min(y,group.worldToLocal(sample.mesh.localToWorld(p)).y);}return Number.isFinite(y)?y:footY()-restFootY;};
 
  const result={group,model,rig,bones,mats,gunMount,...anatomical,bakedArmor:false,nativeClips:Object.keys(actions),legL:dummy(),legR:dummy(),armL:dummy(),armR:dummy(),characterId:id,animate({moving=false,dt=0,phase='playing',pitch=0,crouch=false,swing=0,weapon=false,seated=false,steer=0,running=false,grounded=true,vy=0,emote=null,airBoost=false,airMoving=false,heldKind=null,reload=0,cast=0,detail=true,prone=false,lobbyPose=false,guard=false,punch=0,punchSide=0,passenger=false}={}){
-  const prior=poseQuaternions;for(let i=0;i<bones.length;i++)prior[i].copy(bones[i].quaternion);const useNative=realistic&&moving&&grounded&&!crouch&&!prone&&!seated&&phase==='playing';if(!useNative)stopNative();for(const [b,r]of rest)b.quaternion.copy(r.q);
+  const prior=poseQuaternions;for(let i=0;i<bones.length;i++)prior[i].copy(bones[i].quaternion);const useNative=realistic&&moving&&grounded&&!motion.wasAir&&!(motion.impact>.12)&&!crouch&&!prone&&!seated&&phase==='playing';if(!useNative)stopNative();for(const [b,r]of rest)b.quaternion.copy(r.q);
   if(seated){model.position.copy(baseModelPos);model.quaternion.copy(baseModelQ);motion.prone=0;
    for(const side of ['L','R']){turn(rig[side].thigh,'x',-1.34);turn(rig[side].calf,'x',1.55);turn(rig[side].foot,'x',-.20);}
    turn(rig.spine,'x',.10);group.updateWorldMatrix(true,false);
@@ -339,7 +350,7 @@ function buildImportedCharacter(id){
   if(!nativeFree)turn(rig.spine,'x',p.spine*(1-blend)+(lobbyPose?Math.sin(motion.t*.35)*.012:0));if(blend>.2)turn(rig.head,'x',-.30*blend);else lookHead(p.head);
   group.updateWorldMatrix(true,false);
   const gesture=['wave','hands','dance'].includes(emote);
-  if(phase==='freefall'){const dive=Math.max(0,Math.min(1,-pitch/1.1)),target=airBoost?1:airMoving?1:0,t=motion.airT=(motion.airT||0)+Math.max(0,dt);motion.stream=(motion.stream||0)+(target-(motion.stream||0))*(dt>0?1-Math.exp(-dt*9):1);const stream=motion.stream;turn(rig.spine,'x',-.02-stream*.045);lookHead(.10+dive*.10);group.updateWorldMatrix(true,false);for(const [side,sign] of [['L',1],['R',-1]]){turn(rig[side].thigh,'x',-.06-stream*.015);turn(rig[side].calf,'x',.50-stream*.40+Math.sin(t*2+sign)*.045);turn(rig[side].foot,'x',-.1);armIK(rig[side],new THREE.Vector3(sign*(.58-stream*.35),1.47-stream*.56,-.12-stream*.22+Math.sin(t*2+sign)*.02));}}
+  if(phase==='freefall'){const dive=Math.max(0,Math.min(1,-pitch/1.1)),target=airBoost?1:airMoving?1:0,t=motion.airT=(motion.airT||0)+Math.max(0,dt);motion.stream=(motion.stream||0)+(target-(motion.stream||0))*(dt>0?1-Math.exp(-dt*9):1);const stream=motion.stream;turn(rig.spine,'x',-.035-stream*.025);lookHead(.04+dive*.12);group.updateWorldMatrix(true,false);for(const [side,sign] of [['L',1],['R',-1]]){turn(rig[side].thigh,'x',-.06-stream*.015);turn(rig[side].calf,'x',.50-stream*.40+Math.sin(t*2+sign)*.045);turn(rig[side].foot,'x',-.1);armIK(rig[side],new THREE.Vector3(sign*(.67-stream*.36),1.55-stream*.63,-.08-stream*.25+Math.sin(t*2+sign)*.018));alignWrist(side,.85);}}
   else
   if(gesture){const t=motion.t||0;if(emote==='hands'){armIK(rig.R,new THREE.Vector3(-.62,1.94,.24));armIK(rig.L,new THREE.Vector3(.62,1.94,.24));}else if(emote==='wave'){armIK(rig.R,new THREE.Vector3(-.62+Math.sin(t*1.8)*.16,1.93,.25));armIK(rig.L,new THREE.Vector3(.35,1.08,.12));}else{armIK(rig.R,new THREE.Vector3(-.65,1.48+Math.sin(t)*.27,.32));armIK(rig.L,new THREE.Vector3(.65,1.48-Math.sin(t)*.27,.32));}}
   else if(phase==='glider'||phase==='parachute'){
@@ -355,8 +366,20 @@ function buildImportedCharacter(id){
    }
   }
   else if(blend>.25){const crawl=moving?Math.sin((motion.t||0))*.10:0;armIK(rig.R,new THREE.Vector3(-.24,.32,.64+crawl));armIK(rig.L,new THREE.Vector3(.22,.32,.68-crawl));}
-  else if(guard){const strike=punch>0?Math.sin(Math.PI*(1-Math.min(1,punch/.32))):0;
-   for(const [side,sign,index] of [['L',1,2],['R',-1,1]]){const reach=punchSide===index?strike:0;armIK(rig[side],new THREE.Vector3(sign*(.27-reach*.09),1.65-p.drop-reach*.14,.38+reach*.35));}
+  else if(guard){
+   const progress=1-THREE.MathUtils.clamp(punch/.32,0,1),strike=punch>0?Math.pow(Math.sin(Math.PI*progress),1.35):0;
+   const handed=punchSide===1?1:-1;
+   // Small counter-rotation of hips, chest and clavicle gives the punch
+   // coherent body movement while preserving the other hand in defense.
+   for(const [bone,angle] of [[by('Hips'),handed*strike*.08],[rig.spine,handed*strike*.19],[by(punchSide===1?'RightShoulder':'LeftShoulder'),handed*strike*.10]]){
+    if(bone)bone.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(rest.get(bone).y,angle));
+   }
+   lookHead(-.04);group.updateWorldMatrix(true,false);
+   for(const [side,sign,index] of [['L',1,2],['R',-1,1]]){
+    const reach=punchSide===index?strike:0;
+    armIK(rig[side],new THREE.Vector3(sign*(.23-reach*.12),1.69-p.drop-reach*.12,.34+reach*.40));
+    alignWrist(side,.92);
+   }
   }
   else if(heldKind==='heal'){const t=motion.t||0;armIK(rig.R,new THREE.Vector3(-.22,1.39-p.drop+Math.sin(t*2)*.025,.42));armIK(rig.L,new THREE.Vector3(.06,1.37-p.drop,.49));}
   else if(heldKind==='grenade'){armIK(rig.R,new THREE.Vector3(-.32,1.49-p.drop,.40+p.strike));armIK(rig.L,new THREE.Vector3(.35,1.07-p.drop,.10));}
@@ -401,7 +424,8 @@ function buildImportedCharacter(id){
   else if(heldKind==='heal')anatomical.setHandPose(.66,.72,dt);
   else if(heldKind==='grenade')anatomical.setHandPose(.18,.82,dt);
   else if(weapon)anatomical.setHandPose([.73,.83,.88,.88,.9],[.72,.42,.88,.9,.92],dt);
-  else anatomical.setHandPose([.14,.18,.23,.28,.33],swing>.1?[.75,.9,.95,.95,.95]:[.14,.18,.23,.28,.33],dt);
+  else anatomical.setHandPose([.14,.18,.23,.28,.33],[.14,.18,.23,.28,.33],motion.wasGuard?0:dt);
+  motion.wasGuard=guard;
   anatomical.setBodyPose(p,dt,detail);group.updateMatrixWorld(true);result.animationState=guard?(punch>0?'punch':'guard'):gesture?emote:prone?(moving?'prone-crawl':'prone'):p.state;
  }};
  result.animate();return result;

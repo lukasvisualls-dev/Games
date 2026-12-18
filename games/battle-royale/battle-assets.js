@@ -339,16 +339,16 @@ function buildImportedCharacter(id){
   else if(heldKind==='heal'){const t=motion.t||0;armIK(rig.R,new THREE.Vector3(-.22,1.39-p.drop+Math.sin(t*2)*.025,.42));armIK(rig.L,new THREE.Vector3(.06,1.37-p.drop,.49));}
   else if(heldKind==='grenade'){armIK(rig.R,new THREE.Vector3(-.32,1.49-p.drop,.40+p.strike));armIK(rig.L,new THREE.Vector3(.35,1.07-p.drop,.10));}
   else if(weapon){const cycle=reload>0?Math.max(0,Math.min(1,1-reload/1.3)):0,reaching=reload>0?Math.sin(Math.PI*cycle):0;armIK(rig.R,new THREE.Vector3(-.32,1.35-p.drop+pitch*.3+p.strike,.57-p.strike*.2));armIK(rig.L,new THREE.Vector3(.06+reaching*.16,1.34-p.drop+pitch*.3-reaching*.35,.87-reaching*.36));}
-  else for(const [side,sign] of [['L',1],['R',-1]]){const other=rig[side==='L'?'R':'L'];const thigh=group.worldToLocal(other.thigh.getWorldPosition(new THREE.Vector3())),knee=group.worldToLocal(other.calf.getWorldPosition(new THREE.Vector3()));const stride=useNative?(knee.z-thigh.z)*.8:sign*p.stride*.42;armIK(rig[side],new THREE.Vector3(sign*.34,1.08-p.drop+Math.abs(stride)*.23,.07+stride));}
+  else for(const [side,sign] of [['L',1],['R',-1]]){const other=rig[side==='L'?'R':'L'];const thigh=group.worldToLocal(other.thigh.getWorldPosition(new THREE.Vector3())),knee=group.worldToLocal(other.calf.getWorldPosition(new THREE.Vector3()));const stride=THREE.MathUtils.clamp(useNative?(knee.z-thigh.z)*.8:sign*p.stride*.42,-.34,.34);const elbowLift=p.run*.12+Math.max(0,stride)*.22;armIK(rig[side],new THREE.Vector3(sign*(.31+p.run*.025),1.08-p.drop+elbowLift,.07+stride+p.run*.09));}
   const alpha=dt>0?1-Math.exp(-Math.min(dt,.1)*20):1;for(const b of bones)b.quaternion.copy(prior.get(b).slerp(b.quaternion,alpha));
   group.updateMatrixWorld(true);if(rig.R.hand)gunMount.position.copy(group.worldToLocal(rig.R.hand.getWorldPosition(new THREE.Vector3())));else gunMount.position.set(.35,1.35,.55);
   if(gesture)anatomical.setHandPose(emote==='hands'?0:.15,emote==='dance'?.25:0,dt);
   else if(phase==='glider'||phase==='parachute')anatomical.setHandPose(.88,.88,dt);
-  else if(phase==='freefall')anatomical.setHandPose(.38,.38,dt);
+  else if(phase==='freefall')anatomical.setHandPose([.12,.16,.20,.24,.28],[.12,.16,.20,.24,.28],dt);
   else if(heldKind==='heal')anatomical.setHandPose(.66,.72,dt);
   else if(heldKind==='grenade')anatomical.setHandPose(.18,.82,dt);
   else if(weapon)anatomical.setHandPose([.73,.83,.88,.88,.9],[.72,.42,.88,.9,.92],dt);
-  else anatomical.setHandPose(.18,swing>.1?.9:.18,dt);
+  else anatomical.setHandPose([.14,.18,.23,.28,.33],swing>.1?[.75,.9,.95,.95,.95]:[.14,.18,.23,.28,.33],dt);
   anatomical.setBodyPose(p,dt,detail);gunMount.rotation.x=-pitch;result.animationState=gesture?emote:prone?(moving?'prone-crawl':'prone'):p.state;
  }};
  result.animate();return result;

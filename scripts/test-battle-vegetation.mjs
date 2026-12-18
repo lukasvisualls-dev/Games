@@ -613,7 +613,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
  for(const guard of [false,true]){
   const image=await page.evaluate(guard=>{
    matchPreparing=true;const p=game.player;p.alive=true;p.phase='playing';p.firstPerson=true;p.selectUnarmed();
-   p.punchT=0;p.fistGuard=guard;updateCamera();updateFirstPersonView(0);
+   p.punchT=0;p.prone=false;p.fistGuard=guard;p.walking=false;p.running=false;updateCamera();for(let i=0;i<40;i++)updateFirstPersonView(1/60);
    camera.updateMatrixWorld();renderer.render(game.scene,camera);
    return canvas.toDataURL('image/png');
   },guard);

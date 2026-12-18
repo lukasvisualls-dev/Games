@@ -40,7 +40,9 @@ const FortzoneHuman=(()=>{
    let q=new THREE.Quaternion(),ratio=scale;
    if(child||parent){const a=child?src[child].clone().sub(src[k]):src[k].clone().sub(src[parent]),b=child?dest[child].clone().sub(dest[k]):dest[k].clone().sub(dest[parent]);if(a.length()>.001&&b.length()>.001){ratio=b.length()/a.length();q.setFromUnitVectors(a.normalize(),b.normalize());}}
    const lengthScale=Math.max(scale*.70,Math.min(scale*1.35,ratio));
-   transforms[k]={q,scale:lengthScale,apply:p=>p.clone().sub(src[k]).multiplyScalar(lengthScale).applyQuaternion(q).add(dest[k])};
+   const radial= /(?:upper|fore|thigh|calf)$/.test(k)?(sex==='male'?1.075:1.045):k.endsWith('hand')?1.065:1;
+   const axis=child?src[child].clone().sub(src[k]).normalize():parent?src[k].clone().sub(src[parent]).normalize():null;
+   transforms[k]={q,scale:lengthScale,apply:p=>{const delta=p.clone().sub(src[k]);if(axis&&radial!==1){const axial=axis.clone().multiplyScalar(delta.dot(axis));delta.sub(axial).multiplyScalar(radial).add(axial);}return delta.multiplyScalar(lengthScale).applyQuaternion(q).add(dest[k]);}};
   }
   const fingers={L:[],R:[]};
   for(const side of ['L','R']){

@@ -126,14 +126,14 @@ function viewHands(group,held,item,prefs,characterId){
  const colors={worn,mainColor:worn?pal[0]:skinColor,shirt:!!(prefs.clothesMask&1),shirtColor:fortzoneSkin('shirt',prefs.shirtSkin).colors[0]};
  held.updateMatrixWorld(true);const b=new T.Box3().setFromObject(held),s=b.getSize(V()),c=b.getCenter(V());
  const h=new T.Group();h.userData.viewHands=true;group.add(h);
- const scale=item?1.12:1.85,openBasis=[V(1,0,0),V(0,.6,-.8),V(0,.8,.6)];
+ const scale=item?1.40:1.85,openBasis=[V(1,0,0),V(0,.6,-.8),V(0,.8,.6)];
  const weapon=item?.kind==='weapon',grenade=item?.kind==='grenade';
  const cls=weapon&&(typeof weaponClass==='function'?weaponClass(item):item.typeId);
  const pistol=cls==='pistola'||cls==='revolver',anchor=held.getObjectByName('FZ_grip');
  const rear=anchor?anchor.getWorldPosition(V()):V(c.x,b.min.y+s.y*.29,b.max.z-s.z*(pistol?.22:.30));
  const front=V(c.x,c.y-s.y*.22,b.min.z+s.z*.45);
  const grip=!item?V(.275,-.205,-.43):weapon?rear.clone().add(V(.040,-.020,.072)):V(b.max.x+.027,c.y-.035,c.z+.065);
- const support=!item?V(-.275,-.21,-.46):grenade?V(-.245,-.455,-.49):weapon?(pistol?rear.clone().add(V(-.090,-.035,.065)):front.clone().add(V(-.115,-.055,.030))):V(b.min.x-.095,c.y-.04,c.z+.065);
+ const support=!item?V(-.275,-.21,-.46):grenade?V(-.245,-.235,-.49):weapon?(pistol?rear.clone().add(V(-.090,-.035,.065)):front.clone().add(V(-.115,-.055,.030))):V(b.min.x-.095,c.y-.04,c.z+.065);
  const right=hand(h,grip,item?[V(0,1,0),V(0,0,-1),V(-1,0,0)]:openBasis,!!item,scale,colors,'R',characterId);
  const left=hand(h,support,item&&!grenade?(weapon?[V(0,0,1),V(1,0,0),V(0,1,0)]:[V(0,-1,0),V(0,0,-1),V(1,0,0)]):openBasis,!!item&&!grenade,scale,colors,'L',characterId);left.scale.x=-scale;
  // Anatomical bind frame: local Y points from wrist to fingers; local Z
@@ -152,7 +152,7 @@ function viewHands(group,held,item,prefs,characterId){
    hand.scale.x=scale*hand.userData.palmParity;
    hand.quaternion.copy(unarmedQ(i,false));
   }
- }else if(grenade){left.rotateY(1.05);}
+ }else if(grenade){left.scale.x=scale*left.userData.palmParity;left.quaternion.copy(unarmedQ(1,false));}
  const palmAt=(h,target)=>h.position.copy(target.clone().sub(V().fromArray(h.userData.palmPoint).multiply(h.scale).applyQuaternion(h.quaternion)));
  if(weapon){
   palmAt(right,rear.clone().add(V(.035,0,0)));
@@ -160,7 +160,7 @@ function viewHands(group,held,item,prefs,characterId){
   palmAt(left,contact);
  }else if(item){palmAt(right,V(b.max.x+.012,c.y,c.z));if(!grenade)palmAt(left,V(b.min.x-.012,c.y,c.z));}
 
- const arms=[right,left].map((hand,i)=>({hand,base:item?V(i?-.29:.31,-.63,-.23):V(i?-.46:.46,-.50,-.20),rest:hand.position.clone(),q:hand.quaternion.clone()}));
+ const arms=[right,left].map((hand,i)=>({hand,base:item?V(i?-.40:.43,-1.04,-.10):V(i?-.53:.53,-1.00,-.10),rest:hand.position.clone(),q:hand.quaternion.clone()}));
  const mag=held.getObjectByName('FZ_magazine')||(()=>{let found=null;held.traverse(o=>{if(!found&&o.isMesh&&/^(magazine|mag|clip)([_. -]|$)/i.test(o.name))found=o;});return found;})();
  const magRest=mag?.position.clone(),magRotation=mag?.quaternion.clone();
  // Imported models may have a fused magazine; never cut or deform their mesh.

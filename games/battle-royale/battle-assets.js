@@ -389,9 +389,10 @@ function buildImportedCharacter(id){
   const alpha=dt>0?1-Math.exp(-Math.min(dt,.1)*20):1;for(let i=0;i<bones.length;i++)bones[i].quaternion.copy(prior[i].slerp(bones[i].quaternion,alpha));
   group.updateWorldMatrix(true,false);
   // Correct visual foot support without changing the gameplay capsule or jumping height.
-  if(phase==='playing'&&grounded&&!prone&&blend<.15&&detail)model.updateMatrixWorld(true);
-  const desiredGround=phase==='playing'&&grounded&&!prone&&blend<.15?THREE.MathUtils.clamp(detail?-soleY():restFootY-footY(),-.32,.32):0;
+  if(phase==='playing'&&grounded&&!prone&&blend<.15&&detail)group.updateMatrixWorld(true);
+  const desiredGround=phase==='playing'&&grounded&&!prone&&blend<.15?THREE.MathUtils.clamp(detail?.018-soleY():restFootY-footY(),-.48,.70):0;
   motion.footOffset=(motion.footOffset||0)+(desiredGround-(motion.footOffset||0))*(dt>0?1-Math.exp(-Math.min(dt,.1)*15):1);
+  if(phase==='playing'&&grounded&&!prone&&blend<.15&&detail)motion.footOffset=Math.max(motion.footOffset,desiredGround);
   model.position.y+=motion.footOffset;group.updateWorldMatrix(true,false);
   const palm=side=>group.worldToLocal(rig[side].hand.getWorldPosition(new THREE.Vector3()).lerp(anatomical.fingerBones[side][2][0].bone.getWorldPosition(new THREE.Vector3()),.66));
   const rightPalm=rig.R.hand?palm('R'):new THREE.Vector3(-.32,1.35,.55);

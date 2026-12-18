@@ -48,18 +48,18 @@ const test=async data=>{
    check(layers.length>8,'anatomical layers');check(a.deformationBones.length===120&&a.auxiliaryBones.length===74,'120 deformation bones');
    check(Math.abs(bones.head.getWorldPosition(new THREE.Vector3()).distanceTo(bones.neck.getWorldPosition(new THREE.Vector3()))-v(d.joints.head).distanceTo(v(d.joints.neck)))<.001,'neck length corrected');
    for(const side of ['L','R'])for(const chain of a.fingerBones[side]){check(chain.length===3,'three phalanges');check(chain[0].bone.parent===bones[side+'hand']&&chain[1].bone.parent===chain[0].bone&&chain[2].bone.parent===chain[1].bone,'finger hierarchy');}
-   const glove=layers.find(o=>o.userData.anatomicalLayer==='garment:gloves');check(glove.skeleton.bones.length===120,'gloves share rig');
+   const glove=layers.find(o=>o.userData.anatomicalLayer.startsWith('garment:gloves:'));check(glove.skeleton.bones.length===120,'gloves share rig');
    const usedAux=new Set();for(const o of layers){const ix=o.geometry.attributes.skinIndex,w=o.geometry.attributes.skinWeight;
     for(let j=0;j<ix.count;j++){let sum=0;for(let k=0;k<4;k++){const n=j*4+k;sum+=w.array[n];check(ix.array[n]<120,'expanded index bounds');if(w.array[n]>0&&ix.array[n]>=46)usedAux.add(ix.array[n]);}check(Math.abs(sum-1)<.001,'normalized skin weights');}}
    check(usedAux.size>=30,'auxiliary joints influence original mesh');
    a.setBodyPose({L:{foot:.5,knee:1},R:{foot:-.5,knee:.8},spine:.3,head:.4,stride:.4},0);check(a.auxiliaryBones.some(j=>j.bone.quaternion.angleTo(new THREE.Quaternion())>.01),'aux joints animate');a.setBodyPose({},0);
-   const samples=[];for(const o of layers.filter(o=>o===glove||o.userData.anatomicalLayer.startsWith('body:skin'))){const ids=o.geometry.attributes.skinIndex,ws=o.geometry.attributes.skinWeight;for(let i=0;i<ids.count;i++)if(ids.getX(i)>=16&&ws.getX(i)>.65){samples.push([o,i]);break;}}
-   check(samples.some(([o])=>o===glove)&&samples.some(([o])=>o!==glove),'skin and glove finger weights');
+   const samples=[];for(const o of layers.filter(o=>o.userData.anatomicalLayer.includes('gloves')||o.userData.anatomicalLayer.startsWith('body:skin'))){const ids=o.geometry.attributes.skinIndex,ws=o.geometry.attributes.skinWeight;for(let i=0;i<ids.count;i++)if(ids.getX(i)>=16&&ws.getX(i)>.65){samples.push([o,i]);break;}}
+   check(samples.some(([o])=>o.userData.anatomicalLayer.includes('gloves'))&&samples.length>=1,'continuous glove finger weights');
    const sample=([o,i])=>o.boneTransform(i,new THREE.Vector3().fromBufferAttribute(o.geometry.attributes.position,i));
    a.setHandPose(0,0);group.updateMatrixWorld(true);const opened=samples.map(sample);
    a.setHandPose(1,1);group.updateMatrixWorld(true);check(samples.every((x,i)=>sample(x).distanceTo(opened[i])>.001),'skin and gloves move');
    a.setHandPose(0,0);group.updateMatrixWorld(true);check(samples.every((x,i)=>sample(x).distanceTo(opened[i])<.0001),'reversible grip');
-   a.setCosmetics({clothesMask:0,hairSkin:'silver'});check(layers.filter(o=>o.userData.anatomicalLayer.startsWith('garment:')).every(o=>!o.visible),'remove clothes');
+   a.setCosmetics({clothesMask:0,hairSkin:'silver'});check(samples.every(([o])=>o.visible&&o.userData.anatomicalLayer.startsWith('body:')),'same articulated skin when gloves removed');check(layers.filter(o=>o.userData.anatomicalLayer.startsWith('garment:')).every(o=>!o.visible),'remove clothes');
    check(layers.some(o=>o.visible&&o.userData.anatomicalLayer.includes('briefs')),'briefs visible');if(sex==='female')check(layers.some(o=>o.visible&&o.userData.anatomicalLayer.includes('bra')),'bra visible');
    a.setCosmetics({clothesMask:15});check(layers.filter(o=>o.userData.anatomicalLayer.startsWith('garment:')).every(o=>o.visible),'dress');
    const scene=new THREE.Scene();scene.background=new THREE.Color(0x13242c);scene.add(group,new THREE.HemisphereLight(0xf0f9ff,0x7a7d70,1.8));const light=new THREE.DirectionalLight(0xffffff,1.5);light.position.set(3,5,4);scene.add(light);
@@ -72,8 +72,8 @@ const test=async data=>{
   const parent=new THREE.Group(),held=new THREE.Mesh(new THREE.BoxGeometry(.08,.18,.55),new THREE.MeshStandardMaterial());held.position.set(.26,-.29,-.85);parent.add(held);
   const hands=FortzoneModels.viewHands(parent,held,{kind:'weapon'},fortzoneCosmetics({}), 'soldier-male');check(hands.children.filter(o=>o.userData.anatomicalViewHand).length===2,'two anatomical hands'); 
   for(const h of hands.children.filter(o=>o.userData.anatomicalViewHand)){
-   const meshes=h.children.filter(o=>o.isSkinnedMesh);check(meshes.length>=2,'real glove and sleeve surfaces');for(const mesh of meshes){check(mesh.skeleton.bones.length===17,'wrist, five fingers and forearm');check(mesh.geometry.attributes.position.count>100,'continuous anatomical geometry');}
-   const fore=meshes[0].skeleton.bones.find(b=>b.name==='FZ_viewForearm');check(fore&&fore.scale.y>=.85,'forearm follows wrist');
+   const meshes=h.children.filter(o=>o.isSkinnedMesh);check(meshes.length>=2,'real glove and sleeve surfaces');for(const mesh of meshes){check(mesh.skeleton.bones.length===24,'wrist, five fingers and forearm');check(mesh.geometry.attributes.position.count>100,'continuous anatomical geometry');}
+   const fore=meshes[0].skeleton.bones.find(b=>b.name==='FZ_viewForearm');check(fore&&Math.abs(fore.scale.y-1)<.001,'forearm follows wrist');
   }const openHands=FortzoneModels.viewHands(parent,new THREE.Group(),null,fortzoneCosmetics({clothesMask:0}),'soldier-female');check(openHands.children.filter(o=>o.userData.fingerJointCount===15).length===2,'two articulated five-finger free hands');hands.animate({reload:.65,dt:.016});openHands.animate({moving:true,dt:.016});
   for(const h of openHands.children.filter(o=>o.userData.anatomicalViewHand)){
    const mesh=h.children.find(o=>o.isSkinnedMesh);check(mesh.material.vertexColors,'original skin surface colors');const ix=mesh.geometry.attributes.skinIndex,w=mesh.geometry.attributes.skinWeight;
@@ -101,7 +101,7 @@ if(process.env.FZ_NODE_ONLY==='1'){
 }
 let browser;
 try{
- browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--enable-unsafe-swiftshader','--no-sandbox']});
+ browser=await chromium.launch({headless:true,...(process.env.FZ_CHROMIUM?{executablePath:process.env.FZ_CHROMIUM}:{}),executablePath:process.env.CHROMIUM_PATH||undefined,args:['--enable-unsafe-swiftshader','--no-sandbox']});
  const page=await browser.newPage();await page.route('**/unit.html',r=>r.fulfill({contentType:'text/html',body:'<html><body></body></html>'}));
  await page.goto('http://127.0.0.1:'+server.address().port+'/unit.html');
  for(const script of ['engine/three.min.js','fortzone-skins.js','fortzone-models.js','fortzone-human.js'])await page.addScriptTag({url:'/'+script});

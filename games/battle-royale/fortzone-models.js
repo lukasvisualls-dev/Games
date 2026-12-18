@@ -126,18 +126,33 @@ function viewHands(group,held,item,prefs,characterId){
  const colors={worn,mainColor:worn?pal[0]:skinColor,shirt:!!(prefs.clothesMask&1),shirtColor:fortzoneSkin('shirt',prefs.shirtSkin).colors[0]};
  held.updateMatrixWorld(true);const b=new T.Box3().setFromObject(held),s=b.getSize(V()),c=b.getCenter(V());
  const h=new T.Group();h.userData.viewHands=true;group.add(h);
- const scale=1.12,openBasis=[V(1,0,0),V(0,.6,-.8),V(0,.8,.6)];
+ const scale=item?1.12:1.55,openBasis=[V(1,0,0),V(0,.6,-.8),V(0,.8,.6)];
  const weapon=item?.kind==='weapon',grenade=item?.kind==='grenade';
  const cls=weapon&&(typeof weaponClass==='function'?weaponClass(item):item.typeId);
  const pistol=cls==='pistola'||cls==='revolver',anchor=held.getObjectByName('FZ_grip');
  const rear=anchor?anchor.getWorldPosition(V()):V(c.x,b.min.y+s.y*.29,b.max.z-s.z*(pistol?.22:.30));
  const front=V(c.x,c.y-s.y*.22,b.min.z+s.z*.45);
- const grip=!item?V(.245,-.435,-.47):weapon?rear.clone().add(V(.040,-.020,.072)):V(b.max.x+.027,c.y-.035,c.z+.065);
- const support=!item||grenade?V(-.245,-.455,-.49):weapon?(pistol?rear.clone().add(V(-.090,-.035,.065)):front.clone().add(V(-.115,-.055,.030))):V(b.min.x-.095,c.y-.04,c.z+.065);
+ const grip=!item?V(.29,-.22,-.44):weapon?rear.clone().add(V(.040,-.020,.072)):V(b.max.x+.027,c.y-.035,c.z+.065);
+ const support=!item?V(-.29,-.23,-.47):grenade?V(-.245,-.455,-.49):weapon?(pistol?rear.clone().add(V(-.090,-.035,.065)):front.clone().add(V(-.115,-.055,.030))):V(b.min.x-.095,c.y-.04,c.z+.065);
  const right=hand(h,grip,item?[V(0,1,0),V(0,0,-1),V(-1,0,0)]:openBasis,!!item,scale,colors,'R',characterId);
  const left=hand(h,support,item&&!grenade?(weapon?[V(0,0,1),V(1,0,0),V(0,1,0)]:[V(0,-1,0),V(0,0,-1),V(1,0,0)]):openBasis,!!item&&!grenade,scale,colors,'L',characterId);left.scale.x=-scale;
- // Relaxed hands show the backs and thumb sides, not flat palms raised to the camera.
- if(!item){right.rotateY(-.78);left.rotateY(.78);right.rotateX(-.22);left.rotateX(-.18);}else if(grenade){left.rotateY(1.05);}
+ // Anatomical bind frame: local Y points from wrist to fingers; local Z
+ // points out of the palm. Convert the mirrored source using its parity.
+ // For bare hands, palms point toward one another and down, never at camera.
+ const unarmedQ=(i,guard,strike=0)=>{
+  const sign=i?1:-1;
+  const forward=V(sign*(guard?.64:.80),guard?.64:.38,-.78).normalize();
+  const palm=V(sign*.75,guard?-.72:-.95,-.10);
+  palm.addScaledVector(forward,-palm.dot(forward)).normalize();
+  const across=forward.clone().cross(palm).normalize();
+  return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(across,forward,palm));
+ };
+ if(!item){
+  for(const [i,hand] of [right,left].entries()){
+   hand.scale.x=scale*hand.userData.palmParity;
+   hand.quaternion.copy(unarmedQ(i,false));
+  }
+ }else if(grenade){left.rotateY(1.05);}
  const palmAt=(h,target)=>h.position.copy(target.clone().sub(V().fromArray(h.userData.palmPoint).multiply(h.scale).applyQuaternion(h.quaternion)));
  if(weapon){
   palmAt(right,rear.clone().add(V(.035,0,0)));
@@ -145,7 +160,7 @@ function viewHands(group,held,item,prefs,characterId){
   palmAt(left,contact);
  }else if(item){palmAt(right,V(b.max.x+.012,c.y,c.z));if(!grenade)palmAt(left,V(b.min.x-.012,c.y,c.z));}
 
- const arms=[right,left].map((hand,i)=>({hand,base:V(i?-.29:.31,-.63,-.23),rest:hand.position.clone(),q:hand.quaternion.clone()}));
+ const arms=[right,left].map((hand,i)=>({hand,base:item?V(i?-.29:.31,-.63,-.23):V(i?-.55:.55,-.45,-.18),rest:hand.position.clone(),q:hand.quaternion.clone()}));
  const mag=held.getObjectByName('FZ_magazine')||(()=>{let found=null;held.traverse(o=>{if(!found&&o.isMesh&&/^(magazine|mag|clip)([_. -]|$)/i.test(o.name))found=o;});return found;})();
  const magRest=mag?.position.clone(),magRotation=mag?.quaternion.clone();
  // Imported models may have a fused magazine; never cut or deform their mesh.
@@ -155,14 +170,16 @@ function viewHands(group,held,item,prefs,characterId){
  h.animate=(state={})=>{const dt=state.dt??0;phase+=dt*(state.running?11:7);const reloading=state.reload>0&&item?.kind==='weapon',t=reloading?Math.max(0,Math.min(1,1-state.reload/1.3)):0,reaching=reloading?Math.sin(Math.PI*t):0;
   blend+=(reaching-blend)*(dt?1-Math.exp(-dt*19):1);
   const leavingGuard=guardBlend>0&&(!state.guard||!!item);
-  guardBlend=!item&&state.guard?(dt>0?guardBlend+(1-guardBlend)*(1-Math.exp(-dt*24)):1):0;
+  guardBlend=!item?(dt>0?guardBlend+((state.guard?1:0)-guardBlend)*(1-Math.exp(-dt*24)):(state.guard?1:0)):0;
   for(const [i,a]of arms.entries()){const move=state.moving&&!item?Math.sin(phase+i*Math.PI)*.032:0;a.hand.position.copy(a.rest);a.hand.position.y+=move;
    if(i&&item?.kind==='weapon'){a.hand.position.y-=blend*.18;a.hand.position.z+=blend*.10;a.hand.position.x-=blend*.04;}
    if(item?.kind==='heal'){a.hand.position.y+=Math.sin(phase*.5)*.012;a.hand.position.z+=.025;}
    a.hand.quaternion.copy(a.q);a.hand.setGrip(!item||(grenade&&i)?(state.running?[.26,.40,.48,.52,.55]:[.20,.16,.29,.37,.44]):item.kind==='weapon'?(i?.72:[.68,.24,.77,.82,.86]):.68,leavingGuard?0:dt);
-   if(guardBlend>0){const strike=state.punch>0&&state.punchSide===(i?2:1)?Math.pow(Math.sin(Math.PI*(1-Math.min(1,state.punch/.32))),1.35):0;
-    a.hand.position.lerp(V(i?-.20+strike*.07:.20-strike*.07,-.24+strike*.025,-.46-strike*.32),guardBlend);a.hand.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(-.6,i?.25:-.25,i?.23:-.23)),guardBlend);
-    a.hand.setGrip([1,1,1,1,1],0);
+   if(guardBlend>.0001){const strike=state.guard&&state.punch>0&&state.punchSide===(i?2:1)?Math.pow(Math.sin(Math.PI*(1-Math.min(1,state.punch/.32))),1.35):0;
+    a.hand.position.lerp(V(i?-.225+strike*.07:.24-strike*.07,(i?-.145:-.19)+strike*.025,(i?-.49:-.45)-strike*.32),guardBlend);
+    a.hand.quaternion.slerp(unarmedQ(i,true,strike),guardBlend);
+    const relaxed=[.20,.16,.29,.37,.44],closed=[.88,.96,1,1,1];
+    a.hand.setGrip(relaxed.map((v,k)=>v+(closed[k]-v)*guardBlend),0);
    }
    const local=a.base.clone().sub(a.hand.position).applyQuaternion(a.hand.quaternion.clone().invert()).divide(a.hand.scale);a.hand.setForearm(local);
   }

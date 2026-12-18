@@ -309,14 +309,23 @@ function buildImportedCharacter(id){
  const footSamples=['Left','Right'].flatMap(side=>[by(side+'Foot'),by(side+'ToeBase')]).filter(Boolean);
  const footY=()=>Math.min(...footSamples.map(b=>group.worldToLocal(b.getWorldPosition(new THREE.Vector3())).y));
  const restFootY=footY();
+ const solePoints=anatomical.solePoints||[];
+ const soleY=()=>{let y=Infinity;for(const sample of solePoints){if(!sample.mesh.visible)continue;const p=new THREE.Vector3().fromBufferAttribute(sample.mesh.geometry.attributes.position,sample.index);sample.mesh.boneTransform(sample.index,p);y=Math.min(y,group.worldToLocal(sample.mesh.localToWorld(p)).y);}return Number.isFinite(y)?y:footY()-restFootY;};
 
- const result={group,model,rig,bones,mats,gunMount,...anatomical,bakedArmor:false,nativeClips:Object.keys(actions),legL:dummy(),legR:dummy(),armL:dummy(),armR:dummy(),characterId:id,animate({moving=false,dt=0,phase='playing',pitch=0,crouch=false,swing=0,weapon=false,seated=false,steer=0,running=false,grounded=true,vy=0,emote=null,airBoost=false,airMoving=false,heldKind=null,reload=0,cast=0,detail=true,prone=false,lobbyPose=false}={}){
+ const result={group,model,rig,bones,mats,gunMount,...anatomical,bakedArmor:false,nativeClips:Object.keys(actions),legL:dummy(),legR:dummy(),armL:dummy(),armR:dummy(),characterId:id,animate({moving=false,dt=0,phase='playing',pitch=0,crouch=false,swing=0,weapon=false,seated=false,steer=0,running=false,grounded=true,vy=0,emote=null,airBoost=false,airMoving=false,heldKind=null,reload=0,cast=0,detail=true,prone=false,lobbyPose=false,guard=false,punch=0,punchSide=0,passenger=false}={}){
   const prior=poseQuaternions;for(let i=0;i<bones.length;i++)prior[i].copy(bones[i].quaternion);const useNative=realistic&&moving&&grounded&&!crouch&&!prone&&!seated&&phase==='playing';if(!useNative)stopNative();for(const [b,r]of rest)b.quaternion.copy(r.q);
   if(seated){model.position.copy(baseModelPos);model.quaternion.copy(baseModelQ);motion.prone=0;
    for(const side of ['L','R']){turn(rig[side].thigh,'x',-1.34);turn(rig[side].calf,'x',1.55);turn(rig[side].foot,'x',-.20);}
    turn(rig.spine,'x',.10);group.updateWorldMatrix(true,false);
    const angle=steer*.45,center=new THREE.Vector3(0,1.32,.63);
    for(const [side,sign] of [['L',1],['R',-1]])armIK(rig[side],center.clone().add(new THREE.Vector3(sign*.29*Math.cos(angle),sign*.29*Math.sin(angle),0)));
+   if(heldKind==='heal'){
+    armIK(rig.R,new THREE.Vector3(-.22,1.15,.45));
+    if(passenger)armIK(rig.L,new THREE.Vector3(.12,1.14,.45));
+    group.updateWorldMatrix(true,false);
+    gunMount.position.copy(group.worldToLocal(rig.R.hand.getWorldPosition(new THREE.Vector3())));
+    gunMount.rotation.set(0,0,0);
+   }
    anatomical.setHandPose(.85,.85,dt);anatomical.setBodyPose({},dt,detail);result.animationState='seated';return;
   }
   const p=BattleMotion.pose(motion,{moving,dt,phase,pitch,crouch,swing,weapon,running,grounded,vy,prone});
@@ -324,7 +333,7 @@ function buildImportedCharacter(id){
   const tilt=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),blend*1.40);
   model.quaternion.copy(tilt).multiply(baseModelQ);model.position.copy(baseModelPos).sub(hipPivot).applyQuaternion(tilt).add(hipPivot);model.position.y+=(-p.drop+p.bob)*(1-blend)+(.33-hipPivot.y)*blend;
   for(const side of ['L','R']){turn(rig[side].thigh,'x',p[side].hip);turn(rig[side].calf,'x',p[side].knee);turn(rig[side].foot,'x',p[side].foot);}
-  const nativeFree=useNative&&!weapon&&!heldKind&&!emote;
+  const nativeFree=useNative&&!weapon&&!heldKind&&!emote&&!guard;
   if(useNative){const name=running?'run':'walk',key=name+(nativeFree?'-unarmed':'');if(nativeName!==key){const time=nativeAction?nativeAction.time/nativeAction.getClip().duration:0;stopNative();nativeName=key;nativeAction=(nativeFree?freeActions:actions)[name];nativeAction.reset();nativeAction.time=time*nativeAction.getClip().duration;nativeAction.play();}mixer.update(Math.max(0,Math.min(.1,dt)));}
   // The locomotion mixer must not override the upper-body sprint pose.
   if(!nativeFree)turn(rig.spine,'x',p.spine*(1-blend)+(lobbyPose?Math.sin(motion.t*.35)*.012:0));if(blend>.2)turn(rig.head,'x',-.30*blend);else lookHead(p.head);
@@ -346,6 +355,9 @@ function buildImportedCharacter(id){
    }
   }
   else if(blend>.25){const crawl=moving?Math.sin((motion.t||0))*.10:0;armIK(rig.R,new THREE.Vector3(-.24,.32,.64+crawl));armIK(rig.L,new THREE.Vector3(.22,.32,.68-crawl));}
+  else if(guard){const strike=punch>0?Math.sin(Math.PI*(1-Math.min(1,punch/.32))):0;
+   for(const [side,sign,index] of [['L',1,2],['R',-1,1]]){const reach=punchSide===index?strike:0;armIK(rig[side],new THREE.Vector3(sign*(.27-reach*.09),1.65-p.drop-reach*.14,.38+reach*.35));}
+  }
   else if(heldKind==='heal'){const t=motion.t||0;armIK(rig.R,new THREE.Vector3(-.22,1.39-p.drop+Math.sin(t*2)*.025,.42));armIK(rig.L,new THREE.Vector3(.06,1.37-p.drop,.49));}
   else if(heldKind==='grenade'){armIK(rig.R,new THREE.Vector3(-.32,1.49-p.drop,.40+p.strike));armIK(rig.L,new THREE.Vector3(.35,1.07-p.drop,.10));}
   else if(weapon&&lobbyPose){armIK(rig.R,new THREE.Vector3(-.18,1.45,.31));armIK(rig.L,new THREE.Vector3(.32,1.23,.37));}
@@ -354,7 +366,8 @@ function buildImportedCharacter(id){
   const alpha=dt>0?1-Math.exp(-Math.min(dt,.1)*20):1;for(let i=0;i<bones.length;i++)bones[i].quaternion.copy(prior[i].slerp(bones[i].quaternion,alpha));
   group.updateWorldMatrix(true,false);
   // Correct visual foot support without changing the gameplay capsule or jumping height.
-  const desiredGround=phase==='playing'&&grounded&&!prone&&blend<.15?THREE.MathUtils.clamp(restFootY-footY(),-.22,.20):0;
+  if(phase==='playing'&&grounded&&!prone&&blend<.15&&detail)model.updateMatrixWorld(true);
+  const desiredGround=phase==='playing'&&grounded&&!prone&&blend<.15?THREE.MathUtils.clamp(detail?-soleY():restFootY-footY(),-.32,.32):0;
   motion.footOffset=(motion.footOffset||0)+(desiredGround-(motion.footOffset||0))*(dt>0?1-Math.exp(-Math.min(dt,.1)*15):1);
   model.position.y+=motion.footOffset;group.updateWorldMatrix(true,false);
   const palm=side=>group.worldToLocal(rig[side].hand.getWorldPosition(new THREE.Vector3()).lerp(anatomical.fingerBones[side][2][0].bone.getWorldPosition(new THREE.Vector3()),.66));
@@ -371,15 +384,25 @@ function buildImportedCharacter(id){
    const center=heldKind==='heal'?rightPalm.clone().lerp(palm('L'),.50):rightPalm;
    held.updateMatrix();const offset=new THREE.Vector3().fromArray(held.userData.fzPalmAnchor).applyMatrix4(held.matrix).applyQuaternion(gunMount.quaternion);
    gunMount.position.copy(center).sub(offset);
+   if(weapon&&detail&&blend<.25&&reload<=0){
+    // Position the supporting palm against the actual prop, not a fixed point
+    // that can float outside different weapon geometries.
+    if(!held.userData.fzSupportAnchor){const b=new THREE.Box3(),inv=held.matrixWorld.clone().invert();held.updateWorldMatrix(true,true);inv.copy(held.matrixWorld).invert();held.traverse(o=>{if(!o.isMesh)return;if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();b.union(o.geometry.boundingBox.clone().applyMatrix4(inv.clone().multiply(o.matrixWorld)));});const c=b.getCenter(new THREE.Vector3()),s=b.getSize(new THREE.Vector3());if(s.z>s.y*1.6){c.y=b.min.y+s.y*.36;c.z=b.min.z+s.z*.66;}else {c.x=b.max.x;c.y=b.min.y+s.y*.4;}held.userData.fzSupportAnchor=c.toArray();}
+    gunMount.updateWorldMatrix(true,true);
+    const contact=group.worldToLocal(held.localToWorld(new THREE.Vector3().fromArray(held.userData.fzSupportAnchor)));
+    const wrist=group.worldToLocal(rig.L.hand.getWorldPosition(new THREE.Vector3()));
+    armIK(rig.L,wrist.add(contact.sub(palm('L'))));
+   }
   }
   if(gesture)anatomical.setHandPose(emote==='hands'?0:.15,emote==='dance'?.25:0,dt);
   else if(phase==='glider'||phase==='parachute')anatomical.setHandPose(.88,.88,dt);
   else if(phase==='freefall')anatomical.setHandPose([.12,.16,.20,.24,.28],[.12,.16,.20,.24,.28],dt);
+  else if(guard)anatomical.setHandPose([1,1,1,1,1],[1,1,1,1,1],dt);
   else if(heldKind==='heal')anatomical.setHandPose(.66,.72,dt);
   else if(heldKind==='grenade')anatomical.setHandPose(.18,.82,dt);
   else if(weapon)anatomical.setHandPose([.73,.83,.88,.88,.9],[.72,.42,.88,.9,.92],dt);
   else anatomical.setHandPose([.14,.18,.23,.28,.33],swing>.1?[.75,.9,.95,.95,.95]:[.14,.18,.23,.28,.33],dt);
-  anatomical.setBodyPose(p,dt,detail);group.updateMatrixWorld(true);result.animationState=gesture?emote:prone?(moving?'prone-crawl':'prone'):p.state;
+  anatomical.setBodyPose(p,dt,detail);group.updateMatrixWorld(true);result.animationState=guard?(punch>0?'punch':'guard'):gesture?emote:prone?(moving?'prone-crawl':'prone'):p.state;
  }};
  result.animate();return result;
 }

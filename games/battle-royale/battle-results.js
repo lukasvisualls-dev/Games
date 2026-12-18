@@ -2,7 +2,7 @@
 const BattleResults=(()=>{
  const fresh=()=>({kills:0,assists:0,damage:0,received:0,shots:0,hits:0,heads:0,heals:0,seconds:0,distance:0,placement:0,byWeapon:{},lastKill:null,death:null});
  const stats=p=>p?.matchStats;
- const weaponName=id=>id==='frag'?'Granada explosiva':WEAPON_TYPES.find(w=>w.id===id)?.name||'Outros';
+ const weaponName=id=>id==='fist'?'Mãos livres':id==='frag'?'Granada explosiva':WEAPON_TYPES.find(w=>w.id===id)?.name||'Outros';
  const row=(s,id)=>s.byWeapon[id]??=( {damage:0,kills:0} );
  function shot(p,n){const s=stats(p);if(s)s.shots+=n;}
  const contributors=new WeakMap(),feedback=new WeakMap();

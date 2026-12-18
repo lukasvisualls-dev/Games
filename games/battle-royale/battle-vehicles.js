@@ -35,7 +35,8 @@ const BattleVehicles=(()=>{
        if(materials.has(key))return materials.get(key);
        const map=m.map||(uv&&!vertex?palette:null);
        const color=map||vertex?0xffffff:wheel?0x25282b:glass?0x486879:body;
-       const out=new THREE.MeshLambertMaterial({name:m.name,color,map,vertexColors:vertex,side:m.side,transparent:m.transparent,opacity:m.opacity,alphaTest:m.alphaTest});
+       const props={name:m.name,color,map,vertexColors:vertex,side:m.side,transparent:m.transparent,opacity:m.opacity,alphaTest:m.alphaTest};
+       const out=/^kart/.test(id)?new THREE.MeshStandardMaterial({...props,roughness:wheel?.92:glass?.25:.48,metalness:wheel?0:.18}):new THREE.MeshLambertMaterial(props);
        materials.set(key,out);return out;
       };
       o.material=Array.isArray(o.material)?o.material.map(recolor):recolor(o.material);
@@ -213,14 +214,14 @@ const BattleVehicles=(()=>{
  function sync(p,v){
   p.pos.copy(seatPosition(v,p));p.vy=0;p.onGround=true;p.crouching=false;
   p.prone=false;p.radius=.5;p.mesh.position.copy(p.pos);p.mesh.rotation.set(0,v.yaw,0);p.mesh.scale.setScalar(.82);p.height=1.38;
-  p.char.gunMount.visible=false;p.shadow.visible=false;
+  const cast=p.visualItem()?.kind==='heal';p.char.gunMount.visible=cast;p.shadow.visible=false;
   if(p.char.seatPose)p.char.seatPose(v.steer);
-  else {p.char.legL.rotation.x=-1.3;p.char.legR.rotation.x=-1.3;p.char.armL.rotation.x=-1.0;p.char.armR.rotation.x=-1.0;p.char.animate?.({seated:true,steer:v.steer,phase:'playing'});}
+  else {p.char.legL.rotation.x=-1.3;p.char.legR.rotation.x=-1.3;p.char.armL.rotation.x=-1.0;p.char.armR.rotation.x=-1.0;p.char.animate?.({seated:true,steer:v.steer,phase:'playing',heldKind:cast?'heal':null,passenger:p.vehicleSeat===1});}
  }
  function enter(p,v){
   if(!p.alive||p.phase!=='playing'||current(p)||v.destroyed)return false;
   if(!v.driver){v.driver=p;p.vehicleSeat=0;}else if(v.seats>1&&!v.passenger){v.passenger=p;p.vehicleSeat=1;}else return false;
-  p.vehicleId=v.index;p.vehicleFirstPerson=!!p.firstPerson;p.healing=null;sync(p,v);if(!p.friendRemote)game.camYaw=v.yaw;return true;
+  p.vehicleId=v.index;p.vehicleFirstPerson=!!p.firstPerson;sync(p,v);if(!p.friendRemote)game.camYaw=v.yaw;return true;
  }
  // The vehicle collider is world-aligned: a rotated long car may extend
  // well beyond its local half-width. Exit beyond the actual collision box.

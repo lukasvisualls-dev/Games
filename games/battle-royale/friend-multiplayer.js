@@ -31,7 +31,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
   if(i[0]==='h'&&HEAL_TYPES.some(h=>h.id===i[1])&&Number.isInteger(i[2])&&i[2]>=0&&i[2]<=3)return {...makeHeal(i[1]),usesLeft:i[2]};
   return null;
  };
- const entityOut=(p,yaw,pitch=0)=>({p:p.pos.toArray(),pitch:clamp(Number.isFinite(pitch)?pitch:0,-1.15,1.3),vy:p.vy||0,airMoving:!!p.airMoving,airBoost:!!p.airBoost,airTilt:p.airTilt||0,onGround:p.onGround===true,yaw,hp:p.hp,shield:p.shield,alive:p.alive,phase:p.phase,gliderCut:p.gliderCut===true,crouching:p.crouching,prone:!!p.prone,running:!!p.running,walking:!!p.walking,matchStats:BattleResults.wire(p),feedback:BattleResults.feedbackWire(p),cast:p.healing?[p.healing.item.id,p.healing.left]:null,events:BattleEvents.wirePlayer(p),coins:p.nCoinCollected,vehicle:p.vehicleId,seat:p.vehicleSeat,bag:p.backpackLevel,armor:[itemOut(p.armor?.helmet),itemOut(p.armor?.vest)],slots:p.slots?.map(itemOut),slot:p.activeSlot??-1,cosmetics:battleCosmetics(p.cosmetics),emoteMs:Math.max(0,Math.min(4000,Math.round((p.emoteUntil||0)-performance.now())))});
+ const entityOut=(p,yaw,pitch=0)=>({p:p.pos.toArray(),pitch:clamp(Number.isFinite(pitch)?pitch:0,-1.15,1.3),vy:p.vy||0,airMoving:!!p.airMoving,airBoost:!!p.airBoost,airTilt:p.airTilt||0,onGround:p.onGround===true,yaw,hp:p.hp,shield:p.shield,alive:p.alive,phase:p.phase,gliderCut:p.gliderCut===true,crouching:p.crouching,prone:!!p.prone,running:!!p.running,walking:!!p.walking,matchStats:BattleResults.wire(p),feedback:BattleResults.feedbackWire(p),guard:!!p.fistGuard,punch:Math.max(0,p.punchT||0),punchSide:p.punchSide||0,cast:p.healing?[p.healing.item.id,p.healing.left]:null,events:BattleEvents.wirePlayer(p),coins:p.nCoinCollected,vehicle:p.vehicleId,seat:p.vehicleSeat,bag:p.backpackLevel,armor:[itemOut(p.armor?.helmet),itemOut(p.armor?.vest)],slots:p.slots?.map(itemOut),slot:p.activeSlot??-1,cosmetics:battleCosmetics(p.cosmetics),emoteMs:Math.max(0,Math.min(4000,Math.round((p.emoteUntil||0)-performance.now())))});
  const round=(v,n=100)=>Math.round(v*n)/n;
  const botOut=b=>[round(b.pos.x),round(b.pos.y),round(b.pos.z),round(b.yaw,1000),round(b.hp,10),round(b.shield,10),b.alive?1:0,['bus','air','playing'].indexOf(b.phase)];
  const entityIn=(p,v)=>{
@@ -44,12 +44,13 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
    if(!item||!Number.isFinite(left)||left<0||left>item.castTime)return false;
    cast={item,left,total:item.castTime};
   }
+  if(p!==local){p.fistGuard=v.guard===true;p.punchT=Number.isFinite(v.punch)?clamp(v.punch,0,.32):0;p.punchSide=v.punchSide===2?2:1;}
   p.remoteCast=cast;if(!cast)p.cancelCastPending=false;
   const heldBefore=JSON.stringify([p.events?.equipped,p.events?.grenade]),throwBefore=p.events?.throwSeq??0;
   if(!BattleResults.receive(p,v.matchStats)||!BattleEvents.readPlayer(p,v.events)||v.feedback!==undefined&&!BattleResults.feedbackReceive(p,v.feedback))return false;
   if(p instanceof Player){if(heldBefore!==JSON.stringify([p.events.equipped,p.events.grenade]))p.refreshHeld();if(p.events.throwSeq>throwBefore)p.swingT=.4;}
   p.nCoinCollected=v.coins;p.running=v.running===true;p.walking=v.walking===true;p.airMoving=v.airMoving===true;p.airBoost=v.airBoost===true;
-  p.pos.fromArray(v.p);p.hp=clamp(v.hp,0,100);p.shield=clamp(v.shield,0,100);p.alive=v.alive===true;p.phase=v.phase;if(p!==local){p.mesh.rotation.x=p.phase==='freefall'?clamp(Number(v.airTilt)||0,0,1.5):0;p.mesh.rotation.z=0;}p.gliderCut=v.gliderCut===true&&v.phase==='freefall';p.crouching=v.crouching===true;p.prone=v.prone===true&&p.phase==='playing';p.mesh.visible=p.shadow.visible=p.alive;
+  p.pos.fromArray(v.p);p.hp=clamp(v.hp,0,100);p.shield=clamp(v.shield,0,100);p.alive=v.alive===true;p.phase=v.phase;if(p!==local){p.mesh.rotation.x=p.phase==='freefall'?clamp(Number(v.airTilt)||0,0,2.05):0;p.mesh.rotation.z=0;}p.gliderCut=v.gliderCut===true&&v.phase==='freefall';p.crouching=v.crouching===true;p.prone=v.prone===true&&p.phase==='playing';p.mesh.visible=p.shadow.visible=p.alive;
   if(Number.isFinite(v.vy))p.vy=clamp(v.vy,-50,20);p.onGround=v.onGround===true;
   if(p instanceof Player){
    if(p!==local&&v.cosmetics)p.setCosmetics(v.cosmetics);
@@ -80,8 +81,8 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
   const action=net.input&&performance.now()-net.lastInput<500?net.input:{};
   camera.updateMatrixWorld();net.localAudioRight=camera.matrixWorld.elements.slice(0,3);
   game.player=remote;game.camYaw=net.yaw;game.camPitch=net.pitch;game.materials=net.materials;invOpen=action.inv===true;
-  input.remoteScope=action.scope===true;input.keys={KeyW:!!action.w,KeyA:!!action.a,KeyS:!!action.s,KeyD:!!action.d,Space:!!action.brake,[binds.crouch]:!!action.crouch,[binds.prone]:!!action.prone,[binds.sprint]:!!action.sprint};
-  Object.assign(input,{mouseDown:!!action.fire,jumpQueued:!!action.jump,cutGliderQueued:!!action.cutGlider,interactQueued:!!action.interact,pickupQueued:!!action.pickup,buildQueued:action.build||null,slotQueued:action.slot??-1});
+  input.remoteScope=action.scope===true;input.keys={Mouse2:action.guard===true,KeyW:!!action.w,KeyA:!!action.a,KeyS:!!action.s,KeyD:!!action.d,Space:!!action.brake,[binds.crouch]:!!action.crouch,[binds.prone]:!!action.prone,[binds.sprint]:!!action.sprint};
+  Object.assign(input,{mouseDown:!!action.fire,punchQueued:!!action.punch,jumpQueued:!!action.jump,cutGliderQueued:!!action.cutGlider,interactQueued:!!action.interact,pickupQueued:!!action.pickup,buildQueued:action.build||null,slotQueued:action.slot??-1});
   try{
    remote.firstPerson=action.camera===true;remote.vehicleFirstPerson=action.vehicleCamera===true;
    if(game.bus.done&&remote.phase==='bus')remote.startFreefall();
@@ -89,7 +90,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
    net.ack=net.inputSeq||0;
   }finally{
    net.materials=game.materials;
-   for(const key of ['jump','cutGlider','interact','pickup','build','slot'])delete action[key];
+   for(const key of ['jump','cutGlider','interact','pickup','build','slot','punch'])delete action[key];
    game.player=saved.player;game.camYaw=saved.yaw;game.camPitch=saved.pitch;game.materials=saved.materials;Object.assign(input,saved.input);invOpen=saved.inv;game.interactTarget=saved.target;camera.position.copy(saved.camPos);camera.quaternion.copy(saved.camQuat);
   }
  };
@@ -100,7 +101,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
  net.guestStep=(dt,t)=>{
   // Respond on this render frame, without waiting for the round trip.
   const before=local.pos.clone(),phase=local.phase,vehicle=local.vehicleId;
-  if(input.cutGliderQueued||input.jumpQueued||input.interactQueued||input.pickupQueued||input.buildQueued||input.slotQueued>=0)send('input',{type:'action',jump:input.jumpQueued,cutGlider:input.cutGliderQueued,interact:input.interactQueued,pickup:input.pickupQueued,build:input.buildQueued,slot:input.slotQueued});
+  if(input.punchQueued||input.cutGliderQueued||input.jumpQueued||input.interactQueued||input.pickupQueued||input.buildQueued||input.slotQueued>=0)send('input',{type:'action',punch:!!input.punchQueued,guard:!!input.keys.Mouse2,jump:input.jumpQueued,cutGlider:input.cutGliderQueued,interact:input.interactQueued,pickup:input.pickupQueued,build:input.buildQueued,slot:input.slotQueued});
   game.frameColliders=frameCollisionList(game.worldColliders,game.build.structures);
   if(!game.matchEnded)local.update(Math.min(dt,.05),true);
   history.push({seq:++inputSeq,at:performance.now(),delta:local.pos.clone().sub(before),phase,vehicle});
@@ -149,7 +150,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
    if(body.type==='inventory'){const a=body.action;if(a?.kind==='nearbyPickup'){if(Array.isArray(a.key)&&a.key.length===4)collectNearbyInventory(remote,...a.key);}else remote.inventoryAction(a);return;}
    if(body.type==='action'){
     const action=net.input ||= {};
-    if(body.jump===true)action.jump=true;if(body.cutGlider===true)action.cutGlider=true;if(body.interact===true)action.interact=true;if(body.pickup===true)action.pickup=true;
+    if(body.punch===true&&body.guard===true){action.guard=true;action.punch=true;}if(body.jump===true)action.jump=true;if(body.cutGlider===true)action.cutGlider=true;if(body.interact===true)action.interact=true;if(body.pickup===true)action.pickup=true;
     if(['wall','ramp','floor','pyramid'].includes(body.build))action.build=body.build;
     if(Number.isInteger(body.slot)&&body.slot>=0&&body.slot<2)action.slot=body.slot;
     return;
@@ -157,7 +158,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
    if(body.type!=='frame'||!Number.isFinite(body.yaw)||Math.abs(body.yaw)>1e9||!Number.isFinite(body.pitch))return;
    if(body.cosmetics)remote.setCosmetics(body.cosmetics);
    const prior=net.input||{};
-   net.input={w:body.w===true,a:body.a===true,s:body.s===true,d:body.d===true,fire:body.fire===true,crouch:body.crouch===true,prone:body.prone===true,sprint:body.sprint===true,inv:body.inv===true,brake:body.brake===true,camera:body.camera===true,vehicleCamera:body.vehicleCamera===true,scope:body.scope===true,jump:prior.jump||body.jump===true,cutGlider:prior.cutGlider===true,interact:prior.interact||body.interact===true,pickup:prior.pickup||body.pickup===true,build:['wall','ramp','floor','pyramid'].includes(body.build)?body.build:prior.build,slot:Number.isInteger(body.slot)&&body.slot>=0&&body.slot<2?body.slot:prior.slot};
+   net.input={w:body.w===true,a:body.a===true,s:body.s===true,d:body.d===true,fire:body.fire===true,guard:body.guard===true,punch:body.guard===true&&prior.punch===true,crouch:body.crouch===true,prone:body.prone===true,sprint:body.sprint===true,inv:body.inv===true,brake:body.brake===true,camera:body.camera===true,vehicleCamera:body.vehicleCamera===true,scope:body.scope===true,jump:prior.jump||body.jump===true,cutGlider:prior.cutGlider===true,interact:prior.interact||body.interact===true,pickup:prior.pickup||body.pickup===true,build:['wall','ramp','floor','pyramid'].includes(body.build)?body.build:prior.build,slot:Number.isInteger(body.slot)&&body.slot>=0&&body.slot<2?body.slot:prior.slot};
    net.yaw=body.yaw;net.pitch=clamp(body.pitch,-1.15,1.3);net.lastInput=performance.now();
    if(Number.isSafeInteger(body.seq)&&body.seq>0)net.inputSeq=body.seq;
   }else if(role==='guest'&&packet.kind==='state'){
@@ -202,7 +203,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
    const z=game.zone;
    send('state',{type:'frame',events:BattleEvents.wire(),ack:net.ack||0,own:entityOut(remote,net.yaw,net.pitch),other:entityOut(local,game.camYaw,game.camPitch),bots:game.bots.map(botOut),botGear:game.bots.map(b=>[itemOut(b.lootWeapon),itemOut(b.armor.helmet),itemOut(b.armor.vest),b.glider?1:0,b.crouchTime>0?1:0,b.onGround?1:0,b.backpackLevel||0,b.healing?.item?.id||null]),audioShots:(game.audioShots||[]).slice(-48),vehicles:BattleVehicles.state(),coinMask:BattleCoins.mask(),shots:game.projectiles.slice(0,512).map(p=>[...p.mesh.position.toArray(),p.mesh.material.color.getHex()]),zone:{x:z.x,z:z.z,radius:z.radius,targetX:z.targetX,targetZ:z.targetZ,targetRadius:z.targetRadius,timer:z.timer,phaseIndex:z.phaseIndex,state:z.state},bus:[...game.bus.group.position.toArray(),game.bus.group.rotation.y],busDone:game.bus.done,materials:Object.values(net.materials),victory:game.matchEnded===true&&remote.alive&&remote.matchStats?.placement===1,matchEnded:game.matchEnded===true,placement:remote.matchStats?.placement||0,revision:net.revision});
   }else{
-   send('input',{type:'frame',seq:inputSeq,yaw:game.camYaw,pitch:game.camPitch,w:!!input.keys.KeyW,a:!!input.keys.KeyA,s:!!input.keys.KeyS,d:!!input.keys.KeyD,crouch:heldBind('crouch'),prone:heldBind('prone'),sprint:heldBind('sprint'),fire:input.mouseDown,inv:invOpen,brake:!!input.keys.Space,camera:local.firstPerson,vehicleCamera:!!local.vehicleFirstPerson,scope:sniperAiming()||standardAiming(),cosmetics:battleCosmetics(local.cosmetics)});
+   send('input',{type:'frame',seq:inputSeq,yaw:game.camYaw,pitch:game.camPitch,w:!!input.keys.KeyW,a:!!input.keys.KeyA,s:!!input.keys.KeyS,d:!!input.keys.KeyD,crouch:heldBind('crouch'),prone:heldBind('prone'),sprint:heldBind('sprint'),fire:input.mouseDown,guard:!!input.keys.Mouse2,inv:invOpen,brake:!!input.keys.Space,camera:local.firstPerson,vehicleCamera:!!local.vehicleFirstPerson,scope:sniperAiming()||standardAiming(),cosmetics:battleCosmetics(local.cosmetics)});
   }
  },role==='host'?50:33);
  if(role==='guest')send('input',{type:'hello'});

@@ -8,13 +8,13 @@ const FortzoneHuman=(()=>{
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
    seed=(Math.imul(seed,1664525)+1013904223)>>>0;const n=(seed>>>24)/255-.5;
    const weave=Math.sin(x*Math.PI/2)*Math.sin(y*Math.PI/2),grain=Math.sin(x*.47+y*.83)*Math.sin(y*.52-x*.61);
-   const c=Math.round(kind==='skin'?128+n*28+grain*8:kind==='leather'?128+n*32+grain*25:205+weave*13+n*11);
+   const c=Math.round(kind==='skin'?128+n*30+grain*13:kind==='leather'?128+n*32+grain*25:205+weave*13+n*11);
    pixels.set([c,c,c,255],(y*size+x)*4);
   }
   const t=new THREE.DataTexture(pixels,size,size,THREE.RGBAFormat);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.generateMipmaps=true;t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;t.repeat.set(kind==='skin'?4:2,kind==='skin'?8:6);t.needsUpdate=true;return t;
  }
  const fabric=microTexture('fabric'),pores=microTexture('skin'),leather=microTexture('leather');
- const details=kind=>kind==='skin'?{bumpMap:pores,bumpScale:.002,roughnessMap:pores,roughness:.82}:kind==='gloves'||kind==='boots'?{bumpMap:leather,bumpScale:.0025,roughnessMap:leather,roughness:.9}:{map:fabric,bumpMap:fabric,bumpScale:.003,roughness:.92};
+ const details=kind=>kind==='skin'?{bumpMap:pores,bumpScale:.0028,roughnessMap:pores,roughness:.82}:kind==='gloves'||kind==='boots'?{bumpMap:leather,bumpScale:.0025,roughnessMap:leather,roughness:.9}:{map:fabric,bumpMap:fabric,bumpScale:.003,roughness:.92};
  const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
  const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
  // Radial volume is increased around the anatomical axis, without moving joints
@@ -22,8 +22,8 @@ const FortzoneHuman=(()=>{
  function buildVolume(src,sex){
   const male=sex==='male',axes={};
   for(const side of ['L','R']){
-   for(const [k,next,gain] of [['thigh','calf',.13],['calf','foot',.10],['upper','fore',.08],['fore','hand',.13],['hand','finger3-1',.12]])axes[side+k]=[src[side+k],src[side+next],gain];
-   for(let d=1;d<=5;d++)for(let n=1;n<=3;n++){const k=side+'finger'+d+'-'+n;axes[k]=[src[k],src[side+'finger'+d+'-'+(n+1)],.10];}
+   for(const [k,next,gain] of [['thigh','calf',.13],['calf','foot',.10],['upper','fore',.08],['fore','hand',.17],['hand','finger3-1',.17]])axes[side+k]=[src[side+k],src[side+next],gain];
+   for(let d=1;d<=5;d++)for(let n=1;n<=3;n++){const k=side+'finger'+d+'-'+n;axes[k]=[src[k],src[side+'finger'+d+'-'+(n+1)],.15];}
   }
   axes.neck=[src.neck,src.head,.025];axes.spine=[src.spine,src.neck,.065];axes.hips=[src.hips,src.spine,.06];
   return (p,key)=>{
@@ -208,7 +208,15 @@ const FortzoneHuman=(()=>{
   function setCosmetics(value){prefs=fortzoneCosmetics(value);for(const k of FORTZONE_CLOTHES)clothing[k].color.setHex(fortzoneSkin(k,prefs[k+'Skin']).colors[0]);hair.color.setHex(fortzoneSkin('hair',prefs.hairSkin).colors[0]);update();}
   function setHelmet(level){helmet=level;update();}
   setCosmetics({});
-  return {helmetMount,vestMount,packMount,gearFit:{helmet:[hs*1.04*scale,hs*scale,hs*1.30*scale],vest:[scale*(sex==='female'?.89:1.06),scale,scale*1.06],backpack:[scale*(sex==='female'?.89:1.06),scale,scale*1.04]},setCosmetics,setHelmet,setHandPose,setBodyPose,auxiliaryBones:aux,deformationBones:bones,fingerBones:fingers,anatomical:true};
+  // Select a bounded set of actual sole vertices once per geometry; skin only those
+  // points for contact, rather than traversing every mesh vertex each frame.
+  const solePoints=[];
+  for(const l of layers){if(l.part!=='boots'&&!(l.type==='body'&&(l.mask&8)))continue;
+   const g=l.mesh.geometry,p=g.attributes.position;let ids=g.userData.fzSoleIndices;
+   if(!ids){ids=[];for(const sign of [-1,1]){const side=[];for(let i=0;i<p.count;i++)if(p.getX(i)*sign>0)side.push(i);side.sort((a,b)=>p.getY(a)-p.getY(b));ids.push(...side.slice(0,12));}g.userData.fzSoleIndices=ids;}
+   for(const index of ids)solePoints.push({mesh:l.mesh,index});
+  }
+  return {solePoints,helmetMount,vestMount,packMount,gearFit:{helmet:[hs*1.04*scale,hs*scale,hs*1.30*scale],vest:[scale*(sex==='female'?.89:1.06),scale,scale*1.06],backpack:[scale*(sex==='female'?.89:1.06),scale,scale*1.04]},setCosmetics,setHelmet,setHandPose,setBodyPose,auxiliaryBones:aux,deformationBones:bones,fingerBones:fingers,anatomical:true};
  }
  const viewCache={};
  function createViewHand(side,sex,worn,color,shirt=false,shirtColor=color){
@@ -272,7 +280,7 @@ const FortzoneHuman=(()=>{
   group.setForearm=target=>{if(!target||target.lengthSq()<1e-6)return;forearm.quaternion.setFromUnitVectors(V(0,1,0),target.clone().normalize());forearm.scale.y=THREE.MathUtils.clamp(target.length()/elbow.length(),.85,2.25);};
   group.userData.fingerJointCount=15;group.userData.anatomicalViewHand=true;group.userData.palmPoint=toLocal(finger(3,1)).multiplyScalar(.65).add(V(0,0,.011)).toArray();
   const curl=Array(5).fill(0);
-  group.setGrip=(value,dt=0)=>{const alpha=dt>0?1-Math.exp(-Math.min(dt,.1)*24):1;for(let i=0;i<5;i++){const v=Array.isArray(value)?value[i]:value;curl[i]+=(Math.max(0,Math.min(1,v))-curl[i])*alpha;chains[i].forEach(({bone,axis},n)=>bone.quaternion.setFromAxisAngle(axis,curl[i]*(i===0?[.42,.65,.55][n]:[.70,.95,.68][n])));}};
+  group.setGrip=(value,dt=0)=>{const alpha=dt>0?1-Math.exp(-Math.min(dt,.1)*24):1;for(let i=0;i<5;i++){const v=Array.isArray(value)?value[i]:value;curl[i]+=(Math.max(0,Math.min(1,v))-curl[i])*alpha;chains[i].forEach(({bone,axis},n)=>bone.quaternion.setFromAxisAngle(axis,curl[i]*(i===0?[.55,.85,.65][n]:[1.02,1.42,.9][n])));}};
   return group;
  }
  return {load,create,createViewHand,details};

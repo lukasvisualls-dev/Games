@@ -140,13 +140,18 @@ function viewHands(group,held,item,prefs,characterId){
  // Imported models may have a fused magazine; never cut or deform their mesh.
  const compatible=['fuzil','smg','lmg','pistola','sniper'].includes(cls);
  const spare=!mag&&compatible?box(h,mat(0x303941,.5,.35),0,0,0,.040,.115,.055,.004):null;if(spare)spare.visible=false;
- let phase=0,blend=0;
+ let phase=0,blend=0,guardBlend=0;
  h.animate=(state={})=>{const dt=state.dt??0;phase+=dt*(state.running?11:7);const reloading=state.reload>0&&item?.kind==='weapon',t=reloading?Math.max(0,Math.min(1,1-state.reload/1.3)):0,reaching=reloading?Math.sin(Math.PI*t):0;
   blend+=(reaching-blend)*(dt?1-Math.exp(-dt*19):1);
+  guardBlend=!item&&state.guard?Math.min(1,guardBlend+(dt||.016)*13):0;
   for(const [i,a]of arms.entries()){const move=state.moving&&!item?Math.sin(phase+i*Math.PI)*.032:0;a.hand.position.copy(a.rest);a.hand.position.y+=move;
    if(i&&item?.kind==='weapon'){a.hand.position.y-=blend*.18;a.hand.position.z+=blend*.10;a.hand.position.x-=blend*.04;}
    if(item?.kind==='heal'){a.hand.position.y+=Math.sin(phase*.5)*.012;a.hand.position.z+=.025;}
    a.hand.quaternion.copy(a.q);a.hand.setGrip(!item||(grenade&&i)?(state.running?[.26,.40,.48,.52,.55]:[.20,.16,.29,.37,.44]):item.kind==='weapon'?(i?.72:[.68,.24,.77,.82,.86]):.68,dt);
+   if(guardBlend>0){const strike=state.punch>0&&state.punchSide===(i?2:1)?Math.sin(Math.PI*(1-Math.min(1,state.punch/.32))):0;
+    a.hand.position.lerp(V(i?-.20:.20,-.24,-.46-strike*.32),guardBlend);a.hand.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(-.6,i?.25:-.25,i?.23:-.23)),guardBlend);
+    a.hand.setGrip([1,1,1,1,1],0);
+   }
    const local=a.base.clone().sub(a.hand.position).applyQuaternion(a.hand.quaternion.clone().invert()).divide(a.hand.scale);a.hand.setForearm(local);
   }
   if(mag){mag.position.copy(magRest);mag.position.y-=blend*.24;mag.quaternion.copy(magRotation).multiply(new T.Quaternion().setFromAxisAngle(V(1,0,0),blend*.22));}

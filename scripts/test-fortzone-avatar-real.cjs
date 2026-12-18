@@ -23,12 +23,13 @@ for(const [sex,fn] of [['male','soldier-rigged.glb'],['female','female-soldier-r
  ch.animate({weapon:true,lobbyPose:true,dt:0});const diagonal=new THREE.Vector3(0,0,1).applyQuaternion(ch.gunMount.quaternion);assert(diagonal.x>.6&&diagonal.y<-.25,'diagonal lowered lobby hold');
  ch.animate({weapon:true,lobbyPose:false,dt:0});assert(Math.abs(ch.gunMount.quaternion.y)<.01,'gameplay aim unaffected');
  
- for(const [label,o] of [['idle',{}],['run',{moving:true,running:true}],['walk',{moving:true}],['crouch',{crouch:true}],['crouch-walk',{crouch:true,moving:true}],['aim',{weapon:true}],['prone',{prone:true}],['jump',{grounded:false,vy:4}],['freefall',{phase:'freefall',airMoving:true,airBoost:true,pitch:-.4}],['parachute',{phase:'parachute'}],['heal',{heldKind:'heal'}],['grenade',{heldKind:'grenade'}],['reload',{weapon:true,reload:.65}]]){
+ for(const [label,o] of [['idle',{}],['run',{moving:true,running:true}],['walk',{moving:true}],['crouch',{crouch:true}],['crouch-walk',{crouch:true,moving:true}],['aim',{weapon:true}],['prone',{prone:true}],['jump',{grounded:false,vy:4}],['freefall',{phase:'freefall',airMoving:true,airBoost:true,pitch:-.4}],['parachute',{phase:'parachute'}],['heal',{heldKind:'heal'}],['grenade',{heldKind:'grenade'}],['reload',{weapon:true,reload:.65}],['guard',{guard:true}],['punch',{guard:true,punch:.16,punchSide:1}],['vehicle-heal',{seated:true,heldKind:'heal',passenger:true}]]){
    const first=ch.rig.R.fore.quaternion.clone();let changed=false;for(let i=0;i<36;i++){ch.animate({...o,dt:1/60});if(ch.rig.R.fore.quaternion.angleTo(first)>.01)changed=true;}
    if(label==='walk'||label==='run')assert(changed,'native arms must animate '+sex+' '+label);
    finiteGeometry(ch.group);
  }
- console.log('PASS real GLB operator and 13 poses',sex);
+ assert(ch.solePoints.length>0,'actual mesh sole samples');
+ console.log('PASS real GLB operator, 16 poses and sole samples',sex);
 }
 ctx.rows=JSON.parse(fs.readFileSync(path.join(root,'assets/weapon-previews/catalog.json'),'utf8'));
 ctx.props={};
@@ -41,6 +42,7 @@ for(const sex of ['male','female'])for(const worn of [0,15])for(const mode of mo
  const hands=obj.h.children.filter(o=>o.userData.anatomicalViewHand);assert.equal(hands.length,2);
  for(const h of hands){const mesh=h.children.find(o=>o.isSkinnedMesh);assert(mesh);assert.equal(mesh.skeleton.bones.length,17);assert.equal(h.userData.fingerJointCount,15);assert(h.children.every(o=>!o.isMesh||o.isSkinnedMesh),'no primitive fingers/forearms');}
  for(let i=0;i<24;i++)obj.h.animate({dt:1/60,moving:true,running:true,reload:obj.it?.kind==='weapon'?1.3-i/24:0});finiteGeometry(obj.g);
+ if(mode==='free'){obj.h.animate({dt:0});const rest=hands.map(h=>h.position.clone());for(let i=0;i<16;i++)obj.h.animate({dt:1/60,guard:true});const guard=hands.map(h=>h.position.clone());assert(guard.every((v,i)=>v.distanceTo(rest[i])>.05));obj.h.animate({dt:1/60,guard:true,punch:.16,punchSide:1});assert(hands[0].position.z<guard[0].z-.20);finiteGeometry(obj.g);obj.h.animate({dt:0,guard:false});assert(hands.every((h,i)=>h.position.distanceTo(rest[i])<.001));}
 }
 const rockCode=fs.readFileSync(path.join(root,'build.js'),'utf8').split('function rockSurfaceCollider')[1].split('// ---------- chão dinâmico')[0];
 vm.runInContext('function rockSurfaceCollider'+rockCode,ctx);

@@ -100,6 +100,7 @@ function bindMatches(action,code){const b=binds[action];return b===code||(b==='D
 const input = {
   keys: {},
   mouseDown: false,
+  punchQueued:false,
   buildQueued: null,
   interactQueued: false,
   pickupQueued: false,
@@ -156,7 +157,7 @@ function toggleBigMap(recapture=true) {
   if (!game||game.victory||!game.player.alive||invOpen) return;
   bigMapOpen = !bigMapOpen;
   el.bigMap.classList.toggle('hidden', !bigMapOpen);
-  releaseSniper();input.keys={};input.mouseDown=false;input.pickupQueued=input.interactQueued=input.jumpQueued=input.cutGliderQueued=false;input.buildQueued=null;input.slotQueued=-1;
+  releaseSniper();input.keys={};input.punchQueued=false;input.mouseDown=false;input.pickupQueued=input.interactQueued=input.jumpQueued=input.cutGliderQueued=false;input.buildQueued=null;input.slotQueued=-1;
   if(bigMapOpen){document.exitPointerLock();document.getElementById('lockHint').classList.add('hidden');BattleTacticalMap.draw(true);}
   else if(recapture)captureGameMouse();
   syncGameMouse();
@@ -204,7 +205,7 @@ window.addEventListener('keyup', (e) => {
 });
 window.addEventListener('blur', () => {
   input.pickupQueued=input.interactQueued=input.cutGliderQueued=false;
-  releaseSniper();input.keys = {};
+  releaseSniper();input.keys = {};input.punchQueued=false;
   input.mouseDown = false;
 });
 
@@ -215,7 +216,8 @@ canvas.addEventListener('mousedown', (e) => {
   if (document.pointerLockElement !== canvas) captureGameMouse();
   if(BattleEvents.equipped(game.player)&&[0,2].includes(e.button)){e.preventDefault();input.mouseDown=false;if(e.button===2)BattleEvents.aim(true);else BattleEvents.request({kind:'grenade'});return;}
   if(e.button===2&&(sniperEligible()||standardAimEligible())){e.preventDefault();scopeHeld=true;scopeItem=game.player.weapon;updateCamera();return;}
-  if (e.button === 0) input.mouseDown = true;
+  if(e.button===2&&game.player.canGuard()){e.preventDefault();input.keys.Mouse2=true;return;}
+  if (e.button === 0){input.mouseDown=true;if(game.player.canGuard()&&input.keys.Mouse2)input.punchQueued=true;}
   else {
     const code = 'Mouse' + e.button;
     if(BattleEvents.keys({code,repeat:false})){e.preventDefault();return;}
@@ -225,7 +227,7 @@ canvas.addEventListener('mousedown', (e) => {
   if (e.button === 3 || e.button === 4) e.preventDefault();
 });
 window.addEventListener('mouseup', (e) => {
-  if(e.button===2){releaseSniper();BattleEvents.aim(false);}
+  if(e.button===2){releaseSniper();BattleEvents.aim(false);input.punchQueued=false;if(game?.player){game.player.fistGuard=false;game.player.punchT=0;}}
   if (e.button === 0) input.mouseDown = false;
   else input.keys['Mouse' + e.button] = false;
 });
@@ -247,7 +249,7 @@ document.addEventListener('mousemove', (e) => {
   game.camPitch = clamp(game.camPitch - e.movementY * 0.0026 * sensitivity, -1.15, 1.3);
 });
 document.addEventListener('pointerlockchange', () => {
-  if(document.pointerLockElement!==canvas){releaseSniper();BattleEvents.aim(false);input.mouseDown=false;input.keys={};}
+  if(document.pointerLockElement!==canvas){releaseSniper();BattleEvents.aim(false);input.mouseDown=false;input.keys={};input.punchQueued=false;}
   syncGameMouse();
 });
 
@@ -808,7 +810,7 @@ function toggleInventory(recapture=true) {
   invOpen = !invOpen;if(!invOpen)closeMatchOptions();if(invOpen)bagFilter.value='';invPointer=null;clearInventoryDrag();document.getElementById('invItemMenu').hidden=true;
   el.inventory.classList.toggle('hidden', !invOpen);
   if (invOpen) {
-    releaseSniper();input.mouseDown = false;input.keys={};
+    releaseSniper();input.mouseDown = false;input.keys={};input.punchQueued=false;
     document.exitPointerLock();
     renderInventory();
   } else {
@@ -907,7 +909,7 @@ const BattleInventoryArt=(()=>{
  function draw(){
   if(!invOpen||!avatar)return;const rect=cv.getBoundingClientRect();if(rect.width<1||rect.height<1)return;
   const d=Math.min(1.4,devicePixelRatio||1),w=Math.max(1,Math.round(rect.width*d)),h=Math.max(1,Math.round(rect.height*d));cv.width=w;cv.height=h;
-  const r=getRenderer(),cam=new THREE.PerspectiveCamera(35,w/h,.1,30);cam.position.set(0,1.28,4.2);cam.lookAt(0,1.07,0);
+  const r=getRenderer(),cam=new THREE.PerspectiveCamera(35,w/h,.1,30);cam.position.set(0,1.48,Math.max(4.1,2.4/(w/h)));cam.lookAt(0,1.08,0);
   avatar.group.rotation.y=orbit;avatar.group.updateMatrixWorld(true);r.setSize(w,h,false);r.render(avatar.scene,cam);cv.getContext('2d').drawImage(r.domElement,0,0);
  }
  function sync(p){
@@ -915,7 +917,7 @@ const BattleInventoryArt=(()=>{
   const levels=['helmet','vest','backpack'].map(k=>p.equipmentLevel(k)),key=JSON.stringify([p.characterId,...levels,battleCosmetics(p.cosmetics)]);
   if(key===avatarKey)return;clear();
   const c=buildImportedCharacter(p.characterId);if(!c)return;c.setCosmetics?.(p.cosmetics);
-  const scene=new THREE.Scene();lights(scene);scene.add(c.group);c.animate({dt:.016,weapon:false});
+  const scene=new THREE.Scene();lights(scene);scene.add(c.group);c.animate({dt:0,weapon:false});
   for(const [i,kind]of ['helmet','vest','backpack'].entries())attachCharacterEquipment(c,kind,levels[i],p.cosmetics);
   avatar={group:c.group,scene,id:p.characterId,char:c};avatarKey=key;cv.dataset.character=p.characterId;cv.dataset.bakedArmor=String(!!c.bakedArmor);document.getElementById('invAvatarName').textContent=BATTLE_CHARACTERS[p.characterId]?.name||p.characterId;draw();
  }
@@ -1062,7 +1064,7 @@ function updateFirstPersonView(dt=.016){
   const hands=FortzoneModels.viewHands(group,held,it,battleCosmetics(p.cosmetics),p.characterId);
   game.scene.add(group);game.fpView={group,hands,key:viewKey,motion:{ads:standardAiming()?1:0,raise:1}};
  }
- game.fpView.hands?.animate({dt,moving:p.walking,running:p.running,reload:it?.kind==='weapon'?p.weapon?.reload||0:0});
+ game.fpView.hands?.animate({dt,moving:p.walking,running:p.running,guard:p.fistGuard&&p.canGuard(),punch:p.punchT,punchSide:p.punchSide,reload:it?.kind==='weapon'?p.weapon?.reload||0:0});
  const g=game.fpView.group;g.visible=true;g.position.copy(camera.position);g.quaternion.copy(camera.quaternion);
  const pose=battleViewPose(game.fpView.motion,{dt,aim:standardAiming(),moving:p.walking,running:p.running,weapon:it?.kind==='weapon',reload:p.weapon?.reload||0});
  g.position.add(new THREE.Vector3(pose.x,pose.y,pose.z).applyQuaternion(camera.quaternion));g.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(pose.pitch,0,pose.roll)));

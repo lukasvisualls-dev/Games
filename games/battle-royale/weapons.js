@@ -190,12 +190,12 @@ function buildGunMesh(weapon,skin='original',detailed=true) {
     case 'pistola':
       box(0.09, 0.11, L, metal, 0, 0, L / 2);
       box(0.07, 0.05, L * 0.9, metal2, 0, 0.07, L / 2); // ferrolho
-      box(0.07, 0.16, 0.09, metal, 0, -0.12, 0.1);box(.064,.055,.078,metal2,0,-.20,.1).name='FZ_magazine';
+      box(0.07, 0.16, 0.09, metal, 0, -0.12, 0.1).name='FZ_grip';box(.064,.055,.078,metal2,0,-.20,.1).name='FZ_magazine';
       break;
     case 'revolver':
       tube(0.028, L, metal2, 0, 0.03, L / 2 + 0.1);  // cano fino e longo
       tube(0.06, 0.14, metal, 0, 0, 0.16);           // tambor giratório
-      box(0.07, 0.15, 0.09, wood, 0, -0.12, 0.05);   // cabo de madeira
+      box(0.07, 0.15, 0.09, wood, 0, -0.12, 0.05).name='FZ_grip';   // cabo de madeira
       break;
     case 'smg':
       box(0.09, 0.12, L, metal, 0, 0, L / 2);
@@ -232,7 +232,7 @@ function buildGunMesh(weapon,skin='original',detailed=true) {
       box(0.09, 0.12, L, metal, 0, 0, L / 2);
   }
   if (type !== 'pistola' && type !== 'revolver') {
-    box(0.06, 0.14, 0.08, metal, 0, -0.12, 0.06); // gatilho/cabo comum
+    box(0.06, 0.14, 0.08, metal, 0, -0.12, 0.06).name='FZ_grip'; // gatilho/cabo comum
   }
   if(weapon.attachments&1)box(.085,.075,.15,metal2,0,.15,L*.4);
   if(weapon.attachments&2){const old=g.getObjectByName('FZ_magazine');if(old){old.visible=false;old.name='FZ_magazine_base';}box(.07,.27,.10,metal2,0,-.20,L*.33).name='FZ_magazine';}

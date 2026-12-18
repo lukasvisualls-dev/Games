@@ -70,7 +70,25 @@ const test=async data=>{
    bones.Lupper.rotation.z=.3;group.updateMatrixWorld(true);for(const layer of layers){const v=new THREE.Vector3();layer.boneTransform(0,v.fromBufferAttribute(layer.geometry.attributes.position,0));check(v.toArray().every(Number.isFinite),'skinning');}
   }
   const parent=new THREE.Group(),held=new THREE.Mesh(new THREE.BoxGeometry(.08,.18,.55),new THREE.MeshStandardMaterial());held.position.set(.26,-.29,-.85);parent.add(held);
-  const hands=FortzoneModels.viewHands(parent,held,{kind:'weapon'},fortzoneCosmetics({}), 'soldier-male');check(hands.children.length>=4,'two hands + sleeves');const openHands=FortzoneModels.viewHands(parent,new THREE.Group(),null,fortzoneCosmetics({}),'soldier-female');check(openHands.children.filter(o=>o.userData.fingerJointCount===15).length===2,'two articulated five-finger free hands');hands.animate({reload:.65,dt:.016});openHands.animate({moving:true,dt:.016});dispose(parent);
+  const hands=FortzoneModels.viewHands(parent,held,{kind:'weapon'},fortzoneCosmetics({}), 'soldier-male');check(hands.children.filter(o=>o.userData.anatomicalViewHand).length===2,'two anatomical hands'); 
+  for(const h of hands.children.filter(o=>o.userData.anatomicalViewHand)){
+   const meshes=h.children.filter(o=>o.isSkinnedMesh);check(meshes.length>=2,'real glove and sleeve surfaces');for(const mesh of meshes){check(mesh.skeleton.bones.length===17,'wrist, five fingers and forearm');check(mesh.geometry.attributes.position.count>100,'continuous anatomical geometry');}
+   const fore=meshes[0].skeleton.bones.find(b=>b.name==='FZ_viewForearm');check(fore&&fore.scale.y>=.85,'forearm follows wrist');
+  }const openHands=FortzoneModels.viewHands(parent,new THREE.Group(),null,fortzoneCosmetics({clothesMask:0}),'soldier-female');check(openHands.children.filter(o=>o.userData.fingerJointCount===15).length===2,'two articulated five-finger free hands');hands.animate({reload:.65,dt:.016});openHands.animate({moving:true,dt:.016});
+  for(const h of openHands.children.filter(o=>o.userData.anatomicalViewHand)){
+   const mesh=h.children.find(o=>o.isSkinnedMesh);check(mesh.material.vertexColors,'original skin surface colors');const ix=mesh.geometry.attributes.skinIndex,w=mesh.geometry.attributes.skinWeight;
+   let vertex=-1;for(let i=0;i<ix.count;i++)if(ix.getX(i)>0&&ix.getX(i)<16&&w.getX(i)>.65){vertex=i;break;}check(vertex>=0,'finger vertices weighted');
+   const sample=()=>{h.updateMatrixWorld(true);return mesh.boneTransform(vertex,new THREE.Vector3().fromBufferAttribute(mesh.geometry.attributes.position,vertex));};h.setGrip(0);const relaxed=sample();h.setGrip(1);check(sample().distanceTo(relaxed)>.001,'first-person finger deformation');h.setGrip(0);check(sample().distanceTo(relaxed)<.0001,'first-person finger reversibility');
+  }
+  if(typeof document!=='undefined'){
+   const scene=new THREE.Scene();scene.background=new THREE.Color(0x42586b);scene.add(parent,new THREE.HemisphereLight(0xffffff,0x7a7d70,1.5));
+   const light=new THREE.DirectionalLight(0xffffff,1.5);light.position.set(1,2,1);scene.add(light);
+   const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(960,540);
+   const cam=new THREE.PerspectiveCamera(75,960/540,.1,20);
+   hands.visible=false;held.visible=false;openHands.animate({dt:0});renderer.render(scene,cam);results.free=renderer.domElement.toDataURL();
+   hands.visible=true;held.visible=true;openHands.visible=false;hands.animate({dt:0});renderer.render(scene,cam);results.grip=renderer.domElement.toDataURL();renderer.dispose();
+  }
+  dispose(parent);
   return results;
  };
 if(process.env.FZ_NODE_ONLY==='1'){
@@ -89,6 +107,7 @@ try{
  for(const script of ['engine/three.min.js','fortzone-skins.js','fortzone-models.js','fortzone-human.js'])await page.addScriptTag({url:'/'+script});
  const out=await page.evaluate(test,data);
  assert.equal(out.count,81);
- for(const sex of ['male','female'])await fs.writeFile('battle-1.5.35-unit-'+sex+'.png',Buffer.from(out[sex].split(',')[1],'base64'));
- console.log('PASS 81 cosmetic models, both skinned avatars, wardrobe masks and rounded hands');
+ for(const sex of ['male','female','free','grip'])await fs.writeFile('battle-1.5.51-unit-'+sex+'.png',Buffer.from(out[sex].split(',')[1],'base64'));
+ console.log('PASS 81 cosmetic models, both skinned avatars, wardrobe masks and anatomical first-person hands');
 }finally{await browser?.close();await new Promise(r=>server.close(r));}
+

@@ -2,13 +2,37 @@
    Garment regions are clipped at continuous anatomical boundaries; underwear is permanent. */
 const FortzoneHuman=(()=>{
  const modelData={},geometryCache={};
- const pixels=new Uint8Array(32*32*4);for(let y=0;y<32;y++)for(let x=0;x<32;x++){const i=(y*32+x)*4,c=(x%4===0||y%4===0)?198:230;pixels.set([c,c,c,255],i);}
- const fabric=new THREE.DataTexture(pixels,32,32,THREE.RGBAFormat);fabric.wrapS=fabric.wrapT=THREE.RepeatWrapping;fabric.repeat.set(2,6);fabric.needsUpdate=true;
- // Shared deterministic micro-surface textures, allocated once for all operators.
- const micro=(cloth)=>{const n=128,p=new Uint8Array(n*n*4);let seed=731;for(let y=0;y<n;y++)for(let x=0;x<n;x++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;const grain=(seed>>>24)/255-.5;const weave=cloth?Math.sin(x*Math.PI/2)*Math.sin(y*Math.PI/2)*22:0;const c=Math.round(128+grain*(cloth?32:19)+weave);p.set([c,c,c,255],(y*n+x)*4);}const t=new THREE.DataTexture(p,n,n,THREE.RGBAFormat);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.repeat.set(8,8);t.needsUpdate=true;return t;};
- const skinMicro=micro(false),clothMicro=micro(true);
+ // Shared deterministic micro-surfaces: no additional draw calls or per-bot textures.
+ function microTexture(kind){
+  const size=256,pixels=new Uint8Array(size*size*4);let seed=17321;
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+   seed=(Math.imul(seed,1664525)+1013904223)>>>0;const n=(seed>>>24)/255-.5;
+   const weave=Math.sin(x*Math.PI/2)*Math.sin(y*Math.PI/2),grain=Math.sin(x*.47+y*.83)*Math.sin(y*.52-x*.61);
+   const c=Math.round(kind==='skin'?128+n*28+grain*8:kind==='leather'?128+n*32+grain*25:205+weave*13+n*11);
+   pixels.set([c,c,c,255],(y*size+x)*4);
+  }
+  const t=new THREE.DataTexture(pixels,size,size,THREE.RGBAFormat);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.generateMipmaps=true;t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;t.repeat.set(kind==='skin'?4:2,kind==='skin'?8:6);t.needsUpdate=true;return t;
+ }
+ const fabric=microTexture('fabric'),pores=microTexture('skin'),leather=microTexture('leather');
+ const details=kind=>kind==='skin'?{bumpMap:pores,bumpScale:.002,roughnessMap:pores,roughness:.82}:kind==='gloves'||kind==='boots'?{bumpMap:leather,bumpScale:.0025,roughnessMap:leather,roughness:.9}:{map:fabric,bumpMap:fabric,bumpScale:.003,roughness:.92};
  const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
  const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+ // Radial volume is increased around the anatomical axis, without moving joints
+ // or stretching limb length. The same weighted transform is used for clothes.
+ function buildVolume(src,sex){
+  const male=sex==='male',axes={};
+  for(const side of ['L','R']){
+   for(const [k,next,gain] of [['thigh','calf',.24],['calf','foot',.20],['upper','fore',.18],['fore','hand',.25],['hand','finger3-1',.20]])axes[side+k]=[src[side+k],src[side+next],gain];
+   for(let d=1;d<=5;d++)for(let n=1;n<=3;n++){const k=side+'finger'+d+'-'+n;axes[k]=[src[k],src[side+'finger'+d+'-'+(n+1)],.20];}
+  }
+  axes.neck=[src.neck,src.head,.075];axes.spine=[src.spine,src.neck,.18];axes.hips=[src.hips,src.spine,.11];
+  return (p,key)=>{
+   const a=axes[key];if(!a)return p;
+   const line=a[1].clone().sub(a[0]),t=p.clone().sub(a[0]).dot(line)/Math.max(1e-9,line.lengthSq());
+   const nearest=a[0].clone().addScaledVector(line,t),profile=.65+.35*Math.sin(Math.PI*Math.max(0,Math.min(1,t)));
+   return p.clone().addScaledVector(p.clone().sub(nearest),a[2]*(male?1:.8)*profile);
+  };
+ }
  async function load(){
   const base='assets/fortzone-human/',r=await fetch(base+'manifest.json');if(!r.ok)throw Error('Malhas anatômicas ausentes');
   const manifest=await r.json();
@@ -26,7 +50,7 @@ const FortzoneHuman=(()=>{
   const core=d.bones.slice(0,16);if(core.some(k=>!boneMap[k]))throw Error('Rig incompleto');
   group.updateMatrixWorld(true);const at=b=>group.worldToLocal(b.getWorldPosition(V())),dest=Object.fromEntries(core.map(k=>[k,at(boneMap[k])]));
   const src=Object.fromEntries(Object.entries(d.joints).map(([k,p])=>[k,V().fromArray(p)]));
-  const scale=2.15/d.height;
+  const scale=2.15/d.height,volume=buildVolume(src,sex);
   // One continuous anatomical upper torso, neck and skull; no artificial head lift.
   const origin=src.Lupper.clone().lerp(src.Rupper,.5),anchor=dest.Lupper.clone().lerp(dest.Rupper,.5);
   const upperPoint=p=>p.clone().sub(origin).multiplyScalar(scale).add(anchor);
@@ -43,9 +67,8 @@ const FortzoneHuman=(()=>{
    let q=new THREE.Quaternion(),ratio=scale;
    if(child||parent){const a=child?src[child].clone().sub(src[k]):src[k].clone().sub(src[parent]),b=child?dest[child].clone().sub(dest[k]):dest[k].clone().sub(dest[parent]);if(a.length()>.001&&b.length()>.001){ratio=b.length()/a.length();q.setFromUnitVectors(a.normalize(),b.normalize());}}
    const lengthScale=Math.max(scale*.70,Math.min(scale*1.35,ratio));
-   const radial= /(?:upper|fore|thigh|calf)$/.test(k)?(sex==='male'?1.075:1.045):k.endsWith('hand')?1.065:1;
    const axis=child?src[child].clone().sub(src[k]).normalize():parent?src[k].clone().sub(src[parent]).normalize():null;
-   transforms[k]={q,scale:lengthScale,apply:p=>{const delta=p.clone().sub(src[k]);if(axis&&radial!==1){const axial=axis.clone().multiplyScalar(delta.dot(axis));delta.sub(axial).multiplyScalar(radial).add(axial);}return delta.multiplyScalar(lengthScale).applyQuaternion(q).add(dest[k]);}};
+   transforms[k]={q,scale:lengthScale,apply:p=>{const delta=p.clone().sub(src[k]);if(axis){const axial=axis.clone().multiplyScalar(delta.dot(axis));delta.sub(axial).multiplyScalar(scale).addScaledVector(axial,lengthScale);}else delta.multiplyScalar(scale);return delta.applyQuaternion(q).add(dest[k]);}};
   }
   const fingers={L:[],R:[]};
   for(const side of ['L','R']){
@@ -64,12 +87,7 @@ const FortzoneHuman=(()=>{
      const toward=digit===1?palm.clone().sub(p(digit,seg)).normalize().addScaledVector(normal,.45):normal;
      const localAxis=dir.cross(toward).normalize().transformDirection(group.matrixWorld).applyQuaternion(b.getWorldQuaternion(new THREE.Quaternion()).invert()).normalize();
      if(localAxis.lengthSq()<.5)localAxis.set(1,0,0);
-     boneMap[key]=b;
-     // Preserve each phalanx length and joint center while refining its cross section.
-     const center=src[key],longitudinal=src[side+'finger'+digit+'-'+(seg+1)].clone().sub(center).normalize();
-     const thickness=digit===1?1.045:1.055;
-     transforms[key]={apply:a=>{const delta=a.clone().sub(center),axial=longitudinal.clone().multiplyScalar(delta.dot(longitudinal));return hand.apply(center.clone().add(axial).add(delta.sub(axial).multiplyScalar(thickness)));}};
-     chain.push({bone:b,axis:localAxis});parent=b;
+     boneMap[key]=b;transforms[key]=hand;chain.push({bone:b,axis:localAxis});parent=b;
     }
     fingers[side].push(chain);
    }
@@ -126,8 +144,8 @@ const FortzoneHuman=(()=>{
    }
   }
   const material=(c,props={})=>{const m=new THREE.MeshStandardMaterial({color:c,roughness:.87,...props});mats.push(m);return m;};
-  const skin=material(0xffffff,{vertexColors:true,roughness:.72,bumpMap:skinMicro,bumpScale:.0015}),plainSkin=material(sex==='female'?0xc79c80:0xbe9378),hair=material(0x3e2b23),underwear=material(0x46574f),eye=material(0xe2d5c0,{roughness:.45}),iris=material(0x453a2e),pupil=material(0x232425);
-  const clothing=Object.fromEntries(FORTZONE_CLOTHES.map(k=>[k,material(fortzoneSkin(k,'original').colors[0],{map:fabric,bumpMap:clothMicro,bumpScale:k==='gloves'?.002:.0015})]));
+  const skin=material(0xffffff,{vertexColors:true,...details('skin')}),plainSkin=material(sex==='female'?0xc79c80:0xbe9378,details('skin')),hair=material(0x3e2b23),underwear=material(0x46574f),eye=material(0xe2d5c0,{roughness:.45}),iris=material(0x453a2e),pupil=material(0x232425);
+  const clothing=Object.fromEntries(FORTZONE_CLOTHES.map(k=>[k,material(fortzoneSkin(k,'original').colors[0],details(k))]));
   const layers=[],skeleton=new THREE.Skeleton(bones),surface=new THREE.Group();group.add(surface);
   const cacheKey=id+":"+core.map(k=>dest[k].toArray().map(x=>x.toFixed(4)).join(",")).join(";");let cached=geometryCache[cacheKey];if(!cached)cached=geometryCache[cacheKey]={};
   for(const [name,data] of Object.entries(d.layers)){
@@ -137,7 +155,7 @@ const FortzoneHuman=(()=>{
     const p=new Int16Array(bytes(data.p).buffer),i=new Uint16Array(bytes(data.i).buffer),b=bytes(data.b),w=bytes(data.w),pos=new Float32Array(p.length),weights=new Float32Array(w.length),indices=new Uint8Array(b);
     for(let j=0;j<p.length/3;j++){
      const a=V(p[j*3]/10000,p[j*3+1]/10000,p[j*3+2]/10000),out=V(),sum=w[j*4]+w[j*4+1]+w[j*4+2]+w[j*4+3]||1;
-     for(let k=0;k<4;k++){const at=j*4+k,f=w[at]/sum;weights[at]=f;if(f)out.addScaledVector(transforms[d.bones[b[at]]].apply(a),f);}
+     for(let k=0;k<4;k++){const at=j*4+k,f=w[at]/sum;weights[at]=f;if(f)out.addScaledVector(transforms[d.bones[b[at]]].apply(volume(a,d.bones[b[at]])),f);}
      pos.set(out.toArray(),3*j);
      const off=j*4;let dominant=0;for(let k=1;k<4;k++)if(weights[off+k]>weights[off+dominant])dominant=k;
      const coreIndex=b[off+dominant],candidates=byCore[coreIndex];
@@ -149,6 +167,16 @@ const FortzoneHuman=(()=>{
        weights[off+dominant]-=share;weights[off+free]=share+prior;indices[off+free]=nearest.index;
       }
      }
+    }
+    // Relax cloth polygons (not skin or fingers). Boundaries remain pinned so cuffs,
+    // neckline and waist stay aligned with the other material layers.
+    if(type==='garment'&&(part==='shirt'||part==='pants'||part==='boots')){
+     const neighbors=Array.from({length:pos.length/3},()=>new Set()),edgeCount=new Map(),boundary=new Set();
+     for(let n=0;n<i.length;n+=3)for(const [a,b] of [[i[n],i[n+1]],[i[n+1],i[n+2]],[i[n+2],i[n]]]){
+      neighbors[a].add(b);neighbors[b].add(a);const key=a<b?a+':'+b:b+':'+a;edgeCount.set(key,(edgeCount.get(key)||0)+1);
+     }
+     for(const [edge,count] of edgeCount)if(count===1)edge.split(':').forEach(x=>boundary.add(+x));
+     for(let pass=0;pass<(part==='boots'?9:4);pass++){const next=new Float32Array(pos);for(let j=0;j<neighbors.length;j++){if(boundary.has(j)||neighbors[j].size<3)continue;for(let axis=0;axis<3;axis++){let avg=0;for(const n of neighbors[j])avg+=pos[n*3+axis];next[j*3+axis]=pos[j*3+axis]+(avg/neighbors[j].size-pos[j*3+axis])*.35;}}pos.set(next);}
     }
     geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(pos,3));const uv=new Float32Array(p.length/3*2);for(let j=0;j<p.length/3;j++){uv[j*2]=Math.atan2(p[j*3],p[j*3+2])/(2*Math.PI)+.5;uv[j*2+1]=p[j*3+1]/10000;}geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));geometry.setAttribute('skinIndex',new THREE.Uint8BufferAttribute(indices,4));geometry.setAttribute('skinWeight',new THREE.Float32BufferAttribute(weights,4));if(data.c)geometry.setAttribute('color',new THREE.Uint8BufferAttribute(bytes(data.c),3,true));geometry.setIndex(new THREE.BufferAttribute(i,1));geometry.computeVertexNormals();geometry.computeBoundingSphere();cached[name]=geometry;
    }
@@ -168,7 +196,70 @@ const FortzoneHuman=(()=>{
   function setCosmetics(value){prefs=fortzoneCosmetics(value);for(const k of FORTZONE_CLOTHES)clothing[k].color.setHex(fortzoneSkin(k,prefs[k+'Skin']).colors[0]);hair.color.setHex(fortzoneSkin('hair',prefs.hairSkin).colors[0]);update();}
   function setHelmet(level){helmet=level;update();}
   setCosmetics({});
-  return {helmetMount,vestMount,packMount,gearFit:{helmet:[hs*1.04*scale,hs*scale,hs*1.30*scale],vest:[scale*(sex==='female'?.84:1),scale,scale],backpack:[scale*(sex==='female'?.84:1),scale,scale]},setCosmetics,setHelmet,setHandPose,setBodyPose,auxiliaryBones:aux,deformationBones:bones,fingerBones:fingers,anatomical:true};
+  return {helmetMount,vestMount,packMount,gearFit:{helmet:[hs*1.04*scale,hs*scale,hs*1.30*scale],vest:[scale*(sex==='female'?.89:1.06),scale,scale*1.06],backpack:[scale*(sex==='female'?.89:1.06),scale,scale*1.04]},setCosmetics,setHelmet,setHandPose,setBodyPose,auxiliaryBones:aux,deformationBones:bones,fingerBones:fingers,anatomical:true};
  }
- return {load,create};
+ const viewCache={};
+ function createViewHand(side,sex,worn,color,shirt=false,shirtColor=color){
+  const d=modelData[sex];if(!d)throw Error('Malha da mão não carregada');
+  const src=Object.fromEntries(Object.entries(d.joints).map(([k,p])=>[k,V().fromArray(p)])),wrist=src[side+'hand'],finger=(digit,n)=>src[side+'finger'+digit+'-'+n];
+  const y=finger(3,1).clone().sub(wrist).normalize(),x=finger(5,1).clone().sub(finger(2,1));x.addScaledVector(y,-x.dot(y)).normalize();
+  const z=x.clone().cross(y).normalize();if(z.y>0)z.negate();
+  const parity=x.clone().cross(y).dot(z);
+  const factor=.060/finger(3,1).distanceTo(wrist),toLocal=p=>{const v=p.clone().sub(wrist);return V(v.dot(x),v.dot(y),v.dot(z)).multiplyScalar(factor);};
+  const keys=[side+'hand',...d.bones.filter(k=>k.startsWith(side+'finger')),side+'fore'],lookup=new Map(keys.map((k,i)=>[d.bones.indexOf(k),i]));
+  const group=new THREE.Group(),bones=[],chains=[],volume=buildVolume(src,sex);
+  const root=new THREE.Bone();root.name='FZ_viewWrist';group.add(root);bones.push(root);
+  for(let digit=1;digit<=5;digit++){
+   let parent=root,prior=V();const chain=[];
+   for(let n=1;n<=3;n++){
+    const b=new THREE.Bone(),point=toLocal(finger(digit,n)),tip=toLocal(finger(digit,n+1)),dir=tip.sub(point).normalize();
+    b.name='FZ_viewFinger_'+digit+'_'+n;b.position.copy(point.clone().sub(prior));parent.add(b);bones.push(b);
+    const toward=digit===1?toLocal(finger(4,1)).sub(point).normalize().add(V(0,0,.45)):V(0,0,1);
+    const axis=dir.cross(toward).normalize();chain.push({bone:b,axis});parent=b;prior=point;
+   }chains.push(chain);
+  }
+  const elbow=toLocal(src[side+'fore']),forearm=new THREE.Bone();forearm.name='FZ_viewForearm';forearm.quaternion.setFromUnitVectors(V(0,1,0),elbow.clone().normalize());root.add(forearm);bones.push(forearm);
+  const cacheKey=[side,sex,worn,shirt].join(':');let geometries=viewCache[cacheKey];
+  if(!geometries){
+   const slots={skin:{pos:[],uv:[],idx:[],weights:[],indices:[],rgb:[]},gloves:{pos:[],uv:[],idx:[],weights:[],indices:[],rgb:[]},shirt:{pos:[],uv:[],idx:[],weights:[],indices:[],rgb:[]}};
+   const mask=(worn?4:0)|(shirt?1:0),foreIndex=keys.length-1;
+   for(const [name,m] of Object.entries(d.layers)){
+    const parts=name.split(':'),kind=name==='garment:gloves'&&worn?'gloves':name==='garment:shirt'&&shirt?'shirt':parts[0]==='body'&&parts[1]==='skin'&&!(+parts[2]&mask)?'skin':null;
+    if(!kind)continue;
+    const {pos,uv,idx,weights,indices,rgb}=slots[kind],p=new Int16Array(bytes(m.p).buffer),tri=new Uint16Array(bytes(m.i).buffer),b=bytes(m.b),w=bytes(m.w),c=m.c?bytes(m.c):null;
+    const map=new Map(),valid=new Uint8Array(p.length/3);
+    for(let j=0;j<valid.length;j++){
+     let total=0;for(let k=0;k<4;k++)if(lookup.has(b[j*4+k]))total+=w[j*4+k];
+     const a=toLocal(V(p[j*3]/10000,p[j*3+1]/10000,p[j*3+2]/10000)),along=a.dot(elbow)/elbow.lengthSq();
+     valid[j]=total>=100&&along<.96;
+    }
+    const vertex=j=>{
+     if(map.has(j))return map.get(j);const index=pos.length/3;map.set(j,index);
+     const a=V(p[j*3]/10000,p[j*3+1]/10000,p[j*3+2]/10000),out=V(),sum=w[j*4]+w[j*4+1]+w[j*4+2]+w[j*4+3]||1;
+     for(let k=0;k<4;k++){const at=j*4+k,f=w[at]/sum,bi=lookup.get(b[at])??(a.clone().sub(wrist).dot(src[side+'fore'].clone().sub(wrist))>0?foreIndex:0);indices.push(bi);weights.push(f);if(f)out.addScaledVector(volume(a,keys[bi]),f);}
+     const q=toLocal(out);pos.push(...q.toArray());uv.push(q.x*6+.5,q.y*6);rgb.push(...(c?[c[j*3],c[j*3+1],c[j*3+2]]:[255,255,255]));
+     return index;
+    };
+    for(let i=0;i<tri.length;i+=3){const a=tri[i],b=tri[i+1],c=tri[i+2];if(valid[a]&&valid[b]&&valid[c])idx.push(vertex(a),vertex(parity>0?b:c),vertex(parity>0?c:b));}
+   }
+   geometries={};
+   for(const [kind,{pos,uv,idx,weights,indices,rgb}] of Object.entries(slots)){
+    if(!idx.length)continue;
+    const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geometry.setAttribute('skinIndex',new THREE.Uint8BufferAttribute(indices,4));geometry.setAttribute('skinWeight',new THREE.Float32BufferAttribute(weights,4));if(kind==='skin')geometry.setAttribute('color',new THREE.Uint8BufferAttribute(rgb,3,true));geometry.setIndex(idx);geometry.computeVertexNormals();geometry.computeBoundingSphere();geometries[kind]=geometry;
+   }
+   if(!geometries[worn?'gloves':'skin']||geometries[worn?'gloves':'skin'].index.count<300)throw Error('Geometria da mão incompleta');
+   viewCache[cacheKey]=geometries;
+  }
+  group.updateMatrixWorld(true);const skeleton=new THREE.Skeleton(bones);
+  for(const [kind,geometry] of Object.entries(geometries)){
+   const mat=new THREE.MeshStandardMaterial({color:kind==='skin'?0xffffff:kind==='shirt'?shirtColor:color,vertexColors:kind==='skin',...details(kind==='skin'?'skin':kind)});
+   const mesh=new THREE.SkinnedMesh(geometry,mat);mesh.name='FZ_view_'+kind;mesh.userData.sharedBattleGeometry=true;mesh.frustumCulled=false;group.add(mesh);mesh.bind(skeleton);
+  }
+  group.setForearm=target=>{if(!target||target.lengthSq()<1e-6)return;forearm.quaternion.setFromUnitVectors(V(0,1,0),target.clone().normalize());forearm.scale.y=THREE.MathUtils.clamp(target.length()/elbow.length(),.85,4);};
+  group.userData.fingerJointCount=15;group.userData.anatomicalViewHand=true;group.userData.palmPoint=toLocal(finger(3,1)).multiplyScalar(.65).add(V(0,0,.011)).toArray();
+  const curl=Array(5).fill(0);
+  group.setGrip=(value,dt=0)=>{const alpha=dt>0?1-Math.exp(-Math.min(dt,.1)*24):1;for(let i=0;i<5;i++){const v=Array.isArray(value)?value[i]:value;curl[i]+=(Math.max(0,Math.min(1,v))-curl[i])*alpha;chains[i].forEach(({bone,axis},n)=>bone.quaternion.setFromAxisAngle(axis,curl[i]*(i===0?[.42,.65,.55][n]:[.70,.95,.68][n])));}};
+  return group;
+ }
+ return {load,create,createViewHand,details};
 })();

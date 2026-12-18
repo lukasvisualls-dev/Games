@@ -1,0 +1,180 @@
+name: FORTZONE 1.5.51 - validar e publicar
+on:
+  push:
+    branches: [fortzone-1.5.51-character]
+    paths: ['.github/workflows/fortzone-1.5.51.yml', 'games/battle-royale/**', 'scripts/test-fortzone-*.mjs', 'scripts/test-fortzone-*.cjs', 'scripts/test-battle-vegetation.mjs']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build-and-validate:
+    if: github.repository == 'lukasvisualls-dev/Games' && github.ref == 'refs/heads/fortzone-1.5.51-character'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verificar pacote oficial anterior e preservar arquivos compartilhados
+        run: |
+          set -euo pipefail
+          # Do not block the preceding inventory workflow while it is publishing.
+          for attempt in $(seq 1 120); do
+            if gh api "repos/$GITHUB_REPOSITORY/releases/tags/fortzone-1.5.50" > base-release.json 2>/dev/null && jq -e '.draft==false and .prerelease==false' base-release.json >/dev/null; then
+              if gh api "repos/$GITHUB_REPOSITORY/contents/catalog-v3.json?ref=main" --jq .content | base64 -d | jq -e '.games["battle-royale"].version=="1.5.50"' >/dev/null; then break; fi
+            fi
+            test "$attempt" -lt 120 || { echo "A 1.5.50 ainda não está publicada e sincronizada."; exit 1; }
+            sleep 15
+          done
+          BASE_SHA256=$(jq -er '.assets[]|select(.name=="battle-royale.zip")|.digest|sub("^sha256:";"")' base-release.json)
+          [[ "$BASE_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          mkdir original battle-package catalog-out candidate
+          echo "$BASE_SHA256" > candidate/BASE_SHA256.txt
+          gh release download fortzone-1.5.50 --repo "$GITHUB_REPOSITORY" --pattern battle-royale.zip --dir original
+          echo "$BASE_SHA256  original/battle-royale.zip" | sha256sum -c -
+          gh release download fortzone-1.5.50 --repo "$GITHUB_REPOSITORY" --pattern 'catalog*.json' --dir catalog-out
+          git fetch --depth=1 origin refs/tags/fortzone-1.5.50:refs/tags/fortzone-1.5.50
+          python - <<'PY'
+          import pathlib,zipfile,stat,shutil,json,hashlib
+          root=pathlib.Path('battle-package').resolve()
+          with zipfile.ZipFile('original/battle-royale.zip') as z:
+              assert sum(i.file_size for i in z.infolist())<2_000_000_000
+              for i in z.infolist():
+                  assert (root/i.filename).resolve().is_relative_to(root) and not stat.S_ISLNK(i.external_attr>>16)
+              z.extractall(root)
+          source=pathlib.Path('games/battle-royale')
+          # The release archive carries the binary assets and generated HTML.
+          # Require exact correspondence for each shared source before replacing it.
+          import subprocess
+          for name in ['game.js','battle-assets.js','fortzone-human.js','fortzone-models.js','weapons.js','battle-lobby.js']:
+              path=source/name
+              previous=subprocess.check_output(['git','show','fortzone-1.5.50:'+str(path)]).decode()
+              assert (root/name).read_text().strip()==previous.strip(), 'Base divergiu: '+name
+              shutil.copyfile(path,root/name)
+          # Only the version and the profile news change in the generated HTML.
+          html=root/'index.html';old=html.read_text();assert 'FORTZONE · 1.5.50' in old
+          new=(source/'index.html').read_text()
+          assert 'FORTZONE · 1.5.51' in new
+          shutil.copyfile(source/'index.html',html)
+          config=root/'multiplayer.json'
+          data=json.loads(config.read_text());assert data['version']=='1.5.50';data['version']='1.5.51';config.write_text(json.dumps(data,separators=(',',':'))+'\n')
+          assert json.loads((root/'multiplayer.json').read_text())['version']=='1.5.51'
+          assert 'FORTZONE · 1.5.51' in (root/'index.html').read_text()
+          assert 'MakeHuman' in (root/'assets/fortzone-human/LICENSE.txt').read_text()
+          PY
+      - name: Sintaxe, malhas, catálogo e regressões do jogo e de dois clientes
+        run: |
+          set -euo pipefail
+          for file in battle-package/*.js; do node --check "$file"; done
+          # Keep inventory tests from the published tag; the map suite now
+          # contains additional checks for visible geometry and the open doorway.
+          file=test-fortzone-inventory-unit.mjs
+          gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$file?ref=fortzone-1.5.37" --jq .content | base64 -d > "scripts/$file"
+          node scripts/test-fortzone-inventory-unit.mjs battle-package
+          node scripts/test-fortzone-holster.mjs battle-package
+          node scripts/test-fortzone-sprint-unit.mjs battle-package
+          node scripts/test-fortzone-airdrop-audio.mjs battle-package
+          npm install --no-save --no-audit --no-fund playwright
+          npx playwright install --with-deps chromium
+          node scripts/test-fortzone-avatar-real.cjs battle-package
+          FZ_NODE_ONLY=1 node scripts/test-fortzone-cosmetics-unit.mjs battle-package
+          node scripts/test-fortzone-cosmetics-unit.mjs battle-package
+          node scripts/test-fortzone-modular-armor.mjs battle-package
+          node scripts/test-battle-vegetation.mjs battle-package
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: FORTZONE-1.5.51-capturas
+          path: battle-*.png
+          if-no-files-found: ignore
+      - name: Empacotar versão validada
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import pathlib,zipfile,hashlib
+          root=pathlib.Path('battle-package');out=pathlib.Path('candidate')
+          p=out/'battle-royale.zip'
+          with zipfile.ZipFile(p,'w',zipfile.ZIP_DEFLATED,compresslevel=5) as z:
+              for f in sorted(root.rglob('*')):
+                  if f.is_file():z.write(f,f.relative_to(root).as_posix())
+          with zipfile.ZipFile(p) as z: assert z.testzip() is None
+          with p.open('rb') as f: sha=hashlib.file_digest(f,'sha256').hexdigest()
+          (out/'SHA256.txt').write_text(sha+'  battle-royale.zip\n')
+          assert 0<p.stat().st_size<400_000_000
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FORTZONE-1.5.51-validado
+          path: candidate/
+          compression-level: 0
+          if-no-files-found: error
+  publish:
+    needs: build-and-validate
+    concurrency:
+      group: fortzone-official-release
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: FORTZONE-1.5.51-validado
+          path: candidate
+      - name: Publicar apenas o pacote aprovado nos testes
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "fortzone-1.5.50"
+          test "$(gh api "repos/$repo/git/ref/heads/fortzone-1.5.51-character" --jq .object.sha)" = "$GITHUB_SHA"
+          (cd candidate && sha256sum -c SHA256.txt)
+          export BASE_SHA256=$(cat candidate/BASE_SHA256.txt)
+          test "$(gh api "repos/$repo/releases/tags/fortzone-1.5.50" --jq '.assets[]|select(.name=="battle-royale.zip")|.digest')" = "sha256:$BASE_SHA256"
+          mkdir catalog-out
+          gh release download fortzone-1.5.50 --repo "$repo" --pattern 'catalog*.json' --dir catalog-out
+          gh api "repos/$repo/contents/catalog-v3.json?ref=main" > main-catalog.json
+          jq -r .sha main-catalog.json > main-catalog.sha
+          jq -r .content main-catalog.json | base64 -d > catalog-out/catalog-v3.json
+          cp candidate/battle-royale.zip catalog-out/
+          python - <<'PY'
+          import pathlib,hashlib,json,os
+          root=pathlib.Path('catalog-out');p=root/'battle-royale.zip';cp=root/'catalog-v3.json'
+          with p.open('rb') as f: sha=hashlib.file_digest(f,'sha256').hexdigest()
+          catalogue=json.loads(cp.read_text());item=catalogue['games']['battle-royale']
+          assert item['version']=='1.5.50' and item['sha256']==os.environ['BASE_SHA256']
+          item.update(version='1.5.51',displayName='FORTZONE',url='https://github.com/lukasvisualls-dev/Games/releases/download/fortzone-1.5.51/battle-royale.zip',sha256=sha,size=p.stat().st_size)
+          cp.write_text(json.dumps(catalogue,ensure_ascii=False,indent=2)+'\n')
+          PY
+          gh release create fortzone-1.5.51 --repo "$repo" --target "$GITHUB_SHA" --draft --title "FORTZONE 1.5.51" --notes "Mãos e antebraços anatômicos contínuos com dedos articulados; ajuste de pegada e recarga, volume e roupas, clipes completos de locomoção, correção da arma na prévia. Validação dos dois GLBs e das 68 combinações de primeira pessoa." catalog-out/battle-royale.zip catalog-out/catalog-v3.json catalog-out/catalog-v2.json catalog-out/catalog.json
+          id=$(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[] | select(.tag_name=="fortzone-1.5.51" and .draft) | .id')
+          test -n "$id"
+          gh api "repos/$repo/releases/$id" > uploaded.json
+          python - <<'PY'
+          import pathlib,hashlib,json
+          r=json.load(open('uploaded.json'))
+          assert r['draft'] and len(r['assets'])==4
+          assert {a['name'] for a in r['assets']}=={'battle-royale.zip','catalog-v3.json','catalog-v2.json','catalog.json'}
+          for a in r['assets']:
+              p=pathlib.Path('catalog-out')/a['name']
+              with p.open('rb') as f: sha=hashlib.file_digest(f,'sha256').hexdigest()
+              assert a['size']==p.stat().st_size and a['digest']=='sha256:'+sha
+          PY
+          test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "fortzone-1.5.50"
+          test "$(gh api "repos/$repo/contents/catalog-v3.json?ref=main" --jq .sha)" = "$(cat main-catalog.sha)"
+          gh api --method PATCH "repos/$repo/releases/$id" -F draft=false -F prerelease=false -f make_latest=true --jq .html_url
+          gh api --method PUT "repos/$repo/contents/catalog-v3.json" -f branch=main -f sha="$(cat main-catalog.sha)" -f message="Sync validated FORTZONE 1.5.51 catalog" -f content="$(base64 -w0 catalog-out/catalog-v3.json)" --jq .commit.sha
+          gh api "repos/$repo/contents/catalog-v3.json?ref=main" --jq .content | base64 -d > verified-catalog.json
+          cmp verified-catalog.json catalog-out/catalog-v3.json
+          gh release view fortzone-1.5.51 --repo "$repo" --json isDraft,isPrerelease,tagName,assets --jq '.tagName' | grep -Fx fortzone-1.5.51
+          gh release download fortzone-1.5.51 --repo "$repo" --pattern battle-royale.zip --dir published
+          (cd published && sha256sum -c ../candidate/SHA256.txt)
+
+
+
+
+
+

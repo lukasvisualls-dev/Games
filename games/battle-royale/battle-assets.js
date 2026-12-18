@@ -291,14 +291,18 @@ function buildImportedCharacter(id){
   if(!a.upper||!a.fore||!a.hand)return;group.updateMatrixWorld(true);
   const s=a.upper.getWorldPosition(new THREE.Vector3()),e=a.fore.getWorldPosition(new THREE.Vector3()),w=a.hand.getWorldPosition(new THREE.Vector3());
   const l1=s.distanceTo(e),l2=e.distanceTo(w),t=group.localToWorld(target.clone()),dir=t.clone().sub(s),d=Math.max(.001,Math.min(dir.length(),l1+l2-.001));dir.normalize();
-  const along=(l1*l1-l2*l2+d*d)/(2*d),bend=new THREE.Vector3(0,-1,0).addScaledVector(dir,dir.y).normalize();
+  const along=(l1*l1-l2*l2+d*d)/(2*d),side=a===rig.L?1:-1;
+  const bend=new THREE.Vector3(side*.38,-.85,-.40).transformDirection(group.matrixWorld);bend.addScaledVector(dir,-bend.dot(dir));
+  if(bend.lengthSq()<.001)bend.set(side,0,0).transformDirection(group.matrixWorld).addScaledVector(dir,-bend.dot(dir));bend.normalize();
   const elbow=s.clone().addScaledVector(dir,along).addScaledVector(bend,Math.sqrt(Math.max(0,l1*l1-along*along)));
   orient(a.upper,a.fore,elbow);orient(a.fore,a.hand,t);
  };
  const dummy=()=>new THREE.Group();const motion={},baseModelY=model.position.y,baseModelPos=model.position.clone(),baseModelQ=model.quaternion.clone(),hipPivot=group.worldToLocal(by('Hips').getWorldPosition(new THREE.Vector3()));
 
- const mixer=realistic?new THREE.AnimationMixer(model):null;let nativeAction=null,nativeName='';const actions={};
- if(realistic)for(const clip of asset.animations){if(!['walk','run'].includes(clip.name))continue;const tracks=clip.tracks.filter(t=>/^(Hips|Spine\d*|Left(UpLeg|Leg|Foot|ToeBase)|Right(UpLeg|Leg|Foot|ToeBase))\.quaternion$/.test(t.name)&&t.name!==rig.spine?.name+'.quaternion');if(!tracks.length)throw Error('Clipes incompatíveis: '+clip.name);actions[clip.name]=mixer.clipAction(new THREE.AnimationClip(clip.name,clip.duration,tracks));}
+ const mixer=realistic?new THREE.AnimationMixer(model):null;let nativeAction=null,nativeName='';const actions={},freeActions={};
+ if(realistic)for(const clip of asset.animations){if(!['walk','run'].includes(clip.name))continue;const tracks=clip.tracks.filter(t=>/^(Hips|Spine\d*|Left(UpLeg|Leg|Foot|ToeBase)|Right(UpLeg|Leg|Foot|ToeBase))\.quaternion$/.test(t.name)&&t.name!==rig.spine?.name+'.quaternion');if(!tracks.length)throw Error('Clipes incompatíveis: '+clip.name);actions[clip.name]=mixer.clipAction(new THREE.AnimationClip(clip.name,clip.duration,tracks));
+  const full=clip.tracks.filter(t=>/^(Hips|Spine\d*|Left(Shoulder|Arm|ForeArm|Hand|UpLeg|Leg|Foot|ToeBase)|Right(Shoulder|Arm|ForeArm|Hand|UpLeg|Leg|Foot|ToeBase))\.quaternion$/.test(t.name));
+  freeActions[clip.name]=mixer.clipAction(new THREE.AnimationClip(clip.name+'-unarmed',clip.duration,full));}
 
  function stopNative(){if(nativeAction){nativeAction.stop();nativeAction=null;nativeName='';}}
  const result={group,model,rig,bones,mats,gunMount,...anatomical,bakedArmor:false,nativeClips:Object.keys(actions),legL:dummy(),legR:dummy(),armL:dummy(),armR:dummy(),characterId:id,animate({moving=false,dt=0,phase='playing',pitch=0,crouch=false,swing=0,weapon=false,seated=false,steer=0,running=false,grounded=true,vy=0,emote=null,airBoost=false,airMoving=false,heldKind=null,reload=0,cast=0,detail=true,prone=false}={}){
@@ -315,9 +319,10 @@ function buildImportedCharacter(id){
   const tilt=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),blend*1.40);
   model.quaternion.copy(tilt).multiply(baseModelQ);model.position.copy(baseModelPos).sub(hipPivot).applyQuaternion(tilt).add(hipPivot);model.position.y+=(-p.drop+p.bob)*(1-blend)+(.33-hipPivot.y)*blend;
   for(const side of ['L','R']){turn(rig[side].thigh,'x',p[side].hip);turn(rig[side].calf,'x',p[side].knee);turn(rig[side].foot,'x',p[side].foot);}
-  if(useNative){const name=running?'run':'walk';if(nativeName!==name){stopNative();nativeName=name;nativeAction=actions[name];nativeAction.reset().play();}mixer.update(Math.max(0,Math.min(.1,dt)));}
+  const nativeFree=useNative&&!weapon&&!heldKind&&!emote;
+  if(useNative){const name=running?'run':'walk',key=name+(nativeFree?'-unarmed':'');if(nativeName!==key){const time=nativeAction?nativeAction.time/nativeAction.getClip().duration:0;stopNative();nativeName=key;nativeAction=(nativeFree?freeActions:actions)[name];nativeAction.reset();nativeAction.time=time*nativeAction.getClip().duration;nativeAction.play();}mixer.update(Math.max(0,Math.min(.1,dt)));}
   // The locomotion mixer must not override the upper-body sprint pose.
-  turn(rig.spine,'x',p.spine*(1-blend));if(blend>.2)turn(rig.head,'x',-.30*blend);else lookHead(p.head);
+  if(!nativeFree)turn(rig.spine,'x',p.spine*(1-blend));if(blend>.2)turn(rig.head,'x',-.30*blend);else lookHead(p.head);
   group.updateMatrixWorld(true);
   const gesture=['wave','hands','dance'].includes(emote);
   if(phase==='freefall'){const dive=Math.max(0,Math.min(1,-pitch/1.1)),target=airBoost?1:airMoving?.86:0,t=motion.airT=(motion.airT||0)+Math.max(0,dt);motion.stream=(motion.stream||0)+(target-(motion.stream||0))*(1-Math.exp(-Math.max(0,dt)*7));const stream=motion.stream;turn(rig.spine,'x',.02+stream*.17+dive*.10);lookHead(-.12-dive*.32);group.updateMatrixWorld(true);for(const [side,sign] of [['L',1],['R',-1]]){turn(rig[side].thigh,'x',-.1-stream*.06);turn(rig[side].calf,'x',.66-stream*.51+Math.sin(t*2+sign)*.045);turn(rig[side].foot,'x',-.1);armIK(rig[side],new THREE.Vector3(sign*(.72-stream*.48),1.65-stream*.68,-.10-stream*.27+Math.sin(t*2+sign)*.02));}}
@@ -339,9 +344,24 @@ function buildImportedCharacter(id){
   else if(heldKind==='heal'){const t=motion.t||0;armIK(rig.R,new THREE.Vector3(-.22,1.39-p.drop+Math.sin(t*2)*.025,.42));armIK(rig.L,new THREE.Vector3(.06,1.37-p.drop,.49));}
   else if(heldKind==='grenade'){armIK(rig.R,new THREE.Vector3(-.32,1.49-p.drop,.40+p.strike));armIK(rig.L,new THREE.Vector3(.35,1.07-p.drop,.10));}
   else if(weapon){const cycle=reload>0?Math.max(0,Math.min(1,1-reload/1.3)):0,reaching=reload>0?Math.sin(Math.PI*cycle):0;armIK(rig.R,new THREE.Vector3(-.32,1.35-p.drop+pitch*.3+p.strike,.57-p.strike*.2));armIK(rig.L,new THREE.Vector3(.06+reaching*.16,1.34-p.drop+pitch*.3-reaching*.35,.87-reaching*.36));}
-  else for(const [side,sign] of [['L',1],['R',-1]]){const other=rig[side==='L'?'R':'L'];const thigh=group.worldToLocal(other.thigh.getWorldPosition(new THREE.Vector3())),knee=group.worldToLocal(other.calf.getWorldPosition(new THREE.Vector3()));const stride=THREE.MathUtils.clamp(useNative?(knee.z-thigh.z)*.8:sign*p.stride*.42,-.34,.34);const elbowLift=p.run*.12+Math.max(0,stride)*.22;armIK(rig[side],new THREE.Vector3(sign*(.31+p.run*.025),1.08-p.drop+elbowLift,.07+stride+p.run*.09));}
+  else if(!nativeFree)for(const [side,sign] of [['L',1],['R',-1]]){const other=rig[side==='L'?'R':'L'];const thigh=group.worldToLocal(other.thigh.getWorldPosition(new THREE.Vector3())),knee=group.worldToLocal(other.calf.getWorldPosition(new THREE.Vector3()));const stride=THREE.MathUtils.clamp(useNative?(knee.z-thigh.z)*.8:sign*p.stride*.42,-.34,.34);const elbowLift=p.run*.12+Math.max(0,stride)*.22;armIK(rig[side],new THREE.Vector3(sign*(.31+p.run*.025),1.08-p.drop+elbowLift,.07+stride+p.run*.09));}
   const alpha=dt>0?1-Math.exp(-Math.min(dt,.1)*20):1;for(const b of bones)b.quaternion.copy(prior.get(b).slerp(b.quaternion,alpha));
-  group.updateMatrixWorld(true);if(rig.R.hand)gunMount.position.copy(group.worldToLocal(rig.R.hand.getWorldPosition(new THREE.Vector3())));else gunMount.position.set(.35,1.35,.55);
+  group.updateMatrixWorld(true);
+  const palm=side=>group.worldToLocal(rig[side].hand.getWorldPosition(new THREE.Vector3()).lerp(anatomical.fingerBones[side][2][0].bone.getWorldPosition(new THREE.Vector3()),.66));
+  const rightPalm=rig.R.hand?palm('R'):new THREE.Vector3(-.32,1.35,.55);
+  gunMount.rotation.x=-pitch;gunMount.position.copy(rightPalm);
+  const held=gunMount.children[0];
+  if(held&&(weapon||heldKind==='heal'||heldKind==='grenade')){
+   // Visual-only contact socket, computed once per item instead of a bounding-box scan every frame.
+   if(!held.userData.fzPalmAnchor){group.updateMatrixWorld(true);const marked=held.getObjectByName('FZ_grip');
+    if(marked&&weapon)held.userData.fzPalmAnchor=held.worldToLocal(marked.getWorldPosition(new THREE.Vector3())).toArray();
+    else {const box=new THREE.Box3(),inv=held.matrixWorld.clone().invert();held.traverse(o=>{if(!o.isMesh)return;if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();const b=o.geometry.boundingBox;const m=inv.clone().multiply(o.matrixWorld);box.union(b.clone().applyMatrix4(m));});
+     const c=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3());if(weapon){c.y=box.min.y+size.y*.29;c.z=box.min.z+size.z*.30;}held.userData.fzPalmAnchor=c.toArray();}
+   }
+   const center=heldKind==='heal'?rightPalm.clone().lerp(palm('L'),.50):rightPalm;
+   const offset=new THREE.Vector3().fromArray(held.userData.fzPalmAnchor).applyMatrix4(held.matrix).applyQuaternion(gunMount.quaternion);
+   gunMount.position.copy(center).sub(offset);
+  }
   if(gesture)anatomical.setHandPose(emote==='hands'?0:.15,emote==='dance'?.25:0,dt);
   else if(phase==='glider'||phase==='parachute')anatomical.setHandPose(.88,.88,dt);
   else if(phase==='freefall')anatomical.setHandPose([.12,.16,.20,.24,.28],[.12,.16,.20,.24,.28],dt);
@@ -353,5 +373,6 @@ function buildImportedCharacter(id){
  }};
  result.animate();return result;
 }
+
 
 

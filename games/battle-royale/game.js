@@ -1040,7 +1040,7 @@ function battleViewPose(state,opt={}){
  const dt=Math.max(0,Math.min(.1,opt.dt??.016)),smooth=(v,target,speed)=>v+(target-v)*(1-Math.exp(-dt*speed));
  state.ads=smooth(state.ads??0,opt.aim?1:0,22);state.raise=smooth(state.raise??1,0,13);state.step=(state.step??0)+dt*(opt.running?12:7);state.move=smooth(state.move??0,opt.moving?1:0,9);
  const reload=opt.reload>0?Math.sin(Math.PI*clamp(1-opt.reload/1.3,0,1)):0,move=state.move*(1-state.ads*.92),bob=Math.sin(state.step)*move;
- return {x:-.26*state.ads+bob*.012,y:.17*state.ads+Math.cos(state.step*2)*move*.009-.16*reload-.19*state.raise,z:.07*reload,roll:bob*.014+.20*reload,pitch:-.22*reload-.14*state.raise};
+ return {x:-.26*state.ads+bob*.012,y:.17*state.ads+(opt.weapon?.055*(1-state.ads):0)+Math.cos(state.step*2)*move*.009-.16*reload-.19*state.raise,z:.07*reload,roll:bob*.014+.20*reload,pitch:-.22*reload-.14*state.raise};
 }
 function updateFirstPersonView(dt=.016){
  const p=game.player,visible=p.alive&&p.phase==='playing'&&(p.firstPerson||standardAiming())&&!sniperAiming()&&!BattleVehicles.current(p);
@@ -1052,7 +1052,7 @@ function updateFirstPersonView(dt=.016){
   if(game.fpView){game.scene.remove(game.fpView.group);disposeScene(game.fpView.group);}
   const group=new THREE.Group(),held=it?(it.kind==='weapon'?buildGunMesh(it,p.cosmetics?.weaponSkin):buildItemMesh(it)):new THREE.Group();
   held.rotation.y=Math.PI;held.scale.setScalar(.65);held.position.set(.26,-.29,-.58);group.add(held);
-  // Rounded five-finger hands are positioned relative to the held visual model.
+  // Anatomical finger and forearm surfaces are positioned at the held visual model.
   // Own the viewmodel materials; imported weapon templates also serve world pickups.
   held.traverse(o=>{if(!o.isMesh)return;const shared=o.userData.sharedBattleMaterial;
    if(shared){o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();o.userData.sharedBattleMaterial=false;}
@@ -1064,7 +1064,7 @@ function updateFirstPersonView(dt=.016){
  }
  game.fpView.hands?.animate({dt,moving:p.walking,running:p.running,reload:it?.kind==='weapon'?p.weapon?.reload||0:0});
  const g=game.fpView.group;g.visible=true;g.position.copy(camera.position);g.quaternion.copy(camera.quaternion);
- const pose=battleViewPose(game.fpView.motion,{dt,aim:standardAiming(),moving:p.walking,running:p.running,reload:p.weapon?.reload||0});
+ const pose=battleViewPose(game.fpView.motion,{dt,aim:standardAiming(),moving:p.walking,running:p.running,weapon:it?.kind==='weapon',reload:p.weapon?.reload||0});
  g.position.add(new THREE.Vector3(pose.x,pose.y,pose.z).applyQuaternion(camera.quaternion));g.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(pose.pitch,0,pose.roll)));
 
 }

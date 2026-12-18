@@ -4,6 +4,9 @@ const FortzoneHuman=(()=>{
  const modelData={},geometryCache={};
  const pixels=new Uint8Array(32*32*4);for(let y=0;y<32;y++)for(let x=0;x<32;x++){const i=(y*32+x)*4,c=(x%4===0||y%4===0)?198:230;pixels.set([c,c,c,255],i);}
  const fabric=new THREE.DataTexture(pixels,32,32,THREE.RGBAFormat);fabric.wrapS=fabric.wrapT=THREE.RepeatWrapping;fabric.repeat.set(2,6);fabric.needsUpdate=true;
+ // Shared deterministic micro-surface textures, allocated once for all operators.
+ const micro=(cloth)=>{const n=128,p=new Uint8Array(n*n*4);let seed=731;for(let y=0;y<n;y++)for(let x=0;x<n;x++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;const grain=(seed>>>24)/255-.5;const weave=cloth?Math.sin(x*Math.PI/2)*Math.sin(y*Math.PI/2)*22:0;const c=Math.round(128+grain*(cloth?32:19)+weave);p.set([c,c,c,255],(y*n+x)*4);}const t=new THREE.DataTexture(p,n,n,THREE.RGBAFormat);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.repeat.set(8,8);t.needsUpdate=true;return t;};
+ const skinMicro=micro(false),clothMicro=micro(true);
  const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
  const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
  async function load(){
@@ -118,8 +121,8 @@ const FortzoneHuman=(()=>{
    }
   }
   const material=(c,props={})=>{const m=new THREE.MeshStandardMaterial({color:c,roughness:.87,...props});mats.push(m);return m;};
-  const skin=material(0xffffff,{vertexColors:true}),plainSkin=material(sex==='female'?0xc79c80:0xbe9378),hair=material(0x3e2b23),underwear=material(0x46574f),eye=material(0xe2d5c0,{roughness:.45}),iris=material(0x453a2e),pupil=material(0x232425);
-  const clothing=Object.fromEntries(FORTZONE_CLOTHES.map(k=>[k,material(fortzoneSkin(k,'original').colors[0],{map:fabric})]));
+  const skin=material(0xffffff,{vertexColors:true,roughness:.72,bumpMap:skinMicro,bumpScale:.0015}),plainSkin=material(sex==='female'?0xc79c80:0xbe9378),hair=material(0x3e2b23),underwear=material(0x46574f),eye=material(0xe2d5c0,{roughness:.45}),iris=material(0x453a2e),pupil=material(0x232425);
+  const clothing=Object.fromEntries(FORTZONE_CLOTHES.map(k=>[k,material(fortzoneSkin(k,'original').colors[0],{map:fabric,bumpMap:clothMicro,bumpScale:k==='gloves'?.002:.0015})]));
   const layers=[],skeleton=new THREE.Skeleton(bones),surface=new THREE.Group();group.add(surface);
   const cacheKey=id+":"+core.map(k=>dest[k].toArray().map(x=>x.toFixed(4)).join(",")).join(";");let cached=geometryCache[cacheKey];if(!cached)cached=geometryCache[cacheKey]={};
   for(const [name,data] of Object.entries(d.layers)){

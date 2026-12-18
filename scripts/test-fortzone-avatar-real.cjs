@@ -18,6 +18,11 @@ for(const [sex,fn] of [['male','soldier-rigged.glb'],['female','female-soldier-r
  ctx.buf=strippedGlb(path.join(root,'assets/realism',fn));ctx.gltf=await vm.runInContext('new BattleGLTF.GLTFLoader().parseAsync(buf,"")',ctx);
  const ch=vm.runInContext(`BattleAssets.realism['soldier-${sex}']=gltf;buildImportedCharacter('soldier-${sex}')`,ctx);
  assert.equal(ch.nativeClips.length,2);assert.equal(ch.deformationBones.length,120);
+ const boots=[];ch.group.traverse(o=>{if(o.userData.anatomicalLayer==='garment:boots')boots.push(o)});assert.equal(boots.length,1);
+ assert(boots[0].geometry.attributes.color,'boot sole material');
+ ch.animate({weapon:true,lobbyPose:true,dt:0});const diagonal=new THREE.Vector3(0,0,1).applyQuaternion(ch.gunMount.quaternion);assert(diagonal.x>.6&&diagonal.y<-.25,'diagonal lowered lobby hold');
+ ch.animate({weapon:true,lobbyPose:false,dt:0});assert(Math.abs(ch.gunMount.quaternion.y)<.01,'gameplay aim unaffected');
+ 
  for(const [label,o] of [['idle',{}],['run',{moving:true,running:true}],['walk',{moving:true}],['crouch',{crouch:true}],['crouch-walk',{crouch:true,moving:true}],['aim',{weapon:true}],['prone',{prone:true}],['jump',{grounded:false,vy:4}],['freefall',{phase:'freefall',airMoving:true,airBoost:true,pitch:-.4}],['parachute',{phase:'parachute'}],['heal',{heldKind:'heal'}],['grenade',{heldKind:'grenade'}],['reload',{weapon:true,reload:.65}]]){
    const first=ch.rig.R.fore.quaternion.clone();let changed=false;for(let i=0;i<36;i++){ch.animate({...o,dt:1/60});if(ch.rig.R.fore.quaternion.angleTo(first)>.01)changed=true;}
    if(label==='walk'||label==='run')assert(changed,'native arms must animate '+sex+' '+label);
@@ -37,5 +42,12 @@ for(const sex of ['male','female'])for(const worn of [0,15])for(const mode of mo
  for(const h of hands){const mesh=h.children.find(o=>o.isSkinnedMesh);assert(mesh);assert.equal(mesh.skeleton.bones.length,17);assert.equal(h.userData.fingerJointCount,15);assert(h.children.every(o=>!o.isMesh||o.isSkinnedMesh),'no primitive fingers/forearms');}
  for(let i=0;i<24;i++)obj.h.animate({dt:1/60,moving:true,running:true,reload:obj.it?.kind==='weapon'?1.3-i/24:0});finiteGeometry(obj.g);
 }
+const rockCode=fs.readFileSync(path.join(root,'build.js'),'utf8').split('function rockSurfaceCollider')[1].split('// ---------- chão dinâmico')[0];
+vm.runInContext('function rockSurfaceCollider'+rockCode,ctx);
+const rock=vm.runInContext('rockSurfaceCollider(new THREE.DodecahedronGeometry(1),new THREE.Matrix4().makeRotationY(.37))',ctx);
+assert(Number.isFinite(rock.surfaceY(0,0)));assert(rock.surfaceY(rock.maxX+.1,0)===-Infinity);assert(rock.surfaceY(0,0)<=rock.top+1e-6);
+assert(rock.surfaceY(rock.maxX*.85,0)<rock.surfaceY(0,0),'rock surface slopes instead of flat floating floor');
+console.log('PASS rock geometry upper triangles, no support outside');
 console.log('PASS '+modes.length*4+' actual first-person combinations: two operators, original + imported props, bare skin and gloves, reload');
 })().catch(e=>{console.error(e);process.exitCode=1;});
+

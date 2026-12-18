@@ -22,10 +22,10 @@ const FortzoneHuman=(()=>{
  function buildVolume(src,sex){
   const male=sex==='male',axes={};
   for(const side of ['L','R']){
-   for(const [k,next,gain] of [['thigh','calf',.10],['calf','foot',.08],['upper','fore',.045],['fore','hand',.075],['hand','finger3-1',.065]])axes[side+k]=[src[side+k],src[side+next],gain];
-   for(let d=1;d<=5;d++)for(let n=1;n<=3;n++){const k=side+'finger'+d+'-'+n;axes[k]=[src[k],src[side+'finger'+d+'-'+(n+1)],.055];}
+   for(const [k,next,gain] of [['thigh','calf',.13],['calf','foot',.10],['upper','fore',.08],['fore','hand',.13],['hand','finger3-1',.12]])axes[side+k]=[src[side+k],src[side+next],gain];
+   for(let d=1;d<=5;d++)for(let n=1;n<=3;n++){const k=side+'finger'+d+'-'+n;axes[k]=[src[k],src[side+'finger'+d+'-'+(n+1)],.10];}
   }
-  axes.neck=[src.neck,src.head,.015];axes.spine=[src.spine,src.neck,.035];axes.hips=[src.hips,src.spine,.055];
+  axes.neck=[src.neck,src.head,.025];axes.spine=[src.spine,src.neck,.065];axes.hips=[src.hips,src.spine,.06];
   return (p,key)=>{
    const a=axes[key];if(!a)return p;
    const line=a[1].clone().sub(a[0]),t=p.clone().sub(a[0]).dot(line)/Math.max(1e-9,line.lengthSq());
@@ -145,7 +145,7 @@ const FortzoneHuman=(()=>{
   }
   const material=(c,props={})=>{const m=new THREE.MeshStandardMaterial({color:c,roughness:.87,...props});mats.push(m);return m;};
   const skin=material(0xffffff,{vertexColors:true,...details('skin')}),plainSkin=material(sex==='female'?0xc79c80:0xbe9378,details('skin')),hair=material(0x3e2b23),underwear=material(0x46574f),eye=material(0xe2d5c0,{roughness:.45}),iris=material(0x453a2e),pupil=material(0x232425);
-  const clothing=Object.fromEntries(FORTZONE_CLOTHES.map(k=>[k,material(fortzoneSkin(k,'original').colors[0],details(k))]));
+  const clothing=Object.fromEntries(FORTZONE_CLOTHES.map(k=>[k,material(fortzoneSkin(k,'original').colors[0],{...details(k),...(k==='boots'?{vertexColors:true}: {})})]));
   const layers=[],skeleton=new THREE.Skeleton(bones),surface=new THREE.Group();group.add(surface);
   const cacheKey=id+":"+core.map(k=>dest[k].toArray().map(x=>x.toFixed(4)).join(",")).join(";");let cached=geometryCache[cacheKey];if(!cached)cached=geometryCache[cacheKey]={};
   for(const [name,data] of Object.entries(d.layers)){
@@ -176,9 +176,21 @@ const FortzoneHuman=(()=>{
       neighbors[a].add(b);neighbors[b].add(a);const key=a<b?a+':'+b:b+':'+a;edgeCount.set(key,(edgeCount.get(key)||0)+1);
      }
      for(const [edge,count] of edgeCount)if(count===1)edge.split(':').forEach(x=>boundary.add(+x));
-     for(let pass=0;pass<(part==='boots'?9:4);pass++){const next=new Float32Array(pos);for(let j=0;j<neighbors.length;j++){if(boundary.has(j)||neighbors[j].size<3)continue;for(let axis=0;axis<3;axis++){let avg=0;for(const n of neighbors[j])avg+=pos[n*3+axis];next[j*3+axis]=pos[j*3+axis]+(avg/neighbors[j].size-pos[j*3+axis])*.35;}}pos.set(next);}
+     for(let pass=0;pass<(part==='boots'?2:3);pass++){const next=new Float32Array(pos);for(let j=0;j<neighbors.length;j++){if(boundary.has(j)||neighbors[j].size<3)continue;for(let axis=0;axis<3;axis++){let avg=0;for(const n of neighbors[j])avg+=pos[n*3+axis];next[j*3+axis]=pos[j*3+axis]+(avg/neighbors[j].size-pos[j*3+axis])*.35;}}pos.set(next);}
     }
-    geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(pos,3));const uv=new Float32Array(p.length/3*2);for(let j=0;j<p.length/3;j++){uv[j*2]=Math.atan2(p[j*3],p[j*3+2])/(2*Math.PI)+.5;uv[j*2+1]=p[j*3+1]/10000;}geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));geometry.setAttribute('skinIndex',new THREE.Uint8BufferAttribute(indices,4));geometry.setAttribute('skinWeight',new THREE.Float32BufferAttribute(weights,4));if(data.c)geometry.setAttribute('color',new THREE.Uint8BufferAttribute(bytes(data.c),3,true));geometry.setIndex(new THREE.BufferAttribute(i,1));geometry.computeVertexNormals();geometry.computeBoundingSphere();cached[name]=geometry;
+    let bootColors=null;
+    if(part==='boots'&&type==='garment'){
+     bootColors=new Float32Array(pos.length);bootColors.fill(1);
+     for(const side of ['L','R']){
+      const foot=dest[side+'foot'],ids=[];let minY=Infinity;
+      for(let j=0;j<pos.length/3;j++)if(Math.abs(pos[3*j]-foot.x)<Math.abs(pos[3*j]-dest[(side==='L'?'R':'L')+'foot'].x)){ids.push(j);minY=Math.min(minY,pos[j*3+1]);}
+      for(const j of ids){const k=j*3,y=pos[k+1]-minY,low=1-THREE.MathUtils.smoothstep(y,.045,.19);
+       pos[k]=foot.x+(pos[k]-foot.x)*(1+.13*low);pos[k+2]=foot.z+(pos[k+2]-foot.z)*(1+.09*low);
+       if(y<.042){pos[k+1]=minY+Math.max(0,y*.38);bootColors.fill(.32,k,k+3);}else if(y<.085)bootColors.fill(.72,k,k+3);
+      }
+     }
+    }
+    geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(pos,3));if(bootColors)geometry.setAttribute('color',new THREE.BufferAttribute(bootColors,3));const uv=new Float32Array(p.length/3*2);for(let j=0;j<p.length/3;j++){uv[j*2]=Math.atan2(p[j*3],p[j*3+2])/(2*Math.PI)+.5;uv[j*2+1]=p[j*3+1]/10000;}geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));geometry.setAttribute('skinIndex',new THREE.Uint8BufferAttribute(indices,4));geometry.setAttribute('skinWeight',new THREE.Float32BufferAttribute(weights,4));if(data.c&&!bootColors)geometry.setAttribute('color',new THREE.Uint8BufferAttribute(bytes(data.c),3,true));geometry.setIndex(new THREE.BufferAttribute(i,1));geometry.computeVertexNormals();geometry.computeBoundingSphere();cached[name]=geometry;
    }
    const mesh=new THREE.SkinnedMesh(geometry,mat);mesh.frustumCulled=false;mesh.userData.sharedBattleGeometry=true;mesh.userData.anatomicalLayer=name;surface.add(mesh);mesh.bind(skeleton);layers.push({mesh,type,part,mask:Number(mask)});
   }
@@ -237,7 +249,9 @@ const FortzoneHuman=(()=>{
      if(map.has(j))return map.get(j);const index=pos.length/3;map.set(j,index);
      const a=V(p[j*3]/10000,p[j*3+1]/10000,p[j*3+2]/10000),out=V(),sum=w[j*4]+w[j*4+1]+w[j*4+2]+w[j*4+3]||1;
      for(let k=0;k<4;k++){const at=j*4+k,f=w[at]/sum,bi=lookup.get(b[at])??(a.clone().sub(wrist).dot(src[side+'fore'].clone().sub(wrist))>0?foreIndex:0);indices.push(bi);weights.push(f);if(f)out.addScaledVector(volume(a,keys[bi]),f);}
-     const q=toLocal(out);pos.push(...q.toArray());uv.push(q.x*6+.5,q.y*6);rgb.push(...(c?[c[j*3],c[j*3+1],c[j*3+2]]:[255,255,255]));
+     const q=toLocal(out);const along=q.dot(elbow)/elbow.lengthSq();
+     if(along>-.045){const mix=THREE.MathUtils.smoothstep(along,-.045,.23),off=weights.length-4;indices.splice(off,4,0,foreIndex,0,0);weights.splice(off,4,1-mix,mix,0,0);}
+     pos.push(...q.toArray());uv.push(q.x*6+.5,q.y*6);rgb.push(...(c?[c[j*3],c[j*3+1],c[j*3+2]]:[255,255,255]));
      return index;
     };
     for(let i=0;i<tri.length;i+=3){const a=tri[i],b=tri[i+1],c=tri[i+2];if(valid[a]&&valid[b]&&valid[c])idx.push(vertex(a),vertex(parity>0?b:c),vertex(parity>0?c:b));}
@@ -255,7 +269,7 @@ const FortzoneHuman=(()=>{
    const mat=new THREE.MeshStandardMaterial({color:kind==='skin'?0xffffff:kind==='shirt'?shirtColor:color,vertexColors:kind==='skin',...details(kind==='skin'?'skin':kind)});
    const mesh=new THREE.SkinnedMesh(geometry,mat);mesh.name='FZ_view_'+kind;mesh.userData.sharedBattleGeometry=true;mesh.frustumCulled=false;group.add(mesh);mesh.bind(skeleton);
   }
-  group.setForearm=target=>{if(!target||target.lengthSq()<1e-6)return;forearm.quaternion.setFromUnitVectors(V(0,1,0),target.clone().normalize());forearm.scale.y=THREE.MathUtils.clamp(target.length()/elbow.length(),.85,4);};
+  group.setForearm=target=>{if(!target||target.lengthSq()<1e-6)return;forearm.quaternion.setFromUnitVectors(V(0,1,0),target.clone().normalize());forearm.scale.y=THREE.MathUtils.clamp(target.length()/elbow.length(),.85,2.25);};
   group.userData.fingerJointCount=15;group.userData.anatomicalViewHand=true;group.userData.palmPoint=toLocal(finger(3,1)).multiplyScalar(.65).add(V(0,0,.011)).toArray();
   const curl=Array(5).fill(0);
   group.setGrip=(value,dt=0)=>{const alpha=dt>0?1-Math.exp(-Math.min(dt,.1)*24):1;for(let i=0;i<5;i++){const v=Array.isArray(value)?value[i]:value;curl[i]+=(Math.max(0,Math.min(1,v))-curl[i])*alpha;chains[i].forEach(({bone,axis},n)=>bone.quaternion.setFromAxisAngle(axis,curl[i]*(i===0?[.42,.65,.55][n]:[.70,.95,.68][n])));}};

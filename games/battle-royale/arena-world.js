@@ -122,12 +122,14 @@ function buildArenaWorld(scene){
   else {parts.push(piece('cone',0x3c6652,x,y+5*s,z,4.8*s,6*s,4.8*s));parts.push(piece('cone',0x62835a,x,y+6.5*s,z,3.6*s,4*s,3.6*s));}
   const solid={minX:x-.275*s,maxX:x+.275*s,minZ:z-.275*s,maxZ:z+.275*s,bottom:y-.3,top:y+5.6*s,tree:true};colliders.push(solid);harvestables.push({kind:'tree',x,z,r:1.2,collider:solid,meshes:[],hp:150,material:'wood',yield:10,cy:y+2.5,onDestroy(){removePieces(parts);}});
  }
+ const rockGeometry=new THREE.DodecahedronGeometry(.5);
  for(let i=0;i<450;i++){
   const x=(Math.random()-.5)*WORLD_SIZE*.9,z=(Math.random()-.5)*WORLD_SIZE*.9,y=arenaHeight(x,z);if(y<2||isInCity(x,z)||onRoad(x,z))continue;
   const s=1+Math.random()*2,part=piece('rock',0x918a79,x,y+s*.4,z,s*2,s*1.4,s*2,Math.random()*Math.PI);
-  const solid={minX:x-s*.85,maxX:x+s*.85,minZ:z-s*.85,maxZ:z+s*.85,bottom:y-.3*s,top:y+1.05*s,rock:true};colliders.push(solid);
+  const solid=rockSurfaceCollider(rockGeometry,part.batch.items[part.index]);colliders.push(solid);
   harvestables.push({kind:'rock',x,z,r:s+1,collider:solid,meshes:[],hp:200,material:'stone',yield:10,cy:y+s*.4,onDestroy(){removePieces([part]);}});
  }
+ rockGeometry.dispose();
  // A coverage grid distributes lightweight detail across the whole land,
  // including the spaces between the imported scenes. Keep roads, entrances,
  // water and scan interiors clear; tiny dressing is not a networked obstacle.

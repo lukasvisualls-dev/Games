@@ -240,12 +240,29 @@ function nearbyColliders(list,x,z,r=0){
 }
 function prepareWorldCollisionIndex(list){if(!treeColliderIndexes.has(list))for(const a of list)if(a.tree||a.rock)registerTreeCollider(list,a);treeColliderNonTrees.set(list,list.filter(a=>!a.tree&&!a.rock));}
 function frameCollisionList(world,structures){const list=(treeColliderNonTrees.get(world)||world).concat(structures.filter(s=>s.kind==='wall').map(s=>s.aabb));const grid=treeColliderIndexes.get(world);if(grid)treeColliderIndexes.set(list,grid);return list;}
+// The ground support of a rock is its actual upper triangles, not the top
+// of its bounding box. Bake once at creation; no raycaster per actor/frame.
+function rockSurfaceCollider(geometry,matrix){
+ const points=geometry.attributes.position,index=geometry.index,tri=[],v=new THREE.Vector3(),box=new THREE.Box3();
+ const count=index?index.count:points.count;
+ for(let i=0;i<count;i+=3){
+  const a=[];for(let k=0;k<3;k++){v.fromBufferAttribute(points,index?index.getX(i+k):i+k).applyMatrix4(matrix);box.expandByPoint(v);a.push(v.clone());}
+  const [p,q,r]=a,den=(q.z-r.z)*(p.x-r.x)+(r.x-q.x)*(p.z-r.z);
+  if(Math.abs(den)>1e-8)tri.push({p,q,r,den});
+ }
+ return {rock:true,minX:box.min.x,maxX:box.max.x,minZ:box.min.z,maxZ:box.max.z,bottom:box.min.y,top:box.max.y,surfaceY(x,z){
+  let y=-Infinity;for(const {p,q,r,den}of tri){
+   const u=((q.z-r.z)*(x-r.x)+(r.x-q.x)*(z-r.z))/den,v=((r.z-p.z)*(x-r.x)+(p.x-r.x)*(z-r.z))/den,w=1-u-v;
+   if(u>=-1e-6&&v>=-1e-6&&w>=-1e-6)y=Math.max(y,u*p.y+v*q.y+w*r.y);
+  }return y;
+ }};
+}
 // ---------- chão dinâmico: terreno + estruturas + telhados ----------
 // retorna a altura do "chão" sob (x,z) considerando tudo em que dá para pisar
 function groundAt(x, z, curY) {
   let g = activeMapId==='serra'?BattleAssets.groundAt(x,z,curY):terrainHeight(x, z);
   for (const a of nearbyColliders(game.worldColliders,x,z)) {
-    if (x >= a.minX && x <= a.maxX && z >= a.minZ && z <= a.maxZ) {
+    if (!a.removed && x >= a.minX && x <= a.maxX && z >= a.minZ && z <= a.maxZ) {
       const top=typeof a.surfaceY==='function'?a.surfaceY(x,z):a.top;
       if (top <= curY + 0.6 && top > g) g = top;
     }
@@ -285,7 +302,8 @@ function resolveMovement3D(ent, dx, dz, colliders) {
     }
     // Allow an already overlapping capsule to escape, never enter a new solid.
     const penetration=(px,pz,py,a)=>{
-      if(a.removed||a.supportOnly||py>=a.top-.2||(Number.isFinite(a.bottom)&&py+ent.height<a.bottom))return 0;
+      let top=a.rock&&a.surfaceY?a.surfaceY(Math.max(a.minX,Math.min(px,a.maxX)),Math.max(a.minZ,Math.min(pz,a.maxZ))):a.top;if(!Number.isFinite(top))top=a.top;
+      if(a.removed||a.supportOnly||py>=top-.2||(Number.isFinite(a.bottom)&&py+ent.height<a.bottom))return 0;
       const ex=Math.max(a.minX-px,0,px-a.maxX),ez=Math.max(a.minZ-pz,0,pz-a.maxZ);
       if(ex||ez)return Math.max(0,ent.radius-Math.hypot(ex,ez));
       return ent.radius+Math.min(px-a.minX,a.maxX-px,pz-a.minZ,a.maxZ-pz);

@@ -360,9 +360,10 @@ class Bot {
     this.ensureAppearance();this.mesh.position.copy(this.pos);this.mesh.rotation.y=this.yaw;
     this.mesh.rotation.x=this.phase==='air'&&!this.glider?1.25:0;if(this.visualHeld!==(this.healing?.item||this.weapon))this.refreshHeld();this.char.gunMount.visible=this.phase==='playing'&&!!this.visualHeld;
     this.visualElapsed=(this.visualElapsed||0)+dt;
-    if(this.pos.distanceToSquared(game.player.pos)>45*45&&this.visualElapsed<.066)return;
+    const distance=this.pos.distanceToSquared(game.events?.spectator&&game.events.target?.alive?game.events.target.pos:game.player.pos);const interval=distance>65*65?.10:distance>35*35?.05:0;
+    if(this.visualElapsed<interval)return;
     dt=this.visualElapsed;this.visualElapsed=0;
-    this.char.animate?.({moving,dt,crouch:this.crouchTime>0,grounded:this.onGround,vy:this.vy,phase:this.phase==='air'?(this.glider?'glider':'freefall'):this.phase,weapon:!!this.weapon&&!this.healing,heldKind:this.healing?'heal':this.weapon?'weapon':null,detail:this.pos.distanceToSquared(game.player.pos)<45*45,airMoving:true,pitch:-.2});
+    this.char.animate?.({moving,running:moving&&this.crouchTime<=0&&this.target?.alive,dt,crouch:this.crouchTime>0,grounded:this.onGround,vy:this.vy,phase:this.phase==='air'?(this.glider?'glider':'freefall'):this.phase,weapon:!!this.weapon&&!this.healing,heldKind:this.healing?'heal':this.weapon?'weapon':null,detail:distance<35*35,airMoving:true,pitch:-.2});
     animateGlider(this.glider,dt);
 
     this.shadow.position.set(this.pos.x, terrainHeight(this.pos.x, this.pos.z) + 0.05, this.pos.z);

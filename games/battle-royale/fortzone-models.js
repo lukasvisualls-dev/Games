@@ -121,12 +121,12 @@ function viewHands(group,held,item,prefs,characterId){
  const pistol=cls==='pistola'||cls==='revolver',anchor=held.getObjectByName('FZ_grip');
  const rear=anchor?anchor.getWorldPosition(V()):V(c.x,b.min.y+s.y*.29,b.max.z-s.z*(pistol?.22:.30));
  const front=V(c.x,c.y-s.y*.22,b.min.z+s.z*.45);
- const grip=!item?V(.235,-.355,-.53):weapon?rear.clone().add(V(.040,-.020,.072)):V(b.max.x+.027,c.y-.035,c.z+.065);
- const support=!item||grenade?V(-.235,-.355,-.53):weapon?(pistol?rear.clone().add(V(-.090,-.035,.065)):front.clone().add(V(-.115,-.055,.030))):V(b.min.x-.095,c.y-.04,c.z+.065);
+ const grip=!item?V(.245,-.435,-.47):weapon?rear.clone().add(V(.040,-.020,.072)):V(b.max.x+.027,c.y-.035,c.z+.065);
+ const support=!item||grenade?V(-.245,-.455,-.49):weapon?(pistol?rear.clone().add(V(-.090,-.035,.065)):front.clone().add(V(-.115,-.055,.030))):V(b.min.x-.095,c.y-.04,c.z+.065);
  const right=hand(h,grip,item?[V(0,1,0),V(0,0,-1),V(-1,0,0)]:openBasis,!!item,scale,colors,'R',characterId);
  const left=hand(h,support,item&&!grenade?(weapon?[V(0,0,1),V(1,0,0),V(0,1,0)]:[V(0,-1,0),V(0,0,-1),V(1,0,0)]):openBasis,!!item&&!grenade,scale,colors,'L',characterId);left.scale.x=-scale;
  // Relaxed hands show the backs and thumb sides, not flat palms raised to the camera.
- if(!item){right.rotateY(-1.05);left.rotateY(1.05);}else if(grenade){left.rotateY(1.05);}
+ if(!item){right.rotateY(-.78);left.rotateY(.78);right.rotateX(-.22);left.rotateX(-.18);}else if(grenade){left.rotateY(1.05);}
  const palmAt=(h,target)=>h.position.copy(target.clone().sub(V().fromArray(h.userData.palmPoint).multiply(h.scale).applyQuaternion(h.quaternion)));
  if(weapon){
   palmAt(right,rear.clone().add(V(.035,0,0)));
@@ -134,7 +134,7 @@ function viewHands(group,held,item,prefs,characterId){
   palmAt(left,contact);
  }else if(item){palmAt(right,V(b.max.x+.012,c.y,c.z));if(!grenade)palmAt(left,V(b.min.x-.012,c.y,c.z));}
 
- const arms=[right,left].map((hand,i)=>({hand,base:V(i?-.32:.36,-.62,-.12),rest:hand.position.clone(),q:hand.quaternion.clone()}));
+ const arms=[right,left].map((hand,i)=>({hand,base:V(i?-.29:.31,-.63,-.23),rest:hand.position.clone(),q:hand.quaternion.clone()}));
  const mag=held.getObjectByName('FZ_magazine')||(()=>{let found=null;held.traverse(o=>{if(!found&&o.isMesh&&/^(magazine|mag|clip)([_. -]|$)/i.test(o.name))found=o;});return found;})();
  const magRest=mag?.position.clone(),magRotation=mag?.quaternion.clone();
  // Imported models may have a fused magazine; never cut or deform their mesh.
@@ -146,7 +146,7 @@ function viewHands(group,held,item,prefs,characterId){
   for(const [i,a]of arms.entries()){const move=state.moving&&!item?Math.sin(phase+i*Math.PI)*.032:0;a.hand.position.copy(a.rest);a.hand.position.y+=move;
    if(i&&item?.kind==='weapon'){a.hand.position.y-=blend*.18;a.hand.position.z+=blend*.10;a.hand.position.x-=blend*.04;}
    if(item?.kind==='heal'){a.hand.position.y+=Math.sin(phase*.5)*.012;a.hand.position.z+=.025;}
-   a.hand.quaternion.copy(a.q);a.hand.setGrip(!item||(grenade&&i)?(state.running?.48:[.34,.28,.40,.46,.49]):item.kind==='weapon'?(i?.72:[.68,.24,.77,.82,.86]):.68,dt);
+   a.hand.quaternion.copy(a.q);a.hand.setGrip(!item||(grenade&&i)?(state.running?[.26,.40,.48,.52,.55]:[.20,.16,.29,.37,.44]):item.kind==='weapon'?(i?.72:[.68,.24,.77,.82,.86]):.68,dt);
    const local=a.base.clone().sub(a.hand.position).applyQuaternion(a.hand.quaternion.clone().invert()).divide(a.hand.scale);a.hand.setForearm(local);
   }
   if(mag){mag.position.copy(magRest);mag.position.y-=blend*.24;mag.quaternion.copy(magRotation).multiply(new T.Quaternion().setFromAxisAngle(V(1,0,0),blend*.22));}

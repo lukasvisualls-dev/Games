@@ -456,7 +456,7 @@ class Player {
   land() {
     recoverLandingOverlap(this,game.frameColliders||game.worldColliders);
     this.gliderCut=false;
-    this.phase = 'playing';
+    this.phase = 'playing';this.onGround=true;
     if (this.glider) {
       this.mesh.remove(this.glider);disposeScene(this.glider);
       this.glider = null;
@@ -493,7 +493,7 @@ class Player {
         input.jumpQueued = false;
         this.startFreefall();
       }
-      this.syncMesh(false);
+      this.syncMesh(false,dt);
       return;
     }
 
@@ -508,7 +508,7 @@ class Player {
       const ground=groundAt(this.pos.x,this.pos.z,priorY);
       this.vy=Math.max(-38,this.vy-22*dt);this.pos.y=priorY+this.vy*dt;
       if(this.pos.y<=ground){this.pos.y=ground;this.vy=0;this.land();this.onGround=true;}
-      this.syncMesh(false);return;
+      this.syncMesh(false,dt);return;
     }
 
     // ---------- QUEDA LIVRE ----------
@@ -524,14 +524,14 @@ class Player {
       resolveMovement3D(this,this.airVX*dt,this.airVZ*dt,game.frameColliders);
       const ground = groundAt(this.pos.x, this.pos.z, priorY);
       this.pos.y = Math.max(ground,priorY+this.vy*dt);
-      this.airTilt=(this.airTilt||0)+((hasMove?(boost?1.62+.80*dive:1.48+.65*dive):1.28)-(this.airTilt||0))*(1-Math.exp(-dt*5));this.mesh.rotation.x=this.airTilt;this.mesh.rotation.z+=( (input.keys.KeyA?.22:input.keys.KeyD?-.22:0)-this.mesh.rotation.z)*(1-Math.exp(-dt*4));
+      this.airTilt=(this.airTilt||0)+((hasMove?(boost?1.78+.48*dive:1.49+.43*dive):1.08)-(this.airTilt||0))*(1-Math.exp(-dt*5));this.mesh.rotation.x=this.airTilt;this.mesh.rotation.z+=( (input.keys.KeyA?.22:input.keys.KeyD?-.22:0)-this.mesh.rotation.z)*(1-Math.exp(-dt*4));
       if (input.jumpQueued) {
         input.jumpQueued = false;
         this.deployGlider();
       } else if (this.pos.y - ground < 32) {
         this.deployGlider(); // abre sozinho perto do chão
       }
-      this.syncMesh(false);
+      this.syncMesh(false,dt);
       return;
     }
 
@@ -549,7 +549,7 @@ class Player {
         this.vy = 0;
         this.land();
       }
-      this.syncMesh(false);
+      this.syncMesh(false,dt);
       return;
     }
 

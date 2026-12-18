@@ -204,10 +204,10 @@ function makeNameTag(name) {
 
 function makeBlobShadow(scene) {
   const m = new THREE.Mesh(
-    new THREE.CircleGeometry(0.55, 16),
+    new THREE.CircleGeometry(0.55, 32),
     new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false })
   );
-  m.rotation.x = -Math.PI / 2;
+  m.userData.fzContactShadow=true;m.rotation.x = -Math.PI / 2;
   scene.add(m);
   return m;
 }
@@ -569,7 +569,7 @@ class Player {
     if (this.phase === 'freefall') {
       const priorY=this.pos.y;
       const dive=hasMove?Math.max(0,Math.min(1,-game.camPitch/1.1)):0;
-      const boost=!!input.keys[binds.sprint]&&!!hasMove;this.airBoost=boost;this.airMoving=!!hasMove;
+      const boost=heldBind('sprint')&&!!hasMove;this.airBoost=boost;this.airMoving=!!hasMove;
       const terminal=hasMove?-16-38*dive-(boost?12:0):-26,forward=hasMove?(34-19*dive)*(boost?1.28:1):0;
       this.vy+=(terminal-this.vy)*(1-Math.exp(-dt*1.8));
       const blend=1-Math.exp(-dt*3.5);
@@ -578,7 +578,7 @@ class Player {
       resolveMovement3D(this,this.airVX*dt,this.airVZ*dt,game.frameColliders);
       const ground = groundAt(this.pos.x, this.pos.z, priorY);
       this.pos.y = Math.max(ground,priorY+this.vy*dt);
-      this.airTilt=(this.airTilt||0)+((hasMove?(boost?1.66+.32*dive:1.43+.27*dive):1.08)-(this.airTilt||0))*(1-Math.exp(-dt*5));this.mesh.rotation.x=this.airTilt;this.mesh.rotation.z+=( (input.keys.KeyA?.22:input.keys.KeyD?-.22:0)-this.mesh.rotation.z)*(1-Math.exp(-dt*4));
+      this.airTilt=(this.airTilt||0)+((hasMove?(boost?1.74+.28*dive:1.54+.23*dive):1.08)-(this.airTilt||0))*(1-Math.exp(-dt*5));this.mesh.rotation.x=this.airTilt;this.mesh.rotation.z+=( (input.keys.KeyA?.22:input.keys.KeyD?-.22:0)-this.mesh.rotation.z)*(1-Math.exp(-dt*4));
       if (input.jumpQueued) {
         input.jumpQueued = false;
         this.deployGlider();

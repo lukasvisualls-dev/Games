@@ -9,7 +9,7 @@ const server=http.createServer(async(req,res)=>{try{const u=new URL(req.url,'htt
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 let browser;const errors=[];
 try {
- browser=await chromium.launch({headless:true,args:['--enable-unsafe-swiftshader','--disable-background-timer-throttling','--no-sandbox']});
+ browser=await chromium.launch({headless:true,...(process.env.FZ_CHROMIUM?{executablePath:process.env.FZ_CHROMIUM}:{}),args:['--enable-unsafe-swiftshader','--disable-background-timer-throttling','--no-sandbox']});
  const page=await browser.newPage({viewport:{width:1366,height:900}});page.setDefaultTimeout(120000);
  page.on('pageerror',e=>{errors.push(e.message);console.error('PAGE ERROR:',e.stack||e.message);});
  page.on('console',m=>{if(m.type()==='error')console.error('BROWSER:',m.text());});
@@ -47,7 +47,9 @@ try {
  assert(await page.evaluate(()=>{const ids=['original','neon','sand','urban'];const w=makeWeapon('fuzil',RARITIES[0]),old=JSON.stringify(w),colors=ids.map(id=>{const m=buildGunMesh(w,id),c=m.children[0].material.color.getHex();disposeScene(m);return c;});const parachutes=ids.map(id=>{const g=makeGlider(0x3fa7ff,id),c=g.children[0].material[0].color.getHex();disposeScene(g);return c;});const op=buildImportedCharacter('soldier-male');op.animate({dt:.1,emote:'dance'});const ok=op.animationState==='dance'&&new Set(colors).size===4&&new Set(parachutes).size===4&&old===JSON.stringify(w);disposeScene(op.group);return ok;}),'four weapon and parachute skins without gameplay mutation, dance');
  assert(await page.evaluate(()=>{const g=makeGlider(0x3fa7ff,'neon'),c=g.getObjectByName('ram-air-fabric'),seams=g.getObjectByName('fabric-seams'),lines=g.getObjectByName('suspension-lines');g.userData.deploy=0;animateGlider(g,0);const folded=g.scale.x<.2;animateGlider(g,.65);const ok=g.userData.cells===12&&c.geometry.groups.length===4&&seams.geometry.attributes.position.count>100&&lines.geometry.attributes.position.count>=40&&folded&&g.scale.x===1&&g.scale.z===1;disposeScene(g);return ok;}),'12 fabric cells, seams, suspension and animated deployment');
  await page.locator('#profileBackground').selectOption('auto');await page.locator('#profileSave').click();await page.locator('[data-lobby-panel="profile"] [data-lobby-tab="home"]').click();
- await page.locator('.lobbyCharacter [data-lobby-tab="characters"]').click();await page.locator('#weaponSkin').selectOption('neon');await page.locator('#gliderSkin').selectOption('sand');await page.locator('#vehicleSkin').selectOption('urban');await page.locator('#emoteChoice').selectOption('dance');
+ await page.locator('.lobbyCharacter [data-lobby-tab="characters"]').click();await page.locator('.fz-tactical-outfit').click();
+ assert(await page.evaluate(()=>{const p=battlePreferences();return p.clothesMask===15&&FORTZONE_CLOTHES.every(k=>p[k+'Skin']==='tactical');}),'tactical outfit selection and persistence');
+ await page.locator('#weaponSkin').selectOption('neon');await page.locator('#gliderSkin').selectOption('sand');await page.locator('#vehicleSkin').selectOption('urban');await page.locator('#emoteChoice').selectOption('dance');
  assert(await page.evaluate(()=>{const p=battlePreferences();return p.weaponSkin==='neon'&&p.gliderSkin==='sand'&&p.vehicleSkin==='urban'&&p.emote==='dance';}),'wardrobe saves all four choices');
  assert(await page.evaluate(()=>{const g=new THREE.Group(),m=new THREE.MeshLambertMaterial({color:0xffffff}),a=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),m),b=new THREE.Mesh(a.geometry,m);a.name='body';b.name='wheel';a.userData.sharedBattleMaterial=b.userData.sharedBattleMaterial=true;g.add(a,b);const changes=BattleVehicles.paintModel(g,'neon');const ok=changes.length===1&&a.material!==m&&a.material.color.getHex()!==m.color.getHex()&&b.material===m;BattleVehicles.clearPaint(changes);const restored=a.material===m&&a.userData.sharedBattleMaterial===true;disposeScene(g);m.dispose();return ok&&restored;}),'vehicle paint is isolated from shared materials and wheels');
  for(const [width,height] of [[1366,900],[1180,600],[1024,560]]){await page.setViewportSize({width,height});assert(await page.evaluate(()=>{const panel=document.querySelector('.characterPanel'),opts=panel.querySelector('.wardrobeOptions'),preview=panel.querySelector('.wardrobePreview'),canvas=panel.querySelector('#characterPreview'),a=opts.getBoundingClientRect(),b=preview.getBoundingClientRect(),c=canvas.getBoundingClientRect();return panel.children.length===2&&document.querySelector('#wardrobeStatusSlot #assetStatus')&&a.right<=b.left+1&&c.width>200&&c.height>=240&&c.top>=0&&c.bottom<=innerHeight&&c.left>=b.left-1&&c.right<=b.right+1;}),'wardrobe full preview '+width+'x'+height);}await page.setViewportSize({width:1366,height:900});await page.screenshot({timeout:120000,path:'battle-1.5.53-wardrobe.png'});
@@ -59,6 +61,13 @@ try {
  await page.reload();await page.waitForFunction(()=>window.BattleAssets&&window.BattleMenu&&!document.querySelector('#playBtn').disabled,null,{timeout:120000});
  assert(await page.evaluate(()=>binds.ping==='Mouse1'&&binds.reload==='KeyR'&&binds.heal==='KeyH'&&binds.wall==='KeyQ'&&binds.shield==='Digit9'&&new Set(Object.values(binds)).size===Object.keys(binds).length),'migration preserves non-conflicting bindings');
  await page.locator('.lobbyNav [data-lobby-tab="settings"]').click();
+ assert.equal(await page.locator('.fzLobbyTabs button').count(),7);
+ await page.locator('[data-fz-lobby-tab="camera"]').click();
+ await page.locator('#menuPanels [data-fz-setting="fpp"]').fill('96');
+ assert.equal(await page.evaluate(()=>FortzoneSettings.get('fpp')),96);
+ await page.locator('#menuPanels .panel:not([hidden]) .fzResetCategory').click();
+ assert.equal(await page.evaluate(()=>FortzoneSettings.get('fpp')),75);
+ await page.locator('[data-fz-lobby-tab="keys"]').click();
  assert.equal(await page.locator('[data-bind="reload"]').textContent(),'R');
  assert.equal(await page.locator('[data-bind="ping"]').textContent(),'Clique da roda do mouse');
  await page.locator('#resetBinds').click();
@@ -121,6 +130,7 @@ try {
  await page.locator('#resetBinds').click();assert.equal(await page.locator('[data-bind="heal"]').textContent(),'0');
  if(!(await page.locator('[data-lobby-panel="home"]').isVisible()))await page.locator('.lobbyNav [data-lobby-tab="home"]').click();await page.locator('.lobbyCard [data-lobby-tab="maps"]').click();await page.locator('[data-map-id="serra"]').click();
  await page.locator('.lobbyNav [data-lobby-tab="settings"]').click();
+ await page.locator('[data-fz-lobby-tab="camera"]').click();
  await page.locator('#lobbyCamera').selectOption('first');
  assert.equal(await page.evaluate(()=>localStorage.getItem('br3d_camera')),'first');
  await page.locator('#lobbyCamera').selectOption('third');

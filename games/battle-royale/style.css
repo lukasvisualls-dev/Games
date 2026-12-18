@@ -773,3 +773,18 @@ html.fortzone-mouse-locked,html.fortzone-mouse-locked #game,html.fortzone-mouse-
 
 .matchDriverMode{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.matchDriverMode button{background:#192730;color:#b7c6ce;border:1px solid #40525e;border-bottom:3px solid #40525e;border-radius:6px;padding:10px 4px;font-weight:700;cursor:pointer}.matchDriverMode button[aria-pressed=true]{background:#40351f;color:#ffe097;border-color:#e5c16b}#matchOptionsPanel [data-settings-page="keys"] .panel{width:100%;min-width:0;box-sizing:border-box}
 
+
+/* FORTZONE settings: purple selection uses the existing zone warning palette. */
+.matchSettingsTabs{grid-template-columns:repeat(auto-fit,minmax(94px,1fr));gap:6px}
+.matchSettingsTabs button,.matchQuality button{border:1px solid #506078;border-radius:999px;background:#16262f;color:#e4ebf2;padding:9px 8px;font-size:11px;font-weight:800}
+.matchSettingsTabs button[aria-pressed=true],.matchQuality button[aria-pressed=true]{background:#9131b3;border-color:#b25add;color:white;box-shadow:0 3px 10px #9131b344}
+.fzSettingRow{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(92px,1fr) auto;align-items:center;gap:8px;margin:9px 0;min-height:36px;color:#d7e8ef;font-size:13px}
+.fzSettingRow input,.fzSettingRow select{min-width:0;width:100%;accent-color:#a748c5}
+.fzSettingRow select{border:1px solid #49606f;border-radius:6px;background:#15222e;color:white;padding:8px}
+.fzSettingRow output{font-size:12px;color:#d7abff;font-variant-numeric:tabular-nums}
+.fzResetCategory,.fz-tactical-outfit{border:1px solid #75508c;background:#281d37;color:#f2dfff;border-radius:8px;padding:10px;font-weight:700;cursor:pointer;margin:8px 0}
+#menuPanels .panel[hidden]{display:none!important}
+#matchOptionsPanel:has([data-options-settings]:not([hidden])){width:min(540px,94vw)}
+#crosshair .ch,#crosshair.gun .dot{background:var(--fz-cross-color,#fff)}
+#crosshair .dot{background:var(--fz-cross-color,#aef77c)}
+#crosshair .circ{border-color:var(--fz-cross-color,#fff)}

@@ -22,14 +22,14 @@ const FortzoneHuman=(()=>{
  function buildVolume(src,sex){
   const male=sex==='male',axes={};
   for(const side of ['L','R']){
-   for(const [k,next,gain] of [['thigh','calf',.13],['calf','foot',.10],['upper','fore',.08],['fore','hand',.17],['hand','finger3-1',.17]])axes[side+k]=[src[side+k],src[side+next],gain];
-   for(let d=1;d<=5;d++)for(let n=1;n<=3;n++){const k=side+'finger'+d+'-'+n;axes[k]=[src[k],src[side+'finger'+d+'-'+(n+1)],.15];}
+   for(const [k,next,gain] of [['thigh','calf',.21],['calf','foot',.17],['upper','fore',.17],['fore','hand',.25],['hand','finger3-1',.28]])axes[side+k]=[src[side+k],src[side+next],gain];
+   for(let d=1;d<=5;d++)for(let n=1;n<=3;n++){const k=side+'finger'+d+'-'+n;axes[k]=[src[k],src[side+'finger'+d+'-'+(n+1)],.24];}
   }
-  axes.neck=[src.neck,src.head,.025];axes.spine=[src.spine,src.neck,.065];axes.hips=[src.hips,src.spine,.06];
+  axes.neck=[src.neck,src.head,.055];axes.spine=[src.spine,src.neck,.12];axes.hips=[src.hips,src.spine,.1];
   return (p,key)=>{
    const a=axes[key];if(!a)return p;
    const line=a[1].clone().sub(a[0]),t=p.clone().sub(a[0]).dot(line)/Math.max(1e-9,line.lengthSq());
-   const nearest=a[0].clone().addScaledVector(line,t),profile=Math.sin(Math.PI*Math.max(0,Math.min(1,t)));
+   const nearest=a[0].clone().addScaledVector(line,t),profile=Math.sqrt(Math.max(0,Math.sin(Math.PI*Math.max(0,Math.min(1,t)))));
    return p.clone().addScaledVector(p.clone().sub(nearest),a[2]*(male?1:.8)*profile);
   };
  }
@@ -145,7 +145,22 @@ const FortzoneHuman=(()=>{
   }
   const material=(c,props={})=>{const m=new THREE.MeshStandardMaterial({color:c,roughness:.87,...props});mats.push(m);return m;};
   const skin=material(0xffffff,{vertexColors:true,...details('skin')}),plainSkin=material(sex==='female'?0xc79c80:0xbe9378,details('skin')),hair=material(0x3e2b23),underwear=material(0x46574f),eye=material(0xe2d5c0,{roughness:.45}),iris=material(0x453a2e),pupil=material(0x232425);
-  const clothing=Object.fromEntries(FORTZONE_CLOTHES.map(k=>[k,material(fortzoneSkin(k,'original').colors[0],{...details(k),...(k==='boots'?{vertexColors:true}: {})})]));
+  const clothing=Object.fromEntries(FORTZONE_CLOTHES.map(k=>[k,material(fortzoneSkin(k,'original').colors[0],{...details(k),vertexColors:true})]));
+  // Garment variant: a continuous weighted mesh, not floating props or protective equipment.
+  function tacticalGeometry(base,part){
+   const key='tactical:'+part;if(cached[key])return cached[key];
+   const geo=base.clone(),p=geo.attributes.position,n=geo.attributes.normal,c=geo.attributes.color;
+   for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),abs=Math.abs(x);let pad=0,shade=1;
+    const band=(v,a,b,edge)=>THREE.MathUtils.smoothstep(v,a-edge,a)*(1-THREE.MathUtils.smoothstep(v,b,b+edge));
+    if(part==='shirt'){pad=.017*band(y,1.20,1.49,.065)*band(abs,.025,.19,.04)+.014*band(y,1.47,1.66,.08)*band(abs,.16,.34,.05);shade=1-.24*band(abs,.018,.035,.009)*band(y,1.18,1.48,.05);}
+    if(part==='pants'){pad=.027*band(y,.44,.65,.06)*band(abs,.06,.24,.05)*THREE.MathUtils.smoothstep(z,-.015,.045);shade=1-.36*band(y,.46,.62,.035)*THREE.MathUtils.smoothstep(z,-.005,.03);}
+    if(part==='gloves'){pad=.004*band(y,1.15,1.80,.1);shade=.94;}
+    if(part==='boots'){pad=.008*band(y,.10,.22,.035);shade=.96;}
+    p.setXYZ(i,x+n.getX(i)*pad,y+n.getY(i)*pad,z+n.getZ(i)*pad);
+    if(c)c.setXYZ(i,c.getX(i)*shade,c.getY(i)*shade,c.getZ(i)*shade);
+   }
+   p.needsUpdate=true;geo.computeVertexNormals();geo.computeBoundingSphere();cached[key]=geo;return geo;
+  }
   const layers=[],skeleton=new THREE.Skeleton(bones),surface=new THREE.Group();group.add(surface);
   const cacheKey=id+":"+core.map(k=>dest[k].toArray().map(x=>x.toFixed(4)).join(",")).join(";");let cached=geometryCache[cacheKey];if(!cached)cached=geometryCache[cacheKey]={};
   for(const [name,data] of Object.entries(d.layers)){
@@ -179,6 +194,7 @@ const FortzoneHuman=(()=>{
      for(let pass=0;pass<(part==='boots'?2:3);pass++){const next=new Float32Array(pos);for(let j=0;j<neighbors.length;j++){if(boundary.has(j)||neighbors[j].size<3)continue;for(let axis=0;axis<3;axis++){let avg=0;for(const n of neighbors[j])avg+=pos[n*3+axis];next[j*3+axis]=pos[j*3+axis]+(avg/neighbors[j].size-pos[j*3+axis])*.35;}}pos.set(next);}
     }
     let bootColors=null;
+    if(type==='garment'&&['shirt','pants','gloves'].includes(part)){bootColors=new Float32Array(pos.length);for(let j=0;j<pos.length/3;j++){const x=pos[3*j],y=pos[3*j+1],z=pos[3*j+2];let c=1; if(part==='pants'){const seam=Math.abs(Math.abs(x)-.16);if(seam<.013)c=.78;if(y>.58&&y<.65&&z>.015)c*=.84;}else if(part==='shirt'){if(Math.abs(x)<.012&&z>.035)c=.72;if(y>1.16&&y<1.19)c*=.78;}else if(part==='gloves'&&Math.sin(y*130)> .75)c=.88;bootColors.fill(c,j*3,j*3+3);}}
     if(part==='boots'&&type==='garment'){
      bootColors=new Float32Array(pos.length);bootColors.fill(1);
      for(const side of ['L','R']){
@@ -192,7 +208,7 @@ const FortzoneHuman=(()=>{
     }
     geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(pos,3));if(bootColors)geometry.setAttribute('color',new THREE.BufferAttribute(bootColors,3));const uv=new Float32Array(p.length/3*2);for(let j=0;j<p.length/3;j++){uv[j*2]=Math.atan2(p[j*3],p[j*3+2])/(2*Math.PI)+.5;uv[j*2+1]=p[j*3+1]/10000;}geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));geometry.setAttribute('skinIndex',new THREE.Uint8BufferAttribute(indices,4));geometry.setAttribute('skinWeight',new THREE.Float32BufferAttribute(weights,4));if(data.c&&!bootColors)geometry.setAttribute('color',new THREE.Uint8BufferAttribute(bytes(data.c),3,true));geometry.setIndex(new THREE.BufferAttribute(i,1));geometry.computeVertexNormals();geometry.computeBoundingSphere();cached[name]=geometry;
    }
-   const mesh=new THREE.SkinnedMesh(geometry,mat);mesh.frustumCulled=false;mesh.userData.sharedBattleGeometry=true;mesh.userData.anatomicalLayer=name;surface.add(mesh);mesh.bind(skeleton);layers.push({mesh,type,part,mask:Number(mask)});
+   const mesh=new THREE.SkinnedMesh(geometry,mat);mesh.frustumCulled=false;mesh.userData.sharedBattleGeometry=true;mesh.userData.anatomicalLayer=name;surface.add(mesh);mesh.bind(skeleton);layers.push({mesh,type,part,mask:Number(mask),baseGeometry:geometry});
   }
   const attach=(o,bone)=>{group.add(o);group.updateMatrixWorld(true);bone.attach(o);return o;};
   const headPoint=p=>transforms.head.apply(p);
@@ -204,7 +220,7 @@ const FortzoneHuman=(()=>{
   vestMount.position.copy(transforms.spine.apply(V(0,1.292,0)));packMount.position.copy(transforms.spine.apply(V(0,1.34,0)));
   attach(helmetMount,rig.head);attach(vestMount,rig.spine);attach(packMount,rig.spine);
   let prefs=fortzoneCosmetics({}),helmet=0;
-  function update(){for(const l of layers){l.mesh.visible=l.type==='garment'?!!(prefs.clothesMask&(1<<FORTZONE_CLOTHES.indexOf(l.part))):l.type==='body'?!(l.mask&prefs.clothesMask):true;if(l.part==='scalp')l.mesh.material=helmet?plainSkin:hair;}pony.visible=!helmet;}
+  function update(){for(const l of layers){l.mesh.visible=l.type==='garment'?!!(prefs.clothesMask&(1<<FORTZONE_CLOTHES.indexOf(l.part))):l.type==='body'?!(l.mask&prefs.clothesMask):true;if(l.type==='garment')l.mesh.geometry=prefs[l.part+'Skin']==='tactical'?tacticalGeometry(l.baseGeometry,l.part):l.baseGeometry;if(l.part==='scalp')l.mesh.material=helmet?plainSkin:hair;}pony.visible=!helmet;}
   function setCosmetics(value){prefs=fortzoneCosmetics(value);for(const k of FORTZONE_CLOTHES)clothing[k].color.setHex(fortzoneSkin(k,prefs[k+'Skin']).colors[0]);hair.color.setHex(fortzoneSkin('hair',prefs.hairSkin).colors[0]);update();}
   function setHelmet(level){helmet=level;update();}
   setCosmetics({});

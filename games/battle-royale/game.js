@@ -12,7 +12,7 @@ if (typeof THREE === 'undefined') {
   throw new Error('THREE não carregado');
 }
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: FortzoneSettings.get('aa')==='on' });
 const BattlePerformance=(()=>{
  const allowed=['auto','1','0.9','0.75','0.5'],read=k=>{try{return localStorage.getItem(k);}catch{return null;}},write=(k,v)=>{try{localStorage.setItem(k,v);}catch{}};
  const toggle=document.getElementById('battlePerformanceToggle'),quality=document.getElementById('battleResolution'),out=document.getElementById('battlePerformance');
@@ -134,13 +134,14 @@ function finishGameMouseCapture(){mouseCapturePreparing=false;captureGameMouse()
 document.getElementById('lockHint').addEventListener('click',e=>{e.preventDefault();e.stopPropagation();captureGameMouse();});
 document.addEventListener('pointerlockerror',syncGameMouse);
 
-let scopeHeld=false,scopeItem=null;
+let scopeHeld=false,scopeItem=null,scopeZoom=4;
 function sniperEligible(p=game?.player){return !!(p?.alive&&p.phase==='playing'&&weaponClass(p.weapon)==='sniper'&&!game.victory&&!invOpen&&(p.friendRemote||!bigMapOpen)&&!BattleVehicles.current(p));}
 function sniperAiming(){const p=game?.player;return sniperEligible(p)&&(p.friendRemote?!!input.remoteScope:scopeHeld&&p.weapon===scopeItem);}
 function standardAimEligible(p=game?.player){return !!(p?.alive&&p.phase==='playing'&&p.weapon?.kind==='weapon'&&weaponClass(p.weapon)!=='sniper'&&!game.victory&&!invOpen&&(p.friendRemote||!bigMapOpen)&&!BattleVehicles.current(p));}
 function standardAiming(){const p=game?.player;return standardAimEligible(p)&&(p.friendRemote?!!input.remoteScope:scopeHeld&&p.weapon===scopeItem);}
-function releaseSniper(){scopeHeld=false;scopeItem=null;}
-function renderSniper(dt){if((!sniperEligible()&&!standardAimEligible())||game.player.weapon!==scopeItem)releaseSniper();const active=sniperAiming();const fov=active?27:standardAiming()?(weaponClass(game.player.weapon)==='pistola'?60:49):75;if(camera.fov!==fov){camera.fov+=(fov-camera.fov)*(1-Math.exp(-dt*22));if(Math.abs(fov-camera.fov)<.05)camera.fov=fov;camera.updateProjectionMatrix();}document.getElementById('sniperScope').classList.toggle('hidden',!active);document.getElementById('hud').classList.toggle('sniperAiming',active);}
+function releaseSniper(){scopeHeld=false;scopeItem=null;scopeZoom=4;}
+canvas.addEventListener('wheel',e=>{if(!sniperAiming()||!e.deltaY)return;const values=[2,4,8];scopeZoom=values[Math.max(0,Math.min(2,values.indexOf(scopeZoom)+(e.deltaY<0?1:-1)))];e.preventDefault();},{passive:false});
+function renderSniper(dt){if((!sniperEligible()&&!standardAimEligible())||game.player.weapon!==scopeItem)releaseSniper();const active=sniperAiming();const base=FortzoneSettings.get(game.player.firstPerson?'fpp':'tpp'),fov=active?THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(base)/2)/scopeZoom)):standardAiming()?base*(weaponClass(game.player.weapon)==='pistola'?60:49)/75:base;if(camera.fov!==fov){camera.fov+=(fov-camera.fov)*(1-Math.exp(-dt*22));if(Math.abs(fov-camera.fov)<.05)camera.fov=fov;camera.updateProjectionMatrix();}document.getElementById('sniperScope').classList.toggle('hidden',!active);if(active)document.querySelector('.sniperCaption').textContent='MIRA TELESCÓPICA · '+scopeZoom+'x · RODA DO MOUSE';document.getElementById('hud').classList.toggle('sniperAiming',active);}
 
 function heldBind(action){const code=binds[action];return !!(input.keys[code]||(code==='ShiftLeft'&&input.keys.ShiftRight)||(code==='ControlLeft'&&input.keys.ControlRight));}
 function handleBindPress(code) {
@@ -239,14 +240,14 @@ window.addEventListener('auxclick', (e) => e.preventDefault());
 // mouse p/ direita gira a câmera p/ direita
 document.addEventListener('mousemove', (e) => {
   if (!canCaptureGameMouse() || document.pointerLockElement !== canvas) return;
-  const sensitivity=clamp(Number(localStorage.getItem('br3d_sensitivity'))||100,25,200)/100*(sniperAiming()?.42:1);
+  const mode=sniperAiming()?('zoom'+scopeZoom):standardAiming()?(game.player.weapon.attachments&1?'zoom2':'redDot'):'hip',sensitivity=clamp(Number(localStorage.getItem('br3d_sensitivity'))||100,25,200)/100*FortzoneSettings.get(mode)/100,horizontal=sensitivity*FortzoneSettings.get('horizontal')/100,vertical=sensitivity*FortzoneSettings.get('vertical')/100;
   if(game.player?.phase==='bus'){
-    game.flightView.yaw=(game.flightView.yaw-e.movementX*.0026*sensitivity)%(Math.PI*2);
-    game.flightView.pitch=clamp(game.flightView.pitch-e.movementY*.0026*sensitivity,-1.0,1.0);
+    game.flightView.yaw=(game.flightView.yaw-e.movementX*.0026*horizontal)%(Math.PI*2);
+    game.flightView.pitch=clamp(game.flightView.pitch-e.movementY*.0026*vertical,-1.0,1.0);
     return;
   }
-  game.camYaw -= e.movementX * 0.0026 * sensitivity;
-  game.camPitch = clamp(game.camPitch - e.movementY * 0.0026 * sensitivity, -1.15, 1.3);
+  game.camYaw -= e.movementX * 0.0026 * horizontal;
+  game.camPitch = clamp(game.camPitch - e.movementY * 0.0026 * vertical, -1.15, 1.3);
 });
 document.addEventListener('pointerlockchange', () => {
   if(document.pointerLockElement!==canvas){releaseSniper();BattleEvents.aim(false);input.mouseDown=false;input.keys={};input.punchQueued=false;}
@@ -688,7 +689,7 @@ function damageEntity(ent, dmg, source, fx = true, weaponId='other', head=false,
 const _partGeo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
 
 function spawnParticles(x, y, z, colorHex, n, power = 6) {
-  if (game.particles.length > 280) return;
+  const quality=FortzoneSettings.get('particles'),cap=quality==='low'?100:quality==='high'?400:280;n=Math.min(cap-game.particles.length,Math.ceil(n*(quality==='low'?.4:1)));if(n<=0)return;
   for (let i = 0; i < n; i++) {
     const mesh = new THREE.Mesh(
       _partGeo,
@@ -1297,7 +1298,7 @@ let lastHealId='';
 function combatDisplay(p,weapon){
  quickWheel();
  const spread=!weapon?1:standardAiming()||sniperAiming() ? .78:!p.onGround?1.65:p.running?1.55:p.walking?1.28:p.crouching ? .86:1;
- el.crosshair.style.scale=String(spread);
+ el.crosshair.style.scale=String(spread*FortzoneSettings.get('crossSize')/100);
  const h=visibleCast(p),show=!!(h&&p.alive&&!game.matchEnded&&!game.victory&&!invOpen&&!bigMapOpen);
  el.healBar.classList.toggle('hidden',!show);
  if(show){
@@ -1553,7 +1554,7 @@ function keyName(code) {
 window.keyName = keyName;
 
 // ---------- loop principal ----------
-let last = performance.now(),lastHud=0;
+let last = performance.now(),lastHud=0,lastGraphics=0,lastGraphicsScene=null;
 function frame(now) {
   const elapsed=now-last,dt = Math.min(0.05, elapsed / 1000);
   last = now;
@@ -1561,6 +1562,8 @@ function frame(now) {
     update(dt, now / 1000);
     if(now-lastHud>=50){updateHUD();updateWorldProximity();lastHud=now;}
     updateBattleLOD();
+    if(lastGraphicsScene!==game.scene||now-lastGraphics>10000){lastGraphics=now;lastGraphicsScene=game.scene;FortzoneSettings.applyScene(game.scene);}
+    const far=6500*FortzoneSettings.get('distance')/100;if(camera.far!==far){camera.far=far;camera.updateProjectionMatrix();}
     renderSniper(dt);updateFirstPersonView(dt);
     camera.updateMatrixWorld();positionDriverPanel();renderer.render(game.scene, camera);
   }
@@ -1587,8 +1590,9 @@ function closeMatchOptions(){const p=document.getElementById('matchOptionsPanel'
  const panel=document.getElementById('matchOptionsPanel'),btn=document.getElementById('matchOptionsBtn');
  const menu=panel.querySelector('[data-options-menu]'),settings=panel.querySelector('[data-options-settings]'),quit=panel.querySelector('[data-options-quit]');
  const keyPage=settings.querySelector('[data-settings-page="keys"]'),avPage=settings.querySelector('[data-settings-page="av"]'),bindPanel=document.getElementById('bindList').parentElement,bindHome=bindPanel.parentElement,bindNext=bindPanel.nextSibling;
- function tab(name){window.captureBind=null;avPage.hidden=name!=='av';keyPage.hidden=name!=='keys';for(const b of settings.querySelectorAll('[data-settings-tab]'))b.setAttribute('aria-pressed',String(b.dataset.settingsTab===name));if(name==='keys')keyPage.appendChild(bindPanel);}
- function view(name){if(name!=='settings'){window.captureBind=null;if(bindPanel.parentElement===keyPage)bindHome.insertBefore(bindPanel,bindNext);}menu.hidden=name!=='menu';settings.hidden=name!=='settings';quit.hidden=name!=='quit';}
+ FortzoneSettings.initMatch(settings);
+ function tab(name){window.captureBind=null;for(const pg of settings.querySelectorAll('[data-settings-page]'))pg.hidden=pg.dataset.settingsPage!==name;for(const b of settings.querySelectorAll('[data-settings-tab]'))b.setAttribute('aria-pressed',String(b.dataset.settingsTab===name));if(name==='keys'){if(bindPanel.parentElement!==keyPage){bindPanel.dataset.fzWasHidden=String(bindPanel.hidden);keyPage.appendChild(bindPanel);}bindPanel.hidden=false;}}
+ function view(name){if(name!=='settings'){window.captureBind=null;if(bindPanel.parentElement===keyPage){bindPanel.hidden=bindPanel.dataset.fzWasHidden==='true';bindHome.insertBefore(bindPanel,bindNext?.parentElement===bindHome?bindNext:null);}}menu.hidden=name!=='menu';settings.hidden=name!=='settings';quit.hidden=name!=='quit';}
  window.restoreMatchSettings=()=>view('menu');
  for(const b of settings.querySelectorAll('[data-settings-tab]'))b.onclick=()=>tab(b.dataset.settingsTab);
  function driverChoice(){for(const b of settings.querySelectorAll('[data-driver-mode]'))b.setAttribute('aria-pressed',String(b.dataset.driverMode===driverMode));}

@@ -281,7 +281,7 @@ function buildWorld(scene) {
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.25 * s, 0.35 * s, 1.8 * s+.3, 6), trunkMat);
     trunk.position.set(x, y + 0.9 * s-.15, z);
     const leaves = new THREE.Mesh(
-      new THREE.ConeGeometry(1.6 * s, 3.4 * s, 8),
+      new THREE.ConeGeometry(1.6 * s, 3.4 * s, ({low:4,normal:8,high:12})[FortzoneSettings.get('vegetation')]),
       new THREE.MeshLambertMaterial({ color: Math.random() < 0.5 ? 0x2e7d3a : 0x3c8f45 })
     );
     leaves.position.set(x, y + 1.8 * s + 1.6 * s, z);

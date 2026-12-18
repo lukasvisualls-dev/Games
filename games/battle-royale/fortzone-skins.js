@@ -11,22 +11,26 @@ window.FORTZONE_SKINS = {
     {id:'sand',label:'Areia',colors:[0xad946f,0x806e51]},
     {id:'blue',label:'Azul tático',colors:[0x3b596e,0x8095a1]},
     {id:'graphite',label:'Grafite',colors:[0x4b4c50,0x7a7c83]},
+    {id:'tactical',label:'Operação Noturna',colors:[0x22272c,0x46515a]},
     {id:'wine',label:'Vinho',colors:[0x764242,0xa26561]}
   ],
   pants: [
     {id:'original',label:'Verde escuro',colors:[0x343a34,0x28322a]},
     {id:'sand',label:'Areia',colors:[0x988361,0x746143]},
     {id:'black',label:'Preto',colors:[0x292c30,0x191b1f]},
+    {id:'tactical',label:'Operação Noturna',colors:[0x262b30,0x414a52]},
     {id:'blue',label:'Azul tático',colors:[0x354d61,0x253846]}
   ],
   gloves: [
     {id:'original',label:'Preto',colors:[0x24282a,0x3a4043,0x151a1c]},
+    {id:'tactical',label:'Operação Noturna',colors:[0x292e34,0x48535b,0x161a20]},
     {id:'forest',label:'Verde',colors:[0x46523c,0x647452,0x232b21]},
     {id:'sand',label:'Areia',colors:[0x947655,0xb19a78,0x4c4132]},
     {id:'rust',label:'Ferrugem',colors:[0x88432f,0xb76b42,0x513128]}
   ],
   boots: [
     {id:'original',label:'Preto',colors:[0x24292a,0x111516,0x393e3e]},
+    {id:'tactical',label:'Operação Noturna',colors:[0x252b31,0x151a1e,0x414c54]},
     {id:'forest',label:'Verde',colors:[0x48523b,0x20271e,0x677350]},
     {id:'sand',label:'Areia',colors:[0x9d825f,0x52422d,0xbb9e72]},
     {id:'rust',label:'Marrom',colors:[0x6c422d,0x2c221c,0x9a6442]}

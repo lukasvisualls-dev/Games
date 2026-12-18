@@ -53,6 +53,17 @@ function buildVest(g,level,[m,accent,trim],id){
   line(g,accent,[V(s*.15,1.43,.185),V(s*.172,1.36,.186),V(s*.17,1.20,.188)],.005);
  }
  const pockets=level===1?2:3;
+ // Reinforced fabric channels, attachment webbing and closures distinguish the tiers.
+ for(const side of [-1,1]){
+  for(let row=0;row<level+1;row++){
+   const y=1.34-row*.044;
+   box(g,trim,side*.097,y,-.168,.15,.018,.009,.003);
+   for(let col=0;col<3;col++)box(g,accent,side*.097+(col-1)*.047,y,-.176,.004,.021,.004,.001);
+  }
+  box(g,accent,side*.187,1.185,.113,.046,.055,.028,.008);
+  line(g,trim,[V(side*.07,1.43,.18),V(side*.103,1.45,.17),V(side*.15,1.44,.163)],.004);
+ }
+ if(level>=2){box(g,trim,0,1.47,-.155,.145,.035,.046,.009);box(g,accent,0,1.47,-.182,.095,.012,.008,.003);}
  for(let i=0;i<pockets;i++){const x=(i-(pockets-1)/2)*.105;box(g,m,x,1.239,.208,.091,.137,.069,.014);box(g,accent,x,1.293,.245,.089,.032,.015,.005);box(g,trim,x,1.237,.247,.024,.045,.007,.004)}
  if(level>1)box(g,accent,0,1.395,.187,.27,.046,.035,.005);
  if(level>2){box(g,m,0,1.088,.169,.30,.081,.061,.018);box(g,accent,0,1.423,.192,.29,.073,.036,.008);for(const s of [-1,1])box(g,trim,s*.193,1.30,.112,.053,.20,.10,.013)}

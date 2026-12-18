@@ -2,6 +2,7 @@
 // ambiente (vento/pássaros), tiros, picareta, construção, baú, cura, tempestade, ônibus
 
 const AudioSys = (() => {
+  const channel=k=>typeof FortzoneSettings==='undefined'?1:FortzoneSettings.get(k)/100;
   let ctx = null;
   let master, windGain, stormGain, busGain, musicGain, motorGain, motorOsc;
   let musicTimer = null;
@@ -134,13 +135,13 @@ const AudioSys = (() => {
 
   function chirp() {
     const base = 1800 + Math.random() * 900;
-    tone('sine', base, base * 1.4, 0.12, 0.05);
-    setTimeout(() => tone('sine', base * 1.2, base * 0.9, 0.1, 0.04), 160);
+    tone('sine', base, base * 1.4, 0.12, 0.05*channel('ambient'));
+    setTimeout(() => tone('sine', base * 1.2, base * 0.9, 0.1, 0.04*channel('ambient')), 160);
   }
 
   // tiro com "personalidade" por tipo de arma
   function shot(typeId,origin=null) {
-    if (!ctx) return;const space=spatial(typeId,origin);if(!space||space.gain<.0005)return;const b=(...args)=>burst(...args,space),t=(...args)=>tone(...args,space);
+    if (!ctx) return;const space=spatial(typeId,origin);if(space)space.gain*=channel('shots');if(!space||space.gain<.0005)return;const b=(...args)=>burst(...args,space),t=(...args)=>tone(...args,space);
     if (typeId === 'sniper') {
       b(0.35, 'lowpass', 900, 0.5, 0.3);
       t('square', 110, 40, 0.25, 0.25);
@@ -166,7 +167,7 @@ const AudioSys = (() => {
   }
 
   function play(name,origin=null) {
-    if (!ctx) return;const space=spatial(name,origin);if(!space||space.gain<.0005)return;const b=(...args)=>burst(...args,space),t=(...args)=>tone(...args,space);
+    if (!ctx) return;const space=spatial(name,origin);if(space)space.gain*=channel(name==='steps'||name==='jump'?'steps':name.startsWith('grenade')||name.startsWith('hit')?'shots':name==='glider'?'ambient':'ui');if(!space||space.gain<.0005)return;const b=(...args)=>burst(...args,space),t=(...args)=>tone(...args,space);
     switch (name) {
       case 'grenadeBlast': b(.55,'lowpass',400,.45,.35);t('sine',90,35,.45,.25);break;
       case 'grenadeBang': b(.16,'highpass',1800,.22,.12);break;
@@ -261,10 +262,10 @@ const AudioSys = (() => {
     flags = f;
     if (!ctx) return;
     const t = ctx.currentTime;
-    windGain.gain.setTargetAtTime(f.wind, t, 0.4);
-    stormGain.gain.setTargetAtTime(f.storm ? 0.3 : 0, t, 0.5);
-    busGain.gain.setTargetAtTime(.12*Math.max(0,Math.min(1,Number(f.bus)||0)), t, 0.4);
-    const speed=Number.isFinite(f.vehicle)?Math.abs(f.vehicle):null;motorGain.gain.setTargetAtTime(speed===null?0:(.055+Math.min(speed,32)*.002)*(f.vehicleGain??1),t,.12);motorOsc.frequency.setTargetAtTime(speed===null?42:42+speed*3,t,.12);
+    windGain.gain.setTargetAtTime(f.wind*channel('ambient'), t, 0.4);
+    stormGain.gain.setTargetAtTime(f.storm ? 0.3*channel('ambient') : 0, t, 0.5);
+    busGain.gain.setTargetAtTime(.12*Math.max(0,Math.min(1,Number(f.bus)||0))*channel('vehicles'), t, 0.4);
+    const speed=Number.isFinite(f.vehicle)?Math.abs(f.vehicle):null;motorGain.gain.setTargetAtTime(speed===null?0:(.055+Math.min(speed,32)*.002)*(f.vehicleGain??1)*channel('vehicles'),t,.12);motorOsc.frequency.setTargetAtTime(speed===null?42:42+speed*3,t,.12);
   }
 
   function setVolume(v) {

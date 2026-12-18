@@ -216,7 +216,7 @@ const BattleEvents=(()=>{
  e.sky??=new THREE.Color();e.sky.copy(e.day).lerp(e.night,dark);
  const weather=game.training?{name:'Céu limpo',strength:0,rain:0,fog:0}:weatherAt(e.time);
  e.weatherColor??=new THREE.Color(0xa1b1b8);e.sky.lerp(e.weatherColor,Math.max(weather.strength*.42,weather.fog*.88));
- if(e.hemi)e.hemi.intensity*=1-weather.strength*.22;if(e.sun)e.sun.intensity*=1-weather.strength*.35;
+ if(e.hemi)e.hemi.intensity*=(1-weather.strength*.22)*(typeof FortzoneSettings==='undefined'?1:FortzoneSettings.get('ambientLight')/100);if(e.sun)e.sun.intensity*=1-weather.strength*.35;
  renderer.setClearColor(e.sky);
  if(game.scene.fog){const a=weather.fog,near=activeMapId==='classic'?260:900,far=activeMapId==='classic'?780:4600;game.scene.fog.color.copy(e.sky);game.scene.fog.near=near*(1-a)+12*a;game.scene.fog.far=far*(1-a)+105*a;}
  weatherParticles(e,weather,dt);const status=ui('weatherStatus');status.hidden=game.training;status.textContent=weather.name;

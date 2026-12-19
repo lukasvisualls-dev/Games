@@ -2,7 +2,7 @@ name: FORTZONE 1.5.59 - validar e publicar revisão visual
 on:
   push:
     branches: [fortzone-1.5.59-hands]
-    paths: ['.github/workflows/fortzone-1.5.59-visual.yml', 'games/battle-royale/**', 'scripts/test-fortzone-*-59.cjs']
+    paths: ['.github/workflows/fortzone-1.5.59-visual.yml', 'games/battle-royale/**', 'scripts/test-fortzone-*-59.cjs', 'scripts/test-battle-vegetation.mjs']
   workflow_dispatch:
 permissions:
   contents: read

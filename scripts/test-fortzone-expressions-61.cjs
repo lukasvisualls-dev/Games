@@ -42,6 +42,14 @@ function fixture(d,sex){
     if(o.userData.anatomicalLayer?.endsWith('body:skin:2'))leg=o;
    });
    assert.equal(boot.geometry.userData.cuff.length,80);
+   assert.equal(boot.material.map,boot.material.bumpMap);
+   const {width,height,data:pixels}=boot.material.map.image;
+   assert(boot.geometry.attributes.uv.array.every(Number.isFinite));
+   const brightness=(x,y)=>pixels[4*(Math.floor(width*(.5+x/.18))+width*Math.floor(height*((y+.15)/.40)))];
+   for(let j=0;j<4;j++){
+    const y=.027+.033*(j+.5);
+    assert(brightness(0,y)>brightness(.012,y)+40,'lace contrasts with the tongue');
+   }
    for(const angle of [0,.6,1.15]){
     rig.L.calf.rotation.x=angle;rig.R.foot.rotation.x=-angle*.4;
     group.updateMatrixWorld(true);

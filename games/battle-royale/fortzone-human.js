@@ -56,6 +56,50 @@ const FortzoneHuman=(()=>{
   const t=new THREE.DataTexture(a,n,n,THREE.RGBAFormat);t.generateMipmaps=true;
   t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;t.needsUpdate=true;return t;
  }
+ // Five pairs of eyelets, a padded tongue and cross lacing baked once in
+ // instep coordinates. Both the albedo and the relief follow the boot mesh.
+ function makeBootMap(){
+  const n=512,rgba=new Uint8Array(n*n*4);
+  const step=THREE.MathUtils.smoothstep,band=(v,w)=>1-step(Math.abs(v),w*.6,w);
+  for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+   const x=(i+.5)/n*.18-.09,y=(j+.5)/n*.40-.15,ax=Math.abs(x);
+   const row=(y-.027)/.033,f=row-Math.floor(row);
+   const inside=step(row,-.42,0)*(1-step(row,4,4.35));
+   const edge=.032+.003*Math.cos(row*1.3);
+   const thread=band(ax-edge-.004,.0011)*(Math.sin(y*1200)>.05?1:0);
+   const eye=Math.hypot(ax-.025,(row-Math.round(row))*.033);
+   const grain=Math.sin(i*1.3+j*2.1)*Math.cos(j*.85-i*.51)*7;
+   let c=164+grain+inside*(-55*(1-step(ax,.018,.023))-62*band(ax-edge,.002)+43*thread);
+   if(row>-.25&&row<4.25)c+=89*band(eye-.0045,.0017)-70*band(eye,.003);
+   if(row>0&&row<4&&ax<.027){
+    const over=Math.abs((f-.5)*.033-((row|0)%2?-.66:.66)*x);
+    const under=Math.abs((f-.5)*.033+((row|0)%2?-.66:.66)*x);
+    const cord=Math.min(over,under);
+    c-=51*band(cord,.005);
+    c+=(over<.0035?181:141)*band(cord,.0034)+12*Math.sin(3400*x)*band(cord,.003);
+   }
+   // Double seam between the toe cap and the vamp.
+   const cap=y+.021-ax*.15;
+   c-=57*band(cap,.0024);
+   if(Math.sin(x*1160)>0)c+=56*band(cap+.0045,.0012);
+   const v=Math.round(Math.max(30,Math.min(255,c)));
+   rgba.set([v,v,v,255],(j*n+i)*4);
+  }
+  const m=new THREE.DataTexture(rgba,n,n,THREE.RGBAFormat);m.generateMipmaps=true;
+  m.magFilter=THREE.LinearFilter;m.minFilter=THREE.LinearMipmapLinearFilter;m.needsUpdate=true;
+  return m;
+ }
+ const bootMap=makeBootMap();
+ function bootUV(geometry,raw,src){
+  const uv=geometry.attributes.uv;
+  for(let j=0;j<uv.count;j++){
+   const x=raw[3*j]/10000,y=raw[3*j+1]/10000,z=raw[3*j+2]/10000;
+   const foot=src[x>0?'Lfoot':'Rfoot'],forward=z-foot.z,across=x-foot.x;
+   // Carry the side and heel outside the tongue, including the back seam.
+   const rear=1-THREE.MathUtils.smoothstep(forward,-.04,.017);
+   uv.setXY(j,.5+across*(1+.7*rear)/.18,(.15+y-.59*forward+.27*rear)/.4);
+  }
+ }
  const sleeveMap=makeSleeveMap();
  const viewGloveMap=viewGloveTexture();
  const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
@@ -369,6 +413,7 @@ const FortzoneHuman=(()=>{
   const clothing=Object.fromEntries(FORTZONE_CLOTHES.map(k=>[k,material(fortzoneSkin(k,'original').colors[0],{...details(k),vertexColors:true})]));
   // Give the continuous third-person glove the same original panel stitching
   // as the first-person glove. No separate shells or additional draw calls.
+  Object.assign(clothing.boots,{map:bootMap,bumpMap:bootMap,bumpScale:.0018,roughness:.91,roughnessMap:null});
   clothing.gloves.map=viewGloveMap;clothing.gloves.bumpScale=.002;
   const gloveFrames=['L','R'].map(side=>handFrame(src,side));
   // Source seam vertices are identical, including their weights. Never move
@@ -464,7 +509,7 @@ const FortzoneHuman=(()=>{
         pos[k]+=(tx-pos[k])*t;pos[k+1]+=(ty-pos[k+1])*t;pos[k+2]+=(tz-pos[k+2])*t;
         const normal=V(X*Math.abs(X)/rx,Y*Math.abs(Y)/ry,Math.max(0,Z)**2/rz).normalize();
         toeNormals.push([j,normal,t]);
-        const welt=h<.017?.33:h<.021?.78:h<.025?.48:.90;
+        const welt=.30+.64*THREE.MathUtils.smoothstep(h,.014,.027);
         const cap=1-.22*(1-THREE.MathUtils.smoothstep(Math.abs(rawZ/length-.145),.001,.007));
         bootColors.fill(welt*cap,k,k+3);
         if(t===1)continue;
@@ -487,7 +532,10 @@ const FortzoneHuman=(()=>{
      }
     }
     geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(pos,3));if(bootColors)geometry.setAttribute('color',new THREE.BufferAttribute(bootColors,3));const uv=new Float32Array(p.length/3*2);for(let j=0;j<p.length/3;j++){uv[j*2]=Math.atan2(p[j*3],p[j*3+2])/(2*Math.PI)+.5;uv[j*2+1]=p[j*3+1]/10000;}geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));geometry.setAttribute('skinIndex',new THREE.Uint8BufferAttribute(indices,4));geometry.setAttribute('skinWeight',new THREE.Float32BufferAttribute(weights,4));if(data.c&&!bootColors)geometry.setAttribute('color',new THREE.Uint8BufferAttribute(bytes(data.c),3,true));geometry.setIndex(new THREE.BufferAttribute(i,1));if(name==='body:skin:0')sculptFace(geometry,p,d,sex,scale,bodySeams);
-    if(name==='garment:boots')joinBootCuffs(geometry,cached['body:skin:2']);
+    if(name==='garment:boots'){
+     bootUV(geometry,p,src);
+     joinBootCuffs(geometry,cached['body:skin:2']);
+    }
     geometry.computeVertexNormals();
     for(const [j,n,t] of toeNormals){
      const a=geometry.attributes.normal,v=V().fromBufferAttribute(a,j).lerp(n,t).normalize();

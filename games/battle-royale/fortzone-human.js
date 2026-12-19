@@ -52,14 +52,82 @@ const FortzoneHuman=(()=>{
  const gloveUV=q=>[q.x/.16+.5,q.y/.20+.25];
  // Distances here are millimetres in MakeHuman space. Keep boundary vertices
  // fixed and store relative offsets on the shared geometry, weights per actor.
+ // Trace each ring along its actual edges. Polar sorting alone breaks closely
+ // spaced vertices around the shin. Match cyclic phase and orientation once.
+ function joinBootCuffs(boots,leg){
+  function ring(geo,sign){
+   const p=geo.attributes.position,index=geo.index.array,edges=new Map(),adj=new Map();
+   for(let i=0;i<index.length;i+=3)for(let k=0;k<3;k++){
+    const a=index[i+k],b=index[i+(k+1)%3],key=Math.min(a,b)*p.count+Math.max(a,b);
+    if(edges.has(key))edges.delete(key);else edges.set(key,[a,b]);
+   }
+   for(const [a,b] of edges.values()){
+    if(sign*p.getX(a)<=0||p.getY(a)>.40)continue;
+    if(!adj.has(a))adj.set(a,[]);
+    if(!adj.has(b))adj.set(b,[]);
+    adj.get(a).push(b);adj.get(b).push(a);
+   }
+   const out=[adj.keys().next().value];
+   if(adj.size!==40)throw Error('Invalid ankle boundary '+adj.size);
+   while(out.length<adj.size){
+    const next=adj.get(out[out.length-1]).find(i=>i!==out[out.length-2]);
+    if(next===undefined||out.includes(next))throw Error('Open ankle edge');
+    out.push(next);
+   }
+   if(!adj.get(out[out.length-1]).includes(out[0]))throw Error('Incomplete cuff');
+   return out;
+  }
+  const seam=[];
+  for(const sign of [1,-1]){
+   const a=ring(boots,sign),b=ring(leg,sign),n=a.length;
+   let best=Infinity,match;
+   for(const dir of [-1,1])for(let k=0;k<n;k++){
+    let cost=0;
+    const order=a.map((_,i)=>b[(n+k+i*dir)%n]);
+    for(let i=0;i<n;i++){
+     const p=boots.attributes.position,q=leg.attributes.position;
+     cost+=(p.getX(a[i])-q.getX(order[i]))**2+(p.getZ(a[i])-q.getZ(order[i]))**2;
+    }
+    if(cost<best){best=cost;match=order;}
+   }
+   for(let j=0;j<n;j++){
+    const dst=a[j],src=match[j];
+    for(const key of ['position','skinIndex','skinWeight'])boots.attributes[key].copyAt(dst,leg.attributes[key],src);
+    boots.attributes.color.setXYZ(dst,.53,.53,.53);seam.push([dst,src]);
+   }
+  }
+  boots.userData.cuff=seam;
+ }
+ // A shared albedo map in face-relative coordinates. Keep the lashes and
+ // fine eyebrow strokes on the animated skin rather than rigid accessories.
+ function complexion(female){
+  const size=512,pixels=new Uint8Array(size*size*4),sat=THREE.MathUtils.clamp;
+  for(let j=0;j<size;j++)for(let i=0;i<size;i++){
+   const x=Math.abs((i+.5)/size-.5)*160,y=(j+.5)/size*170-112;
+   const t=(x-12)/46,arch=(female?15:13)+4*Math.sin(t*Math.PI)-4*t*t;
+   const width=(female?3.3:4.5)*(1-.5*t);
+   const fibers=.79+.14*Math.sin(x*5-y*3)+.07*Math.sin(x*9-y*2);
+   const brow=sat(Math.min(t*8,(1-t)*5,1),0,1)*(1-THREE.MathUtils.smoothstep(Math.abs(y-arch),.32*width,width))*fibers;
+   const lipY=y+(female?64:76)-x*.06;
+   const lips=(1-THREE.MathUtils.smoothstep(Math.abs(lipY),2.1,6.7))*(1-THREE.MathUtils.smoothstep(x,14,26));
+   const light=1-.97*brow;
+   const k=4*(j*size+i);
+   pixels[k]=255*light*(1-.06*lips);pixels[k+1]=255*light*(1-.42*lips);pixels[k+2]=255*light*(1-.32*lips);pixels[k+3]=255;
+  }
+  const map=new THREE.DataTexture(pixels,size,size,THREE.RGBAFormat);
+  map.magFilter=THREE.LinearFilter;map.minFilter=THREE.LinearMipmapLinearFilter;map.generateMipmaps=true;map.needsUpdate=true;
+  return map;
+ }
+ const faceMaps={};
  function sculptFace(geo,raw,d,sex,scale,seams){
   const [ex,ey,ez]=d.eyes[0],female=sex==='female',mm=scale/1000;
   const pos=geo.attributes.position.array,col=geo.attributes.color.array;
   const blink=new Float32Array(raw.length),jaw=new Float32Array(raw.length);
   const smooth=THREE.MathUtils.smoothstep,fall=(v,r)=>1-smooth(Math.abs(v),0,r);
   for(let k=0;k<raw.length;k+=3){
-   if(seams.has(raw[k]+','+raw[k+1]+','+raw[k+2]))continue;
    const x=raw[k]/10,y=raw[k+1]/10-ey*1000,z=raw[k+2]/10-ez*1000,ax=Math.abs(x);
+   geo.attributes.uv.setXY(k/3,.5+x/160,z<-36?0:(y+112)/170);
+   if(seams.has(raw[k]+','+raw[k+1]+','+raw[k+2]))continue;
    const dx=ax-ex*1000,front=smooth(z,-14,14);
    const cheek=fall(ax-43,31)*fall(y+30,32)*front;
    const bridge=fall(ax,12)*fall(y+20,31)*front;
@@ -275,6 +343,8 @@ const FortzoneHuman=(()=>{
   }
   const material=(c,props={})=>{const m=new THREE.MeshStandardMaterial({color:c,roughness:.87,...props});mats.push(m);return m;};
   const skin=material(0xffffff,{vertexColors:true,...details('skin')}),plainSkin=material(sex==='female'?0xc79c80:0xbe9378,details('skin')),hair=material(0x3e2b23,{map:hairGrain,bumpMap:hairGrain,bumpScale:.0017,roughness:.88}),underwear=material(0x46574f),eye=material(0xe2d5c0,{roughness:.45}),iris=material(0x453a2e),pupil=material(0x232425);
+  faceMaps[sex]??=complexion(sex==='female');
+  const portrait=material(0xffffff,{vertexColors:true,map:faceMaps[sex],bumpMap:pores,bumpScale:.00032,roughness:.87});
   const clothing=Object.fromEntries(FORTZONE_CLOTHES.map(k=>[k,material(fortzoneSkin(k,'original').colors[0],{...details(k),vertexColors:true})]));
   // Give the continuous third-person glove the same original panel stitching
   // as the first-person glove. No separate shells or additional draw calls.
@@ -301,6 +371,7 @@ const FortzoneHuman=(()=>{
     p.setXYZ(i,x+n.getX(i)*pad,y+n.getY(i)*pad,z+n.getZ(i)*pad);
     if(c)c.setXYZ(i,c.getX(i)*shade,c.getY(i)*shade,c.getZ(i)*shade);
    }
+   for(const [dst] of base.userData.cuff||[])p.copyAt(dst,base.attributes.position,dst);
    p.needsUpdate=true;geo.computeVertexNormals();geo.computeBoundingSphere();cached[key]=geo;return geo;
   }
   const layers=[],skeleton=new THREE.Skeleton(bones),surface=new THREE.Group();group.add(surface);
@@ -379,6 +450,7 @@ const FortzoneHuman=(()=>{
      }
     }
     geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(pos,3));if(bootColors)geometry.setAttribute('color',new THREE.BufferAttribute(bootColors,3));const uv=new Float32Array(p.length/3*2);for(let j=0;j<p.length/3;j++){uv[j*2]=Math.atan2(p[j*3],p[j*3+2])/(2*Math.PI)+.5;uv[j*2+1]=p[j*3+1]/10000;}geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));geometry.setAttribute('skinIndex',new THREE.Uint8BufferAttribute(indices,4));geometry.setAttribute('skinWeight',new THREE.Float32BufferAttribute(weights,4));if(data.c&&!bootColors)geometry.setAttribute('color',new THREE.Uint8BufferAttribute(bytes(data.c),3,true));geometry.setIndex(new THREE.BufferAttribute(i,1));if(name==='body:skin:0')sculptFace(geometry,p,d,sex,scale,bodySeams);
+    if(name==='garment:boots')joinBootCuffs(geometry,cached['body:skin:2']);
     geometry.computeVertexNormals();geometry.computeBoundingSphere();cached[name]=geometry;
    }
    const mesh=new THREE.SkinnedMesh(geometry,mat);mesh.frustumCulled=false;mesh.userData.sharedBattleGeometry=true;mesh.userData.anatomicalLayer=name;surface.add(mesh);mesh.bind(skeleton);layers.push({mesh,type,part,mask:Number(mask),name,mat,baseGeometry:geometry});
@@ -485,10 +557,34 @@ const FortzoneHuman=(()=>{
    if(part!=='gloves'){geo.computeVertexNormals();geo.computeBoundingSphere();}
    cached[key]=geo;return geo;
   }
+  // The shoulder is part of the face layer in both source meshes. Continue
+  // the selected fabric over that layer up to the neck and keep morphs intact.
+  function neckline(l){
+   const key='collar:'+clothing.shirt.color.getHexString();
+   if(cached[key])return cached[key];
+   const g=l.baseGeometry.clone(),{position:p,normal:n,color:c}=g.attributes;
+   const raw=new Int16Array(bytes(d.layers[l.name].p).buffer),tint=clothing.shirt.color;
+   for(let i=0;i<p.count;i++){
+    const y=raw[3*i+1]/10000,z=raw[3*i+2]/10000;
+    const below=src.neck.y+.010-.017*THREE.MathUtils.smoothstep(z,.014,.083)-y;
+    if(below<0)continue;
+    const edge=1-THREE.MathUtils.smoothstep(below,0,.014),v=.68-.22*edge;
+    c.array.set([Math.round(tint.r*v*255),Math.round(tint.g*v*255),Math.round(tint.b*v*255)],3*i);
+    if(bodySeams.has(rawKey(raw,i)))continue;
+    const pad=.003+.004*edge;
+    p.setXYZ(i,p.getX(i)+n.getX(i)*pad,p.getY(i)+n.getY(i)*pad,p.getZ(i)+n.getZ(i)*pad);
+   }
+   g.computeVertexNormals();g.computeBoundingSphere();
+   return cached[key]=g;
+  }
   function update(){for(const l of layers){
    l.mesh.userData.anatomicalLayer=l.name;l.mesh.material=l.mat;l.mesh.geometry=l.baseGeometry;
    if(l.type==='body'){
     const covering=l.mask&prefs.clothesMask;
+    if(l.name==='body:skin:0'){
+     l.mesh.material=portrait;
+     if(prefs.clothesMask&1)l.mesh.geometry=neckline(l);
+    }
     // The original skin regions carry exactly the same seam vertices. Recolour
     // them as fabric/glove instead of cutting the skin away under detached shells.
     l.mesh.visible=!(covering&8);

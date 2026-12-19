@@ -37,7 +37,7 @@ jobs:
                   assert (root/i.filename).resolve().is_relative_to(root) and not stat.S_ISLNK(i.external_attr>>16)
               z.extractall(root)
           source=pathlib.Path('games/battle-royale')
-          for name in ['fortzone-human.js','battle-assets.js','battle-coin-toolbar.js','index.html','multiplayer.json']:
+          for name in ['fortzone-human.js','battle-assets.js','battle-coin-toolbar.js','player.js','index.html','multiplayer.json']:
               src=source/name
               prior=subprocess.check_output(['git','show','fortzone-1.5.60:'+str(src)]).decode()
               assert (root/name).read_text().strip()==prior.strip(),name

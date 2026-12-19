@@ -1,4 +1,4 @@
-/* Boot the complete release package and render real training, not an illustration. */
+/* Capture the production actors in a fixed WebGL inspection scene. */
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),{chromium}=require('playwright');
 const root=path.resolve(process.argv[2]||'battle-package');
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.glb':'model/gltf-binary','.mp3':'audio/mpeg','.ogg':'audio/ogg','.wav':'audio/wav'};
@@ -45,7 +45,11 @@ const server=http.createServer((req,res)=>{
     }
     if(!closed)throw Error('No blink '+sex);
     for(let i=0;i<18;i++)actor.animate({dt:1/60});
-    capture('open',0,.68);capture('profile',.68,-.28);scene.remove(g);
+    capture('open',0,.68);capture('profile',.68,-.28);
+    const eyeY=center.y;center.y=eyeY*.52;
+    capture('full',0,eyeY*2.08);capture('back',.35,-eyeY*2.1);
+    for(let i=0;i<24;i++)actor.animate({dt:1/60,moving:true,running:true});
+    capture('stride',eyeY*1.99,.58);scene.remove(g);
    }
    render.dispose();return images;
   });

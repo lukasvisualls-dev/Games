@@ -232,19 +232,34 @@ function updateContactShadow(entity,ground,yaw=0){
   const t=Math.max(0,h)/1.8,fade=(1-t)*(1-t),spread=1+.22*t;
   shadow.position.set(entity.pos.x,ground+.027,entity.pos.z);
   const p=shadow.geometry.attributes.position;let count=0;
+  // Estimate a local receiving plane on the terrain. Elevated floors and roofs
+  // stay flat. Cache the gradient over small movements, including idle actors.
+  const u=shadow.userData,{x:ox,z:oz}=entity.pos;
+  if(typeof terrainHeight==='function'&&(!Number.isFinite(u.ox)||Math.abs(ox-u.ox)+Math.abs(oz-u.oz)>.24||Math.abs(ground-u.ground)>.14)){
+   u.ox=ox;u.oz=oz;u.ground=ground;u.gx=u.gz=0;
+   const center=terrainHeight(ox,oz);
+   if(Math.abs(center-ground)<.05){
+    const dx=(terrainHeight(ox+.48,oz)-terrainHeight(ox-.48,oz))/.96;
+    const dz=(terrainHeight(ox,oz+.48)-terrainHeight(ox,oz-.48))/.96;
+    if(Number.isFinite(dx)&&Number.isFinite(dz)&&Math.hypot(dx,dz)<1.45){u.gx=dx;u.gz=dz;}
+   }
+  }
+  const gx=u.gx||0,gz=u.gz||0;
+  const vertex=(i,x,z)=>p.setXYZ(i,x,gx*x+gz*z,z);
   const segment=(a,b,r)=>{
    if(!a||!b||!a.every(Number.isFinite)||!b.every(Number.isFinite))return;
    let dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
    if(len<.001){dx=0;dz=1;len=1;}else{dx/=len;dz/=len;}
    r*=spread;const x=-dz*r,z=dx*r,bx=b[0]+dx*r,bz=b[1]+dz*r,ax=a[0]-dx*r,az=a[1]-dz*r;
    const i=count++*4;
-   p.setXYZ(i,ax-x,0,az-z);p.setXYZ(i+1,ax+x,0,az+z);p.setXYZ(i+2,bx+x,0,bz+z);p.setXYZ(i+3,bx-x,0,bz-z);
+   vertex(i,ax-x,az-z);vertex(i+1,ax+x,az+z);vertex(i+2,bx+x,bz+z);vertex(i+3,bx-x,bz-z);
   };
   const rig=entity.char?.rig,hips=entity.char?.deformationBones?.[0];
   if(rig&&hips&&rig.head&&rig.spine&&rig.L?.foot&&rig.R?.foot){
    const origin=entity.pos,point=bone=>{
-    const v=bone.getWorldPosition(new THREE.Vector3()),y=Math.max(0,v.y-ground);
-    return [v.x-origin.x-y*(100/180),v.z-origin.z-y*(80/180)];
+    const v=bone.getWorldPosition(new THREE.Vector3()),x=v.x-origin.x,z=v.z-origin.z;
+    const t=Math.max(0,v.y-ground-x*gx-z*gz)/Math.max(.40,1-(100*gx+80*gz)/180);
+    return [x-t*(100/180),z-t*(80/180)];
    };
    const pelvis=point(hips),chest=point(rig.spine),head=point(rig.head);
    segment(pelvis,chest,.29);segment(chest,head,.20);segment(head,[head[0]-.065,head[1]-.05],.18);

@@ -29,6 +29,28 @@ function fixture(d,sex){
   const find=(g,n)=>g.getObjectByProperty('name',n);
   let head;
   group.traverse(o=>{if(o.userData.anatomicalLayer==='body:skin:0')head=o;});
+  assert(head.material.map.isDataTexture);
+  const clothed=head.geometry;
+  result.setCosmetics({clothesMask:0});
+  assert.notDeepEqual(clothed.attributes.color.array,head.geometry.attributes.color.array);
+  assert.deepEqual(clothed.index.array,head.geometry.index.array);
+  for(const bootsSkin of ['original','tactical'])for(const mask of [8,15]){
+   result.setCosmetics({clothesMask:mask,bootsSkin,shirtSkin:'blue',pantsSkin:'tactical'});
+   let boot,leg;
+   group.traverse(o=>{
+    if(o.userData.anatomicalLayer==='garment:boots')boot=o;
+    if(o.userData.anatomicalLayer?.endsWith('body:skin:2'))leg=o;
+   });
+   assert.equal(boot.geometry.userData.cuff.length,80);
+   for(const angle of [0,.6,1.15]){
+    rig.L.calf.rotation.x=angle;rig.R.foot.rotation.x=-angle*.4;
+    group.updateMatrixWorld(true);
+    const point=(o,k)=>o.boneTransform(k,new THREE.Vector3().fromBufferAttribute(o.geometry.attributes.position,k));
+    for(const [i,j] of boot.geometry.userData.cuff)assert(point(boot,i).distanceTo(point(leg,j))<1e-6,'ankle seam');
+   }
+  }
+  result.setCosmetics({});
+  assert.equal(clothed,head.geometry);
   const hair=find(group,'FZ_hair');
   assert(hair.isMesh&&hair.geometry.index.count>1000);
   const other=fixture(data,sex);

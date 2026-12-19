@@ -26,6 +26,9 @@ function fixture(d,sex){
   const data=JSON.parse(zlib.gunzipSync(Buffer.concat(manifest[sex].map(n=>fs.readFileSync(path.join(root,'assets/fortzone-human',n))))));
   const {group,result}=fixture(data,sex);
   assert.equal(result.deformationBones.length,120);
+  let bootHighlights=0,bootSoles=0;
+  group.traverse(o=>{if(o.isSkinnedMesh&&o.userData.anatomicalLayer==='garment:boots'){const c=o.geometry.attributes.color;for(let i=0;i<c.count;i++){if(c.getX(i)>1.05)bootHighlights++;if(c.getX(i)<.4)bootSoles++;}}});
+  assert(bootHighlights>10,'original boot mesh has visible lace highlights');assert(bootSoles>10,'sole shading preserved');
   const snapshots=new Map();
   result.setCosmetics({clothesMask:0});
   group.traverse(o=>{if(o.isSkinnedMesh&&o.userData.anatomicalLayer?.startsWith('body:skin:'))snapshots.set(o,{geometry:o.geometry,layer:o.userData.anatomicalLayer});});

@@ -239,6 +239,19 @@ const FortzoneHuman=(()=>{
       for(const j of ids){const k=j*3,y=pos[k+1]-minY,low=1-THREE.MathUtils.smoothstep(y,.045,.19);
        pos[k]=foot.x+(pos[k]-foot.x)*(1+.13*low);pos[k+2]=foot.z+(pos[k+2]-foot.z)*(1+.09*low);
        if(y<.042){pos[k+1]=minY+Math.max(0,y*.38);bootColors.fill(.32,k,k+3);}else if(y<.085)bootColors.fill(.72,k,k+3);
+       else{
+        // Boot finish follows the ORIGINAL anatomical coordinates: a
+        // reinforced toe, darker tongue, eyelets and repeated lace crossings.
+        // These are baked vertex shades, not separate floating geometry.
+        const ax=Math.abs(p[k]/10000-src[side+'foot'].x),sy=p[k+1]/10000,sz=p[k+2]/10000-src[side+'foot'].z;
+        const top=sex==='male'?.235:.215,fy=(sy-.07)/(top-.07),front=THREE.MathUtils.smoothstep(sz,.015,.048);
+        let shade=1-.18*THREE.MathUtils.smoothstep(sz,.12,.17)*(1-THREE.MathUtils.smoothstep(sy,.08,.13));
+        const tongue=(1-THREE.MathUtils.smoothstep(ax,.025,.039))*front*THREE.MathUtils.smoothstep(fy,0,.15)*(1-THREE.MathUtils.smoothstep(fy,.85,1.04));
+        const rung=(1-THREE.MathUtils.smoothstep(Math.abs(Math.sin((fy*5.4+ax*10)*Math.PI)),.23,.65))*tongue;
+        const eyelet=front*(1-THREE.MathUtils.smoothstep(Math.abs(ax-.028),.004,.012))*tongue;
+        shade=THREE.MathUtils.clamp(shade-.20*tongue-.10*eyelet+.44*rung,.65,1.24);
+        bootColors.fill(shade,k,k+3);
+       }
       }
      }
     }

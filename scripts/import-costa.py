@@ -1,5 +1,5 @@
 """Data-only importer for a fixed selection of Poly Haven CC0 assets."""
-import json, io, hashlib, time, struct
+import sys, json, io, hashlib, time, struct
 from pathlib import Path
 from urllib.request import Request,urlopen
 from urllib.parse import urlparse,unquote
@@ -34,7 +34,7 @@ def model(files):
     f=files['gltf']['1k']['gltf']
     g=json.loads(getfile(f))
     assert g['asset']['version']=='2.0'
-    assert not g.get('extensionsRequired'),g.get('extensionsRequired')
+    assert set(g.get('extensionsRequired',[]))<={'KHR_texture_transform'},g.get('extensionsRequired')
     parts={unquote(k).split('/')[-1]:v for k,v in f['include'].items()}
     def pull(r):
         name=unquote(r.pop('uri')).split('/')[-1]
@@ -58,6 +58,9 @@ def record(name,data,model=False):
     (out/name).write_bytes(data)
     manifest.append(dict(id=key,category='model' if model else 'surface',file=name,author=list(info['authors']),license='CC0-1.0',source='https://polyhaven.com/a/'+key,revision=info.get('date_published'),resolution='1k',derivation='embedded glTF buffers and textures' if model else 'original jpeg',lod='near' if model else 'mipmaps',inputs=list(sources),bytes=len(data),sha256=hashlib.sha256(data).hexdigest()))
     print('CC0',name,len(data),list(info['authors']),flush=True)
+additional=['pine_tree_01','tree_small_02','WoodenTable_01','WoodenChair_01','Shelf_01','GothicBed_01','Barrel_02','electric_stove','drawer_cabinet','modular_electricity_poles']
+if '--extra' in sys.argv:materials=[];models=additional
+elif '--all' in sys.argv:models+=additional
 for key in materials+models:
     try:
         info=api('info/'+key)
@@ -75,4 +78,4 @@ for key in materials+models:
     except Exception as e:
         print('UNAVAILABLE',key,str(e)[:160],flush=True)
 (out/'credits.json').write_text(json.dumps(manifest,indent=2,ensure_ascii=False))
-assert len(manifest)>=10 and sum(r['category']=='model' for r in manifest)>=2,'insufficient verified CC0 inputs'
+assert len(manifest)>=(3 if '--extra' in sys.argv else 10) and sum(r['category']=='model' for r in manifest)>=2,'insufficient verified CC0 inputs'

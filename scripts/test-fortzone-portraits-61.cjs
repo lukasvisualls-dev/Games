@@ -48,6 +48,8 @@ const server=http.createServer((req,res)=>{
     capture('open',0,.68);capture('profile',.68,-.28);
     const eyeY=center.y;center.y=eyeY*.52;
     capture('full',0,eyeY*2.08);capture('back',.35,-eyeY*2.1);
+    center.y=.18;center.z=.07;
+    capture('boots',.28,.98);center.y=eyeY*.52;
     for(let i=0;i<24;i++)actor.animate({dt:1/60,moving:true,running:true});
     capture('stride',eyeY*1.99,.58);scene.remove(g);
    }

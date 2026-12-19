@@ -478,7 +478,9 @@ function* buildMatchSteps(options={}) {
 // Synchronous entry retained for existing multiplayer and engine callers.
 function startMatch(options={}){if(matchPreparing)return;for(const stage of buildMatchSteps(options)){} }
 window.startMatch = startMatch;
-window.startMatchResponsive=async(options,onStage)=>{if(matchPreparing)return;matchPreparing=true;try{for(const stage of buildMatchSteps(options)){onStage(stage);await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));}if(game&&renderer.compileAsync){onStage('Preparando shaders');await renderer.compileAsync(game.scene,camera);}}finally{matchPreparing=false;}};
+window.startMatchResponsive=async(options,onStage)=>{if(matchPreparing)return;matchPreparing=true;try{
+ if((options?.mapId||battlePreferences().mapId)==='costa'){onStage('Carregando Costa Boreal');await FortzoneCoast.load();}
+ for(const stage of buildMatchSteps(options)){onStage(stage);await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));}if(game&&renderer.compileAsync){onStage('Preparando shaders');await renderer.compileAsync(game.scene,camera);}}finally{matchPreparing=false;}};
 window.quitToMenu = function () {
   closeMatchOptions();
   if(invOpen)toggleInventory(false);else BattleInventoryArt.clear();
@@ -778,6 +780,10 @@ function updateInteraction() {
     if(input.interactQueued)BattleVehicles.interact(p);input.pickupQueued=input.interactQueued=false;return;
   }
   let bestD = 3;
+  if(!input.pickupQueued&&game.world?.doors)for(const door of game.world.doors){
+    const distance=Math.hypot(door.x-p.pos.x,door.z-p.pos.z);
+    if(distance<Math.min(2.3,bestD)&&Math.abs(p.pos.y-door.y)<1.7){bestD=distance;game.interactTarget={kind:'door',obj:door};}
+  }
   for (const c of game.chests) {
     if (c.opened || !BattleEvents.active(c) || input.pickupQueued || Math.abs(c.baseY-p.pos.y)>2.2) continue;
     const d = Math.hypot(c.x - p.pos.x, c.z - p.pos.z);
@@ -797,7 +803,10 @@ function updateInteraction() {
 
   if (game.interactTarget && (game.interactTarget.kind==='pickup'?input.pickupQueued:input.interactQueued)) {
     const t = game.interactTarget;
-    if (t.kind === 'chest') {
+    if(t.kind==='door'){
+      const d=t.obj;
+      if(!d.open||![p,game.player,...game.bots].some(a=>a.alive&&Math.abs(a.pos.x-d.x)<1.08&&Math.abs(a.pos.z-d.z)<.58&&Math.abs(a.pos.y-d.y)<2))d.set(!d.open);
+    }else if (t.kind === 'chest') {
       if(!BattleEvents.chest(p,t.obj)){input.pickupQueued=input.interactQueued=false;return;}
       spawnParticles(t.obj.x, t.obj.baseY + 1, t.obj.z, 0xffd94a, 12, 5);
       AudioSys.play('chest',{x:t.obj.x,y:t.obj.baseY,z:t.obj.z});
@@ -1454,6 +1463,7 @@ function updateHUD() {
     const t = game.interactTarget;
     el.interactPrompt.classList.remove('hidden');
     el.interactPrompt.textContent =
+      t.kind==='door'?'['+keyName(binds.interact)+'] '+(t.obj.open?'Fechar porta':'Abrir porta'):
       t.kind === 'chest'
         ? `[${keyName(binds.interact)}] ${BattleEvents.label(t.obj,p)}`
         : `[${keyName(binds.pickup)}] Pegar ${t.obj.item.icon || ''} ${t.obj.item.name}${t.obj.item.rarity ? ' (' + t.obj.item.rarity.name + ')' : ''}`;
@@ -1581,6 +1591,7 @@ requestAnimationFrame(frame);
 const botLODMatrix=new THREE.Matrix4();
 function updateBattleLOD(){
  if(!game?.botLOD)return;const matrix=botLODMatrix,p=game.events?.spectator&&game.events.target?.alive?game.events.target.pos:game.player.pos;
+ game.world?.update?.(p,game.events?.time||0,game.training);
  for(let i=0;i<game.bots.length;i++){const b=game.bots[i],distance=b.pos.distanceToSquared(p),far=b.alive&&b.phase!=='bus'&&distance>100*100;
   if(b.alive&&b.phase!=='bus'&&!far)b.ensureAppearance();b.mesh.visible=b.alive&&b.phase!=='bus'&&!far;b.shadow.visible=b.mesh.visible&&b.phase==='playing'&&b.shadow.userData.contactVisible===true;b.tag.sprite.visible=distance<45*45;
   if(far)matrix.makeTranslation(b.pos.x,b.pos.y+1.05,b.pos.z);else matrix.makeScale(0,0,0);game.botLOD.setMatrixAt(i,matrix);

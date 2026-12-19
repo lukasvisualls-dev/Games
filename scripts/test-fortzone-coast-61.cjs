@@ -1,0 +1,66 @@
+/* Capture the production actors in a fixed WebGL inspection scene. */
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),{chromium}=require('playwright');
+const root=path.resolve(process.argv[2]||'battle-package');
+const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.glb':'model/gltf-binary','.mp3':'audio/mpeg','.ogg':'audio/ogg','.wav':'audio/wav'};
+const server=http.createServer((req,res)=>{
+ const u=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
+ const file=path.resolve(root,'.'+(u==='/'?'/index.html':u));
+ if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);return res.end();}
+ res.setHeader('Content-Type',mime[path.extname(file)]||'application/octet-stream');fs.createReadStream(file).pipe(res);
+});
+(async()=>{
+ let browser;
+ try{
+  await new Promise(r=>server.listen(0,'127.0.0.1',r));
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
+  page.on('pageerror', e=>errors.push(e.message));
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.waitForFunction(()=>window.__jarvisGameReady===true,null,{timeout:180000});
+  page.on('console',msg=>{if(msg.type()==='error'&&/shader|WebGLProgram/i.test(msg.text()))errors.push(msg.text());});
+  page.on('console',m=>{if(['error','warning'].includes(m.type()))console.log(m.text().slice(0,380));});
+  await page.locator('[data-map-id=costa]').evaluate(b=>b.click());
+  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('br3d_setup')||'{}').mapId==='costa',null,{timeout:90000});
+  const results=await page.evaluate(()=>{
+   const check=(v,label)=>{if(!v)throw Error(label);};
+   startMatch({mapId:'costa',characterId:'soldier-female'});
+   const w=game.world,d=w.doors[0],h=w.houses[0],p=game.player;
+   check(game.mapId==='costa'&&WORLD_SIZE===8000&&CITIES.length===26&&game.bots.length===75,'escala');
+   check(w.details.bridges>0&&w.houses.length>=104&&w.doors.length===w.houses.length,'localidades');
+   check(game.vehicles.length>0&&game.pickups.length>w.houses.length*2,'equipamentos');
+   check(game.pickups.filter(pk=>pk.item?.type?.assetId).length||WEAPON_TYPES.filter(w=>w.assetId).length===12,'arsenal');
+   p.pos.set(d.x,d.y,d.z+1.38);p.phase='playing';p.alive=true;p.onGround=true;
+   const closed=()=>nearbyColliders(game.worldColliders,d.x,d.z).some(c=>!c.removed&&!c.supportOnly&&c.minX<d.x&&c.maxX>d.x&&c.bottom<d.y+.3&&c.top>d.y+1.4&&c.minZ<=d.z&&c.maxZ>=d.z);
+   check(closed(),'colisão da porta fechada');
+   input.interactQueued=true;updateInteraction();check(d.open&&!closed(),'abrir porta');
+   p.pos.z=d.z;input.interactQueued=true;updateInteraction();check(d.open,'porta com ocupante');
+   p.pos.z=d.z-1.32;input.interactQueued=true;updateInteraction();check(!d.open&&closed(),'fechar por dentro');
+   let y=h.y;
+   for(let step=0;step<16;step++){
+    y=groundAt(h.x+4.95,h.z+2.64-step*.32,y);
+    check(Math.abs(y-h.y-(step+1)*.2)<.02,'degrau '+step+' '+y);
+   }
+   check(Math.abs(groundAt(h.x+4.95,h.z-3,y)-y)<.02,'piso superior');
+   const loot=game.pickups.find(pk=>Math.hypot(pk.x-h.x-.24,pk.z-h.z-2.28)<.05);
+   check(loot,'loot dentro da casa');
+   p.pos.set(loot.x,h.y,loot.z);input.pickupQueued=true;updateInteraction();
+   check(!game.pickups.includes(loot)||loot.removed||loot.dead,'coletar dentro da casa');
+   d.set(true);
+   const take=(id,eye,target)=>{
+    const cam=new THREE.PerspectiveCamera(63,1.6,.05,4000);cam.position.set(...eye);cam.lookAt(...target);
+    w.update(cam.position,32);renderer.setSize(1000,625,false);renderer.render(game.scene,cam);
+    console.log(id,renderer.info.render.calls,renderer.info.render.triangles);
+    return renderer.domElement.toDataURL('image/png').split(',')[1];
+   };
+   const frames={};
+   frames.street=take('street',[h.x+6,h.y+2,h.z+17],[h.x,h.y+2.92,h.z]);
+   frames.room=take('room',[h.x+1,h.y+1.6,h.z+4.5],[h.x-3,h.y+1,h.z+.6]);
+   frames.town=take('town',[CITIES[0].x,40,CITIES[0].z+78],[CITIES[0].x,9,CITIES[0].z]);
+   frames.sea=take('sea',[400,110,2110],[90,0,2700]);
+   return {frames,stats:{...w.details,houses:w.houses.length,roads:w.roads.length,vehicles:game.vehicles.length,pickups:game.pickups.length}};
+  });
+  for(const [id,data] of Object.entries(results.frames))fs.writeFileSync('coast-'+id+'.png',Buffer.from(data,'base64'));
+  console.log('Costa Boreal',results.stats);
+  assert.deepEqual(errors,[]);
+ }finally{await browser?.close();server.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});

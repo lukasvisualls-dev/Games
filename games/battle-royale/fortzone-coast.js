@@ -1,0 +1,384 @@
+/* Costa Boreal. Metres, east +X, south +Z. All peers generate the same coast
+ * regardless of how long decoding took or which sector is currently visible. */
+window.FortzoneCoast=(()=>{
+ const towns=[
+  ['Ribeira',-700,-580,'town'],['Porto Cinza',-2670,-1880,'harbor'],['Salinas',-1720,-2500,'village'],
+  ['Vigia',-240,-2880,'observatory'],['Cedral',1140,-2500,'mill'],['Enseada',2440,-1980,'harbor'],
+  ['Estaleiro',2850,-780,'shipyard'],['Penhasco',2680,480,'military'],['Campo Leste',1820,1180,'village'],
+  ['Cais Velho',600,1420,'dockyard'],['Vila Nova',-790,1500,'town'],['Pedreira',-2130,1120,'factory'],
+  ['Farol Oeste',-3010,80,'observatory'],['Lavras',-1980,-780,'mill'],['Mirante',-1340,-1520,'village'],
+  ['Oficinas',-80,-1740,'factory'],['Castanhal',1150,-1310,'village'],['Terminal',1920,-520,'town'],
+  ['Colinas',930,160,'village'],['Campina',-520,580,'mill'],['Horizonte',-1680,180,'town'],
+  ['Quartel Sul',-970,2770,'military'],['Lagoa',180,2920,'village'],['Arsenal',1390,2630,'factory'],
+  ['Foz',710,-660,'dockyard'],['Vila da Mata',-2380,-280,'village']
+ ].map(([name,x,z,type],id)=>({name,x,z,type,id,r:110}));
+ const routes=[[1,2,3,4,5,6,7,8,9,10,11,12,25,1],[1,13,14,2],[13,0,24,17,6],
+  [3,15,14,0,19,10,21,22,23,8],[15,16,4],[5,17,18,19,20,11],[16,24,18,9],[20,13,25],[7,17],[10,22]];
+ const roads=routes.flatMap(ids=>ids.slice(1).map((id,i)=>({a:towns[ids[i]],b:towns[id]})));
+ const mountains=[[-2100,-1750,740,192],[590,-1960,790,258],[1750,400,685,145],[-1240,720,670,126],[820,2750,470,94]].map(([x,z,r,h])=>({x,z,r,h}));
+ const sat=v=>Math.max(0,Math.min(1,v)),smooth=v=>{v=sat(v);return v*v*(3-2*v);};
+ const bucket=(x,z)=>Math.floor(x/400)+64*Math.floor(z/400);
+ const district=new Map(),roadIndex=new Map();
+ function index(map,thing,x0,z0,x1,z1){
+  for(let x=Math.floor(x0/400);x<=Math.floor(x1/400);x++)for(let z=Math.floor(z0/400);z<=Math.floor(z1/400);z++){
+   const k=x+64*z;if(!map.has(k))map.set(k,[]);map.get(k).push(thing);
+  }
+ }
+ for(const c of towns)index(district,c,c.x-300,c.z-300,c.x+300,c.z+300);
+ for(const r of roads){
+  const {a,b}=r;r.dx=b.x-a.x;r.dz=b.z-a.z;r.len=Math.hypot(r.dx,r.dz);
+  index(roadIndex,r,Math.min(a.x,b.x)-80,Math.min(a.z,b.z)-80,Math.max(a.x,b.x)+80,Math.max(a.z,b.z)+80);
+ }
+ function roadDistance(x,z){
+  let best=1e12;
+  for(const {a,dx,dz,len} of roadIndex.get(bucket(x,z))||[]){
+   const u=x-a.x,v=z-a.z,t=sat((u*dx+v*dz)/(len*len));
+   best=Math.min(best,(u-t*dx)**2+(v-t*dz)**2);
+  }
+  return Math.sqrt(best);
+ }
+ function height(x,z){
+  const s=Math.sin,c=Math.cos;
+  const edge=1-Math.min(Math.hypot(x/3550,(z+670)/2640),Math.hypot((x-200)/2080,(z-2760)/780),Math.hypot((x+3020)/490,(z-2330)/560),Math.hypot((x-3070)/520,(z-1830)/620));
+  const cove=edge*2100+69*s(x*.007+z*.002)*c(z*.009)+28*c(x*.018-z*.02);
+  const river=Math.abs(x-240-267*s(z*.0016)-105*s(z*.0034))-46;
+  const shore=Math.min(cove,river+Math.max(0,z-1610));
+  let relief=15+5*s(x*.005)*c(z*.004)+2.8*s(x*.017+z*.009)+1.6*c(x*.015-z*.009);
+  for(const m of mountains)relief+=m.h*Math.exp(-((x-m.x)**2+(z-m.z)**2)/(.46*m.r*m.r));
+  let y=-7+10*smooth((shore+37)/62)+smooth((shore-20)/280)*relief;
+  for(const t of district.get(bucket(x,z))||[]){
+   const d=Math.hypot(t.x-x,t.z-z);
+   if(d<285)y=7+(y-7)*smooth((d-142)/143);
+  }
+  return y;
+ }
+ let thumb;
+ function thumbnail(){
+  if(thumb)return thumb;
+  const cv=document.createElement('canvas');cv.width=cv.height=320;
+  const ctx=cv.getContext('2d'),at=v=>160+v/25;
+  for(let i=0;i<320;i++)for(let j=0;j<320;j++){
+   const y=height((i-160)*25,(j-160)*25);
+   ctx.fillStyle=y<0?'#1f5164':y<4?'#c9b68d':y>85?'#706f59':y>30?'#57744c':'#426348';ctx.fillRect(i,j,1,1);
+  }
+  ctx.strokeStyle='#d8cab0';ctx.lineWidth=.8;
+  for(const {a,b} of roads){ctx.beginPath();ctx.moveTo(at(a.x),at(a.z));ctx.lineTo(at(b.x),at(b.z));ctx.stroke();}
+  ctx.fillStyle='#fce8bf';for(const t of towns)ctx.fillRect(at(t.x)-2,at(t.z)-2,4,4);
+  return thumb=cv.toDataURL();
+ }
+ const files=['sofa_02','wooden_crate_01','modern_arm_chair_01','WoodenTable_01','WoodenChair_01','GothicBed_01','Shelf_01','drawer_cabinet','electric_stove','Barrel_02','shrub_01','grass_medium_01','tree'];
+ const surfaces=['grass_path_3','coast_sand_01','rocky_terrain','brick_wall_001','roof_tiles_14','wood_floor_worn','asphalt_02'];
+ const models={},mats={};
+ let ready;
+ function load(){
+  if(ready)return ready;
+  const loader=new BattleGLTF.GLTFLoader(),images=new THREE.TextureLoader(),path='assets/costa/';
+  async function texture(id,kind){
+   const t=await images.loadAsync(path+id+'-'+kind+'.jpg');
+   if(kind==='Diffuse')t.colorSpace=THREE.SRGBColorSpace;
+   t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;return t;
+  }
+  const tasks=[...surfaces.map((id,i)=>async()=>{
+   if(mats[i])return;
+   const [map,normalMap,roughnessMap]=await Promise.all(['Diffuse','nor_gl','Rough'].map(k=>texture(id,k)));
+   mats[i]=new THREE.MeshStandardMaterial({map,normalMap,roughnessMap,normalScale:new THREE.Vector2(.7,.7),side:THREE.DoubleSide});
+  }),...files.map(id=>async()=>{
+   if(models[id])return;
+   let root=(await loader.loadAsync((id==='tree'?'assets/':path)+id+'.glb')).scene;
+   if(id==='grass_medium_01'){
+    const tuft=root.getObjectByName('grass_medium_01_large_b_LOD0');if(tuft)root=tuft.clone();
+   }
+   root.updateMatrixWorld(true);
+   const box=new THREE.Box3().setFromObject(root),center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3());
+   if(!(size.y>.0001))throw Error('Modelo sem altura em Costa Boreal · '+id);
+   const parts=[];
+   root.traverse(o=>{if(o.isMesh){
+    const transform=new THREE.Matrix4().makeTranslation(-center.x,-box.min.y,-center.z).multiply(o.matrixWorld);
+    parts.push({geometry:o.geometry,material:o.material,transform});
+   }});
+   models[id]={size,parts};
+  })];
+  async function next(){while(tasks.length)await tasks.shift()();}
+  return ready=Promise.all([next(),next(),next(),next()]).catch(e=>{ready=null;throw e;});
+ }
+ const shared=o=>{o.userData.sharedBattleMaterial=true;return o;};
+ function landscape(scene){
+  const ground=new THREE.PlaneGeometry(8000,8000,400,400).rotateX(-Math.PI/2);
+  const pos=ground.attributes.position,uv=ground.attributes.uv,groups=[[],[],[]];
+  for(let i=0;i<pos.count;i++){
+   const x=pos.getX(i),z=pos.getZ(i);
+   pos.setY(i,arenaMeshHeight(x,z));uv.setXY(i,x/5,z/5);
+  }
+  const ids=ground.index.array;
+  for(let i=0;i<ids.length;i+=3){
+   const y=(pos.getY(ids[i])+pos.getY(ids[i+1])+pos.getY(ids[i+2]))/3;
+   groups[y<4?1:y>69?2:0].push(ids[i],ids[i+1],ids[i+2]);
+  }
+  ground.setIndex(groups.flat());let off=0;
+  groups.forEach((g,i)=>{ground.addGroup(off,g.length,i);off+=g.length;});ground.computeVertexNormals();
+  const mesh=shared(new THREE.Mesh(ground,[mats[0],mats[1],mats[2]]));mesh.receiveShadow=true;mesh.name='Costa · relevo';scene.add(mesh);
+  const sea=new THREE.PlaneGeometry(8100,8100,405,405).rotateX(-Math.PI/2);
+  const p=sea.attributes.position,depth=new Float32Array(p.count);
+  for(let i=0;i<p.count;i++)depth[i]=-arenaMeshHeight(p.getX(i),p.getZ(i));
+  sea.setAttribute('depthM',new THREE.BufferAttribute(depth,1));
+  const water=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{clock:{value:0},storm:{value:0}},
+   vertexShader:`uniform float clock,storm;attribute float depthM;varying vec3 w;varying float d;
+   void main(){w=position;d=depthM;w.y+=(.075+.05*storm)*(sin(.11*w.x+clock)+sin(.079*w.z-clock*.83));gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
+   fragmentShader:`uniform float clock,storm;varying vec3 w;varying float d;
+   void main(){vec3 v=normalize(cameraPosition-w);float n=sin(w.x*.71+w.z*1.81+clock*1.4)+sin(w.x*2.17+clock*1.3)+cos(w.z*.68-w.x*.41-clock);
+    vec3 norm=normalize(vec3(.054*n,1.,.063*sin(w.z*1.91+n+clock)));
+    float f=pow(1.-clamp(dot(v,norm),0.,1.),3.);
+    float sun=pow(max(dot(reflect(-v,norm),normalize(vec3(.47,.69,.56))),0.),115.);
+    vec3 col=mix(vec3(.14,.46,.46),vec3(.026,.17,.24),smoothstep(.1,5.,d));
+    col=mix(col,vec3(.56,.78,.92),f*.81)+sun*.66;
+    float foam=1.-smoothstep(.05,.63,d+.13*n);col=mix(col,vec3(.9,.98,1.),foam*.86);
+    gl_FragColor=vec4(col*(1.-.25*storm),.65+smoothstep(.1,4.,d)*.3);
+   }`});
+  const ocean=new THREE.Mesh(sea,water);ocean.name='Costa · oceano';scene.add(ocean);
+  return water;
+ }
+ function build(scene){
+  if(!models.tree||!mats[6])throw Error('Carregue a Costa Boreal antes de entrar.');
+  let seed=0xba596a1;
+  const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  const water=landscape(scene),doors=[],houses=[],colliders=[],harvestables=[],chestSpots=[],lootSpots=[];
+  const details={grass:0,shrubs:0,trees:0,bridges:0,farms:0},batches=new Map(),assets=new Map(),streams=[];
+  const paint=new Map(),color=hex=>{
+   if(!paint.has(hex))paint.set(hex,new THREE.MeshStandardMaterial({color:hex,roughness:.86,side:THREE.DoubleSide}));
+   return paint.get(hex);
+  };
+  const mtx=(x,y,z,w,h,d,rx=0,ry=0,rz=0)=>new THREE.Matrix4().compose(new THREE.Vector3(x,y,z),new THREE.Quaternion().setFromEuler(new THREE.Euler(rx,ry,rz,'YXZ')),new THREE.Vector3(w,h,d));
+  function solid(x,y,z,w,h,d,extra){
+   const bound={minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,bottom:y,top:y+h,coastStatic:true,...extra};colliders.push(bound);return bound;
+  }
+  const unit=new THREE.BoxGeometry(),wedge=new THREE.BufferGeometry();
+  wedge.setAttribute('position',new THREE.Float32BufferAttribute([-.5,0,0,.5,0,0,0,1,0],3));
+  wedge.setAttribute('uv',new THREE.Float32BufferAttribute([0,0,4,0,2,1],2));wedge.computeVertexNormals();
+  function piece(material,x,y,z,w,h,d,rx=0,ry=0,rz=0,shape=unit){
+   const mat=typeof material==='number'?color(material):material;
+   const key=[mat.id,shape.id,mat.map?w:0,mat.map?h:0,mat.map?d:0].join('/');
+   if(!batches.has(key)){
+    let geo=shape;
+    if(mat.map&&shape===unit){
+     geo=unit.clone();const {uv,normal}=geo.attributes;
+     for(let i=0;i<uv.count;i++){
+      const a=normal.getX(i)?d:w,b=normal.getY(i)?d:h;
+      uv.setXY(i,uv.getX(i)*a/2.7,uv.getY(i)*b/2.7);
+     }
+    }
+    batches.set(key,{mat,geo,spots:[]});
+   }
+   const spot={x,z,mat:mtx(x,y,z,w,h,d,rx,ry,rz)};batches.get(key).spots.push(spot);return spot;
+  }
+  function prop(id,x,y,z,h,yaw=0,collision=true){
+   const size=models[id].size,s=h/size.y;
+   const spot={x,z,mat:mtx(x,y,z,s,s,s,0,yaw)};
+   if(!assets.has(id))assets.set(id,[]);assets.get(id).push(spot);
+   if(collision){
+    const a=Math.abs(Math.cos(yaw)),b=Math.abs(Math.sin(yaw));
+    spot.bound=solid(x,y,z,(a*size.x+b*size.z)*s*.92,h,(a*size.z+b*size.x)*s*.92);
+   }
+   return spot;
+  }
+  function stream(geometry,material,spots,range,limit,transform){
+   const mesh=new THREE.InstancedMesh(geometry,material,Math.min(spots.length,limit));
+   mesh.count=0;mesh.frustumCulled=false;mesh.receiveShadow=true;
+   if(transform){mesh.userData.sharedBattleGeometry=true;shared(mesh);}
+   if(mats.includes(material))shared(mesh);
+   mesh.name='Costa · '+(transform?'modelo':'arquitetura');scene.add(mesh);
+   const tmp=new THREE.Matrix4();
+   streams.push((p)=>{
+    let n=0;
+    for(const s of spots){
+     if(s.gone||(p.x-s.x)**2+(p.z-s.z)**2>range*range)continue;
+     mesh.setMatrixAt(n++,transform?tmp.multiplyMatrices(s.mat,transform):s.mat);
+     if(n===limit)break;
+    }
+    mesh.count=n;mesh.visible=n>0;
+    if(n)mesh.instanceMatrix.needsUpdate=true;
+   });
+  }
+  // The asphalt shares the same sampled height and lane width as the driving surface.
+  const xyz=[],uv=[],idx=[];
+  for(const {a,dx,dz,len} of roads){
+   const n=Math.ceil(len/5),nx=dz/len,nz=-dx/len;
+   let over=false;
+   for(let i=0;i<=n;i++){
+    const x=a.x+i*dx/n,z=a.z+i*dz/n,k=xyz.length/3,deck=arenaMeshHeight(x,z)<1.4;
+    if(deck&&!over)details.bridges++;
+    over=deck;
+    for(const off of [-5,0,5]){
+     const xx=x+nx*off,zz=z+nz*off;
+     xyz.push(xx,arenaRoadHeight(xx,zz),zz);uv.push(off/5,i*len/n/5);
+    }
+    if(i)for(const j of [k,k+1])idx.push(j-3,j,j-2,j,j+1,j-2);
+    if(deck){
+     const yaw=Math.atan2(dx,dz);
+     piece(0x5b6160,x,1.16,z,10,.50,len/n+.05,0,yaw);
+     for(const side of [-1,1]){
+      const xx=x+nx*4.94*side,zz=z+nz*4.94*side;
+      piece(0x9b9f98,xx,2.17,zz,.115,.14,len/n+.11,0,yaw);
+      piece(0x525956,xx,1.81,zz,.14,.82,.17,0,yaw);
+      solid(xx,1.38,zz,.26,.9,.26);
+     }
+     if(i%5===0)piece(0x66685e,x,-3,z,7.8,8.6,1.6,0,yaw);
+    }
+   }
+  }
+  const asphalt=new THREE.BufferGeometry();
+  asphalt.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
+  asphalt.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));asphalt.setIndex(idx);asphalt.computeVertexNormals();
+  const road=shared(new THREE.Mesh(asphalt,mats[6]));road.receiveShadow=true;road.name='Costa · estradas';scene.add(road);
+  let dirty=true;
+  const wall=mats[3],tile=mats[4],oak=mats[5],trim=0xded7bb,slate=0x323f42;
+  function cottage(x,z,upper,variant){
+   const y=7.19,h=upper?6.4:3.2,front=z+5,style=variant%3,facade=style===0?wall:color(style===1?0xbbac91:0x8e9c97);
+   const house={x,z,y,width:12,depth:10,height:h+2,variant:upper?'sobrado':'casa',door:{x,z:front},storeys:upper?2:1};
+   houses.push(house);
+   function panel(mat,X,Y,Z,w,H,d,extra){
+    piece(mat,x+X,y+Y+H/2,z+Z,w,H,d);
+    const part=solid(x+X,y+Y,z+Z,w,H,d,extra);part.botDoor={x,z:front,y};return part;
+   }
+   panel(oak,0,-.45,0,12.32,.45,10.3,{supportOnly:true});
+   for(const s of [-1,1]){
+    panel(facade,s*6,0,0,.24,h,10.1);
+    piece(facade,x+s*6,y+h,z,10,2,1,0,Math.PI/2,0,wedge);
+    const gable=solid(x+s*6,y+h,z,.18,2,10);
+    gable.surfaceY=(_,Z)=>y+h+2-.4*Math.abs(Z-z);
+    piece(tile,x,y+h+.94,z+s*2.7,12.98,.2,5.94,s*.381);
+    piece(slate,x,y+h-.17,z+s*5.48,13,.18,.18);
+    piece(trim,x+s*5.91,y+h*.5,front+.12,.27,h,.17);
+    const roof=solid(x,y+h-.28,z+2.72*s,13,2.4,5.44,{supportOnly:true});
+    roof.surfaceY=(_,Z)=>y+h+2.14-.4*Math.abs(Z-z);
+   }
+   piece(slate,x,y+h+2.1,z,13,.22,.27);
+   piece(wall,x-3.84,y+h+1.35,z+.9,.82,2.66,.78);
+   piece(slate,x-3.84,y+h+2.72,z+.9,1,.16,1);
+   for(let floor=0;floor<house.storeys;floor++){
+    const b=floor*3.2;
+    for(const side of [-1,1]){
+     const Z=side*5;
+     for(const sign of [-1,1]){
+      const X=sign*3.35;
+      panel(facade,X,b,Z,5.3,1,.22);
+      panel(facade,X,b+2.45,Z,5.3,.75,.22);
+      for(const t of [-1,1]){
+       panel(facade,X+t*1.88,b+1,Z,1.54,1.45,.22);
+       piece(trim,x+X+t*1.10,y+b+1.73,z+Z,.1,1.5,.28);
+       piece(trim,x+X,y+b+1.725+t*.715,z+Z,2.44,.105,.38);
+      }
+      piece(slate,x+X,y+b+1.73,z+Z,.05,1.45,.064);
+      piece(slate,x+X,y+b+2,z+Z,2.15,.05,.07);
+     }
+     const gap=side===1&&floor===0?2.42:0;
+     panel(facade,0,b+gap,Z,1.4,3.2-gap,.22);
+    }
+   }
+   for(const s of [-1,1])piece(trim,x+s*.75,y+1.21,front,.12,2.5,.35);
+   piece(trim,x,y+2.47,front,1.65,.12,.35);
+   piece(tile,x,y+2.7,front+.6,2.76,.15,1.56,.19);
+   const leaf=piece(oak,x,y+1.2,front,1.39,2.4,.11);
+   const knob=piece(0xbfa468,x+.54,y+1.1,front+.09,.19,.078,.09);
+   const gate=solid(x,y,front,1.4,2.4,.14);
+   const door={x,y,z:front,open:false,set(value){
+    if(this.open===value)return;
+    this.open=value;gate.removed=value;dirty=true;
+    leaf.mat=value?mtx(x-.70,y+1.2,front+.7,1.39,2.4,.11,0,-Math.PI/2):mtx(x,y+1.2,front,1.39,2.4,.11);
+    knob.mat=value?mtx(x-.8,y+1.1,front+1.25,.19,.078,.09,0,-Math.PI/2):mtx(x+.54,y+1.1,front+.09,.19,.078,.09);
+   }};doors.push(door);
+   panel(color(0xbeb7a8),-3.5,0,-.84,5,3.14,.13);
+   panel(color(0xbeb7a8),2.3,0,-.84,2.6,3.14,.13);
+   if(upper){
+    panel(oak,-1,3.03,0,10,.17,10,{supportOnly:true});
+    panel(oak,5,3.03,-3.65,2,.17,2.7,{supportOnly:true});
+    panel(oak,5,3.03,3.9,2,.17,2.2,{supportOnly:true});
+    for(let j=0;j<16;j++)panel(oak,4.95,0,2.64-j*.32,1.88,.2*(j+1),.32,{supportOnly:true});
+    piece(slate,x+4,y+2.57,z+.2,.08,.09,6.05,.56);
+    prop('GothicBed_01',x-3.55,y+3.2,z-2,1.42);
+    prop('drawer_cabinet',x+2,y+3.2,z-4,.92);
+    lootSpots.push({x:x+1,z:z+2,y:y+3.23});
+   }
+   prop('sofa_02',x-3.14,y,z+.18,1.01);
+   prop('WoodenTable_01',x-3,y,z+2.1,.58);
+   prop('WoodenChair_01',x-4.64,y,z+2.08,.95,Math.PI/2);
+   prop('modern_arm_chair_01',x+2.46,y,z+3.72,.99,Math.PI);
+   prop('electric_stove',x-4.58,y,z-4.18,.96);
+   prop('Shelf_01',x+2.68,y,z-4.37,1.88);
+   prop('wooden_crate_01',x-4.87,y,z-1.91,.86);
+   prop('Barrel_02',x+7,y-.18,z+3,.96);
+   chestSpots.push({x:x-1.45,z:z-3,y:y+.03});
+   lootSpots.push({x:x+.24,z:z+2.28,y:y+.03},{x:x+1.88,z:z-2.39,y:y+.03});
+  }
+  function tree(x,z){
+   const y=arenaMeshHeight(x,z),h=5.8+random()*7.3;
+   if(y<4||roadDistance(x,z)<8)return;
+   const spot=prop('tree',x,y-.23,z,h,random()*6.28,false);
+   details.trees++;
+   const trunk=solid(x,y-.26,z,.6,h*.64,.6,{tree:true});
+   if(harvestables.length<1800)harvestables.push({kind:'tree',x,z,r:1.18,collider:trunk,meshes:[],hp:150,material:'wood',yield:10,cy:y+2.5,onDestroy(){spot.gone=true;dirty=true;}});
+  }
+  for(const c of towns){
+   addBattleLocationLabel(scene,c.name,c.x,c.z,18);
+   const lots=[];
+   for(let radius of [33,60,90]){
+    for(let angle=0;angle<6.27;angle+=Math.PI/8){
+     const x=c.x+Math.round(radius*Math.cos(angle)),z=c.z+Math.round(radius*Math.sin(angle));
+     if(roadDistance(x,z)<19||lots.some(l=>Math.hypot(x-l.x,z-l.z)<24))continue;
+     lots.push({x,z});
+     cottage(x,z,lots.length%2===1,(c.id+lots.length)%3);
+     tree(x-9.5,z+4);
+     for(let k=0;k<3;k++){
+      prop('shrub_01',x+8+k*1.2,7,z-4,.78+random()*.54,k,false);details.shrubs++;
+     }
+     for(let k=0;k<15;k++){
+      prop('grass_medium_01',x+random()*15-7.5,7,z+6.9+random()*2,.19+random()*.33,k,false);details.grass++;
+     }
+     if(lots.length===(c.type==='town'?7:4))break;
+    }
+    if(lots.length>=(c.type==='town'?7:4))break;
+   }
+   for(let i=0;i<56;i++){
+    const a=random()*6.28,d=45+random()*85,x=c.x+d*Math.sin(a),z=c.z+d*Math.cos(a);
+    if(!lots.some(l=>Math.hypot(x-l.x,z-l.z)<13))tree(x,z);
+   }
+   if(c.type==='mill'){
+    for(const dx of [-86,86])for(const dz of [-75,75]){
+     const x=c.x+dx,z=c.z+dz;
+     if(roadDistance(x,z)<31||lots.some(l=>Math.hypot(x-l.x,z-l.z)<36))continue;
+     details.farms++;
+     for(let row=0;row<22;row++){
+      piece(row%2?0x806039:0x725231,x,7.025,z+row*.85-9,26,.05,.85);
+      for(let t=0;t<38;t++){
+       prop('grass_medium_01',x-12.6+t*.67,7.01,z+row*.85-9,.42+random()*.14,row*.36,false);details.grass++;
+      }
+     }
+    }
+   }
+  }
+  for(let patch=0;patch<640;patch++){
+   const X=random()*6900-3450,Z=random()*6550-3240;
+   for(let k=0;k<43;k++){
+    const x=X+(random()+random()-1)*195,z=Z+(random()+random()-1)*195;
+    if((district.get(bucket(x,z))||[]).some(c=>Math.hypot(c.x-x,c.z-z)<150))continue;
+    tree(x,z);
+   }
+  }
+  for(const {mat,geo,spots} of batches.values())stream(geo,mat,spots,850,spots.length);
+  for(const [id,spots] of assets){
+   const [range,limit]=id==='tree'?[540,1600]:id==='shrub_01'?[22,6]:id==='grass_medium_01'?[26,96]:[59,16];
+   for(const part of models[id].parts)stream(part.geometry,part.material,spots,range,limit,part.transform);
+  }
+  let lx=Infinity,lz=Infinity;
+  function update(p,t,training=false){
+   const rain=training?0:BattleEvents.weatherAt(t).rain;
+   water.uniforms.clock.value=t;water.uniforms.storm.value=rain;
+   mats[6].roughness=.98-rain*.64;mats[4].roughness=.93-rain*.5;
+   if(!dirty&&(p.x-lx)**2+(p.z-lz)**2<16)return;
+   for(const fn of streams)fn(p);
+   lx=p.x;lz=p.z;dirty=false;
+  }
+  update(towns[0],0);
+  return {houses,doors,colliders,harvestables,chestSpots,lootSpots,roads,details,update};
+ }
+ return {height,roadDistance,build,load,thumbnail,layout:()=>({towns,roads,mountains})};
+})();

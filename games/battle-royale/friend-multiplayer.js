@@ -106,12 +106,15 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
   type:'world',revision:++net.revision,
   structures:game.build.structures.map(s=>({kind:s.kind,mat:s.mat,key:s.key,aabb:s.aabb,baseY:s.baseY,topY:s.topY,dirX:s.dirX,dirZ:s.dirZ,hp:s.hp,maxHp:s.maxHp})),
   harvest:game.harvestables.map(h=>h.netId),
+  doors:game.world?.doors?.map(d=>d.open),
   chests:game.chests.map(c=>c.opened),
   loot:game.pickups.map(p=>[p.x,p.z,itemOut(p.item),p.baseY])
  });
 
  let worldSignature='',closed=false,guestRevision=0;
  const worldIn=body=>{
+  const doors=game.world?.doors;
+  if(doors&&(!Array.isArray(body.doors)||body.doors.length!==doors.length||!body.doors.every(v=>typeof v==='boolean')))return;
   if(!Array.isArray(body.structures)||body.structures.length>2000||!Array.isArray(body.harvest)||body.harvest.length>12000||!body.harvest.every(Number.isInteger)||!Array.isArray(body.chests)||body.chests.length!==game.chests.length||!Array.isArray(body.loot)||body.loot.length>8192)return;
   if(!body.structures.every(s=>s&&['wall','ramp','floor','pyramid'].includes(s.kind)&&['wood','stone','metal'].includes(s.mat)&&typeof s.key==='string'&&s.key.length<100&&[s.baseY,s.topY,s.dirX,s.dirZ,s.hp,s.maxHp,...Object.values(s.aabb||{})].every(Number.isFinite)&&Object.keys(s.aabb||{}).length===5))return;
   const badItem=body.loot.findIndex(v=>!(Array.isArray(v)&&v.length===4&&finite(v.slice(0,2),2)&&itemIn(v[2])&&Number.isFinite(v[3])&&Math.abs(v[3])<10000));
@@ -128,6 +131,7 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
   });
   const alive=new Set(body.harvest);
   for(const h of [...game.harvestables])if(!alive.has(h.netId))destroyHarvestable(h);
+  if(doors)doors.forEach((d,i)=>d.set(body.doors[i]));
   body.chests.forEach((opened,i)=>{game.chests[i].opened=opened===true;});
   for(const p of game.pickups)p.remove(game.scene);
   game.pickups=body.loot.map(v=>new Pickup(game.scene,v[0],v[1],itemIn(v[2]),v[3]));
@@ -301,6 +305,7 @@ window.JarvisFriendMultiplayer=(()=>{
   }
   async function build(){
    phase='build';status('Preparando o mapa do anfitrião…');
+   if(settings.mapId==='costa')await FortzoneCoast.load();
    if(settings.mapId==='serra')await BattleAssets.prepareScenery();
    if(stopped())return;
    if(matchPreparing||game||friendBattle)throw Error('Já existe uma partida ativa.');

@@ -1,6 +1,7 @@
 // Original low-poly settlements around the provided scans. Shared instance
 // batches keep trees/buildings inexpensive even with 75 independently moving bots.
 function buildArenaWorld(scene){
+ if(activeMapId==='costa')return FortzoneCoast.build(scene);
  const colliders=[],harvestables=[],chestSpots=[],lootSpots=[],houses=[],batches=new Map(),roads=[],details={grass:0,shrubs:0,pebbles:0,cars:0};
  const lambert=options=>{const material=new THREE.MeshLambertMaterial(options);material.color.convertSRGBToLinear();return material;};
  const batch=(shape,color)=>{const key=shape+':'+color;if(!batches.has(key))batches.set(key,{shape,color,items:[],mesh:null});return batches.get(key);};

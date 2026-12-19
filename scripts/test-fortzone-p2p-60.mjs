@@ -15,9 +15,9 @@ try {
   page.setDefaultTimeout(160000);
   page.on('pageerror',e=>{errors.push(e.message);console.error(role,e.stack);});
   page.on('console',m=>{if(m.type()==='error'||m.text().startsWith('RTC:'))console.log(role,m.text().slice(0,400));});
-  await page.addInitScript(role=>{
+  await page.addInitScript(([role,mapId])=>{
    const host=role==='host';
-   localStorage.setItem('br3d_setup',JSON.stringify({mapId:host?'classic':'islands',characterId:host?'soldier-male':'soldier-female'}));
+   localStorage.setItem('br3d_setup',JSON.stringify({mapId:host?mapId:'islands',characterId:host?'soldier-male':'soldier-female'}));
    window.early=false;window.sent={};window.liveFrames=0;window.violations=[];window.block=false;
    const pc=window.pc=new RTCPeerConnection({iceServers:[]});
    const reliable=window.link=pc.createDataChannel('control',{negotiated:true,id:0});
@@ -61,7 +61,7 @@ try {
       }
      }});
    },5);
-  },role);
+  },[role,process.env.FZ_MAP||'classic']);
   await page.route('**/engine/three.min.js',async route=>{await new Promise(r=>setTimeout(r,role==='guest'?2200:500));await route.continue();});
   await page.goto('http://127.0.0.1:'+server.address().port,{waitUntil:'domcontentloaded'});
   return page;
@@ -76,8 +76,16 @@ try {
    (friendBattle.role==='host'?friendBattle.lastInput>0:friendBattle.lastState>0)),null,{polling:250})));
   const data=await both(()=>({phase:session.phase,early,chars:window.__jarvisFriendDebug?.characters,map:window.__jarvisFriendDebug?.mapId,bots:game?.bots.length,errors:violations,frames:liveFrames,sent}));
   console.log(JSON.stringify(data));
-  for(const x of data){assert.equal(x.phase,'play');assert(x.early);assert.equal(x.map,'classic');assert.equal(x.bots,75);assert.deepEqual(x.errors,[]);}
+  for(const x of data){assert.equal(x.phase,'play');assert(x.early);assert.equal(x.map,process.env.FZ_MAP||'classic');assert.equal(x.bots,75);assert.deepEqual(x.errors,[]);}
   assert.deepEqual(data[0].chars,['soldier-male','soldier-female']);assert.deepEqual(data[1].chars,data[0].chars.slice().reverse());
+  if(process.env.FZ_MAP==='costa'){
+   const signatures=await both(()=>game.world.doors.map(d=>[d.x,d.z]));
+   assert.deepEqual(signatures[0],signatures[1]);
+   await a.evaluate(()=>game.world.doors[0].set(true));
+   await b.waitForFunction(()=>game.world.doors[0].open);
+   await a.evaluate(()=>game.world.doors[0].set(false));
+   await b.waitForFunction(()=>!game.world.doors[0].open);
+  }
   await a.evaluate(()=>{friendBattle.humans[1].hp=73;});
   await b.waitForFunction(()=>game.player.hp===73);
   await b.evaluate(()=>{game.camYaw=1.345;});

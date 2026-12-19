@@ -1,14 +1,15 @@
-name: FORTZONE 1.5.61 - validar personagens e janela
+name: FORTZONE 1.5.61 - Costa Boreal, personagens e multiplayer
 on:
   push:
     branches: [fortzone-1.5.61-visual]
-    paths: ['.github/workflows/fortzone-1.5.61-visual.yml', 'games/battle-royale/**', 'scripts/test-fortzone-*-61.*', 'scripts/test-battle-vegetation.mjs']
+    paths: ['.github/workflows/fortzone-1.5.61-visual.yml', 'games/battle-royale/**', 'scripts/test-fortzone-*-61.*', 'scripts/test-battle-vegetation.mjs','scripts/costa-lock.json','scripts/test-fortzone-p2p-60.mjs']
   workflow_dispatch:
 concurrency:
   group: fortzone-character-61
   cancel-in-progress: false
 permissions:
   contents: read
+  actions: read
 jobs:
   build-and-validate:
     if: github.repository == 'lukasvisualls-dev/Games' && github.ref == 'refs/heads/fortzone-1.5.61-visual'
@@ -21,6 +22,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Obter modelos e materiais verificados
+        run: |
+          set -euo pipefail
+          if ! (gh run download 50531215845 --name costa-cc0 --dir coast-a && gh run download 50531402372 --name costa-extra --dir coast-b); then
+            python -m pip install pillow
+            python scripts/import-costa.py --all
+          fi
       - name: Validar base oficial e aplicar somente arquivos em revisão
         run: |
           set -euo pipefail
@@ -37,12 +45,26 @@ jobs:
                   assert (root/i.filename).resolve().is_relative_to(root) and not stat.S_ISLNK(i.external_attr>>16)
               z.extractall(root)
           source=pathlib.Path('games/battle-royale')
-          for name in ['fortzone-human.js','battle-assets.js','battle-coin-toolbar.js','player.js','index.html','multiplayer.json']:
+          for name in ['fortzone-human.js','battle-assets.js','battle-coin-toolbar.js','player.js','index.html','multiplayer.json','arena-content.js','arena-world.js','game.js','build.js','friend-multiplayer.js','battle-lobby.js']:
               src=source/name
               prior=subprocess.check_output(['git','show','fortzone-1.5.60:'+str(src)]).decode()
               assert (root/name).read_text().strip()==prior.strip(),name
               shutil.copyfile(src,root/name)
-          import json
+          for name in ['fortzone-coast.js']:
+              shutil.copyfile(source/name,root/name)
+          import json,hashlib
+          dest=root/'assets/costa'
+          dest.mkdir()
+          lock=pathlib.Path('scripts/costa-lock.json')
+          rows=json.loads(lock.read_text())
+          assert len(rows)==33
+          for row in rows:
+              f=row['file']
+              assert pathlib.Path(f).name==f and f.endswith(('.glb','.jpg')) and row['license']=='CC0-1.0'
+              data=next(pathlib.Path(d,f) for d in ['coast-assets','coast-a','coast-b'] if pathlib.Path(d,f).is_file())
+              assert hashlib.sha256(data.read_bytes()).hexdigest()==row['sha256'],f
+              shutil.copyfile(data,dest/f)
+          shutil.copyfile(lock,dest/'credits.json')
           assert json.loads((root/'multiplayer.json').read_text())['version']=='1.5.61'
           html=(root/'index.html').read_text()
           assert 'FORTZONE · 1.5.61' in html and 'CANDIDATO' not in html
@@ -50,6 +72,20 @@ jobs:
           assert not (root/'fortzone-season.js').exists()
           assert 'MakeHuman' in (root/'assets/fortzone-human/LICENSE.txt').read_text()
           PY
+      - name: Costa Boreal no jogo · colisões, portas, escadas e inventário
+        run: |
+          set -euo pipefail
+          npm install --no-save --no-audit --no-fund playwright
+          npx playwright install --with-deps chromium
+          node scripts/test-fortzone-coast-61.cjs battle-package
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: FORTZONE-1.5.61-costa
+          path: coast-*.png
+          if-no-files-found: warn
+      - name: Costa Boreal · partida WebRTC com dois jogadores
+        run: FZ_MAP=costa node scripts/test-fortzone-p2p-60.mjs battle-package
       - name: Validar sintaxe e compatibilidade
         run: |
           set -euo pipefail
@@ -69,8 +105,6 @@ jobs:
       - name: Renderizar rostos e cabelos em WebGL
         run: |
           set -euo pipefail
-          npm install --no-save --no-audit --no-fund playwright
-          npx playwright install --with-deps chromium
           node scripts/test-fortzone-portraits-61.cjs battle-package
       - uses: actions/upload-artifact@v4
         with:

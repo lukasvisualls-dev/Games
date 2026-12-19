@@ -2,7 +2,7 @@ name: FORTZONE 1.5.59 - validar candidato (sem publicação)
 on:
   push:
     branches: [fortzone-1.5.59-hands]
-    paths: ['.github/workflows/fortzone-1.5.59-candidate.yml', 'games/battle-royale/fortzone-human.js', 'scripts/test-fortzone-gloves-59.cjs', 'scripts/test-fortzone-gloves-webgl-59.cjs']
+    paths: ['.github/workflows/fortzone-1.5.59-candidate.yml', 'games/battle-royale/**', 'games/fortzone-season-server/**', 'scripts/test-fortzone-*-59.cjs']
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Validar base oficial e aplicar apenas o arquivo em revisão
+      - name: Validar base oficial e aplicar somente arquivos em revisão
         run: |
           set -euo pipefail
           gh release download fortzone-1.5.58 --repo "$GITHUB_REPOSITORY" --pattern battle-royale.zip --dir original
@@ -33,16 +33,23 @@ jobs:
               for i in z.infolist():
                   assert (root/i.filename).resolve().is_relative_to(root) and not stat.S_ISLNK(i.external_attr>>16)
               z.extractall(root)
-          name='fortzone-human.js'
-          src=pathlib.Path('games/battle-royale')/name
-          prior=subprocess.check_output(['git','show','fortzone-1.5.58:'+str(src)]).decode()
-          assert (root/name).read_text().strip()==prior.strip()
-          shutil.copyfile(src,root/name)
+          source=pathlib.Path('games/battle-royale')
+          for name in ['fortzone-human.js','player.js','bots.js','game.js','fortzone-skins.js','arena-content.js','fortzone-wardrobe.js','index.html','battle-lobby.js','style.css','multiplayer.json']:
+              src=source/name
+              prior=subprocess.check_output(['git','show','fortzone-1.5.58:'+str(src)]).decode()
+              assert (root/name).read_text().strip()==prior.strip(),name
+              shutil.copyfile(src,root/name)
+          for name in ['fortzone-season-config.js','fortzone-season.js']:
+              assert not (root/name).exists(),name
+              shutil.copyfile(source/name,root/name)
+          assert 'FORTZONE · 1.5.59 CANDIDATO' in (root/'index.html').read_text()
           PY
       - name: Validar poses, malhas e integrações
         run: |
           set -euo pipefail
           for file in battle-package/*.js; do node --check "$file"; done
+          node scripts/test-fortzone-contact-shadow-59.cjs battle-package
+          node scripts/test-fortzone-season-59.cjs battle-package games/fortzone-season-server
           node scripts/test-fortzone-gloves-59.cjs battle-package
           node scripts/test-fortzone-avatar-58.cjs battle-package
           node scripts/test-fortzone-holster.mjs battle-package
@@ -54,11 +61,14 @@ jobs:
           npm install --no-save --no-audit --no-fund playwright
           npx playwright install --with-deps chromium
           node scripts/test-fortzone-gloves-webgl-59.cjs battle-package
+          node scripts/test-fortzone-season-ui-59.cjs battle-package games/fortzone-season-server
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: FORTZONE-1.5.59-gloves-WebGL
-          path: fortzone-gloves-webgl-59.png
+          name: FORTZONE-1.5.59-validacao-visual
+          path: |
+            fortzone-gloves-webgl-59.png
+            fortzone-season-ui-59.png
           if-no-files-found: ignore
       - name: Criar pacote de teste, sem modificar a versão estável
         run: |
@@ -67,7 +77,7 @@ jobs:
           python - <<'PY'
           import pathlib,zipfile,hashlib
           root=pathlib.Path('battle-package')
-          p=pathlib.Path('candidate/FORTZONE-1.5.59-gloves-candidate.zip')
+          p=pathlib.Path('candidate/FORTZONE-1.5.59-candidate.zip')
           with zipfile.ZipFile(p,'w',zipfile.ZIP_DEFLATED,compresslevel=5) as z:
               for f in sorted(root.rglob('*')):
                   if f.is_file(): z.write(f,f.relative_to(root).as_posix())
@@ -78,7 +88,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: FORTZONE-1.5.59-gloves-candidate
+          name: FORTZONE-1.5.59-candidate
           path: candidate/
           compression-level: 0
           if-no-files-found: error

@@ -1,11 +1,11 @@
 (()=>{
  const status=document.getElementById('assetStatus'),play=document.getElementById('playBtn'),menu=document.getElementById('menu');let pref=battlePreferences(),busy=false,preview=null,mode="solo",tab="home",loaded=false;
- const save=()=>{try{localStorage.setItem('br3d_setup',JSON.stringify(pref));}catch{status.textContent='Seleção aplicada; não foi possível salvá-la neste aparelho.';}};
+ const save=()=>{Object.assign(pref,FortzoneSeason.sanitize(pref));try{localStorage.setItem('br3d_setup',JSON.stringify(pref));}catch{status.textContent='Seleção aplicada; não foi possível salvá-la neste aparelho.';}};
  const wardrobe=FortzoneWardrobe.mount(pref,()=>{save();showCharacter();});
  const cosmeticPreview=document.getElementById('cosmeticPreview'),previewClip=document.getElementById('previewClip'),previewClipLabel=document.getElementById('previewClipLabel');
  for(const [kind,name] of [['helmet','Capacete'],['vest','Colete'],['backpack','Mochila']])for(let level=1;level<=3;level++)document.getElementById('equipmentPreviewOptions').append(new Option(name+' '+level,'gear:'+kind+':'+level));
  previewClip.onchange=()=>{if(!preview?.native)return;const {mixer,clips}=preview.native;mixer.stopAllAction();const clip=clips.find(c=>c.name===previewClip.value);if(clip)mixer.clipAction(clip).reset().play();};
- for(const key of ['weaponSkin','gliderSkin','vehicleSkin']){const sel=document.getElementById(key);for(const [id,p] of Object.entries(BATTLE_COSMETIC_PALETTES))sel.add(new Option(p.name,id));sel.value=pref[key];sel.onchange=()=>{pref[key]=battleCosmeticId(sel.value);save();showCharacter();};}
+ for(const key of ['weaponSkin','gliderSkin','vehicleSkin']){const sel=document.getElementById(key);for(const [id,p] of Object.entries(BATTLE_COSMETIC_PALETTES))if(!p.seasonReward)sel.add(new Option(p.name,id));sel.value=pref[key];sel.onchange=()=>{pref[key]=battleCosmeticId(sel.value);save();showCharacter();};}
  const emoteChoice=document.getElementById('emoteChoice');emoteChoice.value=pref.emote;emoteChoice.onchange=()=>{pref.emote=emoteChoice.value;save();document.getElementById('previewMotion').value=pref.emote;};
  cosmeticPreview.onchange=()=>showCharacter();
  const cameraSelect=document.getElementById('lobbyCamera'),sens=document.getElementById('lobbySensitivity');
@@ -22,7 +22,7 @@
   const slot=next==='home'?document.getElementById('lobbyStatusSlot'):next==='characters'?document.getElementById('wardrobeStatusSlot'):document.querySelector('[data-lobby-panel="'+next+'"]');if(slot&&status.parentElement!==slot)slot.prepend(status);
   document.querySelectorAll('.lobbyNav [data-lobby-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.lobbyTab===next)));
   document.getElementById(next==='characters'?'lobbyPreviewCharacters':'lobbyPreviewHome').append(document.getElementById('characterPreview'));
-  if(next==='profile')BattleProfile.refresh();
+  if(next==='profile')BattleProfile.refresh();if(next==='pass')FortzoneSeason.refresh();
   if(preview)showCharacter();
   if(next!=='settings')window.captureBind=null;
  }
@@ -41,7 +41,7 @@
  }
  action(bar,'Jogar',()=>setTab('home'));
  action(bar,'Inventário',()=>view('character'));
- action(bar,'Passe',()=>setTab('profile'));
+ action(bar,'Passe',()=>setTab('pass'));
  action(bar,'Carreira',()=>setTab('profile'));
  action(bar,'Coleções',()=>view('character'));
  action(bar,'Garagem',()=>view('sedan'));
@@ -122,7 +122,31 @@
   let previous=0;function frame(t){requestAnimationFrame(frame);if(document.hidden||menu.classList.contains('hidden')||!['home','characters'].includes(tab)||t-previous<66)return;const rect=cv.getBoundingClientRect();if(rect.width<=0||rect.height<=0)return;const w=Math.round(rect.width),h=Math.round(rect.height),sizeChanged=preview.width!==w||preview.height!==h;if(tab==='home'&&!preview.dirty&&!sizeChanged&&t-previous<100)return;const dt=Math.min(.05,(t-previous)/1000);previous=t;const action=tab==='characters'?document.getElementById('previewMotion').value:'idle';if(preview.asset){preview.asset.rotation.y=orbit;if(!drag)orbit+=dt*.6;}preview.native?.mixer.update(dt);if(preview.character){preview.character.group.rotation.y=orbit;preview.character.group.position.y=action==='jump'?Math.abs(Math.sin(t/440))*.65:0;preview.character.gunMount.visible=['idle','aim'].includes(action);}preview.character?.animate?.({moving:['walk','run','crouch-walk'].includes(action),running:action==='run',crouch:action.startsWith('crouch'),grounded:action!=='jump',vy:action==='jump'?3:0,dt,lobbyPose:action==='idle',weapon:action==='aim'||action==='idle',emote:['hands','wave','dance'].includes(action)?action:null});if(sizeChanged){preview.width=w;preview.height=h;r.setPixelRatio(Math.min(devicePixelRatio,1.5,Math.sqrt(500000/(w*h))));r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();}r.render(scene,cam);preview.dirty=false;}requestAnimationFrame(frame);
  }};
  FortzoneSettings.initLobby();selected();setTab('home');
+ const passBadge=document.createElement('small');passBadge.id='fzPassBadge';passBadge.hidden=true;document.querySelector('.lobbyPersonal').append(passBadge);
+ function syncPassGlider(){
+  const select=document.getElementById('gliderSkin');
+  for(const option of [...select.options])if(BATTLE_COSMETIC_PALETTES[option.value]?.seasonReward)option.remove();
+  for(const [id,entry] of Object.entries(BATTLE_COSMETIC_PALETTES))if(entry.seasonReward&&FortzoneSeason.allowed(id,'parachute'))select.add(new Option(entry.name,id));
+  select.value=pref.gliderSkin;
+ }
+ function passSelection(){
+  const row=window.FortzoneSeasonConfig.rewards.find(r=>r.id===pref.passBadge&&r.kind==='badge');
+  passBadge.textContent=row?'◈ '+row.name:'';passBadge.hidden=!row;
+ }
+ FortzoneSeason.mount(r=>{
+  if(!FortzoneSeason.allowed(r.id,r.kind))return;
+  if(['shirt','boots','gloves'].includes(r.kind)){pref[r.kind+'Skin']=r.id;pref.clothesMask|=1<<FORTZONE_CLOTHES.indexOf(r.kind);}
+  else if(r.kind==='backpack'){for(let i=1;i<=3;i++)pref['backpackSkin'+i]=r.id;}
+  else if(r.kind==='parachute')pref.gliderSkin=r.id;
+  else if(r.kind==='badge')pref.passBadge=r.id;
+  syncPassGlider();passSelection();save();showCharacter();document.querySelector('#fortzoneSeasonPanel [role=status]').textContent='Equipado: '+r.name;
+ },state=>{
+  const safe=FortzoneSeason.sanitize(pref);Object.assign(pref,safe);
+  if(state){const restored=battlePreferences();for(const key of Object.keys(restored))if(String(restored[key]).startsWith('fz-s01-'))pref[key]=restored[key];}
+  syncPassGlider();passSelection();showCharacter();
+ });
  fetch('assets/credits.json').then(r=>r.json()).then(credits=>{const box=document.getElementById('assetCreditsText');for(const c of credits){const p=document.createElement('p');p.textContent=c.title+' — '+c.author+' · '+c.license+' · '+(c.source||'Original JARVIS')+' · Posicionado/redimensionado; malhas agrupadas e texturas reduzidas em memória.';box.append(p);}}).catch(()=>{});
 })();
+
 
 

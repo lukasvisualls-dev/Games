@@ -202,14 +202,40 @@ function makeNameTag(name) {
   };
 }
 
+// One shared, soft contact texture for all original operators. It has no
+// hard circular silhouette, no additional per-character draw calls, and
+// fades as a character leaves its walkable surface.
+let fzContactTexture=null,fzContactGeometry=null;
 function makeBlobShadow(scene) {
-  const m = new THREE.Mesh(
-    new THREE.CircleGeometry(0.55, 32),
-    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false })
-  );
-  m.userData.fzContactShadow=true;m.rotation.x = -Math.PI / 2;
-  scene.add(m);
-  return m;
+  if(!fzContactTexture){
+    const n=64,rgba=new Uint8Array(n*n*4);
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      const u=(x+.5)/n*2-1,v=(y+.5)/n*2-1;
+      const falloff=Math.max(0,1-u*u-v*v);
+      const feet=Math.exp(-((Math.abs(u)-.29)**2*22+v*v*9));
+      rgba[(y*n+x)*4+3]=Math.round(255*falloff*falloff*(.58+.42*feet));
+    }
+    fzContactTexture=new THREE.DataTexture(rgba,n,n,THREE.RGBAFormat);
+    fzContactTexture.minFilter=fzContactTexture.magFilter=THREE.LinearFilter;
+    fzContactTexture.needsUpdate=true;
+    fzContactGeometry=new THREE.PlaneGeometry(1.55,1.30);
+  }
+  const material=new THREE.MeshBasicMaterial({map:fzContactTexture,color:0x000000,transparent:true,opacity:.32,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+  const m=new THREE.Mesh(fzContactGeometry,material);
+  m.userData.fzContactShadow=true;m.userData.sharedBattleGeometry=true;
+  m.rotation.order='YXZ';m.rotation.x=-Math.PI/2;
+  m.visible=false;scene.add(m);return m;
+}
+function updateContactShadow(entity,ground,yaw=0){
+  const shadow=entity.shadow;if(!shadow)return;
+  const height=entity.pos.y-ground,eligible=entity.alive&&entity.phase==='playing'&&Number.isFinite(ground)&&Number.isFinite(height)&&height>=-.24&&height<1.8;
+  shadow.userData.contactVisible=eligible;shadow.visible=eligible;
+  if(!eligible)return;
+  const t=Math.max(0,height)/1.8,fade=(1-t)*(1-t);
+  shadow.position.set(entity.pos.x,ground+.027,entity.pos.z);
+  shadow.rotation.y=Number.isFinite(yaw)?yaw:0;
+  shadow.scale.set((entity.prone?1.25:1)*(1+.22*t),(entity.prone?1.65:1)*(1+.22*t),1);
+  shadow.material.opacity=.32*fade;
 }
 
 // Weapon slots are reserved; storage combines the backpack tier and intact vest.
@@ -700,7 +726,7 @@ class Player {
   syncMesh(walking, dt = 0.016) {
     this.refreshArmor();if(this.heldVisualKey!==this.visualHeldKey())this.refreshHeld();this.walking=!!walking;animateGlider(this.glider,dt);
     const vehicle=BattleVehicles.current(this);if(vehicle){BattleVehicles.sync(this,vehicle);return;}
-    this.char.gunMount.visible=this.phase==='playing';this.shadow.visible=this.alive&&this.phase==='playing';
+    this.char.gunMount.visible=this.phase==='playing';
     this.mesh.position.copy(this.pos);
     this.mesh.rotation.order='YXZ';
     this.mesh.rotation.y = game.camYaw;
@@ -719,7 +745,7 @@ class Player {
     const ground = this.phase === 'playing'
       ? groundAt(this.pos.x, this.pos.z, this.pos.y)
       : terrainHeight(this.pos.x, this.pos.z);
-    this.shadow.position.set(this.pos.x, ground + 0.05, this.pos.z);
+    updateContactShadow(this,ground,game.camYaw);
 
     if (this.flash > 0) this.flash -= dt;
     const f2 = Math.max(0, this.flash / 0.12) * 0.9;
@@ -733,5 +759,6 @@ class Player {
     this.shadow.visible = false;
   }
 }
+
 
 

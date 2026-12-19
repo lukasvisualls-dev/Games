@@ -788,3 +788,17 @@ html.fortzone-mouse-locked,html.fortzone-mouse-locked #game,html.fortzone-mouse-
 #crosshair .ch,#crosshair.gun .dot{background:var(--fz-cross-color,#fff)}
 #crosshair .dot{background:var(--fz-cross-color,#aef77c)}
 #crosshair .circ{border-color:var(--fz-cross-color,#fff)}
+
+
+/* FORTZONE free season: existing Black Neon palette and scalable lobby layout. */
+#fortzoneSeasonPanel{max-width:1140px;margin:auto;width:100%;box-sizing:border-box;padding:18px}
+.fzPassHeader{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.fzPassHeader h2{margin:0;color:#46d8f7;letter-spacing:.05em}
+#fortzoneSeasonPanel progress{width:100%;height:12px;accent-color:#38c9ea}
+.fzPassMissions,.fzPassRewards{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px;margin:12px 0 22px}
+.fzPassReward{display:flex;flex-direction:column;gap:10px;min-width:0}
+.fzPassReward[data-owned="true"]{border-color:#39d5c2}
+.fzPassSwatch{height:48px;border-radius:8px;border:1px solid #ffffff22}
+.fzPassReward strong{min-height:2.4em}
+#fzPassBadge{display:block;color:#66d8ee;margin-top:8px}
+#fzPassBadge[hidden]{display:none}

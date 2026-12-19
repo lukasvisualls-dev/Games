@@ -15,7 +15,7 @@ function botLandingSites(world,n){
  return Array.from({length:n},(_,i)=>{const c=centers[Math.floor(i/3)],a=(i%3)*Math.PI*2/3;return {x:clamp(c.x+Math.cos(a)*5,-HALF_WORLD+8,HALF_WORLD-8),z:clamp(c.z+Math.sin(a)*5,-HALF_WORLD+8,HALF_WORLD-8)};});
 }
 function botOutfit(index,seed=0){
- const i=(index*37+seed)%1200,shirt=window.FORTZONE_SKINS.shirt,pants=window.FORTZONE_SKINS.pants,gloves=window.FORTZONE_SKINS.gloves,boots=window.FORTZONE_SKINS.boots;
+ const i=(index*37+seed)%1200,shirt=window.FORTZONE_SKINS.shirt.filter(x=>!x.seasonReward),pants=window.FORTZONE_SKINS.pants,gloves=window.FORTZONE_SKINS.gloves.filter(x=>!x.seasonReward),boots=window.FORTZONE_SKINS.boots.filter(x=>!x.seasonReward);
  return fortzoneCosmetics({clothesMask:15,shirtSkin:shirt[i%shirt.length].id,pantsSkin:pants[Math.floor(i/5)%pants.length].id,glovesSkin:gloves[Math.floor(i/20)%gloves.length].id,bootsSkin:boots[Math.floor(i/80)%boots.length].id,hairSkin:FORTZONE_HAIR[Math.floor(i/320)%FORTZONE_HAIR.length].id});
 }
 // AI uses only locally visible entities and recent, imprecise sound cues.
@@ -366,7 +366,7 @@ class Bot {
     this.char.animate?.({moving,running:moving&&this.crouchTime<=0&&this.target?.alive,dt,crouch:this.crouchTime>0,grounded:this.onGround,vy:this.vy,phase:this.phase==='air'?(this.glider?'glider':'freefall'):this.phase,weapon:!!this.weapon&&!this.healing,heldKind:this.healing?'heal':this.weapon?'weapon':null,detail:distance<35*35,airMoving:true,pitch:-.2});
     animateGlider(this.glider,dt);
 
-    this.shadow.position.set(this.pos.x, terrainHeight(this.pos.x, this.pos.z) + 0.05, this.pos.z);
+    updateContactShadow(this,groundAt(this.pos.x,this.pos.z,this.pos.y),this.yaw);
     this.tag.update(this.hp / this.maxHp);
 
     const f = Math.max(0, this.flash / 0.12) * 0.9;
@@ -380,6 +380,7 @@ class Bot {
     for(const item of [this.lootWeapon,this.healItem,this.medItem,this.shieldItem,this.backpackLevel?makeBackpack(this.backpackLevel):null,this.armor.helmet,this.armor.vest,this.grenade===null?null:makeGrenade(this.grenade)])if(item&&(item.durability??1)>0)spawnPickup(game,this.pos.x,this.pos.z,item,this.pos.y);
   }
 }
+
 
 
 

@@ -2,7 +2,7 @@ name: FORTZONE 1.5.59 - validar candidato (sem publicação)
 on:
   push:
     branches: [fortzone-1.5.59-hands]
-    paths: ['.github/workflows/fortzone-1.5.59-candidate.yml', 'games/battle-royale/fortzone-human.js', 'scripts/test-fortzone-gloves-59.cjs']
+    paths: ['.github/workflows/fortzone-1.5.59-candidate.yml', 'games/battle-royale/fortzone-human.js', 'scripts/test-fortzone-gloves-59.cjs', 'scripts/test-fortzone-gloves-webgl-59.cjs']
   workflow_dispatch:
 permissions:
   contents: read
@@ -48,6 +48,18 @@ jobs:
           node scripts/test-fortzone-holster.mjs battle-package
           node scripts/test-fortzone-fists-vehicles.mjs battle-package
           node scripts/test-fortzone-sprint-unit.mjs battle-package
+      - name: Renderizar as mãos originais em WebGL
+        run: |
+          set -euo pipefail
+          npm install --no-save --no-audit --no-fund playwright
+          npx playwright install --with-deps chromium
+          node scripts/test-fortzone-gloves-webgl-59.cjs battle-package
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: FORTZONE-1.5.59-gloves-WebGL
+          path: fortzone-gloves-webgl-59.png
+          if-no-files-found: ignore
       - name: Criar pacote de teste, sem modificar a versão estável
         run: |
           set -euo pipefail

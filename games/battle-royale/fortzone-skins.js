@@ -65,16 +65,9 @@ window.FORTZONE_GEAR_COLLECTIONS=[
  {id:'ocean',label:'Abissal',rarity:'Rara',colors:[0x1d5265,0x5f96a4,0x142832],detail:'Azul profundo e detalhes oceânicos'}
 ];
 for(const kind of ['helmet','vest','pack'])window.FORTZONE_SKINS[kind]=window.FORTZONE_GEAR_COLLECTIONS.map(entry=>({...entry}));
-// Season cosmetics are original palette variants. Ownership is checked in the
-// local selection UI; remote meshes can render them without unlocking them.
-for(const r of window.FortzoneSeasonConfig?.rewards||[]){
- const category=r.kind==='backpack'?'pack':r.kind;
- if(['shirt','gloves','boots','pack'].includes(category))window.FORTZONE_SKINS[category].push({id:r.id,label:r.name,colors:r.colors,rarity:'Rara',detail:'Passe gratuito',seasonReward:true});
-}
 const FORTZONE_CLOTHES=['shirt','pants','gloves','boots'];
 const FORTZONE_GEAR_KINDS=['helmet','vest','backpack'];
 const FORTZONE_HAIR=[{id:'original',label:'Castanho',colors:[0x3e2b23]},{id:'black',label:'Preto',colors:[0x241f20]},{id:'blond',label:'Loiro',colors:[0xaa824c]},{id:'red',label:'Ruivo',colors:[0x9c5131]},{id:'silver',label:'Grisalho',colors:[0x86858b]}];
 function fortzoneSkin(kind,value){const rows=kind==='hair'?FORTZONE_HAIR:window.FORTZONE_SKINS[kind==='backpack'?'pack':kind];return rows?.find(s=>s.id===value)||rows?.[0];}
 function fortzoneCosmetics(p){const out={clothesMask:Number.isInteger(p?.clothesMask)&&p.clothesMask>=0&&p.clothesMask<=15?p.clothesMask:15};for(const kind of [...FORTZONE_CLOTHES,'hair'])out[kind+'Skin']=fortzoneSkin(kind,p?.[kind+'Skin']).id;for(const kind of FORTZONE_GEAR_KINDS)for(let l=1;l<=3;l++)out[kind+'Skin'+l]=fortzoneSkin(kind,p?.[kind+'Skin'+l]).id;return out;}
 function fortzoneGearSkin(p,kind,level){return fortzoneSkin(kind,p?.[kind+'Skin'+level]).id;}
-

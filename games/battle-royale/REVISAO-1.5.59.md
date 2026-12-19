@@ -15,7 +15,7 @@ dos 23 itens numerados originalmente:
 - Validação: animações, equipamentos, quatro mapas, 75 bots, multiplayer, FPS,
   ZIP/SHA256 e atualização independente no JARVIS Games.
 
-## Implementação candidata
+## Implementação visual
 O rig de 120 ossos e malhas de origem permanecem. Mãos em primeira pessoa
 continuam com 24 ossos; nenhuma troca de modelo. Camisa/calça derivam da
 superfície anatômica contínua, com relevo geométrico de tecido e bolsos
@@ -28,9 +28,11 @@ O acabamento ainda é aproximação procedural; não é equivalente fotográfico
 renderização WebGL, treinamento real e regressões anteriores.
 
 ## Distribuição
-A branch é candidata, não release. Não altera o desktop JARVIS nem outros jogos.
-O passe gratuito ainda depende do serviço/autenticação/autoridade de partidas,
-como descrito em games/fortzone-season-server/README.md. Não publicar a 1.5.59
-definitiva ou avançar os catálogos estáveis antes da validação visual e das
-dependências reais do passe. O multiplayer P2P direto não constitui autoridade
-independente de XP permanente.
+Por autorização explícita do proprietário, esta versão é uma atualização visual
+independente e incremental. O Passe de Temporada Gratuito foi separado na branch
+fortzone-season-candidate para posterior implantação de serviço/autenticação
+e autoridade de partidas. Não alterar o JARVIS Desktop nem outros jogos.
+A publicação deve depender da aprovação dos testes de regressão e integridade
+do ZIP; atualizar apenas a entrada battle-royale do catálogo v3 utilizado pelo
+JARVIS 2.1.280. A validação automatizada não substitui uma sessão em dois PCs
+nem um teste de desempenho com GPU real em todos os mapas.

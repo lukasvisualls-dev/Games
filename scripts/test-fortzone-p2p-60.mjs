@@ -18,7 +18,7 @@ try {
   await page.addInitScript(role=>{
    const host=role==='host';
    localStorage.setItem('br3d_setup',JSON.stringify({mapId:host?'classic':'islands',characterId:host?'soldier-male':'soldier-female'}));
-   window.early=false;window.sent={};window.frames=0;window.violations=[];window.block=false;
+   window.early=false;window.sent={};window.liveFrames=0;window.violations=[];window.block=false;
    const pc=window.pc=new RTCPeerConnection({iceServers:[]});
    const reliable=window.link=pc.createDataChannel('control',{negotiated:true,id:0});
    const live=window.live=pc.createDataChannel('frames',{negotiated:true,id:1,ordered:false,maxRetransmits:0});
@@ -31,7 +31,7 @@ try {
    };
    function receive(raw){
     const packet=JSON.parse(raw);
-    if(packet.body.type==='frame')window.frames++;
+    if(packet.body.type==='frame')window.liveFrames++;
     window.session?.receive(packet);
    }
    reliable.onmessage=e=>{const f=JSON.parse(e.data);parts.push(f.data);if(parts.length===f.total){receive(parts.join(''));parts=[];}};
@@ -43,6 +43,7 @@ try {
     window.session=JarvisFriendMultiplayer.connect({role,room:'fortzone-e2e',name:role,remoteName:host?'guest':'host',onEnd(){violations.push('unexpected end');},
      async send(kind,body){
       const t=body.type;sent[t]=(sent[t]||0)+1;
+      if(t==='ready'||t==='world'){if(sent[t]===1)console.log('RTC: chests and drops',game.chests.length,game.events.drops.length);}
       if(sent[t]===1)console.log('RTC:',t,'phase',window.session?.phase,'loot',body.loot?.length);
       if(t==='frame'&&window.session.phase!=='play')violations.push('premature frame');
       if(link.readyState!=='open'||window.block)return;
@@ -71,9 +72,9 @@ try {
  await a.evaluate(desc=>pc.setRemoteDescription(desc),answer);
  const both=fn=>Promise.all(pages.map(p=>p.evaluate(fn)));
  try{
-  await Promise.all(pages.map(p=>p.waitForFunction(()=>window.session?.phase==='error'||(window.session?.phase==='play'&&window.frames>2&&
+  await Promise.all(pages.map(p=>p.waitForFunction(()=>window.session?.phase==='error'||(window.session?.phase==='play'&&window.liveFrames>2&&
    (friendBattle.role==='host'?friendBattle.lastInput>0:friendBattle.lastState>0)),null,{polling:250})));
-  const data=await both(()=>({phase:session.phase,early,chars:window.__jarvisFriendDebug?.characters,map:window.__jarvisFriendDebug?.mapId,bots:game?.bots.length,errors:violations,frames,sent}));
+  const data=await both(()=>({phase:session.phase,early,chars:window.__jarvisFriendDebug?.characters,map:window.__jarvisFriendDebug?.mapId,bots:game?.bots.length,errors:violations,frames:liveFrames,sent}));
   console.log(JSON.stringify(data));
   for(const x of data){assert.equal(x.phase,'play');assert(x.early);assert.equal(x.map,'classic');assert.equal(x.bots,75);assert.deepEqual(x.errors,[]);}
   assert.deepEqual(data[0].chars,['soldier-male','soldier-female']);assert.deepEqual(data[1].chars,data[0].chars.slice().reverse());
@@ -90,7 +91,7 @@ try {
   assert.deepEqual(errors,[]);
   console.log('PASS: two WebRTC peers, early attach, packet loss, host map, 75 bots, two-way state, stall recovery and teardown');
  }catch(e){
-  console.error(await both(()=>({phase:window.session?.phase,status:document.querySelector('#fortzoneNetwork')?.textContent,ready:window.__jarvisGameReady,net:pc.connectionState,sent,frames,violations})));
+  console.error(await both(()=>({phase:window.session?.phase,status:document.querySelector('#fortzoneNetwork')?.textContent,ready:window.__jarvisGameReady,net:pc.connectionState,sent,frames:liveFrames,violations})));
   throw e;
  }
 }finally{await browser?.close();server.close();}

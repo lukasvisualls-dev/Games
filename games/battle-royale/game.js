@@ -407,17 +407,22 @@ function* buildMatchSteps(options={}) {
   };
 
   yield 'Preparando terreno e colisões';
+  options.rivalStage?.(1);
   const world = buildWorld(scene);
   yield 'Preparando veículos e recursos';
   game.mapId=activeMapId;game.world=world;
   if(activeMapId!=='classic')game.mapCanvas=buildBattleMapTexture();
   game.worldColliders = world.colliders;
   game.harvestables = world.harvestables;
+  options.rivalStage?.(2);
   game.zone = new Zone(scene);
   game.build = new BuildSystem(scene);
+  options.rivalStage?.(3);
   game.vehicles=BattleVehicles.spawnAll(game);game.locationLabels=scene.children.filter(o=>o.userData.ownedLocationTexture);prepareWorldCollisionIndex(game.worldColliders);
+  options.rivalStage?.(4);
   game.nCoins=game.training||game.customRules?[]:BattleCoins.spawn(game);
 
+  options.rivalStage?.(5);
   game.bus = makeBus(scene);
   game.player = new Player(scene, game.bus.group.position.x, game.bus.group.position.y - 3.2, game.bus.group.position.z,options.characterId||preferences.characterId);
   game.camYaw = game.bus.group.rotation.y + Math.PI; // orientação inicial do salto, independente da câmera do avião
@@ -463,6 +468,7 @@ function* buildMatchSteps(options={}) {
     spawnPickup(game,x,z,makeWeapon(imported[i%12].id,rollRarity()),y);
     if(++count%24===0)yield 'Distribuindo armas importadas';
   }
+  options.rivalStage?.(6);
   BattleEvents.init(game);if(game.training)BattleEvents.training(game);
   if (invOpen) toggleInventory();
   bigMapOpen = false;

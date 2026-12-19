@@ -114,7 +114,8 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
  const worldIn=body=>{
   if(!Array.isArray(body.structures)||body.structures.length>2000||!Array.isArray(body.harvest)||body.harvest.length>12000||!body.harvest.every(Number.isInteger)||!Array.isArray(body.chests)||body.chests.length!==game.chests.length||!Array.isArray(body.loot)||body.loot.length>8192)return;
   if(!body.structures.every(s=>s&&['wall','ramp','floor','pyramid'].includes(s.kind)&&['wood','stone','metal'].includes(s.mat)&&typeof s.key==='string'&&s.key.length<100&&[s.baseY,s.topY,s.dirX,s.dirZ,s.hp,s.maxHp,...Object.values(s.aabb||{})].every(Number.isFinite)&&Object.keys(s.aabb||{}).length===5))return;
-  if(!body.loot.every(v=>Array.isArray(v)&&v.length===4&&finite(v.slice(0,2),2)&&itemIn(v[2])&&Number.isFinite(v[3])&&Math.abs(v[3])<10000))return;
+  const badItem=body.loot.findIndex(v=>!(Array.isArray(v)&&v.length===4&&finite(v.slice(0,2),2)&&itemIn(v[2])&&Number.isFinite(v[3])&&Math.abs(v[3])<10000));
+  if(badItem>=0){console.error('Rivais: item inválido',badItem,JSON.stringify(body.loot[badItem])?.slice(0,150));return;}
   for(const s of game.build.structures){game.scene.remove(s.mesh);s.mesh.traverse(o=>o.geometry?.dispose());s.material.dispose();}
   game.build.structures=body.structures.map(s=>{
    const a=s.aabb,cx=(a.minX+a.maxX)/2,cz=(a.minZ+a.maxZ)/2,material=new THREE.MeshLambertMaterial({map:makeStructTexture(s.mat)});let mesh;
@@ -304,8 +305,13 @@ window.JarvisFriendMultiplayer=(()=>{
    if(stopped())return;
    if(matchPreparing||game||friendBattle)throw Error('Já existe uma partida ativa.');
    ownsScene=true;matchPreparing=true;
-   const steps=buildMatchSteps({mapId:settings.mapId,characterId:settings.hostCharacter});
+   // Separate random streams: a cosmetic or a cached mesh must never alter
+   // chest positions, vehicle spawns, the bus route or the number of drops.
+   const steps=buildMatchSteps({mapId:settings.mapId,characterId:settings.hostCharacter,
+    rivalStage:id=>{seed=(roomSeed^Math.imul(id,0x9e3779b1))>>>0;}
+   });
    let seed=Array.from(String(room)).reduce((v,c)=>Math.imul(v^c.charCodeAt(0),16777619),2166136261)>>>0;
+   const roomSeed=seed;
    const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
    for(const cache of [_texCache,_clothCache,_structTex])for(const k of Object.keys(cache)){cache[k].dispose();delete cache[k];}
    // Yield between batches without changing Math.random for unrelated tasks.
@@ -358,9 +364,13 @@ window.JarvisFriendMultiplayer=(()=>{
     return;
    }
    if(!host&&b.type==='world'&&['ready','synced','play'].includes(phase)){
-    if(!Number.isSafeInteger(b.revision)||b.revision<1||b.revision>engine.revision+1)return;
+    if(!Number.isSafeInteger(b.revision)||b.revision<1||b.revision<engine.revision||b.revision>engine.revision+1)return;
+    if(!started&&b.revision>1){signal();return;}
     engine.receive(packet);
-    if(engine.revision!==b.revision)return;
+    if(engine.revision!==b.revision){
+     console.error('Rivais: mundo recusado',b.revision,'baús',game.chests.length,b.chests?.length,'itens',b.loot?.length);
+     return fail('Os mapas não coincidem. Verifique a versão nos dois computadores e abra uma nova sala.');
+    }
     if(!started){phase='synced';status('Confirmando início da partida…');signal();}
     else control('ack',{revision:b.revision});
     return;

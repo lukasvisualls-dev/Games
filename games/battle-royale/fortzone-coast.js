@@ -68,7 +68,7 @@ window.FortzoneCoast=(()=>{
  }
  const files=['sofa_02','wooden_crate_01','modern_arm_chair_01','WoodenTable_01','WoodenChair_01','GothicBed_01','Shelf_01','drawer_cabinet','electric_stove','Barrel_02','shrub_01','grass_medium_01','tree'];
  const surfaces=['grass_path_3','coast_sand_01','rocky_terrain','brick_wall_001','roof_tiles_14','wood_floor_worn','asphalt_02'];
- const models={},mats={};
+ const models={},mats=[];
  let ready;
  function load(){
   if(ready)return ready;

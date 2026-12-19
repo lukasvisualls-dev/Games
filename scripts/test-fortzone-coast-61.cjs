@@ -14,7 +14,7 @@ const server=http.createServer((req,res)=>{
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
   browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
-  page.on('pageerror', e=>errors.push(e.message));
+  page.on('pageerror', e=>{console.error(e.stack);errors.push(e.message)});
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.waitForFunction(()=>window.__jarvisGameReady===true,null,{timeout:180000});
   page.on('console',msg=>{if(msg.type()==='error'&&/shader|WebGLProgram/i.test(msg.text()))errors.push(msg.text());});

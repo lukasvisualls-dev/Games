@@ -220,7 +220,7 @@ const FortzoneHuman=(()=>{
  }
  // Short tapered locks follow actual scalp triangles. The ponytail shares
  // the same draw call. Wind and lift have zero weight at the roots.
- function groom(scalp,d,headPoint,scale,female){
+ function groom(scalp,d,headPoint,scale,female,lengthBias=0,waveBias=0){
   const pos=[],colors=[],side=[],lift=[],index=[];
   let seed=10561;
   const rand=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
@@ -246,19 +246,19 @@ const FortzoneHuman=(()=>{
     const interp=attr=>at(attr,i).multiplyScalar(1-u).addScaledVector(at(attr,i+1),u*(1-v)).addScaledVector(at(attr,i+2),u*v);
     const root=interp(a.position),n=interp(a.normal).normalize();
     const flow=V(.25+rand()*.25,-.6,-1.0).projectOnPlane(n).normalize();
-    const cross=flow.clone().cross(n).normalize(),length=(.012+.013*rand())*scale;
+    const cross=flow.clone().cross(n).normalize(),length=(.012+.013*rand())*scale*(1+lengthBias*.78);
     const width=(.00075+rand()*.0011)*scale;
     strip(3,.72+rand()*.84,t=>[
-     root.clone().addScaledVector(flow,t*length).addScaledVector(n,scale*(-.00065+.0045*Math.sin(t*2.3)-.002*t*t)),
+     root.clone().addScaledVector(flow,t*length).addScaledVector(n,scale*(-.00065+.0045*Math.sin(t*2.3)-.002*t*t+.003*waveBias*Math.sin(t*7.4))),
      cross.clone().multiplyScalar(width*(1-.96*t)),t*t*.035
     ]);
    }
   }
-  if(female)for(let i=0;i<144;i++){
+  if((female&&lengthBias>-.84)||lengthBias>.72)for(let i=0;i<144;i++){
    const angle=i*2.399963,r=Math.sqrt(rand()),x=Math.cos(angle)*r,z=Math.sin(angle)*r;
-   const length=.185+rand()*.048,width=scale*(.0028+.003*rand()),twist=rand()*6.28;
+   const length=(.185+rand()*.048)*(1+.50*lengthBias),width=scale*(.0028+.003*rand()),twist=rand()*6.28;
    strip(10,.65+rand()*.82,t=>{
-    const spread=.014+.016*Math.sin(t*2.75),wave=Math.sin(7*t+angle)*.004*t;
+    const spread=.014+.016*Math.sin(t*2.75),wave=Math.sin((7+waveBias*6)*t+angle)*(.004+.009*waveBias)*t;
     const p=headPoint(V(x*spread+wave,d.height-.073-length*t,
       -.041-.081*(1-(1-t)**4)+z*spread+.013*t*t+wave));
     const w=V(Math.cos(twist+t),0,Math.sin(twist+t)).multiplyScalar(width*(1-t**4));
@@ -671,7 +671,114 @@ const FortzoneHuman=(()=>{
    g.computeVertexNormals();g.computeBoundingSphere();
    return cached[key]=g;
   }
-  function update(){for(const l of layers){
+  // A personalized actor owns just its edited geometry. Derive deltas from
+  // the unmorphed rest surface on every edit, keeping UVs, weights and clips.
+  let traits=fortzoneProfile(''),personalKey='';
+  const edited=new Map(),owned=new Set();
+  function clearEdits(){
+   for(const g of owned)g.dispose();
+   edited.clear();owned.clear();
+  }
+  function customSurface(l){
+   const base=l.mesh.geometry;
+   if(edited.has(base))return edited.get(base);
+   if(l.type==='eye'||l.part==='scalp')return base;
+   const g=base.clone(),pos=g.attributes.position,col=g.attributes.color;
+   const data=d.layers[l.name],raw=new Int16Array(bytes(data.p).buffer);
+   const rawBones=bytes(data.b),weights=bytes(data.w);
+   const [ex,ey,ez]=d.eyes[0],female=sex==='female';
+   const smooth=THREE.MathUtils.smoothstep,fall=(v,r)=>1-smooth(Math.abs(v),0,r);
+   const val=k=>traits[k]*.01;
+   for(let i=0;i<pos.count;i++){
+    const k=i*3,x=raw[k]/1e4,y=raw[k+1]/1e4,z=raw[k+2]/1e4,ax=Math.abs(x),s=Math.sign(x);
+    let dx=0,dz=0,dy=0;
+    if(l.name==='body:skin:0'){
+     const Y=(y-ey)*1000,Z=(z-ez)*1000,X=ax*1000;
+     const face=smooth(Z,-35,6),cheek=fall(X-43,33)*fall(Y+32,32)*face;
+     const wing=fall(X-13,10)*fall(Y+(female?39:49),9)*face;
+     const ear=smooth(X,66,84)*fall(Y+16,47)*fall(Z+108,52);
+     const lip=fall(Y+(female?64:76),11)*fall(X,29)*face;
+     const chin=fall(Y+(female?91:103),24)*fall(X,37)*face;
+     const jaw=fall(Y+72,44)*fall(X-53,36)*fall(Z+25,68);
+     const brow=fall(X-ex*1000,28)*fall(Y-16,10)*face;
+     dx+=s*(.005*val('cheeks')*cheek+.005*val('ears')*ear+.003*val('nostrils')*wing+.007*val('jaw')*jaw);
+     dz+=.004*val('cheeks')*cheek+.0045*val('bridge')*fall(X,11)*fall(Y+18,27)*face+
+      .006*val('nose')*fall(X,14)*fall(Y+(female?35:44),16)*face+.003*val('lips')*lip+.005*val('chin')*chin+.003*val('brow')*brow;
+     dy+=.0025*val('brow')*brow-.004*val('chin')*chin;
+     if(col&&(traits.beard||traits.freckles)){
+      const fleck=Math.sin(i*132.47)*.5+.5;
+      const beard=fall(Y+86,42)*fall(Z+16,66)*smooth(X,6,32)*(1-lip)*.87+chin*.65;
+      const tint=1-(.71+.25*fleck)*Math.min(1,beard)*Math.max(0,val('beard'))-(fleck>.96?.45:0)*cheek*Math.max(0,val('freckles'));
+      col.setXYZ(i,col.getX(i)*tint,col.getY(i)*tint,col.getZ(i)*tint);
+     }
+    }
+    const side=x<0?'R':'L',foot=src[side+'foot'],wrist=src[side+'hand'];
+    if(y<foot.y+.25){
+     const low=1-smooth(y,foot.y+.025,foot.y+.18);
+     const amount=.14*val('foot')*low+.1*val('ankle')*fall(y-foot.y-.08,.14);
+     dx+=(x-foot.x)*amount;dz+=(z-foot.z)*amount*.48;
+     if(l.type!=='garment')dz+=.009*val('toe')*smooth(z-foot.z,.08,.15)*low;
+    }
+    const torso=1-smooth(ax,.16,.295),neck=fall(y-src.neck.y,.073)*torso;
+    const waist=fall(y-(src.hips.y+.19),.17)*torso,chest=fall(y-src.spine.y,.16)*torso,hip=fall(y-src.hips.y,.15)*torso;
+    const bulk=.105*val('chest')*chest+.12*val('waist')*waist+.085*val('hip')*hip+.1*val('neck')*neck;
+    dx+=x*bulk+s*.013*val('shoulder')*fall(ax-src.Lupper.x,.11)*fall(y-src.Lupper.y,.105);
+    dz+=z*bulk;
+    for(let j=i*4;j<i*4+4;j++){
+     if(!weights[j])continue;
+     const bone=d.bones[rawBones[j]],v=bone.slice(1);
+     const a=src[bone],b=src[bone[0]+({thigh:'calf',calf:'foot',upper:'fore',fore:'hand',hand:'finger3-1'})[v]];
+     let gain=0;
+     if(v==='thigh')gain=val('thigh')*.115;
+     if(v==='calf')gain=val('calf')*.13;
+     if(v==='upper')gain=val('arm')*.135;
+     if(v==='fore'||v==='hand'){
+      const near=fall(ax-Math.abs(wrist.x),.065);
+      gain=.128*((1-near)*val(v==='fore'?'fore':'palm')+near*val('wrist'));
+     }
+     const digit=v.startsWith('finger'),end=digit?src[bone.slice(0,-1)+(+bone.slice(-1)+1)]:b;
+     if(digit)gain=.13*val('finger');
+     if(!gain||!a||!end)continue;
+     const axis=end.clone().sub(a),offset=V(x,y,z).sub(a);
+     offset.addScaledVector(axis,-offset.dot(axis)/Math.max(1e-9,axis.lengthSq())).multiplyScalar(gain*weights[j]/255);
+     dx+=offset.x;dy+=offset.y;dz+=offset.z;
+    }
+    pos.setXYZ(i,pos.getX(i)+scale*dx,pos.getY(i)+scale*dy,pos.getZ(i)+scale*dz);
+   }
+   if(l.part==='boots'){
+    const leg=layers.find(o=>o.name==='body:skin:2').mesh.geometry.attributes.position;
+    for(const [i,j] of base.userData.cuff||[])pos.copyAt(i,leg,j);
+   }
+   g.computeVertexNormals();g.computeBoundingSphere();edited.set(base,g);owned.add(g);return g;
+  }
+  function applyProfile(){
+   const key=prefs.appearance||'';
+   if(personalKey!==key){
+    clearEdits();personalKey=key;traits=fortzoneProfile(key);
+    const tone=fortzoneTone(traits.tone);
+    portrait.color.setRGB(...tone);skin.color.setRGB(...tone);
+    plainSkin.color.setHex(sex==='female'?0xc79c80:0xbe9378).multiply(skin.color);
+    iris.color.setHex(0x453a2e).lerp(new THREE.Color(traits.eyes>0?0x5f91ad:0x68804c),Math.abs(traits.eyes)*.01);
+    pony.geometry=cached.groom;pony.userData.sharedBattleGeometry=true;
+    if(traits.hair||traits.curl){
+     pony.geometry=groom(cached['body:scalp:0'],d,headPoint,scale,sex==='female',traits.hair/100,traits.curl/100);
+     owned.add(pony.geometry);pony.userData.sharedBattleGeometry=false;
+    }
+   }
+  }
+  function setWeather(rain=0,effort=0){
+   const wet=Math.max(0,Math.min(1,rain)),sweat=Math.max(0,Math.min(1,effort));
+   skin.roughness=portrait.roughness=.87-.34*wet-.14*sweat;
+   hair.roughness=fibers.roughness=.74-.32*wet;
+   for(const [part,mat] of Object.entries(clothing)){
+    mat.roughness=(part==='boots'?.91:.87)-.28*wet;
+    mat.color.setHex(fortzoneSkin(part,prefs[part+'Skin']).colors[0]).multiplyScalar(1-.24*wet);
+   }
+  }
+
+  function update(){
+   applyProfile();
+   for(const l of layers){
    l.mesh.userData.anatomicalLayer=l.name;l.mesh.material=l.mat;l.mesh.geometry=l.baseGeometry;
    if(l.type==='body'){
     const covering=l.mask&prefs.clothesMask;
@@ -692,6 +799,10 @@ const FortzoneHuman=(()=>{
     l.mesh.geometry=prefs[l.part+'Skin']==='tactical'?tacticalGeometry(l.baseGeometry,l.part):l.baseGeometry;
    }else l.mesh.visible=true;
    if(l.part==='scalp')l.mesh.material=helmet?plainSkin:hair;
+   l.mesh.userData.sharedBattleGeometry=true;
+   if(personalKey&&l.mesh.visible){
+    l.mesh.geometry=customSurface(l);l.mesh.userData.sharedBattleGeometry=!owned.has(l.mesh.geometry);
+   }
    }pony.visible=near&&!helmet;
   }
   function setCosmetics(value){prefs=fortzoneCosmetics(value);for(const k of FORTZONE_CLOTHES)clothing[k].color.setHex(fortzoneSkin(k,prefs[k+'Skin']).colors[0]);hair.color.setHex(fortzoneSkin('hair',prefs.hairSkin).colors[0]);update();}
@@ -705,10 +816,10 @@ const FortzoneHuman=(()=>{
    if(!ids){ids=[];for(const sign of [-1,1]){const side=[];for(let i=0;i<p.count;i++)if(p.getX(i)*sign>0)side.push(i);side.sort((a,b)=>p.getY(a)-p.getY(b));ids.push(...side.slice(0,12));}g.userData.fzSoleIndices=ids;}
    for(const index of ids)solePoints.push({mesh:l.mesh,index});
   }
-  return {solePoints,helmetMount,vestMount,packMount,gearFit:{helmet:[hs*1.04*scale,hs*scale,hs*1.30*scale],vest:[scale*(sex==='female'?.89:1.06),scale,scale*1.06],backpack:[scale*(sex==='female'?.89:1.06),scale,scale*1.04]},setCosmetics,setHelmet,setHandPose,setBodyPose,auxiliaryBones:aux,deformationBones:bones,fingerBones:fingers,anatomical:true};
+  return {setWeather,solePoints,helmetMount,vestMount,packMount,gearFit:{helmet:[hs*1.04*scale,hs*scale,hs*1.30*scale],vest:[scale*(sex==='female'?.89:1.06),scale,scale*1.06],backpack:[scale*(sex==='female'?.89:1.06),scale,scale*1.04]},setCosmetics,setHelmet,setHandPose,setBodyPose,auxiliaryBones:aux,deformationBones:bones,fingerBones:fingers,anatomical:true};
  }
  const viewCache={};
- function createViewHand(side,sex,worn,color,shirt=false,shirtColor=color){
+ function createViewHand(side,sex,worn,color,shirt=false,shirtColor=color,appearance){
   const d=modelData[sex];if(!d)throw Error('Malha da mão não carregada');
   const src=Object.fromEntries(Object.entries(d.joints).map(([k,p])=>[k,V().fromArray(p)]));
   const {wrist,finger,parity,toLocal}=handFrame(src,side);
@@ -732,7 +843,9 @@ const FortzoneHuman=(()=>{
    const b=new THREE.Bone();b.name=n===sections.length-1?'FZ_viewForearm':'FZ_viewForearmSupport'+n;
    b.position.copy(elbow).multiplyScalar(sections[n]);root.add(b);bones.push(b);supports.push(b);
   }
-  const cacheKey=[side,sex,worn,shirt].join(':');let geometries=viewCache[cacheKey];
+  const profile=fortzoneProfile(appearance);
+  const personalized=!!(profile.palm||profile.finger||profile.wrist||profile.fore);
+  const cacheKey=[side,sex,worn,shirt].join(':');let geometries=personalized?null:viewCache[cacheKey];
   if(!geometries){
    const slots={skin:{pos:[],uv:[],idx:[],weights:[],indices:[],rgb:[]},gloves:{pos:[],uv:[],idx:[],weights:[],indices:[],rgb:[]},shirt:{pos:[],uv:[],idx:[],weights:[],indices:[],rgb:[]}};
    // Derive every visible first-person surface from the same continuous
@@ -756,7 +869,15 @@ const FortzoneHuman=(()=>{
      let sample=canonical.get(key);
      if(!sample){
       const out=V(),sum=w[j*4]+w[j*4+1]+w[j*4+2]+w[j*4+3]||1,ii=[],ww=[];
-      for(let k=0;k<4;k++){const at=j*4+k,f=w[at]/sum,bi=lookup.get(b[at])??(a.clone().sub(wrist).dot(src[side+'fore'].clone().sub(wrist))>0?foreIndex:0);ii.push(bi);ww.push(f);if(f)out.addScaledVector(volume(a,keys[bi]),f);}
+      for(let k=0;k<4;k++){const at=j*4+k,f=w[at]/sum,bi=lookup.get(b[at])??(a.clone().sub(wrist).dot(src[side+'fore'].clone().sub(wrist))>0?foreIndex:0);ii.push(bi);ww.push(f);if(f){
+       const b=volume(a,keys[bi]);
+       if(personalized){
+        const v=keys[bi].slice(1),near=1-THREE.MathUtils.smoothstep(Math.abs(a.x-wrist.x),0,.065);
+        const gain=v.startsWith('finger')?profile.finger:near*profile.wrist+(1-near)*(v==='fore'?profile.fore:profile.palm);
+        b.addScaledVector(b.clone().sub(a),gain*.005);
+       }
+       out.addScaledVector(b,f);
+      }}
       const q=toLocal(out),along=q.dot(elbow)/elbow.lengthSq();
       // A continuous, padded wrist cuff, sampled identically at every
       // material seam. Full radial support rather than an open sleeve.
@@ -794,12 +915,12 @@ const FortzoneHuman=(()=>{
     const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geometry.setAttribute('skinIndex',new THREE.Uint8BufferAttribute(indices,4));geometry.setAttribute('skinWeight',new THREE.Float32BufferAttribute(weights,4));geometry.setAttribute('color',new THREE.Uint8BufferAttribute(rgb,3,true));geometry.setIndex(idx);geometry.computeVertexNormals();geometry.computeBoundingSphere();geometries[kind]=geometry;
    }
    if(!geometries[worn?'gloves':'skin']||geometries[worn?'gloves':'skin'].index.count<300)throw Error('Geometria da mão incompleta');
-   viewCache[cacheKey]=geometries;
+   if(!personalized)viewCache[cacheKey]=geometries;
   }
   group.updateMatrixWorld(true);const skeleton=new THREE.Skeleton(bones);
   for(const [kind,geometry] of Object.entries(geometries)){
    const mat=new THREE.MeshStandardMaterial({color:kind==='skin'?0xffffff:kind==='shirt'?shirtColor:color,vertexColors:true,...details(kind==='skin'?'skin':kind),...(kind==='shirt'?{map:sleeveMap,bumpMap:sleeveMap,bumpScale:.0012}:kind==='gloves'?{map:viewGloveMap,bumpMap:viewGloveMap,bumpScale:.0011,roughness:.96,roughnessMap:null}:{})});
-   const mesh=new THREE.SkinnedMesh(geometry,mat);mesh.name='FZ_view_'+kind;mesh.userData.sharedBattleGeometry=true;mesh.frustumCulled=false;group.add(mesh);mesh.bind(skeleton);
+   const mesh=new THREE.SkinnedMesh(geometry,mat);mesh.name='FZ_view_'+kind;if(kind==='skin')mat.color.setRGB(...fortzoneTone(profile.tone));mesh.userData.sharedBattleGeometry=!personalized;mesh.frustumCulled=false;group.add(mesh);mesh.bind(skeleton);
   }
   group.setForearm=target=>{
    if(!target||!target.toArray().every(Number.isFinite)||target.lengthSq()<1e-6)return;

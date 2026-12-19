@@ -17,7 +17,7 @@ try {
   page.on('console',m=>{if(m.type()==='error'||m.text().startsWith('RTC:'))console.log(role,m.text().slice(0,400));});
   await page.addInitScript(([role,mapId])=>{
    const host=role==='host';
-   localStorage.setItem('br3d_setup',JSON.stringify({mapId:host?mapId:'islands',characterId:host?'soldier-male':'soldier-female'}));
+   localStorage.setItem('br3d_setup',JSON.stringify({mapId:host?mapId:'islands',appearance:mapId==='costa'?('a1'+(host?'72':'56')+'64'.repeat(29)):'',characterId:host?'soldier-male':'soldier-female'}));
    window.early=false;window.sent={};window.liveFrames=0;window.violations=[];window.block=false;
    const pc=window.pc=new RTCPeerConnection({iceServers:[]});
    const reliable=window.link=pc.createDataChannel('control',{negotiated:true,id:0});
@@ -79,6 +79,8 @@ try {
   for(const x of data){assert.equal(x.phase,'play');assert(x.early);assert.equal(x.map,process.env.FZ_MAP||'classic');assert.equal(x.bots,75);assert.deepEqual(x.errors,[]);}
   assert.deepEqual(data[0].chars,['soldier-male','soldier-female']);assert.deepEqual(data[1].chars,data[0].chars.slice().reverse());
   if(process.env.FZ_MAP==='costa'){
+   const tones=await both(()=>friendBattle.humans.map(p=>fortzoneProfile(p.cosmetics.appearance).tone));
+   assert.deepEqual(tones,[[14,-14],[14,-14]]);
    const signatures=await both(()=>game.world.doors.map(d=>[d.x,d.z]));
    assert.deepEqual(signatures[0],signatures[1]);
    await a.evaluate(()=>game.world.doors[0].set(true));

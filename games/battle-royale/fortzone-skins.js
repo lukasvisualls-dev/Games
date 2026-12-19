@@ -69,5 +69,29 @@ const FORTZONE_CLOTHES=['shirt','pants','gloves','boots'];
 const FORTZONE_GEAR_KINDS=['helmet','vest','backpack'];
 const FORTZONE_HAIR=[{id:'original',label:'Castanho',colors:[0x3e2b23]},{id:'black',label:'Preto',colors:[0x241f20]},{id:'blond',label:'Loiro',colors:[0xaa824c]},{id:'red',label:'Ruivo',colors:[0x9c5131]},{id:'silver',label:'Grisalho',colors:[0x86858b]}];
 function fortzoneSkin(kind,value){const rows=kind==='hair'?FORTZONE_HAIR:window.FORTZONE_SKINS[kind==='backpack'?'pack':kind];return rows?.find(s=>s.id===value)||rows?.[0];}
-function fortzoneCosmetics(p){const out={clothesMask:Number.isInteger(p?.clothesMask)&&p.clothesMask>=0&&p.clothesMask<=15?p.clothesMask:15};for(const kind of [...FORTZONE_CLOTHES,'hair'])out[kind+'Skin']=fortzoneSkin(kind,p?.[kind+'Skin']).id;for(const kind of FORTZONE_GEAR_KINDS)for(let l=1;l<=3;l++)out[kind+'Skin'+l]=fortzoneSkin(kind,p?.[kind+'Skin'+l]).id;return out;}
+// Canonical, versioned scalar wire format. Fixed keys, no remote textures,
+// mesh data or game attributes. The empty string is the original operator.
+const FZ_TRAITS={
+ face:['Rosto','Pele','Olhos','Bochechas','Mandíbula','Queixo','Ponte nasal','Ponta do nariz','Narinas','Lábios','Orelhas','Sobrancelhas','Barba','Sardas','Cabelo','Ondulação'],
+ body:['Corpo','Pescoço','Ombros','Tórax','Cintura','Quadril','Braços','Antebraços','Pulsos','Palmas','Dedos','Coxas','Panturrilhas','Tornozelos','Pés','Dedos dos pés']
+};
+const FZ_KEYS=['tone','eyes','cheeks','jaw','chin','bridge','nose','nostrils','lips','ears','brow','beard','freckles','hair','curl','neck','shoulder','chest','waist','hip','arm','fore','wrist','palm','finger','thigh','calf','ankle','foot','toe'];
+function fortzoneProfile(value){
+ const valid=typeof value==='string'&&value.length===FZ_KEYS.length*2+2&&/^a1[0-9a-f]+$/.test(value);
+ return Object.fromEntries(FZ_KEYS.map((k,i)=>[k,valid?Math.max(k==="beard"||k==="freckles"?0:-100,Math.min(100,parseInt(value.slice(2+i*2,4+i*2),16)-100)):0]));
+}
+function fortzoneEncode(p){
+ let changed=false;
+ const data=FZ_KEYS.map(k=>{
+  const n=Number.isFinite(p?.[k])?Math.max(k==="beard"||k==="freckles"?0:-100,Math.min(100,Math.round(p[k]))):0;
+  if(n)changed=true;return (100+n).toString(16).padStart(2,'0');
+ });
+ return changed?'a1'+data.join(''):'';
+}
+function fortzoneTone(value){
+ const t=value/100;
+ return t<0?[1+.86*t,1+.91*t,1+.93*t]:[1+.52*t,1+.75*t,1+.87*t];
+}
+
+function fortzoneCosmetics(p){const out={appearance:fortzoneEncode(fortzoneProfile(p?.appearance)),clothesMask:Number.isInteger(p?.clothesMask)&&p.clothesMask>=0&&p.clothesMask<=15?p.clothesMask:15};for(const kind of [...FORTZONE_CLOTHES,'hair'])out[kind+'Skin']=fortzoneSkin(kind,p?.[kind+'Skin']).id;for(const kind of FORTZONE_GEAR_KINDS)for(let l=1;l<=3;l++)out[kind+'Skin'+l]=fortzoneSkin(kind,p?.[kind+'Skin'+l]).id;return out;}
 function fortzoneGearSkin(p,kind,level){return fortzoneSkin(kind,p?.[kind+'Skin'+level]).id;}

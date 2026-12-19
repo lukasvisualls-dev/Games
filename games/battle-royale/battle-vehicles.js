@@ -125,6 +125,7 @@ const BattleVehicles=(()=>{
   function site(x,z,angle,road,offset){
    const y=groundHeight(x,z);
    if(!Number.isFinite(y)||y<1||Math.max(Math.abs(x),Math.abs(z))>HALF_WORLD-25||stations.some(s=>Math.hypot(s.x-x,s.z-z)<50))return null;
+   if(activeMapId==='costa'&&g.world.houses.some(h=>Math.hypot(h.x-x,h.z-z)<36))return null;
    if(roads.some(r=>distance(x,z,r)<15))return null;
    // The forecourt must fit without swallowing a building, vehicle, or tree.
    if(g.worldColliders.some(a=>!a.removed&&a.minX<x+12&&a.maxX>x-12&&a.minZ<z+12&&a.maxZ>z-12&&a.top>y+.35))return null;

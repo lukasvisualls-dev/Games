@@ -19,12 +19,24 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>window.__jarvisGameReady===true,null,{timeout:180000});
   page.on('console',msg=>{if(msg.type()==='error'&&/shader|WebGLProgram/i.test(msg.text()))errors.push(msg.text());});
   page.on('console',m=>{if(['error','warning'].includes(m.type()))console.log(m.text().slice(0,380));});
+  await page.locator('[data-lobby-tab=characters]').first().evaluate(b=>b.click());
+  await page.locator('#fzEditor summary').evaluate(b=>b.click());
+  await page.waitForSelector('[data-trait=cheeks]',{state:'attached'});
+  await page.evaluate(()=>{
+   const e=document.querySelector('[data-trait=cheeks]');e.value=64;
+   e.dispatchEvent(new Event('input'));e.dispatchEvent(new Event('change'));
+  });
+  await page.waitForTimeout(360);
+  await page.screenshot({path:'coast-editor.png'});
+  await page.locator('#fzEditor [data-save-shape]').evaluate(b=>b.click());
+  assert.equal(await page.evaluate(()=>fortzoneProfile(battlePreferences().appearance).cheeks),64);
   await page.locator('[data-map-id=costa]').evaluate(b=>b.click());
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('br3d_setup')||'{}').mapId==='costa',null,{timeout:90000});
   const results=await page.evaluate(()=>{
    const check=(v,label)=>{if(!v)throw Error(label);};
    startMatch({mapId:'costa',characterId:'soldier-female'});
    const w=game.world,d=w.doors[0],h=w.houses[0],p=game.player;
+   check(fortzoneProfile(p.cosmetics.appearance).cheeks===64,'perfil escolhido no lobby');
    check(game.mapId==='costa'&&WORLD_SIZE===8000&&CITIES.length===26&&game.bots.length===75,'escala');
    check(w.details.bridges>0&&w.houses.length>=104&&w.doors.length===w.houses.length,'localidades');
    check(game.vehicles.length>0&&game.pickups.length>w.houses.length*2,'equipamentos');
@@ -56,7 +68,7 @@ const server=http.createServer((req,res)=>{
    frames.street=take('street',[h.x+6,h.y+2,h.z+17],[h.x,h.y+2.92,h.z]);
    frames.room=take('room',[h.x+1,h.y+1.6,h.z+4.5],[h.x-3,h.y+1,h.z+.6]);
    frames.town=take('town',[CITIES[0].x,40,CITIES[0].z+78],[CITIES[0].x,9,CITIES[0].z]);
-   frames.sea=take('sea',[400,110,2110],[90,0,2700]);
+   frames.sea=take('sea',[-900,94,1730],[-960,0,2420]);
    return {frames,stats:{...w.details,houses:w.houses.length,roads:w.roads.length,vehicles:game.vehicles.length,pickups:game.pickups.length}};
   });
   for(const [id,data] of Object.entries(results.frames))fs.writeFileSync('coast-'+id+'.png',Buffer.from(data,'base64'));

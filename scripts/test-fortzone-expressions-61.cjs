@@ -62,6 +62,31 @@ function fixture(d,sex){
   const hair=find(group,'FZ_hair');
   assert(hair.isMesh&&hair.geometry.index.count>1000);
   const other=fixture(data,sex);
+  const before=clothed.attributes.position.array.slice();
+  const shape=vm.runInContext('fortzoneEncode(Object.fromEntries(FZ_KEYS.map(k=>[k,84])))',ctx);
+  assert.equal(shape.length,62);
+  for(const invalid of [null,42,[],{},'a1x','a1'.repeat(1000)])assert.equal(ctx.fortzoneCosmetics({appearance:invalid}).appearance,'');
+  result.setCosmetics({appearance:shape});
+  finite(group);
+  assert.notEqual(head.geometry,clothed);
+  assert.notDeepEqual(head.geometry.attributes.position.array,before);
+  assert.deepEqual(clothed.attributes.position.array,before);
+  assert.deepEqual(head.geometry.attributes.skinIndex.array,clothed.attributes.skinIndex.array);
+  assert.deepEqual(head.geometry.attributes.skinWeight.array,clothed.attributes.skinWeight.array);
+  const editedHead=head.geometry;
+  result.setHelmet(1);assert.equal(editedHead,head.geometry);
+  result.setHelmet(0);
+  let boots,shin;
+  group.traverse(o=>{
+   if(o.userData.anatomicalLayer==='garment:boots')boots=o;
+   if(o.userData.anatomicalLayer?.endsWith('body:skin:2'))shin=o;
+  });
+  for(const [i,j] of boots.geometry.userData.cuff)
+   assert(new THREE.Vector3().fromBufferAttribute(boots.geometry.attributes.position,i).distanceTo(new THREE.Vector3().fromBufferAttribute(shin.geometry.attributes.position,j))<1e-6);
+  result.setWeather(1,1);assert(head.material.roughness<.5);
+  result.setWeather(0,0);assert.equal(head.material.roughness,.87);
+  const hand=api.createViewHand('L',sex,true,0x353535,true,0x676755,shape);hand.setGrip(.88);finite(hand);
+  result.setCosmetics({});assert.equal(head.geometry,clothed);
   const second=find(other.group,'FZ_hair');
   assert.equal(second.geometry,hair.geometry);
   assert.notEqual(second.morphTargetInfluences,hair.morphTargetInfluences);

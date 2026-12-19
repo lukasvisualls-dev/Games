@@ -299,7 +299,7 @@ function disposeScene(scene) {
   });
 }
 
-function disposeBattleScene(g){for(const pk of g.pickups||[])pk.remove(g.scene);disposeScene(g.scene);}
+function disposeBattleScene(g){g.world?.dispose?.();for(const pk of g.pickups||[])pk.remove(g.scene);disposeScene(g.scene);}
 
 // ---------- ônibus de batalha ----------
 function makeBus(scene,modelOnly=false) {
@@ -1591,9 +1591,12 @@ requestAnimationFrame(frame);
 const botLODMatrix=new THREE.Matrix4();
 function updateBattleLOD(){
  if(!game?.botLOD)return;const matrix=botLODMatrix,p=game.events?.spectator&&game.events.target?.alive?game.events.target.pos:game.player.pos;
- game.world?.update?.(p,game.events?.time||0,game.training);
+ const t=game.events?.time||0;
+ game.world?.update?.(p,t,game.training);
+ const rain=game.training?0:BattleEvents.weatherAt(t).rain;
+ for(const a of friendBattle?.humans||[game.player])a.char?.setWeather?.(rain,a.running?1:0);
  for(let i=0;i<game.bots.length;i++){const b=game.bots[i],distance=b.pos.distanceToSquared(p),far=b.alive&&b.phase!=='bus'&&distance>100*100;
-  if(b.alive&&b.phase!=='bus'&&!far)b.ensureAppearance();b.mesh.visible=b.alive&&b.phase!=='bus'&&!far;b.shadow.visible=b.mesh.visible&&b.phase==='playing'&&b.shadow.userData.contactVisible===true;b.tag.sprite.visible=distance<45*45;
+  if(b.alive&&b.phase!=='bus'&&!far){b.ensureAppearance();b.char?.setWeather?.(rain,b.running?1:0);}b.mesh.visible=b.alive&&b.phase!=='bus'&&!far;b.shadow.visible=b.mesh.visible&&b.phase==='playing'&&b.shadow.userData.contactVisible===true;b.tag.sprite.visible=distance<45*45;
   if(far)matrix.makeTranslation(b.pos.x,b.pos.y+1.05,b.pos.z);else matrix.makeScale(0,0,0);game.botLOD.setMatrixAt(i,matrix);
  }
  game.botLOD.instanceMatrix.needsUpdate=true;

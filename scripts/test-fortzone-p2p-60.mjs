@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import http from 'node:http';
+import {chromium} from 'playwright';
+const root=path.resolve(process.argv[2]||'battle-package');
+const types={'.js':'text/javascript','.html':'text/html','.json':'application/json','.css':'text/css','.glb':'model/gltf-binary','.png':'image/png','.webp':'image/webp'};
+const server=http.createServer(async(req,res)=>{try{const u=new URL(req.url,'http://localhost');if(u.pathname.startsWith('/api/games/progress/')){res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({snapshot:null,ok:true}));return}const f=path.resolve(root,'.'+decodeURIComponent(u.pathname==='/'?'/index.html':u.pathname));if(!f.startsWith(root+path.sep))throw Error('path');const b=await fs.readFile(f);res.writeHead(200,{'Content-Type':types[path.extname(f)]||'application/octet-stream'});res.end(b)}catch{res.writeHead(404);res.end()}});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+let browser;const errors=[];
+try {
+ browser=await chromium.launch({headless:true,args:['--enable-unsafe-swiftshader','--disable-background-timer-throttling','--no-sandbox']});
+ const pages=await Promise.all(['host','guest'].map(async role=>{
+  const page=await browser.newPage({viewport:{width:760,height:460}});
+  page.setDefaultTimeout(160000);
+  page.on('pageerror',e=>{errors.push(e.message);console.error(role,e.stack);});
+  page.on('console',m=>{if(m.type()==='error'||m.text().startsWith('RTC:'))console.log(role,m.text().slice(0,400));});
+  await page.addInitScript(role=>{
+   const host=role==='host';
+   localStorage.setItem('br3d_setup',JSON.stringify({mapId:host?'classic':'islands',characterId:host?'soldier-male':'soldier-female'}));
+   window.early=false;window.sent={};window.frames=0;window.violations=[];window.block=false;
+   const pc=window.pc=new RTCPeerConnection({iceServers:[]});
+   const reliable=window.link=pc.createDataChannel('control',{negotiated:true,id:0});
+   const live=window.live=pc.createDataChannel('frames',{negotiated:true,id:1,ordered:false,maxRetransmits:0});
+   let parts=[],seq=0;
+   window.sdp=async desc=>{
+    if(desc)await pc.setRemoteDescription(desc);
+    await pc.setLocalDescription(await (desc?pc.createAnswer():pc.createOffer()));
+    if(pc.iceGatheringState!=='complete')await new Promise(r=>pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==='complete')r();});
+    return pc.localDescription.toJSON();
+   };
+   function receive(raw){
+    const packet=JSON.parse(raw);
+    if(packet.body.type==='frame')window.frames++;
+    window.session?.receive(packet);
+   }
+   reliable.onmessage=e=>{const f=JSON.parse(e.data);parts.push(f.data);if(parts.length===f.total){receive(parts.join(''));parts=[];}};
+   live.onmessage=e=>receive(e.data);
+   const attach=setInterval(()=>{
+    if(!window.JarvisFriendMultiplayer)return;
+    clearInterval(attach);
+    window.early=!window.__jarvisGameReady;
+    window.session=JarvisFriendMultiplayer.connect({role,room:'fortzone-e2e',name:role,remoteName:host?'guest':'host',onEnd(){violations.push('unexpected end');},
+     async send(kind,body){
+      const t=body.type;sent[t]=(sent[t]||0)+1;
+      if(sent[t]===1)console.log('RTC:',t,'phase',window.session?.phase,'loot',body.loot?.length);
+      if(t==='frame'&&window.session.phase!=='play')violations.push('premature frame');
+      if(link.readyState!=='open'||window.block)return;
+      if(['join','map','start','world'].includes(t)&&!sent['drop-'+t]){sent['drop-'+t]=1;return;}
+      const raw=JSON.stringify({kind,room:'fortzone-e2e',v:1,game:'battle-royale',seq:++seq,body});
+      if(t==='frame'){
+       if(new TextEncoder().encode(raw).length>48000)violations.push('large frame');
+       if(live.readyState==='open'&&live.bufferedAmount<32768)live.send(raw);
+       return;
+      }
+      const total=Math.ceil(raw.length/4096);
+      for(let i=0;i<total;i++){
+       while(link.bufferedAmount>65536)await new Promise(r=>setTimeout(r,10));
+       link.send(JSON.stringify({index:i,total,data:raw.slice(i*4096,i*4096+4096)}));
+      }
+     }});
+   },5);
+  },role);
+  await page.route('**/engine/three.min.js',async route=>{await new Promise(r=>setTimeout(r,role==='guest'?2200:500));await route.continue();});
+  await page.goto('http://127.0.0.1:'+server.address().port,{waitUntil:'domcontentloaded'});
+  return page;
+ }));
+ const [a,b]=pages;
+ const offer=await a.evaluate(()=>window.sdp());
+ const answer=await b.evaluate(desc=>window.sdp(desc),offer);
+ await a.evaluate(desc=>pc.setRemoteDescription(desc),answer);
+ const both=fn=>Promise.all(pages.map(p=>p.evaluate(fn)));
+ try{
+  await Promise.all(pages.map(p=>p.waitForFunction(()=>window.session?.phase==='error'||(window.session?.phase==='play'&&window.frames>2&&
+   (friendBattle.role==='host'?friendBattle.lastInput>0:friendBattle.lastState>0)),null,{polling:250})));
+  const data=await both(()=>({phase:session.phase,early,chars:window.__jarvisFriendDebug?.characters,map:window.__jarvisFriendDebug?.mapId,bots:game?.bots.length,errors:violations,frames,sent}));
+  console.log(JSON.stringify(data));
+  for(const x of data){assert.equal(x.phase,'play');assert(x.early);assert.equal(x.map,'classic');assert.equal(x.bots,75);assert.deepEqual(x.errors,[]);}
+  assert.deepEqual(data[0].chars,['soldier-male','soldier-female']);assert.deepEqual(data[1].chars,data[0].chars.slice().reverse());
+  await a.evaluate(()=>{friendBattle.humans[1].hp=73;});
+  await b.waitForFunction(()=>game.player.hp===73);
+  await b.evaluate(()=>{game.camYaw=1.345;});
+  await a.waitForFunction(()=>friendBattle.yaw===1.345);
+  await both(()=>{window.block=true;});
+  await Promise.all(pages.map(p=>p.waitForFunction(()=>matchPreparing&&document.querySelector('#fortzoneNetwork').textContent.includes('Sem resposta'),null,{polling:250,timeout:45000})));
+  await both(()=>{window.block=false;});
+  await Promise.all(pages.map(p=>p.waitForFunction(()=>!matchPreparing&&window.session.phase==='play',null,{polling:250,timeout:45000})));
+  await Promise.all(pages.map((p,i)=>p.screenshot({path:'battle-rtc-'+i+'.png'})));
+  for(const ok of await both(()=>{session.close();session.close();pc.close();return !friendBattle&&!game&&!matchPreparing&&!violations.length&&!document.querySelector('#fortzoneNetwork');}))assert(ok);
+  assert.deepEqual(errors,[]);
+  console.log('PASS: two WebRTC peers, early attach, packet loss, host map, 75 bots, two-way state, stall recovery and teardown');
+ }catch(e){
+  console.error(await both(()=>({phase:window.session?.phase,status:document.querySelector('#fortzoneNetwork')?.textContent,ready:window.__jarvisGameReady,net:pc.connectionState,sent,frames,violations})));
+  throw e;
+ }
+}finally{await browser?.close();server.close();}

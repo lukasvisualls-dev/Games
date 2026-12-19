@@ -1,15 +1,5 @@
-// Two human rivals. Only the host advances combat, loot, building and the storm.
-function connectBattleSession({role,room,name,remoteName,send,settings}){
- if(friendBattle||!['host','guest'].includes(role))throw Error('Sala Battle Royale inválida.');
- const realRandom=Math.random;
- let seed=[...room].reduce((v,c)=>Math.imul(v^c.charCodeAt(0),16777619),2166136261)>>>0;
- Math.random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
- // Procedural texture caches must not change the sequence used to build the island.
- for(const cache of [_texCache,_clothCache,_structTex])for(const key of Object.keys(cache)){cache[key].dispose();delete cache[key];}
- try{startMatch({mapId:settings.mapId,characterId:settings.hostCharacter});}finally{Math.random=realRandom;}
- document.getElementById('menu').classList.add('hidden');
- canvas.tabIndex=0;canvas.focus({preventScroll:true});syncGameMouse();
- document.getElementById('menuBtn').hidden=true;
+// Simulation codec. Room negotiation and transport live below.
+function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
  const local=game.player,remote=new Player(game.scene,...game.player.pos.toArray());
  local.setCharacter(role==='host'?settings.hostCharacter:settings.guestCharacter);remote.setCharacter(role==='host'?settings.guestCharacter:settings.hostCharacter);
  local.name=String(name||'Você').slice(0,24);remote.name=String(remoteName||'Amigo').slice(0,24);remote.friendRemote=true;local.setCosmetics(role==='host'?(settings.hostCosmetics||battlePreferences()):(settings.guestCosmetics||battlePreferences()));remote.setCosmetics(role==='host'?settings.guestCosmetics:settings.hostCosmetics);
@@ -119,9 +109,10 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
   chests:game.chests.map(c=>c.opened),
   loot:game.pickups.map(p=>[p.x,p.z,itemOut(p.item),p.baseY])
  });
- let worldSignature='',closed=false,lastWorld=0,guestRevision=0;
+
+ let worldSignature='',closed=false,guestRevision=0;
  const worldIn=body=>{
-  if(!Array.isArray(body.structures)||body.structures.length>2000||!Array.isArray(body.harvest)||body.harvest.length>12000||!body.harvest.every(Number.isInteger)||!Array.isArray(body.chests)||body.chests.length!==game.chests.length||!Array.isArray(body.loot)||body.loot.length>1000)return;
+  if(!Array.isArray(body.structures)||body.structures.length>2000||!Array.isArray(body.harvest)||body.harvest.length>12000||!body.harvest.every(Number.isInteger)||!Array.isArray(body.chests)||body.chests.length!==game.chests.length||!Array.isArray(body.loot)||body.loot.length>8192)return;
   if(!body.structures.every(s=>s&&['wall','ramp','floor','pyramid'].includes(s.kind)&&['wood','stone','metal'].includes(s.mat)&&typeof s.key==='string'&&s.key.length<100&&[s.baseY,s.topY,s.dirX,s.dirZ,s.hp,s.maxHp,...Object.values(s.aabb||{})].every(Number.isFinite)&&Object.keys(s.aabb||{}).length===5))return;
   if(!body.loot.every(v=>Array.isArray(v)&&v.length===4&&finite(v.slice(0,2),2)&&itemIn(v[2])&&Number.isFinite(v[3])&&Math.abs(v[3])<10000))return;
   for(const s of game.build.structures){game.scene.remove(s.mesh);s.mesh.traverse(o=>o.geometry?.dispose());s.material.dispose();}
@@ -144,7 +135,6 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
  const receive=packet=>{
   if(closed||packet.room!==room)return;const body=packet.body;if(!body||typeof body!=='object')return;
   if(role==='host'&&packet.kind==='input'){
-   if(body.type==='hello'){if(body.cosmetics)remote.setCosmetics(body.cosmetics);send('state',worldOut());return;}
    if(body.type==='emote'){const now=performance.now();if(now-(net.lastEmote??-10000)>=4000&&remote.playEmote())net.lastEmote=now;return;}
    if(body.type==='event'){const now=performance.now();if(body.action?.kind!=='grenade'&&body.action?.kind!=='equip'&&now-(net.lastEvent||0)<100)return;net.lastEvent=now;BattleEvents.action(remote,body.action,net.yaw,net.pitch);return;}
    if(body.type==='inventory'){const a=body.action;if(a?.kind==='nearbyPickup'){if(Array.isArray(a.key)&&a.key.length===4)collectNearbyInventory(remote,...a.key);}else remote.inventoryAction(a);return;}
@@ -162,7 +152,7 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
    net.yaw=body.yaw;net.pitch=clamp(body.pitch,-1.15,1.3);net.lastInput=performance.now();
    if(Number.isSafeInteger(body.seq)&&body.seq>0)net.inputSeq=body.seq;
   }else if(role==='guest'&&packet.kind==='state'){
-   if(body.type==='world'){worldIn(body);return;}
+   if(body.type==='world'){if(Number.isSafeInteger(body.revision)&&body.revision>guestRevision)worldIn(body);return;}
    if(game.matchEnded||body.type!=='frame'||typeof body.matchEnded!=='boolean'||!Array.isArray(body.bots)||body.bots.length!==game.bots.length||!finite(body.bus,4)||!body.zone||!finite(body.materials,3)||!Array.isArray(body.shots)||body.shots.length>512||!body.shots.every(v=>Array.isArray(v)&&v.length===4&&finite(v.slice(0,3),3)&&Number.isInteger(v[3])&&v[3]>=0&&v[3]<=0xffffff))return;
    if(!BattleEvents.receive(body.events))return;
    if(Array.isArray(body.audioShots)&&body.audioShots.length<=48){for(const a of body.audioShots){if(!Number.isSafeInteger(a?.id)||a.id<1||!['pistola','revolver','smg','fuzil','lmg','escopeta','sniper'].includes(a.type)||![a.x,a.y,a.z].every(n=>Number.isFinite(n)&&Math.abs(n)<10000)||a.id<=(net.lastAudioShot||0))continue;net.lastAudioShot=a.id;if(Number.isFinite(a.time)&&Math.abs(body.events.time-a.time)<.65)AudioSys.shot(a.type,a);}}
@@ -189,49 +179,227 @@ function connectBattleSession({role,room,name,remoteName,send,settings}){
    const won=body.matchEnded===true&&body.victory===true&&local.alive&&local.matchStats?.placement===1;
    if(won&&!game.victory)AudioSys.play('win');
    game.victory=won;game.matchEnded=body.matchEnded===true;game.playerPlacement=local.matchStats?.placement||0;net.lastState=performance.now();
-   if(body.revision>guestRevision&&performance.now()-lastWorld>2000){send('input',{type:'hello'});lastWorld=performance.now();}
   }
  };
- let tick=0;
- const timer=setInterval(()=>{
+
+ function changedWorld(force=false){
+  const state=worldOut(),signature=JSON.stringify({...state,revision:0});
+  if(!force&&signature===worldSignature){net.revision--;return null;}
+  worldSignature=signature;
+  return state;
+ }
+ function sample(){
   if(closed||!game)return;
   if(role==='host'){
-   if(++tick%5===0){
-    const state=worldOut(),signature=JSON.stringify({...state,revision:0});
-    if(signature!==worldSignature){worldSignature=signature;send('state',state);}else net.revision--;
-   }
    const z=game.zone;
    send('state',{type:'frame',events:BattleEvents.wire(),ack:net.ack||0,own:entityOut(remote,net.yaw,net.pitch),other:entityOut(local,game.camYaw,game.camPitch),bots:game.bots.map(botOut),botGear:game.bots.map(b=>[itemOut(b.lootWeapon),itemOut(b.armor.helmet),itemOut(b.armor.vest),b.glider?1:0,b.crouchTime>0?1:0,b.onGround?1:0,b.backpackLevel||0,b.healing?.item?.id||null]),audioShots:(game.audioShots||[]).slice(-48),vehicles:BattleVehicles.state(),coinMask:BattleCoins.mask(),shots:game.projectiles.slice(0,512).map(p=>[...p.mesh.position.toArray(),p.mesh.material.color.getHex()]),zone:{x:z.x,z:z.z,radius:z.radius,targetX:z.targetX,targetZ:z.targetZ,targetRadius:z.targetRadius,timer:z.timer,phaseIndex:z.phaseIndex,state:z.state},bus:[...game.bus.group.position.toArray(),game.bus.group.rotation.y],busDone:game.bus.done,materials:Object.values(net.materials),victory:game.matchEnded===true&&remote.alive&&remote.matchStats?.placement===1,matchEnded:game.matchEnded===true,placement:remote.matchStats?.placement||0,revision:net.revision});
   }else{
    send('input',{type:'frame',seq:inputSeq,yaw:game.camYaw,pitch:game.camPitch,w:!!input.keys.KeyW,a:!!input.keys.KeyA,s:!!input.keys.KeyS,d:!!input.keys.KeyD,crouch:heldBind('crouch'),prone:heldBind('prone'),sprint:heldBind('sprint'),fire:input.mouseDown,guard:!!input.keys.Mouse2,inv:invOpen,brake:!!input.keys.Space,camera:local.firstPerson,vehicleCamera:!!local.vehicleFirstPerson,scope:sniperAiming()||standardAiming(),cosmetics:battleCosmetics(local.cosmetics)});
   }
- },role==='host'?50:33);
- if(role==='guest')send('input',{type:'hello'});
+ }
  window.__jarvisFriendDebug={get own(){return entityOut(local,game.camYaw,game.camPitch);},get remote(){return entityOut(remote,net.yaw,net.pitch);},get mapId(){return game?.mapId;},get characters(){return [local.characterId,remote.characterId];},get world(){return {harvest:game.harvestables.length,chests:game.chests.length,loot:game.pickups.length,structures:game.build.structures.length};},get lastState(){return net.lastState;}};
- return {receive,setRemoteCharacter:id=>remote.setCharacter(id),setRemoteCosmetics:value=>remote.setCosmetics(value),close(){if(closed)return;closed=true;clearInterval(timer);document.exitPointerLock();if(game){disposeBattleScene(game);game=null;}friendBattle=null;syncGameMouse();}};
+
+ return {receive,changedWorld,sample,get revision(){return guestRevision;},
+  close(){closed=true;history=[];net.input=null;delete window.__jarvisFriendDebug;}
+ };
 }
-// The reliable setup message is sent before the world. Guest preferences never
-// select the host's terrain or seed; a late duplicate cannot reset the match.
-window.JarvisFriendMultiplayer={connect(options){
- if(!battleBridgeCompatible())throw Error('Atualize o JARVIS para 2.1.276 antes de jogar.');
- const pref=battlePreferences(),{role,room}=options;let engine=null,closed=false,pending=false;
- const settings={mapId:pref.mapId,hostCharacter:pref.characterId,guestCharacter:'soldier-female',hostCosmetics:battleCosmetics(pref),guestCosmetics:battleCosmetics(null)};
- const send=(kind,body)=>options.send(kind,role==='guest'&&body.type==='hello'?{...body,characterId:pref.characterId,cosmetics:battleCosmetics(pref)}:body);
- if(role==='host')engine=connectBattleSession({...options,send,settings});
- else{document.getElementById('assetStatus').textContent='Aguardando o mapa do anfitrião…';send('input',{type:'hello'});}
- return {receive(packet){
-  if(closed||packet.room!==room)return;const body=packet.body;
-  if(role==='host'&&packet.kind==='input'&&body?.type==='hello'){
-   settings.guestCharacter=Object.hasOwn(BATTLE_CHARACTERS,body.characterId)?body.characterId:settings.hostCharacter;engine.setRemoteCharacter(settings.guestCharacter);settings.guestCosmetics=battleCosmetics(body.cosmetics);engine.setRemoteCosmetics(settings.guestCosmetics);
-   send('state',{type:'setup',content:15,...settings});engine.receive(packet);return;
+// Register before the heavy scripts. The desktop polls for connect() while the
+// game is still loading. Nothing above accesses engine globals until loaded().
+window.JarvisFriendMultiplayer=(()=>{
+ let boot=null,active=null;
+ const validId=(table,key)=>typeof key==='string'&&Object.hasOwn(table,key);
+ function connect(options){
+  const {role,room}=options,host=role==='host',kind=host?'state':'input';
+  if(active||(!host&&role!=='guest')||!room)throw Error('Sala do FORTZONE inválida.');
+  const panel=document.createElement('div'),message=document.createElement('p'),exit=document.createElement('button');
+  panel.id='fortzoneNetwork';panel.setAttribute('role','status');
+  panel.style.cssText='position:fixed;inset:0;z-index:2147483646;background:#050e18ef;color:#e7fbff;display:grid;place-content:center;text-align:center;font:600 16px system-ui;padding:20px';
+  const title=document.createElement('strong');
+  title.textContent='FORTZONE · RIVAIS';title.style.color='#53e1ff';
+  exit.textContent='Sair da sala';exit.type='button';
+  exit.style.cssText='margin:16px auto;padding:10px 22px;border-radius:8px;background:#53e1ff;color:#071523;border:0;font-weight:bold;cursor:pointer';
+  panel.append(title,message,exit);document.body.append(panel);
+  function status(s){message.textContent=s;}
+  status('Carregando o FORTZONE neste computador…');
+  let phase='boot',settings,profile,engine,ownsScene=false,started=false;
+  let world=null,worldAt=0,remoteReady=false,localReady=false,stalled=false;
+  let lastSignal=0,lastFrame=0,lastFallback=0,worldCheck=0,frameBusy=false;
+  let timer,deadline,queue=[],writing=false;
+  const stopped=()=>phase==='closed'||phase==='error';
+  function dispose(){
+   clearInterval(timer);clearTimeout(deadline);queue=[];world=null;
+   if(!ownsScene)return;
+   ownsScene=false;
+   engine?.close();engine=null;
+   const previous=game;game=null;friendBattle=null;matchPreparing=false;
+   document.exitPointerLock?.();
+   document.getElementById('menu').classList.remove('hidden');
+   document.getElementById('menuBtn').hidden=false;
+   if(previous)disposeBattleScene(previous);
+   syncGameMouse();
   }
-  if(role==='guest'&&packet.kind==='state'&&body?.type==='setup'){
-   if(engine||pending||body.content!==15||!Object.hasOwn(BATTLE_MAPS,body.mapId)||!Object.hasOwn(BATTLE_CHARACTERS,body.hostCharacter)||!Object.hasOwn(BATTLE_CHARACTERS,body.guestCharacter))return;
-   pending=true;Promise.resolve(body.mapId==='serra'?BattleAssets.prepareScenery():null).then(()=>{if(!closed)engine=connectBattleSession({...options,send,settings:body});}).catch(e=>{console.warn(e);options.onEnd?.('Não foi possível carregar o cenário da sala.');}).finally(()=>pending=false);return;
+  function close(){
+   if(phase==='closed')return;
+   phase='closed';active=null;panel.remove();dispose();
   }
-  engine?.receive(packet);
- },close(){if(closed)return;closed=true;engine?.close();}};
-}};
-
-
-
+  exit.onclick=()=>{close();options.onEnd?.();};
+  function fail(reason,error){
+   if(stopped())return;
+   if(error)console.error('FORTZONE · '+phase,error);
+   phase='error';panel.style.display='grid';status(reason);dispose();
+  }
+  const failed=error=>fail('Falha na sincronização. Saia da sala e envie um novo convite.',error);
+  // Serialize reliable sends before reaching the desktop queue. Only one
+  // unacknowledged world and one live sample can be in flight at a time.
+  async function drain(){
+   if(writing)return;
+   writing=true;
+   try{while(queue.length&&!stopped())await options.send(kind,queue.shift());}
+   catch(error){failed(error);}
+   finally{writing=false;}
+  }
+  function reliable(body){
+   if(stopped())return;
+   if(queue.some(p=>p.type===body.type&&p.control===2))return;
+   if(queue.length>=48)return fail('A conexão está congestionada. Entre novamente na sala.');
+   queue.push(body);void drain();
+  }
+  function control(type,fields={}){reliable({control:2,type,...fields});}
+  const bytes=new TextEncoder();
+  function send(direction,body){
+   if(stopped()||direction!==kind||phase!=='play'||stalled)return;
+   if(body.type!=='frame')return reliable(body);
+   const now=performance.now();
+   // A live channel may remain open but lose all samples. Send a periodic
+   // reliable keyframe too. Oversize frames never enter the 48 kB channel.
+   const large=host&&bytes.encode(JSON.stringify(body)).length>46000;
+   if(now-lastFallback>= (large?250:1500)&&!queue.length&&!writing){
+    lastFallback=now;reliable({...body,type:'keyframe',serial:++outgoing});
+    return;
+   }
+   if(large||frameBusy||writing||queue.length)return;
+   frameBusy=true;
+   Promise.resolve(options.send(kind,{...body,serial:++outgoing})).catch(failed).finally(()=>{frameBusy=false;});
+  }
+  let outgoing=0,incoming=0;
+  function signal(){
+   lastSignal=performance.now();
+   if(phase==='join')control('join',profile);
+   if(host&&settings&&!remoteReady&&phase!=='play')control('map',settings);
+   if(!host&&phase==='ready')control('ready',{mapId:settings.mapId});
+   if(!host&&phase==='synced')control('synced',{revision:engine.revision});
+  }
+  function sendWorld(force){
+   if(world)return;
+   world=engine.changedWorld(force);
+   if(world){worldAt=performance.now();reliable(world);}
+  }
+  function beginSync(){
+   if(!host||!localReady||!remoteReady||phase!=='ready')return;
+   phase='sync';status('Sincronizando os itens do mapa…');sendWorld(true);
+  }
+  async function build(){
+   phase='build';status('Preparando o mapa do anfitrião…');
+   if(settings.mapId==='serra')await BattleAssets.prepareScenery();
+   if(stopped())return;
+   if(matchPreparing||game||friendBattle)throw Error('Já existe uma partida ativa.');
+   ownsScene=true;matchPreparing=true;
+   const steps=buildMatchSteps({mapId:settings.mapId,characterId:settings.hostCharacter});
+   let seed=Array.from(String(room)).reduce((v,c)=>Math.imul(v^c.charCodeAt(0),16777619),2166136261)>>>0;
+   const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+   for(const cache of [_texCache,_clothCache,_structTex])for(const k of Object.keys(cache)){cache[k].dispose();delete cache[k];}
+   // Yield between batches without changing Math.random for unrelated tasks.
+   while(!stopped()){
+    const original=Math.random,until=performance.now()+14;
+    let step;
+    try{
+     Math.random=random;
+     do{step=steps.next();}while(!step.done&&performance.now()<until);
+    }finally{Math.random=original;}
+    if(step.done)break;
+    status(step.value+'…');await new Promise(resolve=>setTimeout(resolve,0));
+   }
+   if(stopped())return;
+   if(!game?.player||game.mapId!==settings.mapId||game.bots.length!==BATTLE_BOTS)throw Error('Mapa incompleto.');
+   engine=bindFortzoneRivals({...options,settings,send});
+   localReady=true;phase='ready';status('Aguardando o outro computador terminar de carregar…');
+   signal();beginSync();
+  }
+  function start(){
+   if(started)return;
+   started=true;phase='play';clearTimeout(deadline);
+   lastFrame=performance.now();matchPreparing=false;
+   document.getElementById('menu').classList.add('hidden');
+   document.getElementById('menuBtn').hidden=true;
+   panel.style.display='none';canvas.tabIndex=0;canvas.focus({preventScroll:true});syncGameMouse();
+   clearInterval(timer);timer=setInterval(tick,host?50:33);
+  }
+  function handle(packet){
+   if(stopped()||packet?.room!==room||packet.kind!==(host?'input':'state'))return;
+   const b=packet.body;
+   if(!b||typeof b!=='object'||phase==='boot')return;
+   if(b.control===2){
+    if(host&&b.type==='join'&&phase==='join'&&validId(BATTLE_CHARACTERS,b.characterId)){
+     settings={content:15,mapId:profile.mapId,hostCharacter:profile.characterId,hostCosmetics:profile.cosmetics,
+      guestCharacter:b.characterId,guestCosmetics:battleCosmetics(b.cosmetics)};
+     phase='build';signal();void build().catch(failed);
+    }else if(!host&&b.type==='map'&&phase==='join'&&b.content===15&&validId(BATTLE_MAPS,b.mapId)&&
+      validId(BATTLE_CHARACTERS,b.hostCharacter)&&b.guestCharacter===profile.characterId){
+     settings={mapId:b.mapId,hostCharacter:b.hostCharacter,guestCharacter:profile.characterId,
+      hostCosmetics:battleCosmetics(b.hostCosmetics),guestCosmetics:profile.cosmetics};
+     void build().catch(failed);
+    }else if(host&&b.type==='ready'&&settings&&b.mapId===settings.mapId){
+     remoteReady=true;beginSync();
+    }else if(host&&b.type==='synced'&&b.revision===1&&(phase==='sync'||phase==='play')){
+     if(!started){world=null;start();}
+     control('start',{revision:1});
+    }else if(!host&&b.type==='start'&&b.revision===1&&phase==='synced')start();
+    else if(host&&phase==='play'&&b.type==='ack'&&world&&world.revision===b.revision)world=null;
+    return;
+   }
+   if(!host&&b.type==='world'&&['ready','synced','play'].includes(phase)){
+    if(!Number.isSafeInteger(b.revision)||b.revision<1||b.revision>engine.revision+1)return;
+    engine.receive(packet);
+    if(engine.revision!==b.revision)return;
+    if(!started){phase='synced';status('Confirmando início da partida…');signal();}
+    else control('ack',{revision:b.revision});
+    return;
+   }
+   if(phase!=='play')return;
+   if(b.type==='frame'||b.type==='keyframe'){
+    if(!Number.isSafeInteger(b.serial)||b.serial<=incoming)return;
+    incoming=b.serial;lastFrame=performance.now();
+    if(stalled){stalled=matchPreparing=false;panel.style.display='none';}
+    engine.receive({...packet,body:{...b,type:'frame'}});
+   }else if(host)engine.receive(packet);
+  }
+  function update(){
+   const now=performance.now();
+   if(phase==='boot'){
+    if(boot===null)return;
+    if(!boot)return fail('O FORTZONE não conseguiu carregar os arquivos locais. Confira a instalação do jogo e a atualização do JARVIS.');
+    if(!battleBridgeCompatible())return fail('Atualize o JARVIS para jogar com amigos.');
+    const pref=battlePreferences();
+    profile={mapId:pref.mapId,characterId:pref.characterId,cosmetics:battleCosmetics(pref)};
+    phase='join';status('Aguardando o outro computador conectar…');signal();
+   }
+   if(world&&now-worldAt>3500&&!writing&&!queue.length){worldAt=now;reliable(world);}
+   if(phase!=='play'){if(now-lastSignal>1200)signal();return;}
+   if(!stalled&&!game.matchEnded&&now-lastFrame>8000){
+    stalled=matchPreparing=true;status('Sem resposta do amigo. Tentando retomar a partida…');panel.style.display='grid';
+   }
+   if(stalled){
+    if(now-lastSignal>1200){lastSignal=now;stalled=false;try{engine.sample();}finally{stalled=true;}}
+    return;
+   }
+   if(host&&!world&&now-worldCheck>250){worldCheck=now;sendWorld(false);}
+   engine.sample();
+  }
+  function tick(){if(!stopped())try{update();}catch(e){failed(e);}}
+  active={receive(packet){try{handle(packet);}catch(e){failed(e);}},close,get phase(){return phase;}};
+  deadline=setTimeout(()=>fail('Tempo de carregamento esgotado. Confira se os dois PCs estão com o jogo atualizado e tente de novo.'),180000);
+  timer=setInterval(tick,250);tick();
+  return active;
+ }
+ return {connect,loaded(ok){boot=ok;}};
+})();

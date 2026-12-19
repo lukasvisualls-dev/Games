@@ -438,7 +438,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
    destroyHarvestable(tree);check(!game.worldColliders.includes(a),'colisão removida ao destruir árvore');
    p.phase='playing';game.frameColliders=game.worldColliders.slice();
    check(document.querySelector('#combatDock #hotbar')!==null&&document.querySelector('#combatDock #healthBar')!==null&&document.querySelector('#hudBag')!==null,'HUD central');
-   check(document.querySelector('.lobbyVersion').textContent.includes('1.5.59'),'versão lobby');
+   check(document.querySelector('.lobbyVersion').textContent.includes('1.5.60'),'versão lobby');
    input.pickupQueued=input.interactQueued=false;
    window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyF',key:'f',bubbles:true}));check(input.pickupQueued&&!input.interactQueued,'F coleta');input.pickupQueued=false;
    window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyE',key:'e',bubbles:true}));check(input.interactQueued&&!input.pickupQueued,'E interage');input.interactQueued=false;
@@ -985,9 +985,12 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
   for(const [p,role] of [[host,'host'],[guest,'guest']])await p.evaluate(({role,realistic})=>{
    localStorage.setItem('br3d_stats',JSON.stringify({matches:0,wins:0}));
    window.rivalFrames=[];
-   window.rivalSession=connectBattleSession({role,room:'rival-test',name:role,remoteName:role==='host'?'guest':'host',settings:{mapId:'classic',hostCharacter:'soldier-male',guestCharacter:'soldier-female'},send:(kind,body)=>{if(kind==='state'&&body.type==='frame')window.rivalFrames=[JSON.parse(JSON.stringify(body))];if(kind==='input'&&body.type==='inventory')window.rivalInventory=JSON.parse(JSON.stringify(body));}});
+   startMatch({mapId:'classic',characterId:'soldier-male'});
+   document.getElementById('menu').classList.add('hidden');
+   const codec=bindFortzoneRivals({role,room:'rival-test',name:role,remoteName:role==='host'?'guest':'host',settings:{mapId:'classic',hostCharacter:'soldier-male',guestCharacter:'soldier-female',guestCosmetics:{weaponSkin:'sand',gliderSkin:'neon',vehicleSkin:'urban',emote:'hands',helmetSkin2:'ember',shirtSkin:'blue',clothesMask:15}},send:(kind,body)=>{if(kind==='state'&&body.type==='frame')window.rivalFrames=[JSON.parse(JSON.stringify(body))];if(kind==='input'&&body.type==='inventory')window.rivalInventory=JSON.parse(JSON.stringify(body));}});
+   const timer=setInterval(codec.sample,50);
+   window.rivalSession={receive:codec.receive,close(){clearInterval(timer);codec.close();disposeBattleScene(game);game=null;friendBattle=null;}};
   },{role,realistic:!guestWins});
-  await host.evaluate(realistic=>window.rivalSession.receive({room:'rival-test',kind:'input',body:{type:'hello',characterId:'soldier-female',cosmetics:{weaponSkin:'sand',gliderSkin:'neon',vehicleSkin:'urban',emote:'hands',helmetSkin2:'ember',shirtSkin:'blue',clothesMask:15}}}),!guestWins);
   if(!guestWins){for(const page of [host,guest])assert(await page.evaluate(()=>friendBattle.humans[0].characterId==='soldier-male'&&friendBattle.humans[1].characterId==='soldier-female'&&friendBattle.humans.every(p=>p.char.nativeClips.length===2)),'original soldiers initialized in both clients');await host.evaluate(()=>{const [a,b]=friendBattle.humans;a.pickupItem(makeBackpack(2));b.pickupItem(makeBackpack(3));a.refreshArmor();b.refreshArmor();});}
   assert(await host.evaluate(()=>{const [a,b]=friendBattle.humans,target=game.bots[0];a.matchStats=BattleResults.fresh();b.matchStats=BattleResults.fresh();target.hp=100;target.shield=0;BattleResults.shot(a,1);BattleResults.shot(b,1);damageEntity(target,25,a,false,'fuzil');damageEntity(target,100,b,false,'fuzil');const ok=a.matchStats.assists===1&&b.matchStats.kills===1&&a.matchStats.kills===0;a.matchStats=BattleResults.fresh();b.matchStats=BattleResults.fresh();return ok;}),'assist credit once to a contributing rival');
   const initial=await host.evaluate(()=>{

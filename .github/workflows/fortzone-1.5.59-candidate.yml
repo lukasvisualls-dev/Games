@@ -62,6 +62,7 @@ jobs:
           npx playwright install --with-deps chromium
           node scripts/test-fortzone-gloves-webgl-59.cjs battle-package
           node scripts/test-fortzone-season-ui-59.cjs battle-package games/fortzone-season-server
+          node scripts/test-fortzone-training-59.cjs battle-package
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -69,6 +70,7 @@ jobs:
           path: |
             fortzone-gloves-webgl-59.png
             fortzone-season-ui-59.png
+            fortzone-training-*-59.png
           if-no-files-found: ignore
       - name: Criar pacote de teste, sem modificar a versão estável
         run: |

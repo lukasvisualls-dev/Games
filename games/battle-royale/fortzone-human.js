@@ -8,12 +8,12 @@ const FortzoneHuman=(()=>{
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
    seed=(Math.imul(seed,1664525)+1013904223)>>>0;const n=(seed>>>24)/255-.5;
    const weave=Math.sin(x*Math.PI/2)*Math.sin(y*Math.PI/2),grain=Math.sin(x*.47+y*.83)*Math.sin(y*.52-x*.61);
-   const c=Math.round(kind==='skin'?128+n*30+grain*13:kind==='leather'?128+n*32+grain*25:205+weave*13+n*11);
+   const c=Math.round(kind==='skin'?128+n*30+grain*13:kind==='leather'?128+n*32+grain*25:kind==='hair'?190+Math.sin(x*1.47+Math.sin(y*.06)*1.1)*22+n*17:205+weave*13+n*11);
    pixels.set([c,c,c,255],(y*size+x)*4);
   }
   const t=new THREE.DataTexture(pixels,size,size,THREE.RGBAFormat);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.generateMipmaps=true;t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;t.repeat.set(kind==='skin'?4:2,kind==='skin'?8:6);t.needsUpdate=true;return t;
  }
- const fabric=microTexture('fabric'),pores=microTexture('skin'),leather=microTexture('leather');
+ const fabric=microTexture('fabric'),pores=microTexture('skin'),leather=microTexture('leather'),hairGrain=microTexture('hair');
  const details=kind=>kind==='skin'?{bumpMap:pores,bumpScale:.0028,roughnessMap:pores,roughness:.82}:kind==='gloves'||kind==='boots'?{bumpMap:leather,bumpScale:.0025,roughnessMap:leather,roughness:.9}:{map:fabric,bumpMap:fabric,bumpScale:.003,roughness:.92};
  // Original first-person glove pattern. Panel seams and stitch detail are
  // drawn in anatomical UV space rather than adding separate floating meshes.
@@ -23,9 +23,12 @@ const FortzoneHuman=(()=>{
    const x=(i/(n-1)-.5)*.16,y=(j/(n-1)-.25)*.20;
    const r=Math.sqrt((x/.035)**2+((y-.041)/.027)**2),seam=Math.abs(r-1);
    const band=Math.min(Math.abs(y+.005),Math.abs(y-.006));
+   const knuckle=Math.abs(y-.065-.10*x*x/.035),panel=(Math.abs(x)-.028)/.007;
+   const fingerSeam=(y>.070&&Math.abs(Math.sin((x+.05)*Math.PI/.021))<.18);
+   const strap=y>-.012&&y<.002,strapEdge=Math.abs(Math.abs(x)-.026)<.0015;
    const grain=Math.sin(i*2.2+j*.7)*Math.sin(j*1.9-i*.8)*5;
    const stitching=(seam<.09||band<.0017)&&((i+j)%7<3);
-   const c=Math.round(THREE.MathUtils.clamp(207+(r<.94?23:0)-((seam<.05||band<.001)?46:0)+(stitching?38:0)+grain,100,255));
+   const c=Math.round(THREE.MathUtils.clamp(196+(r<.94?28:0)+(knuckle<.004?22:0)-((seam<.05||band<.001||fingerSeam)?40:0)+(stitching?38:0)+(strap?12:0)-(strap&&strapEdge?30:0)+grain,100,255));
    pixels.set([c,c,c,255],(j*n+i)*4);
   }
   const t=new THREE.DataTexture(pixels,n,n,THREE.RGBAFormat);t.generateMipmaps=true;t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;t.needsUpdate=true;return t;
@@ -176,12 +179,20 @@ const FortzoneHuman=(()=>{
    }
   }
   const material=(c,props={})=>{const m=new THREE.MeshStandardMaterial({color:c,roughness:.87,...props});mats.push(m);return m;};
-  const skin=material(0xffffff,{vertexColors:true,...details('skin')}),plainSkin=material(sex==='female'?0xc79c80:0xbe9378,details('skin')),hair=material(0x3e2b23),underwear=material(0x46574f),eye=material(0xe2d5c0,{roughness:.45}),iris=material(0x453a2e),pupil=material(0x232425);
+  const skin=material(0xffffff,{vertexColors:true,...details('skin')}),plainSkin=material(sex==='female'?0xc79c80:0xbe9378,details('skin')),hair=material(0x3e2b23,{map:hairGrain,bumpMap:hairGrain,bumpScale:.0017,roughness:.88}),underwear=material(0x46574f),eye=material(0xe2d5c0,{roughness:.45}),iris=material(0x453a2e),pupil=material(0x232425);
   const clothing=Object.fromEntries(FORTZONE_CLOTHES.map(k=>[k,material(fortzoneSkin(k,'original').colors[0],{...details(k),vertexColors:true})]));
   // Give the continuous third-person glove the same original panel stitching
   // as the first-person glove. No separate shells or additional draw calls.
   clothing.gloves.map=viewGloveMap;clothing.gloves.bumpScale=.002;
   const gloveFrames=['L','R'].map(side=>handFrame(src,side));
+  // Source seam vertices are identical, including their weights. Never move
+  // a vertex independently at a material boundary; taper cloth relief inward.
+  const seamOwners=new Map(),bodySeams=new Set();
+  const rawKey=(p,j)=>p[3*j]+','+p[3*j+1]+','+p[3*j+2];
+  for(const [name,data] of Object.entries(d.layers))if(name.startsWith('body:')){
+   const raw=new Int16Array(bytes(data.p).buffer);
+   for(let i=0;i<raw.length/3;i++){const key=rawKey(raw,i),owner=seamOwners.get(key);if(owner&&owner!==name)bodySeams.add(key);else seamOwners.set(key,name);}
+  }
   // Garment variant: a continuous weighted mesh, not floating props or protective equipment.
   function tacticalGeometry(base,part){
    const key='tactical:'+part;if(cached[key])return cached[key];
@@ -200,7 +211,7 @@ const FortzoneHuman=(()=>{
   const layers=[],skeleton=new THREE.Skeleton(bones),surface=new THREE.Group();group.add(surface);
   const cacheKey=id+":"+core.map(k=>dest[k].toArray().map(x=>x.toFixed(4)).join(",")).join(";");let cached=geometryCache[cacheKey];if(!cached)cached=geometryCache[cacheKey]={};
   for(const [name,data] of Object.entries(d.layers)){
-   const [type,part,mask]=name.split(':');if(type==='garment'&&(part==='shirt'||part==='gloves'))continue;const mat=type==='garment'?clothing[part]:type==='eye'?eye:part==='scalp'?hair:part==='skin'?skin:underwear;
+   const [type,part,mask]=name.split(':');if(type==='garment'&&['shirt','gloves','pants'].includes(part))continue;const mat=type==='garment'?clothing[part]:type==='eye'?eye:part==='scalp'?hair:part==='skin'?skin:underwear;
    let geometry=cached[name];
    if(!geometry){
     const p=new Int16Array(bytes(data.p).buffer),i=new Uint16Array(bytes(data.i).buffer),b=bytes(data.b),w=bytes(data.w),pos=new Float32Array(p.length),weights=new Float32Array(w.length),indices=new Uint8Array(b);
@@ -208,7 +219,17 @@ const FortzoneHuman=(()=>{
      const a=V(p[j*3]/10000,p[j*3+1]/10000,p[j*3+2]/10000),out=V(),sum=w[j*4]+w[j*4+1]+w[j*4+2]+w[j*4+3]||1;
      for(let k=0;k<4;k++){const at=j*4+k,f=w[at]/sum;weights[at]=f;if(f)out.addScaledVector(transforms[d.bones[b[at]]].apply(volume(a,d.bones[b[at]])),f);}
      pos.set(out.toArray(),3*j);
-     const off=j*4;let dominant=0;for(let k=1;k<4;k++)if(weights[off+k]>weights[off+dominant])dominant=k;
+     const off=j*4;
+     // The boot toe box follows the foot, not individual articulating toes.
+     if(type==='garment'&&part==='boots'){
+      const side=a.x>=0?'L':'R',foot=src[side+'foot'],toe=a.z-foot.z;
+      if(toe>.065&&a.y<foot.y+.035){const f=THREE.MathUtils.smoothstep(toe,.065,.12);
+       const footIndex=d.bones.indexOf(side+'foot');
+       // At the stiff toe every source contribution is to the foot joint.
+       if(f>.999){indices.set([footIndex,0,0,0],off);weights.set([1,0,0,0],off);continue;}
+      }
+     }
+     let dominant=0;for(let k=1;k<4;k++)if(weights[off+k]>weights[off+dominant])dominant=k;
      const coreIndex=b[off+dominant],candidates=byCore[coreIndex];
      if(candidates&&weights[off+dominant]>.50){
       let nearest=null,best=Infinity;for(const x of candidates){const dist=x.point.distanceToSquared(a);if(dist<best){nearest=x;best=dist;}}
@@ -227,7 +248,7 @@ const FortzoneHuman=(()=>{
       neighbors[a].add(b);neighbors[b].add(a);const key=a<b?a+':'+b:b+':'+a;edgeCount.set(key,(edgeCount.get(key)||0)+1);
      }
      for(const [edge,count] of edgeCount)if(count===1)edge.split(':').forEach(x=>boundary.add(+x));
-     for(let pass=0;pass<(part==='boots'?2:3);pass++){const next=new Float32Array(pos);for(let j=0;j<neighbors.length;j++){if(boundary.has(j)||neighbors[j].size<3)continue;for(let axis=0;axis<3;axis++){let avg=0;for(const n of neighbors[j])avg+=pos[n*3+axis];next[j*3+axis]=pos[j*3+axis]+(avg/neighbors[j].size-pos[j*3+axis])*.35;}}pos.set(next);}
+     for(let pass=0;pass<(part==='boots'?5:3);pass++){const next=new Float32Array(pos);for(let j=0;j<neighbors.length;j++){if(boundary.has(j)||neighbors[j].size<3)continue;for(let axis=0;axis<3;axis++){let avg=0;for(const n of neighbors[j])avg+=pos[n*3+axis];next[j*3+axis]=pos[j*3+axis]+(avg/neighbors[j].size-pos[j*3+axis])*.35;}}pos.set(next);}
     }
     let bootColors=null;
     if(type==='garment'&&['shirt','pants','gloves'].includes(part)){bootColors=new Float32Array(pos.length);for(let j=0;j<pos.length/3;j++){const x=pos[3*j],y=pos[3*j+1],z=pos[3*j+2];let c=1; if(part==='pants'){const seam=Math.abs(Math.abs(x)-.16);if(seam<.013)c=.78;if(y>.58&&y<.65&&z>.015)c*=.84;}else if(part==='shirt'){if(Math.abs(x)<.012&&z>.035)c=.72;if(y>1.16&&y<1.19)c*=.78;}else if(part==='gloves'&&Math.sin(y*130)> .75)c=.88;bootColors.fill(c,j*3,j*3+3);}}
@@ -238,6 +259,13 @@ const FortzoneHuman=(()=>{
       for(let j=0;j<pos.length/3;j++)if(Math.abs(pos[3*j]-foot.x)<Math.abs(pos[3*j]-dest[(side==='L'?'R':'L')+'foot'].x)){ids.push(j);minY=Math.min(minY,pos[j*3+1]);}
       for(const j of ids){const k=j*3,y=pos[k+1]-minY,low=1-THREE.MathUtils.smoothstep(y,.045,.19);
        pos[k]=foot.x+(pos[k]-foot.x)*(1+.13*low);pos[k+2]=foot.z+(pos[k+2]-foot.z)*(1+.09*low);
+       // Round and raise the entire toe box of the existing boot mesh. This
+       // removes the visible depressions between toes rather than painting them.
+       const rawX=p[k]/10000-src[side+'foot'].x,rawZ=p[k+2]/10000-src[side+'foot'].z;
+       const toe=THREE.MathUtils.smoothstep(rawZ,.08,.17),above=THREE.MathUtils.smoothstep(y,.035,.10);
+       const round=Math.sqrt(Math.max(0,1-(rawX/.083)**2));
+       pos[k+1]+=toe*above*(.012+.022*round);
+       pos[k+2]+=toe*.011*round;
        if(y<.042){pos[k+1]=minY+Math.max(0,y*.38);bootColors.fill(.32,k,k+3);}else if(y<.085)bootColors.fill(.72,k,k+3);
        else{
         // Boot finish follows the ORIGINAL anatomical coordinates: a
@@ -269,25 +297,55 @@ const FortzoneHuman=(()=>{
   vestMount.position.copy(transforms.spine.apply(V(0,1.292,0)));packMount.position.copy(transforms.spine.apply(V(0,1.34,0)));
   attach(helmetMount,rig.head);attach(vestMount,rig.spine);attach(packMount,rig.spine);
   let prefs=fortzoneCosmetics({}),helmet=0;
-  function continuousCloth(l,part){
-   const key='continuous:'+l.name+':'+part;if(cached[key])return cached[key];
-   const geo=l.baseGeometry.clone(),p=geo.attributes.position,rgb=new Float32Array(p.count*3);
-   const raw=part==='gloves'?new Int16Array(bytes(d.layers[l.name].p).buffer):null;
-   const gloveUVs=raw?new Float32Array(p.count*2):null;
+  function continuousCloth(l,part,variant='original'){
+   const key='continuous:'+l.name+':'+part+':'+(variant==='tactical'?'tactical':'regular');if(cached[key])return cached[key];
+   const geo=l.baseGeometry.clone(),p=geo.attributes.position,n=geo.attributes.normal,rgb=new Float32Array(p.count*3);
+   const raw=new Int16Array(bytes(d.layers[l.name].p).buffer),gloveUVs=part==='gloves'?new Float32Array(p.count*2):null;
+   const distance=new Uint8Array(p.count);distance.fill(3);
+   for(let i=0;i<p.count;i++)if(bodySeams.has(rawKey(raw,i)))distance[i]=0;
+   const ix=geo.index.array;
+   for(let pass=0;pass<3;pass++)for(let j=0;j<ix.length;j+=3){
+    const a=ix[j],b=ix[j+1],c=ix[j+2],m=Math.min(distance[a],distance[b],distance[c])+1;
+    distance[a]=Math.min(distance[a],m);distance[b]=Math.min(distance[b],m);distance[c]=Math.min(distance[c],m);
+   }
+   const band=(v,center,width)=>Math.max(0,1-Math.abs(v-center)/width);
+   const box=(v,min,max,e)=>THREE.MathUtils.smoothstep(v,min-e,min)*(1-THREE.MathUtils.smoothstep(v,max,max+e));
    for(let i=0;i<p.count;i++){
-    const x=p.getX(i),y=p.getY(i),z=p.getZ(i);let c=1;
-    if(part==='shirt'){if(Math.abs(x)<.012&&z>.035)c=.78;if(y>1.16&&y<1.19)c*=.84;}
-    else if(raw){
-     const a=V(raw[i*3]/10000,raw[i*3+1]/10000,raw[i*3+2]/10000);
+    const a=V(raw[i*3]/10000,raw[i*3+1]/10000,raw[i*3+2]/10000),x=a.x,y=a.y,z=a.z,ax=Math.abs(x);
+    let c=1,pad=0;
+    const fade=distance[i]/3,hem=1-THREE.MathUtils.smoothstep(distance[i],0,2);
+    if(part==='shirt'){
+     const waist=src.hips.y,collar=src.neck.y,front=THREE.MathUtils.smoothstep(z,-.015,.07);
+     const trunk=1-THREE.MathUtils.smoothstep(ax,.16,.30),wrinkle=Math.sin((y-waist)*57+ax*22+z*11);
+     // Thin raised hems, chest seam and folds; no projection outside the original rig.
+     const collarBand=band(y,collar-.065,.050)*trunk,waistBand=band(y,waist+.035,.075)*trunk;
+     const sleeve=box(ax,.23,.52,.04)*Math.sin(y*49+z*24);
+     pad=.004+.006*collarBand+.005*waistBand+.006*wrinkle*waistBand+.003*sleeve;
+     const seam=band(ax,.012,.010)*front*trunk;
+     c=.98-.13*hem-.13*seam-.09*waistBand*wrinkle+.06*collarBand;
+    }else if(part==='pants'){
+     const hip=src.hips.y,knee=src.Lcalf.y,ankle=src.Lfoot.y,rel=(y-knee)/(hip-knee);
+     const front=THREE.MathUtils.smoothstep(z,-.025,.075);
+     const pocket=box(rel,.40,.73,.05)*box(ax,.12,.215,.025)*front;
+     const flap=band(rel,.72,.045)*box(ax,.11,.23,.025)*front;
+     const rearPocket=box(rel,.75,.91,.035)*box(ax,.07,.16,.022)*(1-THREE.MathUtils.smoothstep(z,-.085,-.015));
+     const kneeFold=band(y,knee,.11)*Math.sin(y*70+ax*26);
+     const ankleFold=band(y,ankle+.20,.10)*Math.sin(y*83+ax*12);
+     pad=.007+.019*pocket+.011*rearPocket+.010*flap+.006*kneeFold+.004*ankleFold;
+     c=.99-.13*hem-.18*flap-.10*pocket-.13*rearPocket-.10*kneeFold-.07*ankleFold;
+    }else{
      const frame=gloveFrames[0].wrist.distanceToSquared(a)<=gloveFrames[1].wrist.distanceToSquared(a)?gloveFrames[0]:gloveFrames[1];
      const q=frame.toLocal(a);gloveUVs.set(gloveUV(q),i*2);
-     const band=(v,center,width)=>Math.max(0,1-Math.abs(v-center)/width);
      const reinforcement=q.z<0?band(q.y,.049,.031)*band(q.x,0,.042):0;
      c=.92+.08*reinforcement-.12*band(q.y,0,.018);
     }
-    rgb.fill(c,i*3,i*3+3);
+    if(variant==='tactical'&&part!=='gloves')pad*=1.22;
+    if(pad&&fade)p.setXYZ(i,p.getX(i)+n.getX(i)*pad*fade,p.getY(i)+n.getY(i)*pad*fade,p.getZ(i)+n.getZ(i)*pad*fade);
+    rgb.fill(THREE.MathUtils.clamp(c,.55,1.15),i*3,i*3+3);
    }
-   geo.setAttribute('color',new THREE.BufferAttribute(rgb,3));if(gloveUVs)geo.setAttribute('uv',new THREE.BufferAttribute(gloveUVs,2));cached[key]=geo;return geo;
+   geo.setAttribute('color',new THREE.BufferAttribute(rgb,3));if(gloveUVs)geo.setAttribute('uv',new THREE.BufferAttribute(gloveUVs,2));
+   if(part!=='gloves'){geo.computeVertexNormals();geo.computeBoundingSphere();}
+   cached[key]=geo;return geo;
   }
   function update(){for(const l of layers){
    l.mesh.userData.anatomicalLayer=l.name;l.mesh.material=l.mat;l.mesh.geometry=l.baseGeometry;
@@ -295,9 +353,12 @@ const FortzoneHuman=(()=>{
     const covering=l.mask&prefs.clothesMask;
     // The original skin regions carry exactly the same seam vertices. Recolour
     // them as fabric/glove instead of cutting the skin away under detached shells.
-    l.mesh.visible=!(covering&10);
-    const part=covering&4?'gloves':covering&1?'shirt':null;
-    if(part&&l.mesh.visible){l.mesh.material=clothing[part];l.mesh.geometry=continuousCloth(l,part);l.mesh.userData.anatomicalLayer='garment:'+part+':'+l.name;}
+    l.mesh.visible=!(covering&8);
+    // Pants share the original body's welded material boundary with the shirt.
+    // The overlapping briefs region belongs to pants when both are equipped,
+    // so no skin, air gap or independent shell can appear at the waist.
+    const part=covering&4?'gloves':covering&2?'pants':covering&1?'shirt':null;
+    if(part&&l.mesh.visible){l.mesh.material=clothing[part];l.mesh.geometry=continuousCloth(l,part,prefs[part+'Skin']);l.mesh.userData.anatomicalLayer='garment:'+part+':'+l.name;}
    }else if(l.type==='garment'){
     l.mesh.visible=!!(prefs.clothesMask&(1<<FORTZONE_CLOTHES.indexOf(l.part)));
     l.mesh.geometry=prefs[l.part+'Skin']==='tactical'?tacticalGeometry(l.baseGeometry,l.part):l.baseGeometry;
@@ -373,7 +434,7 @@ const FortzoneHuman=(()=>{
       // material seam. Full radial support rather than an open sleeve.
       const axial=axis.clone().multiplyScalar(q.dot(axis)),radial=q.clone().sub(axial);
       const cuff=Math.exp(-Math.pow((along-.055)/.14,2)),sleeve=THREE.MathUtils.smoothstep(along,.04,.24);
-      q.addScaledVector(radial,(shirt ? .22*sleeve : 0)+((worn||shirt) ? .62*cuff : .27*cuff));
+      q.addScaledVector(radial,(shirt ? .26*sleeve : 0)+((worn||shirt) ? .40*cuff : .21*cuff));
       // Source forearm weights on the palm must follow the wrist.
       for(let k=0;k<4;k++)if(ii[k]===foreIndex)ii[k]=0;
       if(along>=0){
@@ -388,10 +449,10 @@ const FortzoneHuman=(()=>{
      pos.push(...q.toArray());uv.push(...(kind==='gloves'?gloveUV(q):[q.x*6+.5,q.y*6]));if(kind==='skin')rgb.push(...(c?[c[j*3],c[j*3+1],c[j*3+2]]:[255,255,255]));
      else{
       const band=(v,center,width)=>Math.max(0,1-Math.abs(v-center)/width);
-      const cuff=band(along,kind==='gloves'?.045:.16,.032),edge=band(along,kind==='gloves'?.080:.195,.012);
+      const cuff=band(along,kind==='gloves'?.045:.16,.032),edge=band(along,kind==='gloves'?.080:.195,.012),fold=kind==='shirt'?Math.sin(along*70+q.x*120)*band(along,.36,.33):0;
       const dorsal=kind==='gloves'&&q.z<0?band(q.y,.049,.031)*band(q.x,0,.042):0;
       const seam=kind==='gloves'?band(Math.abs(q.x),.027,.0035)*band(q.y,.038,.043):0;
-      const shade=Math.round(THREE.MathUtils.clamp(216-36*cuff+27*edge+30*dorsal+30*seam,0,255));
+      const shade=Math.round(THREE.MathUtils.clamp(216-36*cuff+27*edge+30*dorsal+30*seam+14*fold,0,255));
       rgb.push(shade,shade,shade);
      }
      return index;

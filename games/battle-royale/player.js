@@ -202,40 +202,65 @@ function makeNameTag(name) {
   };
 }
 
-// One shared, soft contact texture for all original operators. It has no
-// hard circular silhouette, no additional per-character draw calls, and
-// fades as a character leaves its walkable surface.
-let fzContactTexture=null,fzContactGeometry=null;
+// Soft projected skeletal silhouette, matching the actual light direction
+// (100,180,80). One small dynamic geometry / draw per character; one texture
+// shared across the match. No expensive whole-map shadow pass for 75 bots.
+let fzContactTexture=null;
 function makeBlobShadow(scene) {
   if(!fzContactTexture){
     const n=64,rgba=new Uint8Array(n*n*4);
     for(let y=0;y<n;y++)for(let x=0;x<n;x++){
-      const u=(x+.5)/n*2-1,v=(y+.5)/n*2-1;
-      const falloff=Math.max(0,1-u*u-v*v);
-      const feet=Math.exp(-((Math.abs(u)-.29)**2*22+v*v*9));
-      rgba[(y*n+x)*4+3]=Math.round(255*falloff*falloff*(.58+.42*feet));
+      const u=(x+.5)/n*2-1,v=(y+.5)/n*2-1,falloff=Math.max(0,1-u*u-v*v);
+      rgba[(y*n+x)*4+3]=Math.round(255*Math.pow(falloff,.65));
     }
     fzContactTexture=new THREE.DataTexture(rgba,n,n,THREE.RGBAFormat);
     fzContactTexture.minFilter=fzContactTexture.magFilter=THREE.LinearFilter;
     fzContactTexture.needsUpdate=true;
-    fzContactGeometry=new THREE.PlaneGeometry(1.55,1.30);
   }
-  const material=new THREE.MeshBasicMaterial({map:fzContactTexture,color:0x000000,transparent:true,opacity:.32,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
-  const m=new THREE.Mesh(fzContactGeometry,material);
-  m.userData.fzContactShadow=true;m.userData.sharedBattleGeometry=true;
-  m.rotation.order='YXZ';m.rotation.x=-Math.PI/2;
-  m.visible=false;scene.add(m);return m;
+  const g=new THREE.BufferGeometry(),count=13,positions=new Float32Array(count*12),uv=new Float32Array(count*8),indices=[];
+  for(let i=0;i<count;i++){uv.set([0,0,1,0,1,1,0,1],i*8);indices.push(i*4,i*4+2,i*4+1,i*4,i*4+3,i*4+2);}
+  g.setAttribute('position',new THREE.BufferAttribute(positions,3).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute('uv',new THREE.BufferAttribute(uv,2));g.setIndex(indices);g.setDrawRange(0,0);
+  const material=new THREE.MeshBasicMaterial({map:fzContactTexture,color:0x000000,transparent:true,opacity:.27,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+  const m=new THREE.Mesh(g,material);m.userData.fzContactShadow=true;
+  m.frustumCulled=false;m.visible=false;scene.add(m);return m;
 }
 function updateContactShadow(entity,ground,yaw=0){
   const shadow=entity.shadow;if(!shadow)return;
-  const height=entity.pos.y-ground,eligible=entity.alive&&entity.phase==='playing'&&Number.isFinite(ground)&&Number.isFinite(height)&&height>=-.24&&height<1.8;
-  shadow.userData.contactVisible=eligible;shadow.visible=eligible;
-  if(!eligible)return;
-  const t=Math.max(0,height)/1.8,fade=(1-t)*(1-t);
+  const h=entity.pos.y-ground,eligible=entity.alive&&entity.phase==='playing'&&Number.isFinite(ground)&&Number.isFinite(h)&&h>=-.24&&h<1.8;
+  shadow.userData.contactVisible=eligible;shadow.visible=eligible;if(!eligible)return;
+  const t=Math.max(0,h)/1.8,fade=(1-t)*(1-t),spread=1+.22*t;
   shadow.position.set(entity.pos.x,ground+.027,entity.pos.z);
-  shadow.rotation.y=Number.isFinite(yaw)?yaw:0;
-  shadow.scale.set((entity.prone?1.25:1)*(1+.22*t),(entity.prone?1.65:1)*(1+.22*t),1);
-  shadow.material.opacity=.32*fade;
+  const p=shadow.geometry.attributes.position;let count=0;
+  const segment=(a,b,r)=>{
+   if(!a||!b||!a.every(Number.isFinite)||!b.every(Number.isFinite))return;
+   let dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+   if(len<.001){dx=0;dz=1;len=1;}else{dx/=len;dz/=len;}
+   r*=spread;const x=-dz*r,z=dx*r,bx=b[0]+dx*r,bz=b[1]+dz*r,ax=a[0]-dx*r,az=a[1]-dz*r;
+   const i=count++*4;
+   p.setXYZ(i,ax-x,0,az-z);p.setXYZ(i+1,ax+x,0,az+z);p.setXYZ(i+2,bx+x,0,bz+z);p.setXYZ(i+3,bx-x,0,bz-z);
+  };
+  const rig=entity.char?.rig,hips=entity.char?.deformationBones?.[0];
+  if(rig&&hips&&rig.head&&rig.spine&&rig.L?.foot&&rig.R?.foot){
+   const origin=entity.pos,point=bone=>{
+    const v=bone.getWorldPosition(new THREE.Vector3()),y=Math.max(0,v.y-ground);
+    return [v.x-origin.x-y*(100/180),v.z-origin.z-y*(80/180)];
+   };
+   const pelvis=point(hips),chest=point(rig.spine),head=point(rig.head);
+   segment(pelvis,chest,.29);segment(chest,head,.20);segment(head,[head[0]-.065,head[1]-.05],.18);
+   for(const side of ['L','R']){
+    const r=rig[side],upper=point(r.upper),fore=point(r.fore),hand=point(r.hand),thigh=point(r.thigh),calf=point(r.calf),foot=point(r.foot);
+    segment(upper,fore,.135);segment(fore,hand,.11);
+    segment(thigh,calf,.16);segment(calf,foot,.13);segment(foot,[foot[0]+Math.sin(yaw||0)*.15,foot[1]+Math.cos(yaw||0)*.15],.12);
+   }
+   shadow.material.opacity=.24*fade;
+  }else{
+   // Simplified fallback for distant/proxy actors without the anatomical rig.
+   const a=Number.isFinite(yaw)?yaw:0,d=entity.prone?.62:.20;
+   segment([0,0],[-Math.sin(a)*d-.18,-Math.cos(a)*d-.14],entity.prone?.44:.35);
+   shadow.material.opacity=.32*fade;
+  }
+  p.needsUpdate=true;shadow.geometry.setDrawRange(0,count*6);
 }
 
 // Weapon slots are reserved; storage combines the backpack tier and intact vest.

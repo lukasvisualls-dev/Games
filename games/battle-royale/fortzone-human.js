@@ -32,6 +32,19 @@ const FortzoneHuman=(()=>{
  }
  const viewGloveMap=viewGloveTexture();
  const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
+ // Shared anatomical projection: mirrored hands receive the same pattern,
+ // without changing the original mesh positions, skeleton or skin weights.
+ function handFrame(src,side){
+  const wrist=src[side+'hand'],finger=(digit,n)=>src[side+'finger'+digit+'-'+n];
+  const y=finger(3,1).clone().sub(wrist).normalize(),x=finger(5,1).clone().sub(finger(2,1));
+  x.addScaledVector(y,-x.dot(y)).normalize();
+  const z=x.clone().cross(y).normalize();if(z.y>0)z.negate();
+  const parity=x.clone().cross(y).dot(z),factor=.060/finger(3,1).distanceTo(wrist);
+  const toLocal=p=>{const v=p.clone().sub(wrist);return V(v.dot(x),v.dot(y),v.dot(z)).multiplyScalar(factor);};
+  return {wrist,finger,parity,toLocal};
+ }
+ const gloveUV=q=>[q.x/.16+.5,q.y/.20+.25];
+ const gripValue=v=>Number.isFinite(v)?Math.max(0,Math.min(1,v)):0;
  const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
  // Radial volume is increased around the anatomical axis, without moving joints
  // or stretching limb length. The same weighted transform is used for clothes.
@@ -157,7 +170,7 @@ const FortzoneHuman=(()=>{
   function setHandPose(left=0,right=0,dt=0){
    const alpha=dt>0?1-Math.exp(-Math.min(dt,.1)*22):1;
    for(const [side,input] of [['L',left],['R',right]])for(let digit=0;digit<5;digit++){
-    const v=Array.isArray(input)?input[digit]:input,target=Math.max(0,Math.min(1,Number.isFinite(v)?v:0));
+    const v=Array.isArray(input)?input[digit]:input,target=gripValue(v);
     curl[side][digit]+=(target-curl[side][digit])*alpha;
     fingers[side][digit].forEach(({bone,axis},i)=>bone.quaternion.setFromAxisAngle(axis,curl[side][digit]*(digit===0?[.55,.85,.65][i]:[1.05,1.55,.95][i])));
    }
@@ -165,6 +178,10 @@ const FortzoneHuman=(()=>{
   const material=(c,props={})=>{const m=new THREE.MeshStandardMaterial({color:c,roughness:.87,...props});mats.push(m);return m;};
   const skin=material(0xffffff,{vertexColors:true,...details('skin')}),plainSkin=material(sex==='female'?0xc79c80:0xbe9378,details('skin')),hair=material(0x3e2b23),underwear=material(0x46574f),eye=material(0xe2d5c0,{roughness:.45}),iris=material(0x453a2e),pupil=material(0x232425);
   const clothing=Object.fromEntries(FORTZONE_CLOTHES.map(k=>[k,material(fortzoneSkin(k,'original').colors[0],{...details(k),vertexColors:true})]));
+  // Give the continuous third-person glove the same original panel stitching
+  // as the first-person glove. No separate shells or additional draw calls.
+  clothing.gloves.map=viewGloveMap;clothing.gloves.bumpScale=.002;
+  const gloveFrames=['L','R'].map(side=>handFrame(src,side));
   // Garment variant: a continuous weighted mesh, not floating props or protective equipment.
   function tacticalGeometry(base,part){
    const key='tactical:'+part;if(cached[key])return cached[key];
@@ -242,13 +259,22 @@ const FortzoneHuman=(()=>{
   function continuousCloth(l,part){
    const key='continuous:'+l.name+':'+part;if(cached[key])return cached[key];
    const geo=l.baseGeometry.clone(),p=geo.attributes.position,rgb=new Float32Array(p.count*3);
+   const raw=part==='gloves'?new Int16Array(bytes(d.layers[l.name].p).buffer):null;
+   const gloveUVs=raw?new Float32Array(p.count*2):null;
    for(let i=0;i<p.count;i++){
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i);let c=1;
     if(part==='shirt'){if(Math.abs(x)<.012&&z>.035)c=.78;if(y>1.16&&y<1.19)c*=.84;}
-    else if(Math.sin(y*130)>.75)c=.92;
+    else if(raw){
+     const a=V(raw[i*3]/10000,raw[i*3+1]/10000,raw[i*3+2]/10000);
+     const frame=gloveFrames[0].wrist.distanceToSquared(a)<=gloveFrames[1].wrist.distanceToSquared(a)?gloveFrames[0]:gloveFrames[1];
+     const q=frame.toLocal(a);gloveUVs.set(gloveUV(q),i*2);
+     const band=(v,center,width)=>Math.max(0,1-Math.abs(v-center)/width);
+     const reinforcement=q.z<0?band(q.y,.049,.031)*band(q.x,0,.042):0;
+     c=.92+.08*reinforcement-.12*band(q.y,0,.018);
+    }
     rgb.fill(c,i*3,i*3+3);
    }
-   geo.setAttribute('color',new THREE.BufferAttribute(rgb,3));cached[key]=geo;return geo;
+   geo.setAttribute('color',new THREE.BufferAttribute(rgb,3));if(gloveUVs)geo.setAttribute('uv',new THREE.BufferAttribute(gloveUVs,2));cached[key]=geo;return geo;
   }
   function update(){for(const l of layers){
    l.mesh.userData.anatomicalLayer=l.name;l.mesh.material=l.mat;l.mesh.geometry=l.baseGeometry;
@@ -282,11 +308,8 @@ const FortzoneHuman=(()=>{
  const viewCache={};
  function createViewHand(side,sex,worn,color,shirt=false,shirtColor=color){
   const d=modelData[sex];if(!d)throw Error('Malha da mão não carregada');
-  const src=Object.fromEntries(Object.entries(d.joints).map(([k,p])=>[k,V().fromArray(p)])),wrist=src[side+'hand'],finger=(digit,n)=>src[side+'finger'+digit+'-'+n];
-  const y=finger(3,1).clone().sub(wrist).normalize(),x=finger(5,1).clone().sub(finger(2,1));x.addScaledVector(y,-x.dot(y)).normalize();
-  const z=x.clone().cross(y).normalize();if(z.y>0)z.negate();
-  const parity=x.clone().cross(y).dot(z);
-  const factor=.060/finger(3,1).distanceTo(wrist),toLocal=p=>{const v=p.clone().sub(wrist);return V(v.dot(x),v.dot(y),v.dot(z)).multiplyScalar(factor);};
+  const src=Object.fromEntries(Object.entries(d.joints).map(([k,p])=>[k,V().fromArray(p)]));
+  const {wrist,finger,parity,toLocal}=handFrame(src,side);
   const keys=[side+'hand',...d.bones.filter(k=>k.startsWith(side+'finger')),side+'fore'],lookup=new Map(keys.map((k,i)=>[d.bones.indexOf(k),i]));
   const group=new THREE.Group(),bones=[],chains=[],volume=buildVolume(src,sex,true);
   const root=new THREE.Bone();root.name='FZ_viewWrist';group.add(root);bones.push(root);
@@ -349,7 +372,7 @@ const FortzoneHuman=(()=>{
       sample={q,along,ii,ww};canonical.set(key,sample);
      }
      const {q,along,ii,ww}=sample;indices.push(...ii);weights.push(...ww);
-     pos.push(...q.toArray());uv.push(...(kind==='gloves'?[q.x/.16+.5,q.y/.20+.25]:[q.x*6+.5,q.y*6]));if(kind==='skin')rgb.push(...(c?[c[j*3],c[j*3+1],c[j*3+2]]:[255,255,255]));
+     pos.push(...q.toArray());uv.push(...(kind==='gloves'?gloveUV(q):[q.x*6+.5,q.y*6]));if(kind==='skin')rgb.push(...(c?[c[j*3],c[j*3+1],c[j*3+2]]:[255,255,255]));
      else{
       const band=(v,center,width)=>Math.max(0,1-Math.abs(v-center)/width);
       const cuff=band(along,kind==='gloves'?.045:.16,.032),edge=band(along,kind==='gloves'?.080:.195,.012);
@@ -376,7 +399,7 @@ const FortzoneHuman=(()=>{
    const mesh=new THREE.SkinnedMesh(geometry,mat);mesh.name='FZ_view_'+kind;mesh.userData.sharedBattleGeometry=true;mesh.frustumCulled=false;group.add(mesh);mesh.bind(skeleton);
   }
   group.setForearm=target=>{
-   if(!target||target.lengthSq()<1e-6)return;
+   if(!target||!target.toArray().every(Number.isFinite)||target.lengthSq()<1e-6)return;
    // Curve from the preserved wrist tangent to an off-screen arm endpoint.
    // No axial scale on the bones: radius is never squeezed to accommodate length.
    const ctrl=axis.clone().multiplyScalar(Math.min(elbow.length()*.42,target.length()*.27));
@@ -388,8 +411,9 @@ const FortzoneHuman=(()=>{
   };
   group.userData.palmParity=parity;group.userData.fingerJointCount=15;group.userData.anatomicalViewHand=true;group.userData.palmPoint=toLocal(finger(3,1)).multiplyScalar(.65).add(V(0,0,.011)).toArray();
   const curl=Array(5).fill(0);
-  group.setGrip=(value,dt=0,spread=false)=>{const alpha=dt>0?1-Math.exp(-Math.min(dt,.1)*24):1;for(let i=0;i<5;i++){const v=Array.isArray(value)?value[i]:value;curl[i]+=(Math.max(0,Math.min(1,v))-curl[i])*alpha;chains[i].forEach(({bone,axis},n)=>{bone.quaternion.setFromAxisAngle(axis,curl[i]*(i===0?[.55,.85,.65][n]:[1.02,1.42,.9][n]));if(spread&&n===0&&i>0)bone.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(V(0,0,1),[0,.15,.045,-.06,-.16][i]*(1-curl[i])));});}};
+  group.setGrip=(value,dt=0,spread=false)=>{const alpha=Number.isFinite(dt)&&dt>0?1-Math.exp(-Math.min(dt,.1)*24):1;for(let i=0;i<5;i++){const v=Array.isArray(value)?value[i]:value;curl[i]+=(gripValue(v)-curl[i])*alpha;chains[i].forEach(({bone,axis},n)=>{bone.quaternion.setFromAxisAngle(axis,curl[i]*(i===0?[.55,.85,.65][n]:[1.02,1.42,.9][n]));if(spread&&n===0&&i>0)bone.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(V(0,0,1),[0,.15,.045,-.06,-.16][i]*(1-curl[i])));});}};
   return group;
  }
  return {load,create,createViewHand,details};
 })();
+

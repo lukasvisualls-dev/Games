@@ -2,13 +2,27 @@
 // The original node remains the single source of the per-match count.
 (() => {
  let dock=null, hostDoc=null, hostFrame=null, observer=null, source=null, timer=0;
+ let compact=null;
+ function compactToolbar(host){
+  const inWindow=host?.frame.parentElement?.dataset.jarvisGameActive==='battle-royale'
+   &&host.button.getAttribute('aria-label')==='Tela cheia';
+  if(compact&&(!inWindow||compact.parentElement!==host.frame.parentElement)){
+   compact.remove();compact=null;
+  }
+  if(!inWindow||compact)return;
+  // Limit this to the active game's viewport. Let tall controls set the height.
+  compact=host.doc.createElement('style');
+  compact.textContent='[data-jarvis-game-active="battle-royale"]:not([data-game-expanded="true"]) > header.n-playing-toolbar:has(button[aria-label="Tela cheia"]){padding-block:1px!important;height:auto!important;min-height:40px!important;box-sizing:border-box;flex-shrink:0}';
+  host.frame.parentElement.append(compact);
+ }
  function removeDock(){dock?.remove();dock=null;}
  function fallback(el){
   removeDock();
   Object.assign(el.style,{visibility:'visible',bottom:'auto',left:'auto',top:'8px',right:'8px',maxWidth:'min(240px, 45vw)',whiteSpace:'normal'});
  }
  function cleanup(){
-  clearInterval(timer);observer?.disconnect();removeDock();
+  clearInterval(timer);observer?.disconnect();removeDock();compactToolbar(null);
+  window.removeEventListener('resize',layout);
   if(source)source.style.visibility='';
  }
  function locate(){
@@ -23,14 +37,15 @@
  }
  function layout(){
   source=document.querySelector('[data-n-game-hud]');
-  if(!source){removeDock();return;}
   const host=locate();
-  if(!host){fallback(source);return;}
+  compactToolbar(host);
+  if(!host){if(source)fallback(source);else removeDock();return;}
   if(hostDoc!==host.doc||hostFrame!==host.frame){
    observer?.disconnect();removeDock();hostDoc=host.doc;hostFrame=host.frame;
    observer=new hostDoc.defaultView.MutationObserver(()=>{if(!hostFrame.isConnected)cleanup();});
    observer.observe(hostDoc.body,{childList:true,subtree:true});
   }
+  if(!source){removeDock();return;}
   if(!dock||!dock.isConnected){
    dock=hostDoc.createElement('span');dock.dataset.battleCoinDock='';
    dock.setAttribute('role','status');dock.setAttribute('aria-label','Moedas N coletadas nesta partida');

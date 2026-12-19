@@ -438,7 +438,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
    destroyHarvestable(tree);check(!game.worldColliders.includes(a),'colisão removida ao destruir árvore');
    p.phase='playing';game.frameColliders=game.worldColliders.slice();
    check(document.querySelector('#combatDock #hotbar')!==null&&document.querySelector('#combatDock #healthBar')!==null&&document.querySelector('#hudBag')!==null,'HUD central');
-   check(document.querySelector('.lobbyVersion').textContent.includes('1.5.60'),'versão lobby');
+   check(document.querySelector('.lobbyVersion').textContent.includes('1.5.61'),'versão lobby');
    input.pickupQueued=input.interactQueued=false;
    window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyF',key:'f',bubbles:true}));check(input.pickupQueued&&!input.interactQueued,'F coleta');input.pickupQueued=false;
    window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyE',key:'e',bubbles:true}));check(input.interactQueued&&!input.pickupQueued,'E interage');input.interactQueued=false;
@@ -798,19 +798,28 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
  await dockPage.route(origin+'/coin-fixture',route=>route.fulfill({contentType:'text/html',body:`<!doctype html><div data-n-game-hud style="position:fixed;bottom:32px;left:12px">N  0 / 10 coletadas nesta partida</div><script src="/battle-coin-toolbar.js"></script>`}));
  await dockPage.goto(origin+'/toolbar-fixture');
  await dockPage.waitForFunction(()=>document.querySelector('[data-battle-coin-dock]')?.style.visibility==='visible');
+ const height=()=>dockPage.locator('header').evaluate(el=>el.getBoundingClientRect().height);
+ assert.equal(await height(),64,'fullscreen toolbar untouched');
  const placement=await dockPage.evaluate(()=>{const d=document.querySelector('[data-battle-coin-dock]'),a=d.getBoundingClientRect(),b=document.querySelector('button[aria-label="Sair da tela cheia"]').getBoundingClientRect(),s=document.querySelector('iframe').contentDocument.querySelector('[data-n-game-hud]');return {gap:b.left-a.right,center:Math.abs((a.top+a.bottom-b.top-b.bottom)/2),hidden:s.style.visibility==='hidden',count:document.querySelectorAll('[data-battle-coin-dock]').length};});
  assert(placement.gap>=8&&placement.gap<=16&&placement.center<1&&placement.hidden&&placement.count===1,JSON.stringify(placement));
  await dockPage.evaluate(()=>document.querySelector('iframe').contentDocument.querySelector('[data-n-game-hud]').textContent='N  7 / 10 coletadas nesta partida');
  await dockPage.waitForFunction(()=>document.querySelector('[data-battle-coin-dock]')?.textContent.includes('7 / 10'));
  await dockPage.evaluate(()=>{const b=document.querySelector('button[aria-label="Sair da tela cheia"]');b.setAttribute('aria-label','Tela cheia');b.textContent='Tela cheia';});
  await dockPage.waitForFunction(()=>{const a=document.querySelector('[data-battle-coin-dock]')?.getBoundingClientRect(),b=document.querySelector('button[aria-label="Tela cheia"]').getBoundingClientRect();return a&&Math.abs(b.left-a.right-12)<1;});
- await dockPage.screenshot({timeout:120000,path:'battle-1.5.59-toolbar.png'});
+ await dockPage.waitForFunction(()=>document.querySelector('header').offsetHeight===40);
+ assert(await dockPage.evaluate(()=>Array.from(document.querySelector('header').children).every(e=>e.getBoundingClientRect().bottom<=40)));
+ await dockPage.screenshot({timeout:120000,path:'battle-1.5.61-toolbar.png'});
+ await dockPage.evaluate(()=>document.querySelector('button[aria-label]').setAttribute('aria-label','Sair da tela cheia'));
+ await dockPage.waitForFunction(()=>document.querySelector('header').offsetHeight===64);
+ await dockPage.evaluate(()=>document.querySelector('button[aria-label]').setAttribute('aria-label','Tela cheia'));
+ await dockPage.waitForFunction(()=>document.querySelector('header').offsetHeight===40);
  await dockPage.setViewportSize({width:850,height:600});
  await dockPage.waitForFunction(()=>{const s=document.querySelector('iframe').contentDocument.querySelector('[data-n-game-hud]');return s.style.visibility==='visible'&&s.style.bottom==='auto'&&!document.querySelector('[data-battle-coin-dock]');});
  await dockPage.setViewportSize({width:1650,height:920});
  await dockPage.waitForFunction(()=>document.querySelector('[data-battle-coin-dock]')?.style.visibility==='visible');
  await dockPage.evaluate(()=>document.querySelector('iframe').remove());
  await dockPage.waitForFunction(()=>!document.querySelector('[data-battle-coin-dock]'));
+ assert.equal(await height(),64,'toolbar restored after leaving FORTZONE');
  await dockPage.close();
  console.log('PASS: contador na barra superior, contagem dinâmica, tela cheia, janela compacta e limpeza');
  const netChute=await page.evaluate(()=>{

@@ -347,7 +347,9 @@ function buildImportedCharacter(id){
   const nativeFree=useNative&&!weapon&&!heldKind&&!emote&&!guard;
   if(useNative){const name=running?'run':'walk',key=name+(nativeFree?'-unarmed':'');if(nativeName!==key){const time=nativeAction?nativeAction.time/nativeAction.getClip().duration:0;stopNative();nativeName=key;nativeAction=(nativeFree?freeActions:actions)[name];nativeAction.reset();nativeAction.time=time*nativeAction.getClip().duration;nativeAction.play();}mixer.update(Math.max(0,Math.min(.1,dt)));}
   // The locomotion mixer must not override the upper-body sprint pose.
-  if(!nativeFree)turn(rig.spine,'x',p.spine*(1-blend)+(lobbyPose?Math.sin(motion.t*.35)*.012:0));if(blend>.2)turn(rig.head,'x',-.30*blend);else lookHead(p.head);
+  const idleBreath=detail&&!moving&&grounded&&!prone&&!weapon&&!guard&&phase==='playing';
+  const breath=lobbyPose?.012:idleBreath?.009:0;
+  if(!nativeFree)turn(rig.spine,'x',p.spine*(1-blend)+Math.sin(motion.t*.28)*breath);if(blend>.2)turn(rig.head,'x',-.30*blend);else lookHead(p.head);
   group.updateWorldMatrix(true,false);
   const gesture=['wave','hands','dance'].includes(emote);
   if(phase==='freefall'){const dive=Math.max(0,Math.min(1,-pitch/1.1)),target=airBoost?1:airMoving?1:0,t=motion.airT=(motion.airT||0)+Math.max(0,dt);motion.stream=(motion.stream||0)+(target-(motion.stream||0))*(dt>0?1-Math.exp(-dt*9):1);const stream=motion.stream;turn(rig.spine,'x',-.035-stream*.025);lookHead(.04+dive*.12);group.updateWorldMatrix(true,false);for(const [side,sign] of [['L',1],['R',-1]]){turn(rig[side].thigh,'x',-.06-stream*.015);turn(rig[side].calf,'x',.50-stream*.40+Math.sin(t*2+sign)*.045);turn(rig[side].foot,'x',-.1);armIK(rig[side],new THREE.Vector3(sign*(.67-stream*.36),1.55-stream*.63,-.08-stream*.25+Math.sin(t*2+sign)*.018));alignWrist(side,.85);}}

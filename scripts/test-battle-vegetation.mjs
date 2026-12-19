@@ -816,13 +816,18 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
  const netChute=await page.evaluate(()=>{
   const opts={room:'test-chute-149',name:'Teste',remoteName:'Amigo',settings:{mapId:'classic',hostCharacter:'soldier-male',guestCharacter:'soldier-female'}};
   const prep=p=>{const x=20,z=20,g=groundAt(x,z,1000);p.pos.set(x,g+18,z);p.startFreefall();p.deployGlider();p.vy=-5.5;};
-  const host=connectBattleSession({...opts,role:'host',send:()=>{}});
+  const openCodec=(options)=>{
+   startMatch({mapId:options.settings.mapId,characterId:options.settings.hostCharacter});
+   const codec=bindFortzoneRivals(options);
+   return {receive:codec.receive,close(){codec.close();disposeBattleScene(game);game=null;friendBattle=null;}};
+  };
+  const host=openCodec({...opts,role:'host',send:()=>{}});
   const remote=friendBattle.humans[1];prep(remote);friendBattle.lastInput=performance.now();
   host.receive({room:opts.room,kind:'input',body:{type:'action',cutGlider:true}});
   friendBattle.hostStep(1/60);
   const hostOk=remote.gliderCut&&remote.phase==='freefall'&&!remote.glider;
   host.close();
-  const sent=[];const guest=connectBattleSession({...opts,role:'guest',send:(kind,body)=>sent.push({kind,body})});
+  const sent=[];const guest=openCodec({...opts,role:'guest',send:(kind,body)=>sent.push({kind,body})});
   prep(game.player);input.keys={};input.cutGliderQueued=true;
   friendBattle.guestStep(1/60,performance.now()/1000);
   const guestOk=game.player.gliderCut&&game.player.phase==='freefall'&&sent.some(x=>x.kind==='input'&&x.body.type==='action'&&x.body.cutGlider===true);
@@ -985,12 +990,22 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
   for(const [p,role] of [[host,'host'],[guest,'guest']])await p.evaluate(({role,realistic})=>{
    localStorage.setItem('br3d_stats',JSON.stringify({matches:0,wins:0}));
    window.rivalFrames=[];
-   startMatch({mapId:'classic',characterId:'soldier-male'});
+   // This codec fixture bypasses network negotiation to inject exact combat
+   // states. Keep both clients on the same layout and airdrop plan.
+   const original=Math.random;
+   let seed=37;
+   try{
+    Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+    for(const cache of [_texCache,_clothCache,_structTex])for(const k of Object.keys(cache)){cache[k].dispose();delete cache[k];}
+    startMatch({mapId:'classic',characterId:'soldier-male',rivalStage:id=>{seed=(37^Math.imul(id,0x9e3779b1))>>>0;}});
+   }finally{Math.random=original;}
    document.getElementById('menu').classList.add('hidden');
    const codec=bindFortzoneRivals({role,room:'rival-test',name:role,remoteName:role==='host'?'guest':'host',settings:{mapId:'classic',hostCharacter:'soldier-male',guestCharacter:'soldier-female',guestCosmetics:{weaponSkin:'sand',gliderSkin:'neon',vehicleSkin:'urban',emote:'hands',helmetSkin2:'ember',shirtSkin:'blue',clothesMask:15}},send:(kind,body)=>{if(kind==='state'&&body.type==='frame')window.rivalFrames=[JSON.parse(JSON.stringify(body))];if(kind==='input'&&body.type==='inventory')window.rivalInventory=JSON.parse(JSON.stringify(body));}});
    const timer=setInterval(codec.sample,50);
    window.rivalSession={receive:codec.receive,close(){clearInterval(timer);codec.close();disposeBattleScene(game);game=null;friendBattle=null;}};
   },{role,realistic:!guestWins});
+  const layouts=await Promise.all([host,guest].map(p=>p.evaluate(()=>[game.chests.length,game.events.drops.length,game.vehicles.length,game.harvestables.length])));
+  assert.deepEqual(layouts[0],layouts[1],'same simulation layout before injecting damage');
   if(!guestWins){for(const page of [host,guest])assert(await page.evaluate(()=>friendBattle.humans[0].characterId==='soldier-male'&&friendBattle.humans[1].characterId==='soldier-female'&&friendBattle.humans.every(p=>p.char.nativeClips.length===2)),'original soldiers initialized in both clients');await host.evaluate(()=>{const [a,b]=friendBattle.humans;a.pickupItem(makeBackpack(2));b.pickupItem(makeBackpack(3));a.refreshArmor();b.refreshArmor();});}
   assert(await host.evaluate(()=>{const [a,b]=friendBattle.humans,target=game.bots[0];a.matchStats=BattleResults.fresh();b.matchStats=BattleResults.fresh();target.hp=100;target.shield=0;BattleResults.shot(a,1);BattleResults.shot(b,1);damageEntity(target,25,a,false,'fuzil');damageEntity(target,100,b,false,'fuzil');const ok=a.matchStats.assists===1&&b.matchStats.kills===1&&a.matchStats.kills===0;a.matchStats=BattleResults.fresh();b.matchStats=BattleResults.fresh();return ok;}),'assist credit once to a contributing rival');
   const initial=await host.evaluate(()=>{

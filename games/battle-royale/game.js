@@ -135,12 +135,12 @@ document.getElementById('lockHint').addEventListener('click',e=>{e.preventDefaul
 document.addEventListener('pointerlockerror',syncGameMouse);
 
 let scopeHeld=false,scopeItem=null,scopeZoom=4;
-function sniperEligible(p=game?.player){return !!(p?.alive&&p.phase==='playing'&&weaponClass(p.weapon)==='sniper'&&!game.victory&&!invOpen&&(p.friendRemote||!bigMapOpen)&&!BattleVehicles.current(p));}
+function sniperEligible(p=game?.player){return !!(p?.alive&&!(game.mapId==='costa'&&p.pos.y<-.87)&&p.phase==='playing'&&weaponClass(p.weapon)==='sniper'&&!game.victory&&!invOpen&&(p.friendRemote||!bigMapOpen)&&!BattleVehicles.current(p));}
 function sniperAiming(){const p=game?.player;return sniperEligible(p)&&(p.friendRemote?!!input.remoteScope:scopeHeld&&p.weapon===scopeItem);}
-function standardAimEligible(p=game?.player){return !!(p?.alive&&p.phase==='playing'&&p.weapon?.kind==='weapon'&&weaponClass(p.weapon)!=='sniper'&&!game.victory&&!invOpen&&(p.friendRemote||!bigMapOpen)&&!BattleVehicles.current(p));}
+function standardAimEligible(p=game?.player){return !!(p?.alive&&!(game.mapId==='costa'&&p.pos.y<-.87)&&p.phase==='playing'&&p.weapon?.kind==='weapon'&&weaponClass(p.weapon)!=='sniper'&&!game.victory&&!invOpen&&(p.friendRemote||!bigMapOpen)&&!BattleVehicles.current(p));}
 function standardAiming(){const p=game?.player;return standardAimEligible(p)&&(p.friendRemote?!!input.remoteScope:scopeHeld&&p.weapon===scopeItem);}
 function releaseSniper(){scopeHeld=false;scopeItem=null;scopeZoom=4;}
-canvas.addEventListener('wheel',e=>{if(!sniperAiming()||!e.deltaY)return;const values=[2,4,8];scopeZoom=values[Math.max(0,Math.min(2,values.indexOf(scopeZoom)+(e.deltaY<0?1:-1)))];e.preventDefault();},{passive:false});
+canvas.addEventListener('wheel',e=>{if(!sniperAiming()||!e.deltaY)return;const values=(game.player.weapon.attachments&1)?[2,3,4,6,8,15]:[2,4,8];scopeZoom=values[Math.max(0,Math.min(values.length-1,values.indexOf(scopeZoom)+(e.deltaY<0?1:-1)))];e.preventDefault();},{passive:false});
 function renderSniper(dt){if((!sniperEligible()&&!standardAimEligible())||game.player.weapon!==scopeItem)releaseSniper();const active=sniperAiming();const base=FortzoneSettings.get(game.player.firstPerson?'fpp':'tpp'),fov=active?THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(base)/2)/scopeZoom)):standardAiming()?base*(weaponClass(game.player.weapon)==='pistola'?60:49)/75:base;if(camera.fov!==fov){camera.fov+=(fov-camera.fov)*(1-Math.exp(-dt*22));if(Math.abs(fov-camera.fov)<.05)camera.fov=fov;camera.updateProjectionMatrix();}document.getElementById('sniperScope').classList.toggle('hidden',!active);if(active)document.querySelector('.sniperCaption').textContent='MIRA TELESCÓPICA · '+scopeZoom+'x · RODA DO MOUSE';document.getElementById('hud').classList.toggle('sniperAiming',active);}
 
 function heldBind(action){const code=binds[action];return !!(input.keys[code]||(code==='ShiftLeft'&&input.keys.ShiftRight)||(code==='ControlLeft'&&input.keys.ControlRight));}
@@ -240,7 +240,7 @@ window.addEventListener('auxclick', (e) => e.preventDefault());
 // mouse p/ direita gira a câmera p/ direita
 document.addEventListener('mousemove', (e) => {
   if (!canCaptureGameMouse() || document.pointerLockElement !== canvas) return;
-  const mode=sniperAiming()?('zoom'+scopeZoom):standardAiming()?(game.player.weapon.attachments&1?'zoom2':'redDot'):'hip',sensitivity=clamp(Number(localStorage.getItem('br3d_sensitivity'))||100,25,200)/100*FortzoneSettings.get(mode)/100,horizontal=sensitivity*FortzoneSettings.get('horizontal')/100,vertical=sensitivity*FortzoneSettings.get('vertical')/100;
+  const mode=sniperAiming()?('zoom'+(scopeZoom<3?2:scopeZoom<6?4:8)):standardAiming()?(game.player.weapon.attachments&1?'zoom2':'redDot'):'hip',sensitivity=clamp(Number(localStorage.getItem('br3d_sensitivity'))||100,25,200)/100*FortzoneSettings.get(mode)/100,horizontal=sensitivity*FortzoneSettings.get('horizontal')/100,vertical=sensitivity*FortzoneSettings.get('vertical')/100;
   if(game.player?.phase==='bus'){
     game.flightView.yaw=(game.flightView.yaw-e.movementX*.0026*horizontal)%(Math.PI*2);
     game.flightView.pitch=clamp(game.flightView.pitch-e.movementY*.0026*vertical,-1.0,1.0);
@@ -443,6 +443,14 @@ function* buildMatchSteps(options={}) {
   for (const s of world.chestSpots){game.chests.push(new Chest(scene,s.x,s.z,s.y));if(++count%24===0)yield 'Distribuindo baús';}
   for (const s of world.lootSpots){spawnPickup(game,s.x,s.z,randomLootItem(0),s.y);if(++count%24===0)yield 'Distribuindo itens';}
 
+  if(activeMapId==='costa'){
+    // Outfitting supplies use existing inventory IDs and the host's item codec.
+    const kit=['optic','magazine','grip','bandagem','medkit','escudo'];
+    for(const [i,h] of world.houses.entries()){
+      const id=kit[i%kit.length],item=i%kit.length<3?makeAttachment(id):makeHeal(id);
+      spawnPickup(game,h.x+2.84,h.z+1.2,item,h.y+.03);
+    }
+  }
   // Add a balanced extra collectible at every third existing loot location.
   // Preserve original loot and its walkable floor height.
   if(!game.training){let grenadeIndex=0;for(let i=0;i<world.lootSpots.length;i+=3){const s=world.lootSpots[i],base=Number.isFinite(s.y)?s.y:terrainHeight(s.x,s.z);let x=s.x,z=s.z,y=base;
@@ -1061,10 +1069,10 @@ function battleViewPose(state,opt={}){
  return {x:-.26*state.ads+bob*.012,y:.17*state.ads+(opt.weapon?.055*(1-state.ads):0)+Math.cos(state.step*2)*move*.009-.16*reload-.19*state.raise,z:.07*reload,roll:bob*.014+.20*reload,pitch:-.22*reload-.14*state.raise};
 }
 function updateFirstPersonView(dt=.016){
- const p=game.player,visible=p.alive&&p.phase==='playing'&&(p.firstPerson||standardAiming())&&!sniperAiming()&&!BattleVehicles.current(p);
+ const p=game.player,visible=p.alive&&!(game.mapId==='costa'&&p.pos.y<-.87)&&p.phase==='playing'&&(p.firstPerson||standardAiming())&&!sniperAiming()&&!BattleVehicles.current(p);
  if(!visible){if(game.fpView)game.fpView.group.visible=false;return;}
  const it=p.visualItem(),key=it?it.kind+':'+(it.typeId||it.id||it.name)+':'+(it.attachments||0)+':'+(it.rarity?.idx??'')+':'+(p.cosmetics?.weaponSkin||'original'):'unarmed';
- const appearance=JSON.stringify([p.characterId,p.cosmetics?.clothesMask,p.cosmetics?.shirtSkin,p.cosmetics?.glovesSkin]);
+ const appearance=JSON.stringify([p.characterId,p.cosmetics?.clothesMask,p.cosmetics?.shirtSkin,p.cosmetics?.glovesSkin,p.cosmetics?.appearance]);
  const viewKey=key+appearance;
  if(!game.fpView||game.fpView.key!==viewKey){
   if(game.fpView){game.scene.remove(game.fpView.group);disposeScene(game.fpView.group);}
@@ -1169,7 +1177,10 @@ let positionalStepAt=0;
 function positionalAmbience(p){
  const own=BattleVehicles.current(p);let vehicle=own?own.speed:null,vehicleGain=own?1:0;
  if(!own)for(const v of game.vehicles||[]){if(v.destroyed||Math.abs(v.speed)<.2)continue;const a=AudioSys.spatial('vehicle',v.group.position);if(a&&a.gain>vehicleGain){vehicle=v.speed;vehicleGain=a.gain;}}
- const now=performance.now();if(now-positionalStepAt>350){positionalStepAt=now;for(const other of [...game.bots,...(friendBattle?.humans||[])])if(other!==p&&other.alive&&other.phase==='playing'&&other.walking&&other.pos.distanceToSquared(p.pos)<1225)AudioSys.play('steps',other.pos);}
+ const now=performance.now();if(now-positionalStepAt>350){
+  positionalStepAt=now;
+  if(!own&&p.alive&&p.phase==='playing'&&p.walking&&p.onGround&&game.world?.stepSound)AudioSys.play(game.world.stepSound(p.pos),p.pos);
+  for(const other of [...game.bots,...(friendBattle?.humans||[])])if(other!==p&&other.alive&&other.phase==='playing'&&other.walking&&other.pos.distanceToSquared(p.pos)<1225)AudioSys.play(game.world?.stepSound?.(other.pos)||'steps',other.pos);}
  return {vehicle,vehicleGain};
 }
 // ---------- atualização ----------
@@ -1596,7 +1607,7 @@ function updateBattleLOD(){
  const rain=game.training?0:BattleEvents.weatherAt(t).rain;
  for(const a of friendBattle?.humans||[game.player])a.char?.setWeather?.(rain,a.running?1:0);
  for(let i=0;i<game.bots.length;i++){const b=game.bots[i],distance=b.pos.distanceToSquared(p),far=b.alive&&b.phase!=='bus'&&distance>100*100;
-  if(b.alive&&b.phase!=='bus'&&!far){b.ensureAppearance();b.char?.setWeather?.(rain,b.running?1:0);}b.mesh.visible=b.alive&&b.phase!=='bus'&&!far;b.shadow.visible=b.mesh.visible&&b.phase==='playing'&&b.shadow.userData.contactVisible===true;b.tag.sprite.visible=distance<45*45;
+  if(b.alive&&b.phase!=='bus'&&!far){b.ensureAppearance();b.char?.setWeather?.(rain,b.running?1:0);}b.mesh.visible=b.alive&&b.phase!=='bus'&&!far;b.shadow.visible=b.mesh.visible&&!(game.mapId==='costa'&&b.pos.y<-.87)&&b.phase==='playing'&&b.shadow.userData.contactVisible===true;b.tag.sprite.visible=distance<45*45;
   if(far)matrix.makeTranslation(b.pos.x,b.pos.y+1.05,b.pos.z);else matrix.makeScale(0,0,0);game.botLOD.setMatrixAt(i,matrix);
  }
  game.botLOD.instanceMatrix.needsUpdate=true;

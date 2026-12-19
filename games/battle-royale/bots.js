@@ -338,6 +338,10 @@ class Bot {
     if (len > 0.01) {
       moving = true;
       if(this.crouchTime>0)speed*=.55;
+      if(activeMapId==='costa'){
+       if(this.pos.y<-.87)speed=Math.min(speed,3.7);
+       else for(const d of game.world.doors)if(!d.open&&Math.abs(d.y-this.pos.y)<1.7&&Math.hypot(d.x-this.pos.x,d.z-this.pos.z)<1.65)d.set(true);
+      }
       const priorX=this.pos.x,priorZ=this.pos.z,heading=Math.atan2(moveX,moveZ);
       let chosen=heading;if(this.avoidTime>0){this.avoidTime-=dt;chosen=this.avoidYaw;}
       resolveMovement3D(this,Math.sin(chosen)*speed*dt,Math.cos(chosen)*speed*dt,game.frameColliders);
@@ -363,7 +367,9 @@ class Bot {
     const distance=this.pos.distanceToSquared(game.events?.spectator&&game.events.target?.alive?game.events.target.pos:game.player.pos);const interval=distance>65*65?.10:distance>35*35?.05:0;
     if(this.visualElapsed<interval)return;
     dt=this.visualElapsed;this.visualElapsed=0;
-    this.char.animate?.({moving,running:moving&&this.crouchTime<=0&&this.target?.alive,dt,crouch:this.crouchTime>0,grounded:this.onGround,vy:this.vy,phase:this.phase==='air'?(this.glider?'glider':'freefall'):this.phase,weapon:!!this.weapon&&!this.healing,heldKind:this.healing?'heal':this.weapon?'weapon':null,detail:distance<35*35,airMoving:true,pitch:-.2});
+    const swimming=activeMapId==='costa'&&this.phase==='playing'&&this.pos.y<-.87;
+    if(activeMapId==='costa'&&this.char.gunMount)this.char.gunMount.visible=!swimming;
+    this.char.animate?.({swimming,moving,running:moving&&this.crouchTime<=0&&this.target?.alive,dt,crouch:this.crouchTime>0,grounded:this.onGround,vy:this.vy,phase:this.phase==='air'?(this.glider?'glider':'freefall'):this.phase,weapon:!!this.weapon&&!this.healing,heldKind:this.healing?'heal':this.weapon?'weapon':null,detail:distance<35*35,airMoving:true,pitch:-.2});
     animateGlider(this.glider,dt);
 
     updateContactShadow(this,groundAt(this.pos.x,this.pos.z,this.pos.y),this.yaw);

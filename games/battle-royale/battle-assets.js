@@ -323,8 +323,26 @@ function buildImportedCharacter(id){
  const solePoints=anatomical.solePoints||[];
  const soleY=()=>{let y=Infinity;for(const sample of solePoints){if(!sample.mesh.visible)continue;const p=new THREE.Vector3().fromBufferAttribute(sample.mesh.geometry.attributes.position,sample.index);sample.mesh.boneTransform(sample.index,p);y=Math.min(y,group.worldToLocal(sample.mesh.localToWorld(p)).y);}return Number.isFinite(y)?y:footY()-restFootY;};
 
- const result={group,model,rig,bones,mats,gunMount,...anatomical,bakedArmor:false,nativeClips:Object.keys(actions),legL:dummy(),legR:dummy(),armL:dummy(),armR:dummy(),characterId:id,animate({moving=false,dt=0,phase='playing',pitch=0,crouch=false,swing=0,weapon=false,seated=false,steer=0,running=false,grounded=true,vy=0,emote=null,airBoost=false,airMoving=false,heldKind=null,reload=0,cast=0,detail=true,prone=false,lobbyPose=false,guard=false,punch=0,punchSide=0,passenger=false}={}){
-  const prior=poseQuaternions;for(let i=0;i<bones.length;i++)prior[i].copy(bones[i].quaternion);const useNative=realistic&&moving&&grounded&&!motion.wasAir&&!(motion.impact>.12)&&!crouch&&!prone&&!seated&&phase==='playing';if(!useNative)stopNative();for(const [b,r]of rest)b.quaternion.copy(r.q);
+ const result={group,model,rig,bones,mats,gunMount,...anatomical,bakedArmor:false,nativeClips:Object.keys(actions),legL:dummy(),legR:dummy(),armL:dummy(),armR:dummy(),characterId:id,animate({moving=false,dt=0,phase='playing',pitch=0,crouch=false,swing=0,weapon=false,seated=false,steer=0,running=false,grounded=true,vy=0,emote=null,airBoost=false,airMoving=false,heldKind=null,reload=0,cast=0,detail=true,prone=false,lobbyPose=false,guard=false,punch=0,punchSide=0,passenger=false,swimming=false}={}){
+  const prior=poseQuaternions;for(let i=0;i<bones.length;i++)prior[i].copy(bones[i].quaternion);const useNative=realistic&&moving&&grounded&&!motion.wasAir&&!(motion.impact>.12)&&!crouch&&!prone&&!seated&&!swimming&&phase==='playing';if(!useNative)stopNative();for(const [b,r]of rest)b.quaternion.copy(r.q);
+  if(swimming){
+   const t=motion.swim=(motion.swim||0)+dt*(moving?4.35:2.05);
+   const tilt=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),moving?.82:.32);
+   model.quaternion.copy(tilt).multiply(baseModelQ);
+   model.position.copy(baseModelPos).sub(hipPivot).applyQuaternion(tilt).add(hipPivot);
+   model.position.y+=Math.sin(t*2)*.037-(moving?.17:.42);
+   turn(rig.head,'x',moving?-.68:-.28);
+   for(const [side,sign] of [['L',1],['R',-1]]){
+    const u=t+(sign>0?Math.PI:0);
+    turn(rig[side].thigh,'x',Math.cos(u*3)*.24-.06);
+    turn(rig[side].calf,'x',.27+.19*Math.sin(u*3));
+    turn(rig[side].foot,'x',-.39);
+    group.updateWorldMatrix(true,false);
+    armIK(rig[side],new THREE.Vector3(sign*(.39+.18*Math.sin(u)),1.08+.3*Math.sin(u),.51+.50*Math.cos(u)));
+   }
+   anatomical.setHandPose(.11,.11,dt);anatomical.setBodyPose({},dt,detail);
+   group.updateMatrixWorld(true);result.animationState='swim';return;
+  }
   if(seated){model.position.copy(baseModelPos);model.quaternion.copy(baseModelQ);motion.prone=0;
    for(const side of ['L','R']){turn(rig[side].thigh,'x',-1.34);turn(rig[side].calf,'x',1.55);turn(rig[side].foot,'x',-.20);}
    turn(rig.spine,'x',.10);group.updateWorldMatrix(true,false);

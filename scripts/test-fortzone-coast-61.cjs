@@ -40,7 +40,10 @@ const server=http.createServer((req,res)=>{
    check(game.mapId==='costa'&&WORLD_SIZE===8000&&CITIES.length===26&&game.bots.length===75,'escala');
    check(w.details.bridges>0&&w.houses.length>=104&&w.doors.length===w.houses.length,'localidades');
    check(game.vehicles.length>0&&game.pickups.length>w.houses.length*2,'equipamentos');
-   check(game.pickups.filter(pk=>pk.item?.type?.assetId).length||WEAPON_TYPES.filter(w=>w.assetId).length===12,'arsenal');
+   const imported=WEAPON_TYPES.filter(w=>w.assetId);
+   check(imported.length===12&&imported.every(w=>game.pickups.some(pk=>pk.item.typeId===w.id)),'arsenal');
+   for(const id of ['optic','magazine','grip','bandagem','medkit','escudo'])check(game.pickups.some(pk=>pk.item.id===id),'equipamento garantido · '+id);
+   check(w.stepSound({x:h.x,y:h.y,z:h.z})==='stepWood'&&w.stepSound({x:0,y:-1,z:0})==='stepWater','áudio por superfície');
    p.pos.set(d.x,d.y,d.z+1.38);p.phase='playing';p.alive=true;p.onGround=true;
    const closed=()=>nearbyColliders(game.worldColliders,d.x,d.z).some(c=>!c.removed&&!c.supportOnly&&c.minX<d.x&&c.maxX>d.x&&c.bottom<d.y+.3&&c.top>d.y+1.4&&c.minZ<=d.z&&c.maxZ>=d.z);
    check(closed(),'colisão da porta fechada');
@@ -58,6 +61,20 @@ const server=http.createServer((req,res)=>{
    p.pos.set(loot.x,h.y,loot.z);input.pickupQueued=true;updateInteraction();
    check(!game.pickups.includes(loot)||loot.removed||loot.dead,'coletar dentro da casa');
    d.set(true);
+   const car=game.vehicles[0];
+   p.pos.copy(car.group.position);p.pos.x+=1.45;
+   BattleVehicles.interact(p);check(BattleVehicles.current(p)===car,'entrar no veículo');
+   const start=car.group.position.clone();input.keys.KeyW=true;
+   for(let i=0;i<28;i++)BattleVehicles.drive(p,1/60);
+   input.keys.KeyW=false;check(car.group.position.distanceTo(start)>.01&&car.fuel<100,'dirigir e gastar combustível');
+   car.speed=0;BattleVehicles.interact(p);check(!BattleVehicles.current(p),'desembarcar');
+   p.pos.set(-3800,-1.12,-3800);p.vy=0;p.onGround=true;
+   p.update(1/60);check(p.char.animationState==='swim'&&Math.abs(p.pos.y+1.12)<.001,'flutuação e animação');
+   p.pos.set(h.x,h.y,h.z+3);
+   const scoped=makeWeapon('sniper',RARITIES[0]);scoped.attachments=1;
+   p.slots[0]=scoped;p.activeSlot=0;scopeItem=scoped;scopeHeld=true;scopeZoom=2;
+   for(const zoom of [3,4,6,8,15]){canvas.dispatchEvent(new WheelEvent('wheel',{deltaY:-1}));check(scopeZoom===zoom,'mira '+zoom);}
+   releaseSniper();
    const take=(id,eye,target)=>{
     const cam=new THREE.PerspectiveCamera(63,1.6,.05,4000);cam.position.set(...eye);cam.lookAt(...target);
     w.update(cam.position,32);renderer.setSize(1000,625,false);renderer.render(game.scene,cam);

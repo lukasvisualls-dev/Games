@@ -261,6 +261,9 @@ function rockSurfaceCollider(geometry,matrix){
 // retorna a altura do "chão" sob (x,z) considerando tudo em que dá para pisar
 function groundAt(x, z, curY) {
   let g = activeMapId==='serra'?BattleAssets.groundAt(x,z,curY):terrainHeight(x, z);
+  // The swimming capsule is supported by the waterline. Bridges and
+  // player-built platforms still take precedence over buoyancy.
+  if(activeMapId==='costa')g=Math.max(g,-1.12);
   for (const a of nearbyColliders(game.worldColliders,x,z)) {
     if (!a.removed && x >= a.minX && x <= a.maxX && z >= a.minZ && z <= a.maxZ) {
       const top=typeof a.surfaceY==='function'?a.surfaceY(x,z):a.top;

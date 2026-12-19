@@ -306,6 +306,7 @@ window.FortzoneCoast=(()=>{
    const swung=solid(x-.7,y,front+.7,.14,2.4,1.4,{removed:true});
    const door={x,y,z:front,open:false,set(value){
     if(this.open===value)return;
+    if(typeof AudioSys!=='undefined')AudioSys.play(value?'doorOpen':'doorShut',this);
     this.open=value;gate.removed=value;swung.removed=!value;dirty=true;
     leaf.mat=value?mtx(x-.70,y+1.2,front+.7,1.39,2.4,.11,0,-Math.PI/2):mtx(x,y+1.2,front,1.39,2.4,.11);
     knob.mat=value?mtx(x-.8,y+1.1,front+1.25,.19,.078,.09,0,-Math.PI/2):mtx(x+.54,y+1.1,front+.09,.19,.078,.09);
@@ -399,8 +400,25 @@ window.FortzoneCoast=(()=>{
    const [range,limit]=id==='tree'?[540,1600]:id==='shrub_01'?[22,6]:id==='grass_medium_01'?[26,96]:[59,16];
    for(const part of models[id].parts)stream(part.geometry,part.material,spots,range,limit,part.transform);
   }
-  let lx=Infinity,lz=Infinity;
+  let lx=Infinity,lz=Infinity,lastSurf=-10;
+  function stepSound(pos){
+   if(pos.y<.06)return 'stepWater';
+   if(roadDistance(pos.x,pos.z)<5)return 'stepRoad';
+   if(houses.some(h=>Math.abs(h.x-pos.x)<6.1&&Math.abs(h.z-pos.z)<5.15&&pos.y>=h.y-.05))return 'stepWood';
+   return 'stepGrass';
+  }
   function update(p,t,training=false){
+   if(t-lastSurf>1.14&&p.y<9){
+    lastSurf=t;
+    for(let r=2;r<=42;r+=8){
+     let shore;
+     for(let i=0;i<10;i++){
+      const x=p.x+Math.cos(i*.6283)*r,z=p.z+Math.sin(i*.6283)*r;
+      if(arenaMeshHeight(x,z)<0){shore={x,y:0,z};break;}
+     }
+     if(shore){AudioSys.play('surf',shore);break;}
+    }
+   }
    const rain=training?0:BattleEvents.weatherAt(t).rain;
    water.uniforms.clock.value=t;water.uniforms.storm.value=rain;
    mats[6].roughness=.98-rain*.64;mats[4].roughness=.93-rain*.5;
@@ -414,7 +432,7 @@ window.FortzoneCoast=(()=>{
    lx=p.x;lz=p.z;dirty=false;
   }
   update(towns[0],0);
-  return {dispose(){if(sun?.castShadow){sun.shadow.dispose();renderer.shadowMap.enabled=false;}},houses,doors,colliders,harvestables,chestSpots,lootSpots,roads,details,update};
+  return {stepSound,dispose(){if(sun?.castShadow){sun.shadow.dispose();renderer.shadowMap.enabled=false;}},houses,doors,colliders,harvestables,chestSpots,lootSpots,roads,details,update};
  }
  return {height,roadDistance,build,load,thumbnail,layout:()=>({towns,roads,mountains})};
 })();

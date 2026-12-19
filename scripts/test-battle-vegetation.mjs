@@ -72,7 +72,8 @@ try {
  assert.equal(await page.locator('[data-bind="ping"]').textContent(),'Clique da roda do mouse');
  await page.locator('#resetBinds').click();
  if(!(await page.locator('[data-lobby-panel="home"]').isVisible()))await page.locator('.lobbyNav [data-lobby-tab="home"]').click();await page.locator('.lobbyCard [data-lobby-tab="maps"]').click();
- assert.equal(await page.locator('#mapChoices .mapArt img').count(),4);
+ assert.equal(await page.locator('#mapChoices .mapArt img').count(),5);
+ assert.deepEqual(await page.locator('#mapChoices [data-map-id]').evaluateAll(cards=>cards.map(b=>b.dataset.mapId).sort()),['classic','costa','islands','serra','tropical']);
  assert.equal(await page.locator('.lobbyNav [data-lobby-tab="maps"],.lobbyNav [data-lobby-tab="characters"]').count(),0);
  assert.equal(await page.locator('.lobbyHeading').textContent(),'LOBBY');
 

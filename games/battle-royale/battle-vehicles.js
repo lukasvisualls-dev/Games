@@ -298,6 +298,10 @@ const BattleVehicles=(()=>{
  }
  // Service areas are placed beside the road, with an open driveway leading to the pumps.
  function buildFuelStations(g){
+  if(activeMapId==='costa'&&g.world?.urban){
+   g.fuelStations.push(...g.world.urban.stations);
+   return;
+  }
   const roads=g.world?.roads?.length?g.world.roads:CITIES.flatMap((a,i)=>i+1<CITIES.length?[{a,b:CITIES[i+1]}]:[]);
   const groundHeight=(x,z)=>baseGround(x,z),stations=g.fuelStations;
   const material=new Map(),geometry=new THREE.BoxGeometry(1,1,1);

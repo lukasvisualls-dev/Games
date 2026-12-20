@@ -1,0 +1,65 @@
+{
+  "mossy_rock-diff.jpg": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/mossy_rock/mossy_rock_diff_2k.jpg",
+    "source": "https://polyhaven.com/a/mossy_rock",
+    "license": "CC0-1.0",
+    "sha256": "98ecbd1d19953433f5909b79958992b1da2b45addbee772d1d4c27287f368499",
+    "size": 4535360
+  },
+  "mossy_rock-nor_gl.jpg": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/mossy_rock/mossy_rock_nor_gl_2k.jpg",
+    "source": "https://polyhaven.com/a/mossy_rock",
+    "license": "CC0-1.0",
+    "sha256": "78c05b52eb78617fcce4fde7a9ac4872a9725fb2d13aff33248cbdb9c6330563",
+    "size": 4033031
+  },
+  "mossy_rock-rough.jpg": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/mossy_rock/mossy_rock_rough_2k.jpg",
+    "source": "https://polyhaven.com/a/mossy_rock",
+    "license": "CC0-1.0",
+    "sha256": "341c4f85e9b350738d30e82e616177316cc5fcbc3e8b5ee9777db47dfc5e6b7a",
+    "size": 3205806
+  },
+  "aerial_rocks_02-diff.jpg": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/aerial_rocks_02/aerial_rocks_02_diff_4k.jpg",
+    "source": "https://polyhaven.com/a/aerial_rocks_02",
+    "license": "CC0-1.0",
+    "sha256": "51bbf941f0f096d627811055bc826d04ea6506c0387c72a57267fcda10ae7e83",
+    "size": 9637440
+  },
+  "aerial_rocks_02-nor_gl.jpg": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/aerial_rocks_02/aerial_rocks_02_nor_gl_4k.jpg",
+    "source": "https://polyhaven.com/a/aerial_rocks_02",
+    "license": "CC0-1.0",
+    "sha256": "b69bdd22166cb2696ba1bae203089316f370fb7cbf18574d8789b202337896cf",
+    "size": 14721376
+  },
+  "aerial_rocks_02-rough.jpg": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/aerial_rocks_02/aerial_rocks_02_rough_4k.jpg",
+    "source": "https://polyhaven.com/a/aerial_rocks_02",
+    "license": "CC0-1.0",
+    "sha256": "c089e713c509a4d347c664932dbabd703bf5abb1468a5059f187f6df5c92d4ae",
+    "size": 5292573
+  },
+  "rough_plaster_brick-diff.jpg": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rough_plaster_brick/rough_plaster_brick_diff_2k.jpg",
+    "source": "https://polyhaven.com/a/rough_plaster_brick",
+    "license": "CC0-1.0",
+    "sha256": "b4a7f83bff72ea1e93836567d53ba86a1cc17f1836f9ff7dc81c6ac067d1a8e5",
+    "size": 3456196
+  },
+  "rough_plaster_brick-nor_gl.jpg": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rough_plaster_brick/rough_plaster_brick_nor_gl_2k.jpg",
+    "source": "https://polyhaven.com/a/rough_plaster_brick",
+    "license": "CC0-1.0",
+    "sha256": "266526d00b68f4e136d422a0cf9d7c31a8c3e767b9f7a8fa364ef001e549e03a",
+    "size": 1779171
+  },
+  "rough_plaster_brick-rough.jpg": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rough_plaster_brick/rough_plaster_brick_rough_2k.jpg",
+    "source": "https://polyhaven.com/a/rough_plaster_brick",
+    "license": "CC0-1.0",
+    "sha256": "c6814610599db13b69d2f80cf27e7dda2fafe9249c3343362498d5a433fbfe7c",
+    "size": 2684909
+  }
+}

@@ -1,0 +1,350 @@
+/* Original geological formations and vegetation for Costa Boreal. No network
+ * requests. The spatial seed is independent of resolution, time and camera. */
+function populateCoast(env,urban){
+ const {scene,solid,tree,random,roadDistance,prop,piece,mats,models,assets,streams,mtx,details,lootSpots,mountains,oak,slate,visibility}=env;
+ const g=arenaMeshHeight,{occupied,reserve}=urban,TAU=2*Math.PI,clock={value:0},wet={value:0};
+ const mines=[],boulders=[],coast=[],patches=[],S=[-1,1];
+ const free=(x,z,r)=>!occupied(x,z)&&roadDistance(x,z)>7+r&&S.every(a=>S.every(b=>!occupied(x+r*a,z+r*b)));
+ const stone=(i,color)=>{
+  const m=mats[i].clone();m.vertexColors=false;m.color.setHex(color);
+  m.onBeforeCompile=shader=>{
+   shader.uniforms.wet=wet;
+   shader.fragmentShader='uniform float wet;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+    #include <color_fragment>
+    diffuseColor.rgb*=1.-.32*wet;
+   `);
+  };
+  return m;
+ };
+ const moss=stone(7,0x998f82),granite=stone(8,0x85868a),brine=stone(7,0x424e4c);
+ const groups=[];
+ // The world grid lasts for the match. Only instances close to the viewer
+ // are uploaded. Large objects retain collision regardless of camera distance.
+ function scatter(geo,material,range,shadow=true){
+  const cells=new Map(),batch={geo,material,range,shadow,cells,count:0};groups.push(batch);
+  return (x,y,z,rx,ry,rz,angle=0,tint=0xffffff)=>{
+   const key=Math.floor(x/80)+128*Math.floor(z/80);
+   if(!cells.has(key))cells.set(key,[]);
+   const s={x,z,mat:mtx(x,y,z,rx,ry,rz,0,angle),tint};cells.get(key).push(s);batch.count++;return s;
+  };
+ }
+ // Irregular rings with a flatter crown. Sample this very mesh for footholds.
+ // Triangles are shared by the instances of a shape instead of copied per rock.
+ function outcrop(seed,n){
+  const vertices=[],uv=[],ids=[];
+  const rings=[[-.45,.81],[.08,1],[.62,.91],[.88,.72],[1,.43],[1,0]];
+  for(let j=0;j<rings.length;j++)for(let i=0;i<=n;i++){
+   const a=i*TAU/n,[y,r]=rings[j],w=r*(.89+.07*Math.sin(3*a+seed*2)+.038*Math.cos(5*a+j+seed));
+   vertices.push(Math.cos(a)*w+.08*y, y+.07*r*Math.sin(2*a+j+seed),Math.sin(a)*w);
+   uv.push(i*2/n,(y+1)*.48+.078*j);
+   const k=j*(n+1)+i;if(i&&j)ids.push(k-n-2,k-1,k,k-n-2,k,k-n-1);
+  }
+  const geo=new THREE.BufferGeometry();geo.setIndex(ids);
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.computeVertexNormals();
+  return geo;
+ }
+ const rockTypes=Array.from({length:10},(_,i)=>{
+  const geo=outcrop(i,9+i%5),surface=rockSurfaceCollider(geo,new THREE.Matrix4());
+  return {surface,add:scatter(geo,i===9?brine:i%3?granite:moss,i===9?440:390)};
+ });
+ function rock(x,z,w,h,d,id,base=g(x,z)){
+  const type=rockTypes[id],a=random()*TAU,c=Math.cos(a),s=Math.sin(a);
+  type.add(x,base,z,w,h,d,a);
+  const spanX=Math.abs(c)*w+Math.abs(s)*d,spanZ=Math.abs(s)*w+Math.abs(c)*d;
+  const bound=solid(x,base-.52*h,z,2*spanX,1.62*h,2*spanZ,{rock:true,coastRock:true});
+  bound.surfaceY=(X,Z)=>{
+   const px=X-x,pz=Z-z;
+   return base+h*type.surface.surfaceY((px*c-pz*s)/w,(pz*c+px*s)/d);
+  };
+  bound.cx=x;bound.cz=z;boulders.push(bound);return bound;
+ }
+ // Build continuous vaulted ridges over the same triangle height field that
+ // actors walk on. The ceiling and outer roof share a height sampler.
+ function tunnel(x,z,length,kind,index){
+  const mine=kind==='mine',arch=kind==='arch',half=length/2;
+  const radius=arch?3.1:2.86,thick=arch?4:9,segments=Math.ceil(length/2);
+  const v=[],uv=[],ix=[],strips=[];
+  for(let j=0;j<=segments;j++){
+   const Z=z-half+length*j/segments,Y=g(x,Z),s=Math.sin(Math.PI*j/segments);
+   const height=(arch?6:7)+s*(arch?1.7:6)+.43*Math.sin(j*1.6+index);
+   const width=thick+radius;
+   const cross=[[-width,-2],[-.76*width,height*.61],[-.38*width,height*.92],[0,height],[.38*width,height*.9],[.73*width,height*.68],[width,-2],
+     [radius+.15,-2],[radius+.15,2.55],[radius*.72,3.54],[0,4.36],[-radius*.72,3.54],[-radius-.15,2.55],[-radius-.15,-2],[-width,-2]];
+   const start=v.length/3;
+   strips.push(cross.map(([u,b])=>[x+u,Y+b,Z]));
+   let distance=0;
+   for(let i=0;i<cross.length;i++){
+    const [u,b]=cross[i];
+    if(i)distance+=Math.hypot(u-cross[i-1][0],b-cross[i-1][1]);
+    v.push(x+u,Y+b,Z);uv.push(distance/7,Z/8);
+    const k=start+i;if(i&&j)ix.push(k-16,k-15,k,k-16,k,k-1);
+   }
+   if(!j||j===segments){
+    // Close the rock faces around (but never across) the arched opening.
+    for(const [a,b,c] of [[0,1,13],[1,12,13],[1,2,12],[2,11,12],[2,3,11],[3,10,11],[3,4,10],[4,9,10],[4,5,9],[5,8,9],[5,6,8],[6,7,8]]){
+     const k=v.length/3;
+     for(const id of [a,b,c]){const [u,b]=cross[id];v.push(x+u,Y+b,Z);uv.push(u/6,b/6);}
+     ix.push(k,k+1,k+2);
+    }
+   }
+   if(!j)continue;
+   const a=strips[j-1],b=strips[j],lz=a[0][2],dz=Z-lz;
+   for(let k=0;k<6;k++){
+    const left=a[k][0],right=a[k+1][0],ys=[a[k][1],a[k+1][1],b[k][1],b[k+1][1]],high=Math.max(...ys);
+    const underside=Math.min(Y,a[3][1]-7)-3;
+    const ceiling=k===2||k===3,low=ceiling?Math.min(g(x,lz),Y)+3.6:underside;
+    const top=solid((left+right)/2,low,lz+dz/2,right-left,high-low,dz,{supportOnly:true,mineRoof:true});
+    top.surfaceY=(X,Q)=>{
+     const u=(X-left)/(right-left),v=(Q-lz)/dz;
+     return u>=v?ys[0]*(1-u)+ys[1]*(u-v)+ys[3]*v:ys[0]*(1-v)+ys[2]*(v-u)+ys[3]*u;
+    };
+   }
+   for(const sign of S)solid(x+sign*(radius+1.25),Y-1,lz+dz/2,2.42,5.4,dz,{mineWall:true});
+   if(mine){
+    const yc=g(x,lz+dz/2);
+    const pitch=-Math.atan2(Y-g(x,lz),dz);
+    for(const sign of S)piece(slate,x+sign*.62,yc+.085,lz+dz/2,.067,.09,dz/Math.cos(pitch)+.02,pitch);
+    for(const shift of [.25,.75])piece(oak,x,g(x,lz+shift*dz)+.033,lz+shift*dz,1.81,.075,.18);
+    if(j%3===1){
+     for(const sign of S)piece(oak,x+sign*2.47,Y+1.54,Z,.29,3.54,.32);
+     piece(oak,x,Y+3.22,Z,5.56,.32,.36);
+     piece(0xe0b370,x+.32,Y+2.87,Z,.23,.28,.24);
+    }
+   }
+  }
+  const shape=new THREE.BufferGeometry();shape.setIndex(ix);
+  shape.setAttribute('position',new THREE.Float32BufferAttribute(v,3));shape.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));shape.computeVertexNormals();
+  const mesh=new THREE.Mesh(shape,granite);mesh.castShadow=mesh.receiveShadow=true;mesh.name='Costa · '+kind;scene.add(mesh);
+  if(kind==='cave')rock(x,z-half,5.18,6,2.45,1);
+  if(!arch){
+   prop('wooden_crate_01',x-1.84,g(x-1.84,z),z,1.03);
+   prop('Barrel_02',x+1.83,g(x+1.83,z+2),z+2,1.18);
+   lootSpots.push({x,z:z-1,y:g(x,z-1)+.12},{x:x+1.21,z:z+4,y:g(x+1.21,z+4)+.04});
+   if(mine){
+    for(const sign of S){
+     const X=x+sign*1.64,Z=z+half-5;
+     piece(slate,X,g(X,Z)+.64,Z,.98,.75,1.48);
+     for(const k of S)piece(oak,X,g(X,Z)+.94,Z+k*.7,1.12,.12,.14);
+     solid(X,g(X,Z),Z,1.08,1.02,1.57);
+    }
+    addBattleLocationLabel(scene,'Mina '+(index+1),x,z+half,6);
+   }
+  }
+  mines.push({kind,x,z,half});reserve(x,z,thick+radius+3,half+5);
+ }
+ for(let i=0;i<75;i++){
+  const m=mountains[i%5],kind=i<15?'mine':i<45?'cave':'arch',length=i<15?56+(i%4)*8:i<25?34:i<45?16:6;
+  for(let j=0;j<3000;j++){
+   const x=m.x+Math.round((random()-.5)*m.r*1.63),z=m.z+Math.round((random()-.5)*m.r*1.63);
+   if(g(x,z)<26||roadDistance(x,z)<length/2+28||mines.some(b=>Math.abs(x-b.x)<34&&Math.abs(z-b.z)<b.half+length/2+14))continue;
+   let ok=true;
+   for(let k=-length/2;k<=length/2;k+=2){
+    if(!free(x,z+k,12)||Math.abs(g(x,z+k)-g(x,z+k+2))>.44||S.some(s=>Math.abs(g(x+3*s,z+k)-g(x,z+k))>.91))ok=false;
+   }
+   if(ok){tunnel(x,z,length,kind,i);break;}
+  }
+ }
+ const point=(test)=>{
+  for(let i=0;i<30000;i++){
+   const x=random()*7130-3565,z=random()*6910-3310,y=g(x,z);
+   if(test(x,y,z))return {x,y,z};
+  }
+  throw Error('Região rochosa insuficiente');
+ };
+ for(let i=0;i<15800;i++){
+  const high=i<800,big=i<5800;
+  const {x,y,z}=point((x,y,z)=>y>(high?48:3.2)&&free(x,z,high?8:big?3.5:1.6));
+  const w=high?3.8+random()*4:big?1.28+random()*1.8:.44+random()*.7;
+  const h=high?w*.82:big?.98+random()*1.78:.28+random()*.64;
+  rock(x,z,w,h,w*(.74+random()*.32),i%9,y-.06);reserve(x,z,w+1,w+1);
+  if(big&&i%2===0){
+   const X=x+w*.92,Z=z+w*.47;
+   rock(X,Z,w*.58,Math.min(h*.48,.92),w*.49,i%5);
+  }
+ }
+ const pebbles=scatter(outcrop(9,5),moss,58,false);
+ for(let i=0;i<30000;i++){
+  const {x,y,z}=point((x,y,z)=>y>.23&&free(x,z,.24)),w=.04+random()*.29;
+  pebbles(x,y-.018,z,w,w*.55,w*.68,random()*TAU);
+ }
+ for(let i=0;i<500;i++){
+  const {x,y,z}=point((x,y,z)=>y>-.24&&y<.84&&free(x,z,3));
+  const w=1.29+random()*2.4;
+  rock(x,z,w,1.18+random()*1.8,w*.85,9,y-.23);reserve(x,z,w+1,w+1);
+  coast.push({x,z,w});
+  for(let j=0;j<8;j++){
+   const X=x+Math.sin(j*.7854)*(w+2),Z=z+Math.cos(j*.7854)*(w+2);
+   if(g(X,Z)>.69&&free(X,Z,1)){prop('bush'+(details.shrubs++%9),X,g(X,Z)-.08,Z,1.22,j,false);break;}
+  }
+ }
+ // Each wave ring samples the same swell phase as the ocean. Coarse foam
+ // on the beach is handled in the water shader; this is the splash at rocks.
+ const spray=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,uniforms:{clock,wet},vertexShader:`
+  uniform float clock,wet; varying vec2 V;
+  void main(){
+   V=uv;vec4 p=instanceMatrix*vec4(position,1.);
+   float wave=sin(.11*p.x+clock)+sin(.079*p.z-.83*clock);
+   p.y=.08+(.075+.05*wet)*wave+pow(max(0.,wave*.5),4.)*(1.-uv.y)*(.55+.47*wet);
+   gl_Position=projectionMatrix*viewMatrix*p;
+  }`,fragmentShader:`
+  varying vec2 V;uniform float clock;
+  void main(){
+   float fizz=sin(V.x*91.+clock)*.22+sin(V.x*161.-clock*3.)*.15;
+   float a=(1.-smoothstep(.05,.66,V.y+fizz))*.82;
+   gl_FragColor=vec4(.81,.94,.97,a);
+  }`});
+ const ring=new THREE.RingGeometry(.64,1.56,32,3).rotateX(-Math.PI/2),uv=ring.attributes.uv;
+ for(let i=0;i<uv.count;i++)uv.setXY(i,(i%33)/32,Math.floor(i/33)/3);
+ const surge=scatter(ring,spray,218,false);
+ for(const {x,z,w} of coast)surge(x,0,z,w,1,w);
+ Object.assign(details,{pebbles:30000,coastalRocks:coast.length,solidRocks:boulders.length,passages:mines.length});
+ // Native alpha atlas used by the game. Fold many staggered boughs around
+ // a tapered trunk. The bark, upper leaves and undersides have separate UVs.
+ function pine(){
+  const v=[],uv=[],ix=[],colors=[];
+  function quad(points,region,shade){
+   const k=v.length/3;for(const p of points){v.push(...p);colors.push(shade*.77,shade,shade*.86);}
+   uv.push(...region);ix.push(k,k+1,k+2,k,k+2,k+3);
+  }
+  const trunk=(a,h,r)=>[Math.sin(a)*r,h,Math.cos(a)*r];
+  for(let j=0;j<8;j++){
+   const a=TAU*j/8,b=a+TAU/8;
+   quad([trunk(a,0,.028),trunk(b,0,.028),trunk(b,1,.004),trunk(a,1,.004)],[.676,0,.98,0,.98,1,.676,1],.83);
+  }
+  for(let i=0;i<107;i++){
+   const a=i*2.4,h=.23+i/135,r=(1.068-h)*(.29+.076*Math.sin(i*15)),c=Math.cos(a),s=Math.sin(a);
+   const p=(u,l,Y)=>[c*u+s*l,Y,s*u-c*l];
+   quad([p(0,-r*.32,h+.052),p(0,r*.32,h+.052),p(r,r*.48,h-r*.36),p(r,-r*.48,h-r*.36)],
+    [.012,.13,.593,.13,.593,.957,.012,.957],.47+.43*h+.1*Math.cos(i));
+  }
+  const geo=new THREE.BufferGeometry();geo.setIndex(ix);
+  for(const [key,data,n] of [['position',v,3],['uv',uv,2],['color',colors,3]])geo.setAttribute(key,new THREE.Float32BufferAttribute(data,n));
+  geo.computeVertexNormals();return geo;
+ }
+ const pineMat=models.tree0.parts[0].material.clone();pineMat.vertexColors=true;
+ const wind=m=>{
+  m.onBeforeCompile=program=>{
+   program.uniforms.windClock=clock;
+   program.vertexShader='uniform float windClock;\n'+program.vertexShader.replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    float phase=dot(instanceMatrix[3].xz,vec2(.11,.19))+windClock*1.7;
+    transformed.x+=.019*max(position.y,0.)*sin(phase+position.y);
+   `);
+  };
+ };
+ wind(pineMat);
+ const fir=scatter(pine(),pineMat,480);
+ const palettes=[0x7f9c69,0x67895d,0xb19856,0x949a55,0x9b633e,0x668b5c,0x8fa767];
+ let firs=0;
+ for(let i=0;i<1400;i++){
+  const {x:X,z:Z}=point((x,y,z)=>y>4&&free(x,z,3));
+  const n=25+Math.floor(random()*56),radius=54+random()*113;
+  for(let j=0;j<n;j++){
+   const x=X+(random()+random()-1)*radius,z=Z+(random()+random()-1)*radius,y=g(x,z);
+   if(y<3.8||!free(x,z,1.25))continue;
+   if(random()<(y>39?.57:.21)){
+    const h=8+random()*10,w=h*(.82+random()*.45);
+    fir(x,y-.29,z,w,h,w,random()*TAU,palettes[i%3]);
+    solid(x,y-.32,z,w*.047,h*.69,w*.047,{tree:true});details.trees++;firs++;
+   }else{
+    const spot=tree(x,z);if(spot)spot.tint=palettes[(i+(j%7===0?1:0))%7];
+   }
+  }
+  if(details.trees>=62000)break;
+ }
+ details.pines=firs;
+ // Field plants are generated in deterministic 12 m ground cells. They never
+ // produce a million individual Three nodes, nor do they affect peer physics.
+ function plant(flower,bush){
+  const v=[],colors=[],ix=[];
+  function triangle(a,b,c,u,t){const k=v.length/3;v.push(...a,...b,...c);colors.push(...u,...u,...t);ix.push(k,k+1,k+2);}
+  for(let k=0;k<(bush?68:flower?8:13);k++){
+   const a=k*2.4,c=Math.cos(a),s=Math.sin(a),r=.33*(.2+(k%6)*.16),h=.49+.46*Math.sin(k*11)**2;
+   const x=c*r,z=s*r;
+   if(bush){
+    const Y=.14+h*.69;
+    triangle([x*.32,.14,z*.3],[x*2+.18*s,Y-.07,z*2-.18*c],[x*2-.24*s,Y,z*2+.24*c],[.035,.075,.013],[.39,.50,.16]);
+    triangle([x*2+.18*s,Y-.07,z*2-.18*c],[x*2-.24*s,Y,z*2+.24*c],[x*1.76,Y+.18,z*1.76],[.12,.28,.044],[.42,.61,.19]);
+   }else{
+    triangle([x-.035*s,-.04,z+.035*c],[x+.035*s,-.04,z-.035*c],[x*1.32,h,z*1.32],[.09,.145,.043],[.55,.65,.23]);
+    if(flower)for(let j=0;j<5;j++){
+     const A=j*TAU/5,B=A+.94;
+     triangle([x*1.32,h,z*1.32],[x*1.32+.086*Math.cos(A),h+.04,z*1.32+.086*Math.sin(A)],[x*1.32+.09*Math.cos(B),h+.04,z*1.32+.09*Math.sin(B)],[1,.84,.39],[1,.96,.9]);
+    }
+   }
+  }
+  const geo=new THREE.BufferGeometry();geo.setIndex(ix);geo.setAttribute('position',new THREE.Float32BufferAttribute(v,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals();return geo;
+ }
+ const shrub=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});wind(shrub);
+ const bush=scatter(plant(false,true),shrub,114);
+ for(const b of urban.gardens)for(const sign of S){
+  const x=b.x+sign*5.1,z=b.z+b.s*(b.d+1.72);
+  if(roadDistance(x,z)>7)bush(x,g(x,z)-.135,z,1.7,1.23,1.65,b.x,0x96aa6c);
+ }
+ for(let j=0;j<1650;j++){
+  const {x:X,z:Z}=point((x,y,z)=>y>2.7);
+  for(let k=0;k<30;k++){
+   const x=X+(random()-.5)*49,z=Z+(random()-.5)*49,h=.64+random()*1.7;
+   if(g(x,z)<1.2||!free(x,z,1))continue;
+   bush(x,g(x,z)-.13,z,h*1.28,h,h*1.34,k,palettes[(j+k%2)%7]);details.shrubs++;
+  }
+ }
+ const grass=new THREE.InstancedMesh(plant(false,false),shrub,15360),flowers=new THREE.InstancedMesh(plant(true,false),shrub,1600);
+ for(const m of [grass,flowers]){m.frustumCulled=false;m.receiveShadow=true;m.name='Costa · prado';scene.add(m);}
+ const pigment=new THREE.Color(),dummy=new THREE.Object3D();
+ const flowerColors=[0xf4e7b3,0xffc743,0xf37268,0xcc99fe];
+ let lastX,lastZ;
+ streams.push(p=>{
+  const ix=Math.floor(p.x/12),iz=Math.floor(p.z/12);
+  if(p.high){grass.visible=flowers.visible=false;lastX=null;return;}
+  if(ix===lastX&&iz===lastZ)return;
+  grass.visible=flowers.visible=true;lastX=ix;lastZ=iz;grass.count=flowers.count=0;
+  for(let a=ix-4;a<=ix+4;a++)for(let b=iz-4;b<=iz+4;b++){
+   let seed=(Math.imul(a,49157)^Math.imul(b,73856093))>>>0;
+   const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+   const max=70+rand()*115,base=.18+rand()*.46,bloom=rand()>.6,tone=flowerColors[Math.floor(rand()*4)];
+   for(let k=0;k<max;k++){
+    const X=(a+rand())*12,Z=(b+rand())*12,h=base*(.48+rand()),y=g(X,Z);
+    if(y<2.6||occupied(X,Z)||roadDistance(X,Z)<5.46)continue;
+    const m=bloom&&k%7===0?flowers:grass;
+    if(m.count>=m.instanceMatrix.count)continue;
+    dummy.position.set(X,y-.032,Z);dummy.rotation.y=k*2.1;dummy.scale.set(.93,h,.93);dummy.updateMatrix();
+    m.setMatrixAt(m.count,dummy.matrix);
+    m.setColorAt(m.count++,pigment.setHex(m===flowers?tone:(k%2?0x9eaf74:0xbbba75)));
+   }
+  }
+  for(const m of [grass,flowers]){m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;}
+ });
+ for(const batch of groups){
+  const {cells,geo,material,range,count,shadow}=batch;
+  if(!count)continue;
+  const mesh=new THREE.InstancedMesh(geo,material,count);mesh.frustumCulled=false;
+  mesh.name='Costa · '+(material===pineMat?'pinheiral':material===spray?'espuma':material===shrub?'moitas':'rochas');
+  mesh.castShadow=mesh.receiveShadow=shadow;scene.add(mesh);
+  let X,Z;
+  streams.push(p=>{
+   const a=Math.floor(p.x/20),b=Math.floor(p.z/20);
+   if(a===X&&b===Z)return;
+   X=a;Z=b;mesh.count=0;
+   for(let i=Math.floor((p.x-range)/80);i<=Math.floor((p.x+range)/80);i++)
+   for(let j=Math.floor((p.z-range)/80);j<=Math.floor((p.z+range)/80);j++){
+    const list=cells.get(i+128*j);if(!list)continue;
+    for(const spot of list)if((spot.x-p.x)**2+(spot.z-p.z)**2<range*range){
+     mesh.setMatrixAt(mesh.count,spot.mat);
+     if(material!==spray)mesh.setColorAt(mesh.count,pigment.setHex(spot.tint));
+     mesh.count++;
+    }
+   }
+   mesh.visible=mesh.count>0;
+   if(mesh.visible){
+    mesh.instanceMatrix.updateRange.count=mesh.count*16;mesh.instanceMatrix.needsUpdate=true;
+    if(mesh.instanceColor){mesh.instanceColor.updateRange.count=mesh.count*3;mesh.instanceColor.needsUpdate=true;}
+   }
+  });
+ }
+ function update(p,t,rain){
+  clock.value=t;wet.value=rain;
+  moss.roughness=.94-.46*rain;granite.roughness=.93-.49*rain;brine.roughness=.42-.25*rain;
+ }
+ return {mines,boulders,coast,update};
+}

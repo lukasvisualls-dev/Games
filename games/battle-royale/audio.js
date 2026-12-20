@@ -186,6 +186,8 @@ const AudioSys = (() => {
       case 'surf': b(1.6,'lowpass',530,.1,1.46);b(.86,'bandpass',2600,.023,.81);break;
       case 'stepWater': b(.24,'bandpass',1150,.09,.2);b(.13,'highpass',3100,.02,.12);break;
       case 'stepWood': t('sine',195,110,.105,.036);b(.1,'bandpass',820,.053,.075);break;
+      case 'stepSteel': b(.057,'highpass',2740,.028,.045);t('sine',364,153,.246,.039);break;
+      case 'stepMine': b(.14,'bandpass',923,.049,.12);t('triangle',144,65,.24,.036);b(.35,'bandpass',745,.011,.32);break;
       case 'stepRoad': b(.065,'highpass',1480,.026,.055);t('triangle',120,67,.07,.033);break;
       case 'stepGrass': b(.16,'highpass',3100,.017,.14);b(.09,'lowpass',500,.042,.08);break;
       case 'steps': b(.055,'lowpass',500,.045,.045);break;

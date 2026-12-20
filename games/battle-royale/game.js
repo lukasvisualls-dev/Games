@@ -70,7 +70,7 @@ function aimRaycast() {
       if (st.hitTest(p.x, p.y, p.z)) return p;
     }
     for (const a of nearbyColliders(game.worldColliders,p.x,p.z)) {
-      if (p.y <= a.top && (!Number.isFinite(a.bottom)||p.y>=a.bottom) && p.x >= a.minX && p.x <= a.maxX && p.z >= a.minZ && p.z <= a.maxZ) return p;
+      if (p.y <= a.top && (!(a.coastRock||a.mineRoof)||p.y<=a.surfaceY(p.x,p.z)) && (!Number.isFinite(a.bottom)||p.y>=a.bottom) && p.x >= a.minX && p.x <= a.maxX && p.z >= a.minZ && p.z <= a.maxZ) return p;
     }
     for (const e of livingEntities()) {
       if (e === game.player) continue;
@@ -418,6 +418,7 @@ function* buildMatchSteps(options={}) {
   game.zone = new Zone(scene);
   game.build = new BuildSystem(scene);
   options.rivalStage?.(3);
+  if(activeMapId==="costa")prepareWorldCollisionIndex(game.worldColliders);
   game.vehicles=BattleVehicles.spawnAll(game);game.locationLabels=scene.children.filter(o=>o.userData.ownedLocationTexture);prepareWorldCollisionIndex(game.worldColliders);
   options.rivalStage?.(4);
   game.nCoins=game.training||game.customRules?[]:BattleCoins.spawn(game);
@@ -441,19 +442,20 @@ function* buildMatchSteps(options={}) {
   yield 'Distribuindo itens';
   let count=0;
   for (const s of world.chestSpots){game.chests.push(new Chest(scene,s.x,s.z,s.y));if(++count%24===0)yield 'Distribuindo baús';}
-  for (const s of world.lootSpots){spawnPickup(game,s.x,s.z,randomLootItem(0),s.y);if(++count%24===0)yield 'Distribuindo itens';}
+  for (const s of world.lootSpots){spawnPickup(game,s.x,s.z,randomLootItem(0),s.y);if(++count%(activeMapId==='costa'?110:24)===0)yield 'Distribuindo itens';}
 
   if(activeMapId==='costa'){
     // Outfitting supplies use existing inventory IDs and the host's item codec.
     const kit=['optic','magazine','grip','bandagem','medkit','escudo'];
     for(const [i,h] of world.houses.entries()){
+      if(!h.classic&&i%4)continue;
       const id=kit[i%kit.length],item=i%kit.length<3?makeAttachment(id):makeHeal(id);
       spawnPickup(game,h.x+2.84,h.z+1.2,item,h.y+.03);
     }
   }
   // Add a balanced extra collectible at every third existing loot location.
   // Preserve original loot and its walkable floor height.
-  if(!game.training){let grenadeIndex=0;for(let i=0;i<world.lootSpots.length;i+=3){const s=world.lootSpots[i],base=Number.isFinite(s.y)?s.y:terrainHeight(s.x,s.z);let x=s.x,z=s.z,y=base;
+  if(!game.training){let grenadeIndex=0;for(let i=0;i<world.lootSpots.length;i+=activeMapId==='costa'?9:3){const s=world.lootSpots[i],base=Number.isFinite(s.y)?s.y:terrainHeight(s.x,s.z);let x=s.x,z=s.z,y=base;
     for(let k=0;k<8;k++){const a=(i+k)*Math.PI/4,xx=s.x+Math.cos(a)*1.8,zz=s.z+Math.sin(a)*1.8;if(Math.abs(xx)>=HALF_WORLD-1||Math.abs(zz)>=HALF_WORLD-1)continue;const yy=groundAt(xx,zz,base+.35);if(Math.abs(yy-base)>.45||BattleAssets.solidAt(xx,zz,yy+.7,.2)||nearbyColliders(game.worldColliders,xx,zz,.2).some(c=>!c.supportOnly&&xx>=c.minX-.2&&xx<=c.maxX+.2&&zz>=c.minZ-.2&&zz<=c.maxZ+.2&&yy+.7<c.top&&yy+.7>=(c.bottom??-Infinity)))continue;x=xx;z=zz;y=yy;break;}
     spawnPickup(game,x,z,makeGrenade(grenadeIndex++%4),y);if(++count%24===0)yield 'Distribuindo granadas';
   }}
@@ -605,7 +607,7 @@ function updateProjectiles(dt) {
       if (dead) break;
 
       for (const a of nearbyColliders(game.worldColliders,px,pz,.15)) {
-        if (py <= a.top && (!Number.isFinite(a.bottom)||py>=a.bottom) && circleRectOverlapXZ(px, pz, 0.15, a)) {
+        if (py <= a.top && (!(a.coastRock||a.mineRoof)||py<=a.surfaceY(px,pz)) && (!Number.isFinite(a.bottom)||py>=a.bottom) && circleRectOverlapXZ(px, pz, 0.15, a)) {
           spawnParticles(px, py, pz, a.tree?0x92704b:0x999999, 4, 4);
           dead = true;
           break;
@@ -788,7 +790,7 @@ function updateInteraction() {
     if(input.interactQueued)BattleVehicles.interact(p);input.pickupQueued=input.interactQueued=false;return;
   }
   let bestD = 3;
-  if(!input.pickupQueued&&game.world?.doors)for(const door of game.world.doors){
+  if(!input.pickupQueued&&game.world?.doors)for(const door of game.world.urban?.doorsAt(p.pos.x,p.pos.z)||game.world.doors){
     const distance=Math.hypot(door.x-p.pos.x,door.z-p.pos.z);
     if(distance<Math.min(2.3,bestD)&&Math.abs(p.pos.y-door.y)<1.7){bestD=distance;game.interactTarget={kind:'door',obj:door};}
   }
@@ -813,7 +815,7 @@ function updateInteraction() {
     const t = game.interactTarget;
     if(t.kind==='door'){
       const d=t.obj;
-      if(!d.open||![p,game.player,...game.bots].some(a=>a.alive&&Math.abs(a.pos.x-d.x)<1.08&&Math.abs(a.pos.z-d.z)<.58&&Math.abs(a.pos.y-d.y)<2))d.set(!d.open);
+      if(!d.open||![p,...(friendBattle?.humans||[]),...game.bots].some(a=>a.alive&&Math.abs(a.pos.x-d.x)<1.08&&Math.abs(a.pos.z-d.z)<.58&&Math.abs(a.pos.y-d.y)<2))d.set(!d.open);
     }else if (t.kind === 'chest') {
       if(!BattleEvents.chest(p,t.obj)){input.pickupQueued=input.interactQueued=false;return;}
       spawnParticles(t.obj.x, t.obj.baseY + 1, t.obj.z, 0xffd94a, 12, 5);

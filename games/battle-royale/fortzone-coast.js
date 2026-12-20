@@ -94,7 +94,7 @@ window.FortzoneCoast=(()=>{
   return thumb=cv.toDataURL();
  }
  const files=['sofa_02','wooden_crate_01','modern_arm_chair_01','WoodenTable_01','WoodenChair_01','GothicBed_01','Shelf_01','drawer_cabinet','electric_stove','Barrel_02','shrub_01','grass_medium_01','tree'];
- const surfaces=['grass_path_3','coast_sand_01','rocky_terrain','brick_wall_001','roof_tiles_14','wood_floor_worn','asphalt_02'];
+ const surfaces=['grass_path_3','coast_sand_01','rocky_terrain','brick_wall_001','roof_tiles_14','wood_floor_worn','asphalt_02','mossy_rock','aerial_rocks_02','rough_plaster_brick'];
  const models={},mats=[];
  let ready;
  // The two source trees stand side by side. The shrub is a sheet of
@@ -110,6 +110,13 @@ window.FortzoneCoast=(()=>{
  function plants(id,root){
   root.updateMatrixWorld(true);
   const nodes=[];root.traverse(o=>{if(o.isMesh)nodes.push(o);});
+  // BLEND on the original atlas also faded solid bark and wrote no depth.
+  // Coverage comes from the texture alone, including in the shadow pass.
+  for(const o of nodes){
+   const m=o.material;m.transparent=false;m.opacity=1;m.alphaTest=id==='tree'?.28:.37;
+   m.depthWrite=m.depthTest=true;m.side=THREE.DoubleSide;m.needsUpdate=true;
+   if(m.map)m.map.anisotropy=4;
+  }
   if(id==='shrub_01'){
    if(nodes.length!==1)throw Error('Conjunto de arbustos desconhecido');
    const o=nodes[0],g=o.geometry,a=g.attributes.position,idx=g.index;
@@ -143,7 +150,8 @@ window.FortzoneCoast=(()=>{
   if(ready)return ready;
   const loader=new BattleGLTF.GLTFLoader(),images=new THREE.TextureLoader(),path='assets/costa/';
   async function texture(id,kind){
-   const t=await images.loadAsync(path+id+'-'+kind+'.jpg');
+   const suffix=surfaces.indexOf(id)<7?kind:({Diffuse:'diff',Rough:'rough'})[kind]||kind;
+   const t=await images.loadAsync(path+id+'-'+suffix+'.jpg');
    if(kind==='Diffuse')t.encoding=THREE.sRGBEncoding;
    t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;return t;
   }
@@ -238,7 +246,20 @@ window.FortzoneCoast=(()=>{
   }
   ground.setAttribute('color',new THREE.BufferAttribute(colors,3));
   for(const mat of mats.slice(0,3))mat.vertexColors=true;
-  sectors(scene,ground,mats.slice(0,3),'Costa · relevo');
+  const cliff=mats[8];cliff.vertexColors=true;
+  cliff.onBeforeCompile=shader=>{
+   shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`
+    #include <uv_vertex>
+    vUv=mat2(.8,.6,-.6,.8)*position.xz/37.+position.y*.021;
+   `);
+   shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+    vec2 bend=vec2(sin(vUv.y*4.3),cos(vUv.x*5.6))*.075;
+    vec4 large=texture2D(map, vUv*.41+bend);
+    vec4 fine=texture2D(map,mat2(.6,-.8,.8,.6)*vUv*2.72+bend);
+    diffuseColor*=mix(large,fine,.47+.23*sin(vUv.y*2.+vUv.x));
+   `);
+  };
+  sectors(scene,ground,[mats[0],mats[1],cliff],'Costa · relevo');
   const sea=new THREE.PlaneGeometry(8080,8080,404,404).rotateX(-Math.PI/2);
   const p=sea.attributes.position,depth=new Float32Array(p.count);
   for(let i=0;i<p.count;i++)depth[i]=-arenaMeshHeight(p.getX(i),p.getZ(i));
@@ -310,19 +331,27 @@ window.FortzoneCoast=(()=>{
   wedge.setAttribute('uv',new THREE.Float32BufferAttribute([0,0,4,0,2,1],2));wedge.computeVertexNormals();
   function piece(material,x,y,z,w,h,d,rx=0,ry=0,rz=0,shape=unit){
    const mat=typeof material==='number'?color(material):material;
-   const key=[mat.id,shape.id,mat.map||mat.normalMap?w:0,mat.map||mat.normalMap?h:0,mat.map||mat.normalMap?d:0].join('/');
+   // Instance UV scale comes from the transform, so different wall lengths
+   // and roof pitches can share a single draw call and keep their texel scale.
+   const key=mat.id+'/'+shape.id;
    if(!batches.has(key)){
-    let geo=shape;
+    let surface=mat;
     if((mat.map||mat.normalMap)&&shape===unit){
-     geo=unit.clone();const {uv,normal}=geo.attributes;
-     for(let i=0;i<uv.count;i++){
-      const a=normal.getX(i)?d:w,b=normal.getY(i)?d:h;
-      uv.setXY(i,uv.getX(i)*a/2.7,uv.getY(i)*b/2.7);
-     }
+     surface=mat.clone();surface.vertexColors=false;
+     const configure=mat.onBeforeCompile;
+     surface.onBeforeCompile=shader=>{
+      if(!mats.includes(mat))configure.call(surface,shader);
+      shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`
+       #include <uv_vertex>
+       vec3 scaleM=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
+       vUv*=vec2(abs(normal.x)>.5?scaleM.z:scaleM.x,abs(normal.y)>.5?scaleM.z:scaleM.y)/2.7;
+      `);
+     };
+     surface.customProgramCacheKey=()=>mat.map?'coast-wall':'coast-trim';
     }
-    batches.set(key,{mat,geo,spots:[]});
+    batches.set(key,{mat:surface,geo:shape,spots:[]});
    }
-   const spot={x,z,mat:mtx(x,y,z,w,h,d,rx,ry,rz)};batches.get(key).spots.push(spot);return spot;
+   const spot={x,z,range:Math.max(w,d,h)<2.76?115:850,mat:mtx(x,y,z,w,h,d,rx,ry,rz)};batches.get(key).spots.push(spot);return spot;
   }
   function prop(id,x,y,z,h,yaw=0,collision=true){
    const size=models[id].size,s=h/size.y;
@@ -369,15 +398,24 @@ window.FortzoneCoast=(()=>{
     });
     return;
    }
-   streams.push((p)=>{
+   const byArea=new Map();
+   for(const s of spots){
+    const k=Math.floor(s.x/160)+64*Math.floor(s.z/160);
+    if(!byArea.has(k))byArea.set(k,[]);
+    byArea.get(k).push(s);
+   }
+   streams.push(p=>{
     let n=0;
-    for(const s of spots){
-     if(s.gone||(p.x-s.x)**2+(p.z-s.z)**2>range*range)continue;
-     mesh.setMatrixAt(n++,transform?tmp.multiplyMatrices(s.mat,transform):s.mat);
-     if(n===limit)break;
+    for(let i=Math.floor((p.x-range)/160);i<=Math.floor((p.x+range)/160);i++)
+    for(let j=Math.floor((p.z-range)/160);j<=Math.floor((p.z+range)/160);j++){
+     const block=byArea.get(i+64*j);if(!block)continue;
+     for(const s of block){
+      if(s.gone||(p.x-s.x)**2+(p.z-s.z)**2>Math.min(range,s.range||range)**2)continue;
+      mesh.setMatrixAt(n++,s.mat);
+     }
     }
     mesh.count=n;mesh.visible=n>0;
-    if(n)mesh.instanceMatrix.needsUpdate=true;
+    if(n){mesh.instanceMatrix.updateRange.count=n*16;mesh.instanceMatrix.needsUpdate=true;}
    });
   }
   // The asphalt shares the same sampled height and lane width as the driving surface.
@@ -590,68 +628,29 @@ window.FortzoneCoast=(()=>{
    chestSpots.push({x:x-1.45,z:z-3,y:y+.03});
    lootSpots.push({x:x+.24,z:z+2.28,y:y+.03},{x:x+1.88,z:z-2.39,y:y+.03});
   }
-  function tree(x,z){
-   const y=arenaMeshHeight(x,z),h=5.8+random()*7.3;
-   if(y<4||roadDistance(x,z)<8)return;
-   const spot=prop('tree'+(details.trees%2),x,y-.16,z,h,random()*6.28,false);
+  function tree(x,z,urban=false){
+   const y=arenaMeshHeight(x,z);
+   if(y<3.4||roadDistance(x,z)<8)return;
+   const old=random()<(y>54?.62:.27),h=(old?10:5.9)+random()*(urban?3.1:6.8);
+   const spot=prop('tree'+(details.trees%2),x,y-.17,z,h,random()*6.28,false);
+   const wide=(old?1.29:.88)+random()*.32;
+   spot.mat.scale(new THREE.Vector3(wide,1,wide));spot.bounds.radius*=Math.max(wide,1);
+   spot.width=wide;spot.height=h;spot.base=y;
    details.trees++;
-   const trunk=solid(x,y-.26,z,.6,h*.64,.6,{tree:true});
+   const size=Math.min(1.32,h*.042*wide);
+   const trunk=solid(x,y-.26,z,size,h*.64,size,{tree:true});
    if(harvestables.length<1800)harvestables.push({kind:'tree',x,z,r:1.18,collider:trunk,meshes:[],hp:150,material:'wood',yield:10,cy:y+2.5,onDestroy(){spot.gone=true;if(spot.cell)spot.cell.changed=true;dirty=true;}});
+   return spot;
   }
-  for(const c of towns){
-   addBattleLocationLabel(scene,c.name,c.x,c.z,18);
-   const lots=[];
-   for(let radius of [33,60,90]){
-    for(let angle=0;angle<6.27;angle+=Math.PI/8){
-     const x=c.x+Math.round(radius*Math.cos(angle)),z=c.z+Math.round(radius*Math.sin(angle));
-     if(roadDistance(x,z)<19||lots.some(l=>Math.hypot(x-l.x,z-l.z)<24))continue;
-     lots.push({x,z});
-     cottage(x,z,lots.length%2===1,(c.id+lots.length)%3);
-     tree(x-9.5,z+4);
-     for(let k=0;k<3;k++){
-      prop('bush'+(details.shrubs%9),x+8+k*1.02,6.98,z-4+.36*Math.sin(k*3+c.id),.78+random()*.54,k,false);details.shrubs++;
-     }
-     for(let k=0;k<15;k++){
-      const dx=random()*15-7.5;
-      const offset=Math.abs(dx)<1.35?(dx<0?-1:1)*(1.44+Math.abs(dx)):dx;
-      prop('tuft'+(k%5),x+offset,6.988,z+6.9+random()*2,.19+random()*.33,k,false);details.grass++;
-     }
-     if(lots.length===(c.type==='town'?7:4))break;
-    }
-    if(lots.length>=(c.type==='town'?7:4))break;
-   }
-   for(let i=0;i<56;i++){
-    const a=random()*6.28,d=45+random()*85,x=c.x+d*Math.sin(a),z=c.z+d*Math.cos(a);
-    if(!lots.some(l=>Math.hypot(x-l.x,z-l.z)<13))tree(x,z);
-   }
-   if(c.type==='mill'){
-    for(const dx of [-86,86])for(const dz of [-75,75]){
-     const x=c.x+dx,z=c.z+dz;
-     if(roadDistance(x,z)<31||lots.some(l=>Math.hypot(x-l.x,z-l.z)<36))continue;
-     details.farms++;
-     for(let row=0;row<22;row++){
-      piece(row%2?0x806039:0x725231,x,7.025,z+row*.85-9,26,.05,.85);
-      for(let t=0;t<38;t++){
-       prop('tuft'+(3+(row+t)%3),x-12.6+t*.67,7.01,z+row*.85-9,.42+random()*.14,row*.36,false);details.grass++;
-      }
-     }
-    }
-   }
-  }
-  for(let patch=0;patch<640;patch++){
-   const X=random()*6900-3450,Z=random()*6550-3240;
-   for(let k=0;k<43;k++){
-    const x=X+(random()+random()-1)*195,z=Z+(random()+random()-1)*195;
-    if((district.get(bucket(x,z))||[]).some(c=>Math.hypot(c.x-x,c.z-z)<150))continue;
-    tree(x,z);
-   }
-  }
+  const env={scene,towns,mountains,roads,random,roadDistance,piece,solid,prop,cottage,tree,wall,oak,tile,trim,slate,
+   mats,wedge,mtx,doors,houses,details,lootSpots,streams,assets,models,water,visibility,invalidate:()=>{dirty=true;}};
+  const urban=buildCoastDistricts(env),wild=populateCoast(env,urban);
   for(const {mat,geo,spots} of batches.values()){
-   const small=shutters.includes(mat)||geo===gutter||mat===paver;
+   const small=geo===gutter;
    stream(geo,mat,spots,small?115:850,spots.length);
   }
   for(const [id,spots] of assets){
-   const [range,limit]=id.startsWith('bush')?[36,3]:id.startsWith('tuft')?[32,52]:[59,16];
+   const [range,limit]=id.startsWith('bush')?[43,4]:id.startsWith('tuft')?[35,33]:[59,16];
    if(id.startsWith('tree')){
     // One immutable batch per 160 m cell. Update visibility at sector
     // boundaries, rebuilding only a cell whose trunk has been harvested.
@@ -690,7 +689,11 @@ window.FortzoneCoast=(()=>{
        if(!mesh.visible)continue;
        mesh.castShadow=d<182*182;
        if(!cell.changed)continue;
-       let j=0;for(const s of cell.spots)if(!s.gone)mesh.setMatrixAt(j++,tmp.multiplyMatrices(s.mat,transform));
+       let j=0;for(const s of cell.spots)if(!s.gone){
+        mesh.setColorAt(j,new THREE.Color(s.tint||0xb6c58c));
+        mesh.setMatrixAt(j++,tmp.multiplyMatrices(s.mat,transform));
+       }
+       if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
        mesh.count=j;mesh.instanceMatrix.needsUpdate=true;
       }
       if(d<560*560)cell.changed=false;
@@ -698,11 +701,14 @@ window.FortzoneCoast=(()=>{
     });
    }else for(const part of models[id].parts)stream(part.geometry,part.material,spots,range,limit,part.transform,true);
   }
+  let lastTick=0;
   let lx=Infinity,lz=Infinity,lastSurf=-10,above=false;
   function stepSound(pos){
    if(pos.y<.06)return 'stepWater';
+   if(urban.containers.some(b=>Math.abs(pos.x-b.x)<1.4&&Math.abs(pos.z-b.z)<3.14))return 'stepSteel';
+   if(wild.mines.some(b=>Math.abs(pos.x-b.x)<2.96&&Math.abs(pos.z-b.z)<b.half))return 'stepMine';
    if(roadDistance(pos.x,pos.z)<5)return 'stepRoad';
-   if(houses.some(h=>Math.abs(h.x-pos.x)<6.1&&Math.abs(h.z-pos.z)<5.15&&pos.y>=h.y-.05))return 'stepWood';
+   if(urban.buildings.some(h=>Math.abs(h.x-pos.x)<h.width/2&&Math.abs(h.z-pos.z)<h.depth/2&&pos.y>=h.y-.05))return 'stepWood';
    return 'stepGrass';
   }
   const frustum=new THREE.Frustum(),projection=new THREE.Matrix4();
@@ -726,6 +732,8 @@ window.FortzoneCoast=(()=>{
     }
    }
    const rain=training?0:BattleEvents.weatherAt(t).rain;
+   urban.animate(Math.max(0,Math.min(.08,t-lastTick)));lastTick=t;
+   wild.update?.(p,t,rain);
    water.uniforms.clock.value=t;water.uniforms.storm.value=rain;
    mats[6].roughness=.98-rain*.64;mats[4].roughness=.93-rain*.5;
    const ground=arenaMeshHeight(p.x,p.z),high=Number.isFinite(p.y)&&p.y>ground+85;
@@ -740,7 +748,7 @@ window.FortzoneCoast=(()=>{
    lx=p.x;lz=p.z;dirty=false;cull(view);
   }
   update(towns[0],0);
-  return {stepSound,dispose(){if(sun?.castShadow){sun.shadow.dispose();renderer.shadowMap.enabled=false;}},houses,doors,colliders,harvestables,chestSpots,lootSpots,roads,details,update};
+  return {urban,wild,stepSound,dispose(){if(sun?.castShadow){sun.shadow.dispose();renderer.shadowMap.enabled=false;}},houses,doors,colliders,harvestables,chestSpots,lootSpots,roads,details,update};
  }
  // The original hinged Poly Haven crate replaces the bright placeholder
  // for local chests. Keep the game's opening state and interaction bounds.

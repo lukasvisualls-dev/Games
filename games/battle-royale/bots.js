@@ -324,7 +324,7 @@ class Bot {
     if(this.doorTimer<=0){
       this.doorTimer=.45;
       const floor=nearbyColliders(game.frameColliders||game.worldColliders,this.pos.x,this.pos.z,1).find(c=>c.botDoor&&!c.removed&&this.pos.x>=c.minX&&this.pos.x<=c.maxX&&this.pos.z>=c.minZ&&this.pos.z<=c.maxZ&&Math.abs(this.pos.y-c.top)<.8);
-      if(floor&&(flee||!close&&!this.coverPoint&&(!this.lootTarget||this.lootTarget.x<floor.minX||this.lootTarget.x>floor.maxX||this.lootTarget.z<floor.minZ||this.lootTarget.z>floor.maxZ)))this.exitDoor={x:floor.botDoor.x,z:floor.botDoor.z+2,y:floor.botDoor.y};
+      if(floor&&(flee||!close&&!this.coverPoint&&(!this.lootTarget||this.lootTarget.x<floor.minX||this.lootTarget.x>floor.maxX||this.lootTarget.z<floor.minZ||this.lootTarget.z>floor.maxZ)))this.exitDoor={x:floor.botDoor.x,z:floor.botDoor.z+2*(floor.botDoor.f||1),y:floor.botDoor.y};
       else if(floor)this.exitDoor=null;
     }
     if(close&&!flee)this.exitDoor=null;
@@ -340,7 +340,7 @@ class Bot {
       if(this.crouchTime>0)speed*=.55;
       if(activeMapId==='costa'){
        if(this.pos.y<-.87)speed=Math.min(speed,3.7);
-       else for(const d of game.world.doors)if(!d.open&&Math.abs(d.y-this.pos.y)<1.7&&Math.hypot(d.x-this.pos.x,d.z-this.pos.z)<1.65)d.set(true);
+       else for(const d of game.world.urban?.doorsAt(this.pos.x,this.pos.z)||game.world.doors)if(!d.open&&Math.abs(d.y-this.pos.y)<1.7&&Math.hypot(d.x-this.pos.x,d.z-this.pos.z)<1.65)d.set(true);
       }
       const priorX=this.pos.x,priorZ=this.pos.z,heading=Math.atan2(moveX,moveZ);
       let chosen=heading;if(this.avoidTime>0){this.avoidTime-=dt;chosen=this.avoidYaw;}

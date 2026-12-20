@@ -21,7 +21,11 @@ const BattleTacticalMap=(()=>{
   }
   const temp=document.createElement('canvas');temp.width=temp.height=N;temp.getContext('2d').putImageData(img,0,0);c.drawImage(temp,0,0,S,S);
   for(const {a,b} of MAP_ROADS){const p=project(a.x,a.z),q=project(b.x,b.z);c.beginPath();c.moveTo(p.x,p.y);c.lineTo(q.x,q.y);c.lineWidth=3.5;c.strokeStyle='#35434b';c.stroke();c.lineWidth=1;c.strokeStyle='#c4c5aa';c.stroke();}
-  for(const h of game.world.houses||[]){const p=project(h.x,h.z),w=Math.max(2,h.width*S/WORLD_SIZE),d=Math.max(2,h.depth*S/WORLD_SIZE);c.fillStyle='#b9c4b8';c.fillRect(p.x-w/2,p.y-d/2,w,d);}
+  for(const m of game.world.wild?.mines||[])if(m.kind==='mine'){
+   const p=project(m.x,m.z);
+   c.strokeStyle='#f3bf6f';c.lineWidth=2;c.beginPath();c.arc(p.x,p.y,4,Math.PI,2*Math.PI);c.stroke();
+  }
+  for(const h of game.world.urban?.buildings||game.world.houses||[]){const p=project(h.x,h.z),w=Math.max(2,h.width*S/WORLD_SIZE),d=Math.max(2,h.depth*S/WORLD_SIZE);c.fillStyle='#b9c4b8';c.fillRect(p.x-w/2,p.y-d/2,w,d);}
   if(activeMapId==='serra')for(const s of BattleAssets.scans){if(s.decorative)continue;const p=project(s.x,s.z),w=s.width*S/WORLD_SIZE,d=s.depth*S/WORLD_SIZE;c.fillStyle='#87928a66';c.fillRect(p.x-w/2,p.y-d/2,w,d);c.strokeStyle='#b7c9b58a';c.strokeRect(p.x-w/2,p.y-d/2,w,d);}
   c.strokeStyle='#d2e5da27';c.lineWidth=1;for(let i=1;i<8;i++){const k=i*S/8;c.beginPath();c.moveTo(k,0);c.lineTo(k,S);c.moveTo(0,k);c.lineTo(S,k);c.stroke();}
   return b;

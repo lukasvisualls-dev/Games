@@ -11,8 +11,11 @@ for name, size in [('mossy_rock', '2k'), ('aerial_rocks_02', '4k'), ('rough_plas
         url = f'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/{size}/{name}/{name}_{part}_{size}.jpg'
         for attempt in range(3):
             try:
-                with urllib.request.urlopen(url, timeout=40) as response:
-                    data=response.read(23000001)
+                if len(sys.argv)>2 and pinned:
+                    data=(pathlib.Path(sys.argv[2])/key).read_bytes()
+                else:
+                    with urllib.request.urlopen(url, timeout=40) as response:
+                        data=response.read(23000001)
                 assert data.startswith(b'\xff\xd8') and len(data)<23000000
                 break
             except Exception as exc:
@@ -29,3 +32,16 @@ for name, size in [('mossy_rock', '2k'), ('aerial_rocks_02', '4k'), ('rough_plas
         (root/key).write_bytes(data)
 if pinned: assert records==pinned
 (root/lock.name).write_text(json.dumps(records,indent=2)+'\n')
+if pinned:
+    from PIL import Image
+    for key, record in records.items():
+        path=root/key
+        with Image.open(path) as img:
+            width=4096 if 'aerial' in key else 2048
+            assert img.size==(width,width)
+            # Preserve native 4K colour while keeping normals/roughness at 2K.
+            if width==4096 and 'diff' not in key: img=img.resize((2048,2048),Image.Resampling.LANCZOS)
+            img.save(path,quality=89,optimize=True,subsampling=0)
+            record['resolution']=img.width
+        record['packagedSHA256']=hashlib.sha256(path.read_bytes()).hexdigest()
+    (root/lock.name).write_text(json.dumps(records,indent=2)+'\n')

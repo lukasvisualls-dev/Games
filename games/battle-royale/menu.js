@@ -49,6 +49,7 @@
       Object.assign(binds,merged);
     }
   } catch (e) { /* ignora config corrompida */ }
+  FleetControls.reconcile();
   try{saveBinds();localStorage.setItem('br3d_control_schema','3');}catch{}
   let vol = parseFloat(localStorage.getItem('br3d_vol'));
   if (isNaN(vol)) vol = 0.7;

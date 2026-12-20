@@ -1,6 +1,6 @@
 // Context bindings are local. Peers exchange intentions, never keyboard codes.
 const FleetControls=(()=>{
- const defaults={drive:'KeyF',ride:'KeyG',throttle:'KeyW',reverse:'KeyS',left:'KeyA',right:'KeyD',brake:'Space',boost:'ShiftLeft',horn:'KeyH',lights:'KeyL',fill:'KeyR',up:'ArrowUp',down:'ArrowDown'};
+ const defaults={drive:'KeyF',ride:'KeyG',throttle:'KeyW',reverse:'KeyS',left:'KeyA',right:'KeyD',brake:'Space',boost:'ShiftLeft',horn:'KeyK',lights:'KeyL',fill:'KeyR',up:'ArrowUp',down:'ArrowDown'};
  const labels={drive:'Dirigir / sair',ride:'Entrar como passageiro',throttle:'Acelerar',reverse:'Frear / ré',left:'Virar à esquerda',right:'Virar à direita',brake:'Freio de mão',boost:'Potência extra',horn:'Buzina',lights:'Faróis',fill:'Abastecer / interromper',up:'Planador · subir',down:'Planador · descer'};
  for(let i=1;i<=6;i++){defaults['seat'+i]='Ctrl+Digit'+i;labels['seat'+i]='Assento '+i+(i===1?' · motorista':'');}
  const storage='fz-fleet-controls-v1',keys={...defaults},actions=Object.keys(defaults);
@@ -11,6 +11,13 @@ const FleetControls=(()=>{
   const saved=JSON.parse(localStorage.getItem(storage));
   if(saved&&actions.every(k=>valid(saved[k]))&&new Set(actions.map(k=>saved[k])).size===actions.length)for(const k of actions)keys[k]=saved[k];
  }catch{}
+ function reconcile(){
+  const reserved=['map','camera','inventory','heal','shield','interact'].map(id=>canon(binds[id]));
+  for(const k of actions)if(reserved.includes(keys[k])){
+   const alt=Array.from('KLYTOIBNMHJZAXCVQWEFDSG',l=>'Key'+l).find(code=>!reserved.includes(code)&&!conflict(k,code));
+   if(alt)keys[k]=alt;
+  }
+ }
  function reset(){Object.assign(keys,defaults);try{localStorage.removeItem(storage);}catch{}}
  function label(id){return keys[id].split('+').map(k=>k==='Ctrl'?'Ctrl':keyName(k)).join('+');}
  function capture(id,e){
@@ -73,5 +80,5 @@ const FleetControls=(()=>{
    row.append(name,btn);root.append(row);
   }
  }
- return {keys,label,press,prompt,render,reset,capture,sample,remote,actions};
+ return {keys,reconcile,label,press,prompt,render,reset,capture,sample,remote,actions};
 })();

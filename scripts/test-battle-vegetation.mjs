@@ -120,6 +120,10 @@ try {
  await page.locator('.lobbyNav [data-lobby-tab="settings"]').click();
  assert.equal(await page.locator('.fixedControlsList').filter({hasText:'Soltar paraquedas'}).locator('kbd').textContent(),'F');
  await page.screenshot({timeout:120000,path:'battle-1.5.59-settings.png'});
+ await page.locator('[data-fleet-bind="boost"]').click();await page.keyboard.press('KeyY');
+ assert.equal(await page.evaluate(()=>FleetControls.keys.boost),'KeyY');
+ await page.locator('[data-fleet-bind="brake"]').click();await page.keyboard.press('KeyY');
+ assert.equal(await page.evaluate(()=>FleetControls.keys.brake),'Space');
  await page.locator('[data-bind="heal"]').click();await page.keyboard.press('KeyH');
  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('br3d_binds')).heal),'KeyH');
  await page.locator('[data-bind="shield"]').click();await page.keyboard.press('KeyH');
@@ -127,6 +131,7 @@ try {
  await page.locator('[data-lobby-panel="settings"] .lobbyConfirm').click();
  await page.reload();await page.waitForFunction(()=>window.BattleAssets&&window.BattleMenu&&!document.querySelector('#playBtn').disabled,null,{timeout:120000});
  await page.locator('.lobbyNav [data-lobby-tab="settings"]').click();
+ assert.equal(await page.locator('[data-fleet-bind="boost"]').textContent(),'Y');
  assert.equal(await page.locator('[data-bind="heal"]').textContent(),'H');
  await page.locator('#resetBinds').click();assert.equal(await page.locator('[data-bind="heal"]').textContent(),'0');
  if(!(await page.locator('[data-lobby-panel="home"]').isVisible()))await page.locator('.lobbyNav [data-lobby-tab="home"]').click();await page.locator('.lobbyCard [data-lobby-tab="maps"]').click();await page.locator('[data-map-id="serra"]').click();

@@ -4,7 +4,7 @@
 const AudioSys = (() => {
   const channel=k=>typeof FortzoneSettings==='undefined'?1:FortzoneSettings.get(k)/100;
   let ctx = null;
-  let master, windGain, stormGain, busGain, musicGain, motorGain, motorOsc;
+  let master, windGain, stormGain, busGain, musicGain, motorGain, motorOsc, exhaust, engineMix, engineTone, motorPan;
   let musicTimer = null;
   let volume = 0.7;
   let flags = { wind: 0.1, storm: false, bus: false, calm: false };
@@ -70,7 +70,13 @@ const AudioSys = (() => {
     }
     motorOsc=ctx.createOscillator();motorOsc.type='triangle';motorOsc.frequency.value=42;
     const motorFilter=ctx.createBiquadFilter();motorFilter.type='lowpass';motorFilter.frequency.value=280;
-    motorGain=ctx.createGain();motorGain.gain.value=0;motorOsc.connect(motorFilter).connect(motorGain).connect(master);motorOsc.start();
+    motorGain=ctx.createGain();motorGain.gain.value=0;motorOsc.connect(motorFilter).connect(motorGain);motorOsc.start();
+    motorPan=ctx.createStereoPanner?ctx.createStereoPanner():null;
+    if(motorPan)motorGain.connect(motorPan).connect(master);else motorGain.connect(master);
+    engineTone=motorFilter;
+    engineMix=ctx.createGain();engineMix.gain.value=.23;
+    exhaust=ctx.createOscillator();exhaust.type='sawtooth';
+    exhaust.connect(engineMix).connect(motorFilter);exhaust.start();
 
     // canal da música de lobby (passa pelo volume geral)
     musicGain = ctx.createGain();
@@ -298,7 +304,17 @@ const AudioSys = (() => {
     windGain.gain.setTargetAtTime(f.wind*channel('ambient'), t, 0.4);
     stormGain.gain.setTargetAtTime(f.storm ? 0.3*channel('ambient') : 0, t, 0.5);
     busGain.gain.setTargetAtTime(.12*Math.max(0,Math.min(1,Number(f.bus)||0))*channel('vehicles'), t, 0.4);
-    const speed=Number.isFinite(f.vehicle)?Math.abs(f.vehicle):null;motorGain.gain.setTargetAtTime(speed===null?0:(.055+Math.min(speed,32)*.002)*(f.vehicleGain??1)*channel('vehicles'),t,.12);motorOsc.frequency.setTargetAtTime(speed===null?42:(f.hz||42)*(1+speed*.051+(f.boost?.64:0)),t,.12);
+    const moving=Number.isFinite(f.vehicle),speed=moving?Math.abs(f.vehicle):0;
+    const hz=f.hz||42,ratio=Math.min(1.24,speed/(f.maxSpeed||32));
+    const gear=Math.min(4,Math.floor(ratio*4.63));
+    const rpm=f.continuous?ratio*1.74:ratio*2.9/(1+gear*.265);
+    const pitch=hz*(1+rpm+(f.boost?.46:0));
+    motorGain.gain.setTargetAtTime(moving?(.047+ratio*.054)*(f.vehicleGain??1)*channel('vehicles'):0,t,.12);
+    motorOsc.frequency.setTargetAtTime(pitch,t,.082);
+    exhaust.frequency.setTargetAtTime(pitch*(hz>64?1.99:hz<40?.504:1.506),t,.083);
+    engineMix.gain.setTargetAtTime(.15+hz*.002+ratio*.16,t,.09);
+    engineTone.frequency.setTargetAtTime(144+hz*2.83+ratio*326+(f.boost?236:0),t,.1);
+    if(motorPan)motorPan.pan.setTargetAtTime(f.motorPan||0,t,.083);
   }
 
   function setVolume(v) {

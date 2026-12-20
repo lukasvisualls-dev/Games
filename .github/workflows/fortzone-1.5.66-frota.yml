@@ -6,6 +6,7 @@ on:
       - '.github/workflows/fortzone-1.5.66-frota.yml'
       - 'games/battle-royale/**'
       - 'scripts/**'
+      - 'tools/export-fleet-66.cjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -81,6 +82,8 @@ jobs:
           set -euo pipefail
           mkdir candidate
           echo "$BASE" > candidate/BASE_SHA256.txt
+          node tools/export-fleet-66.cjs battle-package candidate/FORTZONE-1.5.66-frota.glb
+          (cd candidate && sha256sum FORTZONE-1.5.66-frota.glb > GLB_SHA256.txt && cat GLB_SHA256.txt)
           python - <<'PY'
           import pathlib,zipfile,hashlib
           root=pathlib.Path('battle-package');out=pathlib.Path('candidate')
@@ -130,7 +133,7 @@ jobs:
           set -euo pipefail
           case "${{ matrix.suite }}" in
             hands)
-              node scripts/test-fortzone-frota-66.cjs battle-package ;;
+              node scripts/test-fortzone-fpp-65.cjs battle-package ;;
             operators)
               node scripts/test-fortzone-operators-62.cjs battle-package
               node scripts/test-fortzone-portraits-61.cjs battle-package ;;

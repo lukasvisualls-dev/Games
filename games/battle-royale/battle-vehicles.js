@@ -461,7 +461,7 @@ const BattleVehicles=(()=>{
   if(!Number.isInteger(seat)||seat<0||seat>=v.seats||v.occupants[seat]||v.destroyed||!p.alive||p.phase!=='playing')return false;
   const old=current(p);
   if(old&&old!==v||!old&&Math.abs(v.speed)>2.5)return false;
-  if(old&&p.vehicleSeat===0&&Math.abs(v.speed)>2.5)return false;
+  if(old&&p.vehicleSeat===0&&(Math.abs(v.speed)>2.5||v.airborne))return false;
   if(old)release(v,p);
   else p.vehicleFirstPerson=!!p.firstPerson;
   p.vehicleId=v.index;p.vehicleSeat=seat;v.occupants[seat]=p;
@@ -561,6 +561,9 @@ const BattleVehicles=(()=>{
   const hp=v.harvest.hp,limp=(v.tyres?.58:1)*(hp<75?.67:1),swim=v.amphibious&&activeMapId==='costa'&&baseGround(v.group.position.x,v.group.position.z)<.3;
   const max=(swim?7:v.max||(v.watercraft?24:v.heavy?21:32))*limp*(v.boost?1.22:1);
   const accel=(v.accel||(v.watercraft?6.8:v.heavy?7:12))*(v.boost?1.46:1)*limp;
+  if(brake&&!v.watercraft&&!v.airborne&&Math.abs(v.speed)>10&&performance.now()>(v.skidAt||0)){
+   AudioSys.fleet('skid',v.group.position);v.skidAt=performance.now()+970;
+  }
   if(brake)v.speed*=Math.exp(-dt*(v.watercraft?2.65:8));
   else if(throttle&&v.fuel>0){
    if(v.speed>max)v.speed=Math.max(max,v.speed-dt*9);
@@ -620,7 +623,9 @@ const BattleVehicles=(()=>{
    if(v.driver===p&&canFill(v)&&Math.abs(v.speed)<.25&&v.fuel<100)return key('fill')+'Abastecer · '+key('drive')+'Sair';
    if(v.driver!==p&&!v.driver)return key('seat1')+'Assumir direção · '+key('drive')+'Sair';
    if(v.glider&&v.driver===p)return key('up')+'Subir · '+key('down')+'Descer · '+key('drive')+'Sair em solo';
-   return Math.abs(v.speed)>2.5?'Reduza a velocidade para sair':key('drive')+'Sair de '+v.name;
+   if(Math.abs(v.speed)>2.5)return 'Reduza a velocidade para sair';
+   const slots=v.occupants.map((o,i)=>o?'':FleetControls.label('seat'+(i+1))).filter(Boolean);
+   return key('drive')+'Sair de '+v.name+(slots.length?' · Trocar de lugar '+slots.join(' / '):'');
   }
   const n=nearby(p);if(!n||Math.abs(n.speed)>2.5)return null;
   const lines=[];
@@ -687,9 +692,14 @@ const BattleVehicles=(()=>{
    if(!s.art)continue;
    s.art.visible=(s.x-p.x)**2+(s.z-p.z)**2<450**2;
    if(!s.art.visible)continue;
-   for(const o of s.nozzles){
-    const filling=game.vehicles.some(v=>v.filling&&v.group.position.distanceToSquared(o.getWorldPosition(new THREE.Vector3()))<23);
-    o.rotation.z=filling?1.03:0;
+   for(const o of s.nozzles)o.rotation.z=0;
+   for(const v of game.vehicles)if(v.filling&&Math.abs(v.group.position.x-s.x)<9&&Math.abs(v.group.position.z-s.z)<5){
+    let nearest=null,min=26;
+    for(const o of s.nozzles){
+     const distance=v.group.position.distanceToSquared(o.getWorldPosition(new THREE.Vector3()));
+     if(distance<min){nearest=o;min=distance;}
+    }
+    if(nearest)nearest.rotation.z=1.03;
    }
   }
   for(const v of game.vehicles){

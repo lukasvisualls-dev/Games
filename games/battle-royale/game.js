@@ -1189,13 +1189,13 @@ function resolveRivalWinner(){
 
 let positionalStepAt=0;
 function positionalAmbience(p){
- const own=BattleVehicles.current(p);let audible=own,vehicle=own?own.speed:null,vehicleGain=own?1:0;
- if(!own)for(const v of game.vehicles||[]){if(v.destroyed||Math.abs(v.speed)<.2)continue;const a=AudioSys.spatial('vehicle',v.group.position);if(a&&a.gain>vehicleGain){audible=v;vehicle=v.speed;vehicleGain=a.gain;}}
+ const own=BattleVehicles.current(p);let motorPan=0,audible=own?.driver?own:null,vehicle=audible?own.speed:null,vehicleGain=own?1:0;
+ if(!own)for(const v of game.vehicles||[]){if(v.destroyed||Math.abs(v.speed)<.2)continue;const a=AudioSys.spatial('vehicle',v.group.position);if(a&&a.gain>vehicleGain){audible=v;vehicle=v.speed;vehicleGain=a.gain;motorPan=a.pan;}}
  const now=performance.now();if(now-positionalStepAt>350){
   positionalStepAt=now;
   if(!own&&p.alive&&p.phase==='playing'&&p.walking&&p.onGround&&game.world?.stepSound)AudioSys.play(game.world.stepSound(p.pos),p.pos);
   for(const other of [...game.bots,...(friendBattle?.humans||[])])if(other!==p&&other.alive&&other.phase==='playing'&&other.walking&&other.pos.distanceToSquared(p.pos)<1225)AudioSys.play(game.world?.stepSound?.(other.pos)||'steps',other.pos);}
- return {vehicle,vehicleGain:vehicleGain*(own&&p.vehicleFirstPerson?.71:1),hz:audible?.hz,boost:audible?.boost};
+ return {vehicle,motorPan,maxSpeed:audible?.max||(audible?.watercraft?24:32),continuous:!!(audible?.glider||audible?.watercraft||audible?.type==="scooter"),vehicleGain:vehicleGain*(own&&p.vehicleFirstPerson?.71:1),hz:audible?.hz,boost:audible?.boost};
 }
 // ---------- atualização ----------
 function update(dt, t) {

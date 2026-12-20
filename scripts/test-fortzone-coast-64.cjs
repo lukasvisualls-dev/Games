@@ -159,6 +159,18 @@ const server=http.createServer((req,res)=>{
    for(let i=0;i<28;i++)BattleVehicles.drive(p,1/60);
    input.keys.KeyW=false;check(car.group.position.distanceTo(start)>.01&&car.fuel<100,'dirigir e gastar combustível');
    car.speed=0;BattleVehicles.interact(p);check(!BattleVehicles.current(p),'desembarcar');
+   for(const glider of game.vehicles.filter(v=>v.glider)){
+    p.vehicleExitUntil=0;p.pos.copy(glider.group.position);p.pos.x+=1;
+    check(BattleVehicles.command(p,'drive'),'entrar no planador');
+    const origin=glider.group.position.clone();
+    input.keys.KeyW=input.keys.ShiftLeft=input.keys.ArrowUp=true;
+    for(let i=0;i<200;i++)BattleVehicles.drive(p,1/60);
+    check(glider.airborne&&glider.group.position.y>origin.y+3,'decolagem na clareira');
+    check(!BattleVehicles.leave(p)&&!BattleVehicles.command(p,'seat2'),'não abandonar direção no ar');
+    input.keys.KeyW=input.keys.ShiftLeft=input.keys.ArrowUp=false;
+    BattleVehicles.leave(p,true);
+   }
+   check(BattleVehicles.receiveState(original),'repor pontos originais');
    const vessels=game.vehicles.filter(v=>v.watercraft);
    check(vessels.length===12&&game.vehicles.length===84,'frota náutica e terrestre');
    check(new Set(w.houses.map(h=>h.porch)).size===3,'variações na entrada das casas');
@@ -203,6 +215,12 @@ const server=http.createServer((req,res)=>{
    car.group.visible=true;
    const hood=car.group.position;
    frames.sedan=take('sedan',[hood.x+4,hood.y+2.1,hood.z+4],[hood.x,hood.y+.78,hood.z]);
+   for(const id of ['trilha','cross','duna','asa','expresso','anfibio']){
+    const v=game.vehicles.find(item=>item.id===id);
+    v.group.visible=true;const at=v.group.position;
+    const eye=v.group.localToWorld(new THREE.Vector3(v.length*.77,v.height*1.31,v.length*.96));
+    frames[id]=take(id,eye.toArray(),[at.x,at.y+v.height*.46,at.z]);
+   }
    const air=game.bus.group,oldAir=air.position.clone(),oldRot=air.rotation.clone();
    air.position.set(100,310,120);air.rotation.set(0,0,0);
    frames.aircraft=take('aircraft',[119,319,146],[100,311,120]);

@@ -222,11 +222,19 @@ window.FortzoneCoast=(()=>{
    `);
   };
   const colors=new Float32Array(pos.count*3);
+  function meadow(x,z){
+   const i=Math.floor(x),j=Math.floor(z),a=smooth(x-i),b=smooth(z-j);
+   function tint(u,v){
+    let k=Math.imul(u,0x9347f3b)^Math.imul(v,0x37af5e1);
+    k=Math.imul(k^(k>>>13),0x5bd1e995);
+    return ((k^(k>>>15))>>>0)/4294967296;
+   }
+   return (1-b)*((1-a)*tint(i,j)+a*tint(i+1,j))+b*((1-a)*tint(i,j+1)+a*tint(i+1,j+1));
+  }
   for(let i=0;i<pos.count;i++){
    const x=pos.getX(i),z=pos.getZ(i),y=pos.getY(i);
-   const warp=1.66*Math.cos(.012*z)+.81*Math.sin(.025*x-.02*z);
-   const patch=.5+.23*Math.sin(x*.024+z*.013+warp)+.17*Math.sin(z*.041+.7*warp+x*.012)+.09*Math.cos(x*.068+z*.058);
-   colors.set(y>4&&y<69?[.34+.46*patch,.64+.34*patch,.28+.28*patch]:[1,1,1],i*3);
+   const patch=.51*meadow((x+.44*z)/183,(z-.44*x)/183)+.32*meadow(x/69,z/69)+.17*meadow((x+z)/44,(x-z)/44);
+   colors.set(y>4&&y<69?[.23+.61*patch,.53+.4*patch,.27+.255*patch]:[1,1,1],i*3);
   }
   ground.setAttribute('color',new THREE.BufferAttribute(colors,3));
   for(const mat of mats.slice(0,3))mat.vertexColors=true;
@@ -373,7 +381,7 @@ window.FortzoneCoast=(()=>{
    });
   }
   // The asphalt shares the same sampled height and lane width as the driving surface.
-  const xyz=[],uv=[],idx=[];
+  const xyz=[],uv=[],idx=[],markings=[];
   for(const {a,dx,dz,len} of roads){
    const n=Math.ceil(len/5),nx=dz/len,nz=-dx/len;
    let over=false;
@@ -383,6 +391,7 @@ window.FortzoneCoast=(()=>{
     over=deck;
     for(const off of [-5,0,5]){
      const xx=x+nx*off,zz=z+nz*off;
+     markings.push(smooth((Math.min(i,n-i)*len/n-17)/14));
      xyz.push(xx,arenaRoadHeight(xx,zz),zz);uv.push(off/5,i*len/n/5);
     }
     if(i)for(const j of [k,k+1])idx.push(j-3,j,j-2,j,j+1,j-2);
@@ -407,6 +416,25 @@ window.FortzoneCoast=(()=>{
   const asphalt=new THREE.BufferGeometry();
   asphalt.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
   asphalt.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));asphalt.setIndex(idx);asphalt.computeVertexNormals();
+  // Road paint follows the original road UVs so it cannot hover above
+  // grades. Fade the paint before junctions and filter it at distance.
+  asphalt.setAttribute('marking',new THREE.Float32BufferAttribute(markings,1));
+  mats[6].onBeforeCompile=shader=>{
+   shader.vertexShader='attribute float marking; varying float laneFade;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    laneFade=marking;
+   `);
+   shader.fragmentShader='varying float laneFade;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+    #include <color_fragment>
+    float x=abs(vUv.x),width=max(.002,fwidth(vUv.x)*.58);
+    float wear=clamp(.8+.45*(texture2D(map,vUv*5.6).g-.37),.35,.91);
+    float sideStripe=1.-smoothstep(.014-width,.014+width,abs(x-.905));
+    float median=(1.-smoothstep(.014-width,.014+width,x))*(1.-smoothstep(.162,.184,abs(fract(vUv.y*.4166667)-.5)));
+    float coverage=min(1.,.023/width)*wear*laneFade;
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.88,.85,.73),sideStripe*coverage);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.96,.63,.18),median*coverage);
+   `);
+  };
   const road=shared(new THREE.Mesh(asphalt,mats[6]));road.receiveShadow=true;road.name='Costa · estradas';scene.add(road);
   let dirty=true;
   const wall=mats[3],tile=mats[4],oak=mats[5],trim=0xded7bb,slate=0x323f42;
@@ -429,7 +457,7 @@ window.FortzoneCoast=(()=>{
     for(let k=1;k<h;k+=2)piece(0x8c8571,x+side*5.88,y+k,front+.25,.092,.049,.092,0,0,0,gutter);
     piece(wall,x+side*3.47,y+.07,front,5.34,.43,.31);
     piece(slate,x+side*3.47,y+.31,front,5.36,.06,.36);
-    piece(slate,x+side*1.09,y+2.32,front+.47,.08,.96,.085,.89);
+    if(!style)piece(slate,x+side*1.09,y+2.32,front+.47,.08,.96,.085,.89);
     const finish=shutters[style];
     for(let floor=0;floor<house.storeys;floor++){
      const X=x+side*3.35,Y=y+floor*3.2+1.73;

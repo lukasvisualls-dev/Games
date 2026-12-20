@@ -14,9 +14,13 @@ const CostaBoats=(()=>{
   // Bake fixed parts into one colour mesh. Keep separate normals at the chines.
   function add(g,c,x=0,y=0,z=0,rx=0,ry=0,rz=0){
    g.rotateX(rx);g.rotateY(ry);g.rotateZ(rz);g.translate(x,y,z);
-   const a=g.attributes.position,n=g.attributes.normal,tint=new THREE.Color(c);
+   const a=g.attributes.position,n=g.attributes.normal,tint=new THREE.Color(typeof c==='function'?0:c);
    for(let k=0;k<(g.index?.count||a.count);k++){
     const i=g.index?g.index.getX(k):k;
+    if(typeof c==='function'&&k%3===0){
+     const u=g.attributes.uv;
+     tint.setHex(c((u.getX(i)+u.getX(g.index.getX(k+1))+u.getX(g.index.getX(k+2)))/3));
+    }
     positions.push(a.getX(i),a.getY(i),a.getZ(i));
     normals.push(n.getX(i),n.getY(i),n.getZ(i));colors.push(tint.r,tint.g,tint.b);
    }
@@ -48,14 +52,16 @@ const CostaBoats=(()=>{
   panel(rear[1],rear[2],rear[3],rear[1],navy);
   const tube=sections.map(([z,w,y])=>[w,y+.1,z]);
   const collar=tube.slice(0,-1).map(([x,y,z])=>[-x,y,z]).concat(tube.slice(-1),tube.slice(0,-1).reverse());
-  pipe(collar,.25,navy);
+  // Colour uninterrupted spans of the actual mesh. A second intersecting
+  // cylinder causes broken stripes whenever the buoyancy tube curves.
+  const float=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(collar.map(p=>new V(...p))),144,.25,14,false);
+  add(float,u=>{
+   const cell=Math.floor(Math.min(u,1-u)*144);
+   return [3,4,15,42,43,50,59].includes(cell)?orange:navy;
+  });
   pipe(collar.map(([x,y,z])=>[x*1.225,y+.02,z*1.015+Math.max(0,z-1)*.138]),.036,black);
   for(const side of [-1,1]){
    round(.84*side,.29,-2.14,.247,.247,.27,navy);
-   for(const z of [-1.91,-1.1,.67,1.04]){
-    const w=z<0?.89+.04*Math.min(0,z+1.3):.89-.062*(z-.2);
-    add(new THREE.CylinderGeometry(.255,.255,.093,20,1,true),orange,side*w,z>.6?.33:.30,z,Math.PI/2);
-   }
    pipe([[-1.84,.55],[-1.18,.59],[-.48,.54],[.38,.58],[1,.56],[1.62,.63]].map(([z,y])=>[side*(z>1?.67:.88),y,z]),.018,metal);
    for(const z of [-1.79,-1.52,-1.25,.64,.84,1.04,1.24])pipe([[side*.05,.214,z],[side*.63,.214,z]],.009,leather);
    round(side*.42,.44,-.52,.31,.22,.32,leather);
@@ -67,14 +73,23 @@ const CostaBoats=(()=>{
   add(new THREE.CylinderGeometry(.24,.34,.66,8),deck,-.41,.54,.3);
   pipe([[-.68,.74,.29],[-.67,1.12,.38],[-.41,1.16,.4],[-.16,1.12,.38],[-.15,.74,.29]],.024,metal);
   add(new THREE.TorusGeometry(.176,.022,8,28),black,-.41,.83,-.066,.37);
-  round(-.41,.83,-.066,.04,.04,.055,metal);
+  round(-.41,.83,-.066,.046,.046,.063,metal);
+  pipe([[-.41,.83,-.084],[-.41,.765,.186]],.032,leather);
+  for(const X of [-.505,-.349]){
+   add(new THREE.CylinderGeometry(.057,.059,.026,16),metal,X,.881,.15);
+   add(new THREE.CylinderGeometry(.047,.047,.026,16),black,X,.887,.15);
+   pipe([[X,.904,.15],[X+.024,.904,.175]],.004,orange);
+  }
   for(let a=0;a<6.25;a+=Math.PI*2/3)pipe([[-.41,.83,-.066],[-.41+.17*Math.cos(a),.83+.16*Math.sin(a),-.066+.062*Math.sin(a)]],.012,metal);
   pipe([[-.33,.67,2.07],[0,.82,2.22],[.33,.67,2.07]],.033,black);
   boat.add(finish('Maré 520 · casco'));
   const shield=new THREE.Mesh(new THREE.PlaneGeometry(.47,.31),new THREE.MeshStandardMaterial({color:0x59969e,roughness:.14,transparent:true,opacity:.49,side:THREE.DoubleSide,depthWrite:false}));
   shield.rotation.x=.25;shield.position.set(-.41,.945,.365);shield.name='glass';boat.add(shield);
-  round(0,.55,0,.26,.37,.34,leather);
-  add(new THREE.CylinderGeometry(.25,.235,.095,16).scale(1,1,1.36),orange,0,.61,0);
+  const shell=new THREE.LatheGeometry([[.08,.22],[.21,.26],[.24,.42],[.255,.61],[.252,.666],[.25,.71],[.228,.849],[.17,.898],[0,.92]].map(p=>new THREE.Vector2(...p)),24);
+  shell.scale(1,1,1.34);
+  add(shell,leather);
+  add(new THREE.CylinderGeometry(.26,.262,.055,24,true).scale(1,1,1.34),orange,0,.635,0);
+  for(let i=0;i<3;i++)round(0,.807-i*.035,-.306,.123,.009,.025,black);
   add(new THREE.CylinderGeometry(.12,.068,.89,12),black,0,.025,0);
   round(0,-.36,-.055,.09,.1,.21,metal);
   const motor=finish('motor');motor.position.set(0,0,-2.29);boat.add(motor);
@@ -96,6 +111,52 @@ const CostaBoats=(()=>{
   const planing=Math.min(1,Math.abs(speed)/14);
   return {y:.036+planing*.084,pitch:-.06*planing,roll:steer*.125*planing};
  }
+ // The surface and wake use the same 20 m grid interpolation. Evaluating a
+ // smooth sine only at the vessel can leave the foam hovering in rough seas.
+ function wave(x,z,t,rain){
+  const a=Math.floor(x/20)*20,b=Math.floor(z/20)*20;
+  const f=u=>Math.sin(.11*u+t),g=u=>Math.sin(.079*u-t*.83);
+  return (.075+.05*rain)*(f(a)+(x-a)/20*(f(a+20)-f(a))+g(b)+(z-b)/20*(g(b+20)-g(b)));
+ }
+ function wake(){
+  const foam=new THREE.ShaderMaterial({
+   transparent:true,depthWrite:false,side:THREE.DoubleSide,
+   uniforms:{clock:{value:0},storm:{value:0},thrust:{value:0}},
+   vertexShader:`uniform float clock,storm;varying vec2 waterPos;
+    void main(){
+     vec4 wp=modelMatrix*vec4(position,1.);
+     vec2 a=floor(wp.xz/20.)*20.;
+     vec2 freq=vec2(.11,.079),phase=vec2(clock,-clock*.83);
+     vec2 rise=mix(sin(a*freq+phase),sin((a+20.)*freq+phase),(wp.xz-a)/20.);
+     wp.y=(.075+.05*storm)*(rise.x+rise.y)+.017;
+     waterPos=position.xz;
+     gl_Position=projectionMatrix*viewMatrix*wp;
+    }`,
+   fragmentShader:`uniform float clock,thrust;varying vec2 waterPos;
+    float grit(vec2 p){
+     return fract(sin(dot(p,vec2(21.3,41.9)))*15789.31);
+    }
+    void main(){
+     float x=abs(waterPos.x),z=waterPos.y;
+     float s=abs(thrust),back=thrust<0.?z:-z;
+     float edge=length(vec2(x,max(0.,abs(z+.21)-1.41)))-1.08;
+     float shade=1.-smoothstep(-.30,.59,edge);
+     float grain=grit(floor(vec2(x*38.,(z+clock*thrust*6.)*25.)));
+     float ring=1.-smoothstep(.015,.22,abs(edge+.067*sin(z*7.-clock*2.4)+.08*grain));
+     float drift=back-1.5;
+     float trail=smoothstep(-.9,.6,drift)*(1.-smoothstep(.9,2.1+8.8*s,drift));
+     float crest=x-1.07-.31*drift+.105*sin(3.7*drift-clock*4.);
+     float curl=1.-smoothstep(.01,.56+.046*max(drift,0.),abs(crest));
+     float churn=1.-smoothstep(.04,.64+.16*max(drift,0.),x);
+     float bubbles=clamp(ring*(.26+.36*s)+trail*(curl+.57*churn)*s,0.,1.)*(.32+.68*grain);
+     float alpha=shade*.42+bubbles*.72;
+     if(alpha<.01)discard;
+     gl_FragColor=vec4(mix(vec3(.013,.074,.087),vec3(.79,.95,.94),min(1.,bubbles*1.74)),min(.86,alpha));
+    }`
+  });
+  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(11.5,27,6,24).rotateX(-Math.PI/2),foam);
+  mesh.name='Maré 520 · esteira';mesh.renderOrder=1;return mesh;
+ }
  function spawn(gameRef,vehicles,pose,register){
   const template=craft();
   for(const [city,x,z,yaw] of berths){
@@ -105,12 +166,13 @@ const CostaBoats=(()=>{
     collider:{vehicleId:index},wheels:[],motor:model.getObjectByName('motor'),prop:model.getObjectByName('hélice'),
     width:2.3,length:5.2,height:1.46,seats:2,open:true,speed:0,steer:0,fuel:100,driver:null,passenger:null,
     home:{x,z}};
+   v.wake=wake();group.add(v.wake);
    const support=fit(x,z,yaw,0,0);
    if(!support)throw Error('Fundeio sem profundidade em Costa Boreal · '+city);
    pose(v,x,z,yaw,support);gameRef.scene.add(group);gameRef.worldColliders.push(v.collider);vehicles.push(v);register(v);
   }
  }
- return {spawn,fit};
+ return {spawn,fit,wave};
 })();
 
 // Original JARVIS driving integration. Vehicle meshes: Kenney Car Kit (CC0).
@@ -432,8 +494,10 @@ const BattleVehicles=(()=>{
  function state(){return (game.vehicles||[]).map(v=>[v.group.position.x,v.group.position.y,v.group.position.z,v.yaw,v.speed,v.steer,v.model.rotation.x,v.model.rotation.z,v.fuel]);}
  function animateBoat(v,t,rain){
   // Match the phase and amplitude of the two swells in the sea shader.
-  const {x,z}=v.group.position,k=.075+.05*rain;
-  v.model.position.y=k*(Math.sin(.11*x+t)+Math.sin(.079*z-t*.83));
+  const {x,z}=v.group.position;
+  v.model.position.y=CostaBoats.wave(x,z,t,rain);
+  const u=v.wake.material.uniforms;
+  u.clock.value=t;u.storm.value=rain;u.thrust.value=v.speed/24;
  }
  function receiveState(values){
   if(!Array.isArray(values)||values.length!==game.vehicles.length||!values.every(v=>Array.isArray(v)&&v.length===9&&v.every(Number.isFinite)&&v[8]>=0&&v[8]<=100&&Math.abs(v[0])<HALF_WORLD+10&&Math.abs(v[2])<HALF_WORLD+10&&Math.abs(v[1])<1000&&Math.abs(v[3])<1e7&&Math.abs(v[4])<100&&Math.abs(v[5])<=1&&Math.abs(v[6])<1.6&&Math.abs(v[7])<1.6))return false;

@@ -15,9 +15,9 @@ try {
   page.setDefaultTimeout(160000);
   page.on('pageerror',e=>{errors.push(e.message);console.error(role,e.stack);});
   page.on('console',m=>{if(m.type()==='error'||m.text().startsWith('RTC:'))console.log(role,m.text().slice(0,400));});
-  await page.addInitScript(role=>{
+  await page.addInitScript(([role,mapId])=>{
    const host=role==='host';
-   localStorage.setItem('br3d_setup',JSON.stringify({mapId:host?'classic':'islands',characterId:host?'soldier-male':'soldier-female'}));
+   localStorage.setItem('br3d_setup',JSON.stringify({mapId:host?mapId:'islands',appearance:mapId==='costa'?('a1'+(host?'72':'56')+'64'.repeat(29)):'',characterId:host?'soldier-male':'soldier-female'}));
    window.early=false;window.sent={};window.liveFrames=0;window.violations=[];window.block=false;
    const pc=window.pc=new RTCPeerConnection({iceServers:[]});
    const reliable=window.link=pc.createDataChannel('control',{negotiated:true,id:0});
@@ -61,7 +61,7 @@ try {
       }
      }});
    },5);
-  },role);
+  },[role,process.env.FZ_MAP||'classic']);
   await page.route('**/engine/three.min.js',async route=>{await new Promise(r=>setTimeout(r,role==='guest'?2200:500));await route.continue();});
   await page.goto('http://127.0.0.1:'+server.address().port,{waitUntil:'domcontentloaded'});
   return page;
@@ -76,8 +76,26 @@ try {
    (friendBattle.role==='host'?friendBattle.lastInput>0:friendBattle.lastState>0)),null,{polling:250})));
   const data=await both(()=>({phase:session.phase,early,chars:window.__jarvisFriendDebug?.characters,map:window.__jarvisFriendDebug?.mapId,bots:game?.bots.length,errors:violations,frames:liveFrames,sent}));
   console.log(JSON.stringify(data));
-  for(const x of data){assert.equal(x.phase,'play');assert(x.early);assert.equal(x.map,'classic');assert.equal(x.bots,75);assert.deepEqual(x.errors,[]);}
+  for(const x of data){assert.equal(x.phase,'play');assert(x.early);assert.equal(x.map,process.env.FZ_MAP||'classic');assert.equal(x.bots,75);assert.deepEqual(x.errors,[]);}
   assert.deepEqual(data[0].chars,['soldier-male','soldier-female']);assert.deepEqual(data[1].chars,data[0].chars.slice().reverse());
+  if(process.env.FZ_MAP==='costa'){
+   const fleet=await both(()=>game.vehicles.filter(v=>v.watercraft).map(v=>[v.index,v.home.x,v.home.z,v.seats]));
+   assert.equal(fleet[0].length,12);assert.deepEqual(fleet[0],fleet[1]);
+   await a.evaluate(()=>{game.vehicles.find(v=>v.watercraft).fuel=64.375;});
+   await b.waitForFunction(()=>game.vehicles.find(v=>v.watercraft).fuel===64.375);
+   console.log('PASS: synchronized moorings, seats and boat fuel over WebRTC');
+   const tones=await both(()=>friendBattle.humans.map(p=>fortzoneProfile(p.cosmetics.appearance).tone));
+   assert.deepEqual(tones,[[14,-14],[14,-14]]);
+   const signatures=await both(()=>game.world.doors.map(d=>[d.x,d.z]));
+   assert.deepEqual(signatures[0],signatures[1]);
+   await b.evaluate(()=>{window.initialItems=game.pickups.slice();});
+   await a.evaluate(()=>game.world.doors[0].set(true));
+   await b.waitForFunction(()=>game.world.doors[0].open);
+   await a.evaluate(()=>game.world.doors[0].set(false));
+   await b.waitForFunction(()=>!game.world.doors[0].open);
+   assert(await b.evaluate(()=>initialItems.length>0&&initialItems.every(item=>game.pickups.includes(item))),'replicating doors must preserve unchanged items');
+   await b.evaluate(()=>{delete window.initialItems;});
+  }
   await a.evaluate(()=>{friendBattle.humans[1].hp=73;});
   await b.waitForFunction(()=>game.player.hp===73);
   await b.evaluate(()=>{game.camYaw=1.345;});
@@ -87,6 +105,33 @@ try {
   await both(()=>{window.block=false;});
   await Promise.all(pages.map(p=>p.waitForFunction(()=>!matchPreparing&&window.session.phase==='play',null,{polling:250,timeout:45000})));
   await Promise.all(pages.map((p,i)=>p.screenshot({path:'battle-rtc-'+i+'.png'})));
+  if(process.env.FZ_MAP==='costa'){
+   // Position the two swimmers beside the same hull. From here on use
+   // real interactions, the host simulation and the guest input stream.
+   const initial=await a.evaluate(()=>{
+    const v=game.vehicles.find(v=>v.watercraft);
+    for(const [slot,p] of friendBattle.humans.entries()){
+     p.phase='playing';p.pos.set(v.group.position.x+(slot?-3.6:3.6),-1.12,v.group.position.z);
+     p.vy=0;p.onGround=true;
+     if(!BattleVehicles.interact(p)||p.vehicleSeat!==slot)throw Error('embarque em Rivais');
+    }
+    return {id:v.index,x:v.group.position.x,z:v.group.position.z};
+   });
+   await b.waitForFunction(id=>{
+    const v=game.vehicles[id];
+    return v.driver===friendBattle.humans[0]&&v.passenger===game.player&&game.player.vehicleSeat===1;
+   },initial.id,{polling:175});
+   assert(await a.evaluate(()=>BattleVehicles.leave(game.player)),'host can leave a stationary vessel');
+   await b.waitForFunction(id=>game.vehicles[id].driver===game.player&&game.player.vehicleSeat===0,initial.id,{polling:175});
+   await b.evaluate(()=>{input.keys.KeyW=true;});
+   try{
+    await Promise.all(pages.map(p=>p.waitForFunction(({id,x,z})=>{
+     const v=game.vehicles[id];
+     return v.fuel<100&&Math.hypot(v.group.position.x-x,v.group.position.z-z)>.005;
+    },initial,{polling:175,timeout:75000})));
+   }finally{await b.evaluate(()=>{input.keys.KeyW=false;});}
+   console.log('PASS: boat boarding, guest promotion, throttle and movement received on both peers');
+  }
   for(const ok of await both(()=>{session.close();session.close();pc.close();return !friendBattle&&!game&&!matchPreparing&&!violations.length&&!document.querySelector('#fortzoneNetwork');}))assert(ok);
   assert.deepEqual(errors,[]);
   console.log('PASS: two WebRTC peers, early attach, packet loss, host map, 75 bots, two-way state, stall recovery and teardown');

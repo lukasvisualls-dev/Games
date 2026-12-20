@@ -3,7 +3,8 @@ const root=path.resolve(process.argv[2]||'battle-package'),THREE=require(path.jo
 const source=fs.readFileSync(path.join(root,'player.js'),'utf8');
 const start=source.indexOf('let fzContactTexture='),end=source.indexOf('// Weapon slots',start);
 assert(start>0&&end>start);
-const {makeBlobShadow,updateContactShadow}=vm.runInNewContext(source.slice(start,end)+';({makeBlobShadow,updateContactShadow})',{THREE,Uint8Array,Float32Array,Math,Number});
+let samples=0;const terrainHeight=(x,z)=>{samples++;return 10+.26*(x-8)-.17*(z-12);};
+const {makeBlobShadow,updateContactShadow}=vm.runInNewContext(source.slice(start,end)+';({makeBlobShadow,updateContactShadow})',{terrainHeight,THREE,Uint8Array,Float32Array,Math,Number});
 const scene=new THREE.Scene(),a=makeBlobShadow(scene),b=makeBlobShadow(scene);
 assert.equal(a.material.map,b.material.map);assert.notEqual(a.geometry,b.geometry);assert.notEqual(a.material,b.material);
 const {data,width:n}=a.material.map.image;
@@ -22,5 +23,10 @@ p.char={rig:{spine:node(0,1.45,0),head:node(0,1.9,0),L:side(1),R:side(-1)},defor
 updateContactShadow(p,10,0);assert.equal(a.geometry.drawRange.count,78);assert(a.geometry.attributes.position.array.every(Number.isFinite));
 const prior=a.geometry.attributes.position.array.slice();
 p.char.rig.L.hand=node(.6,1.4,.4);updateContactShadow(p,10,0);assert.notDeepEqual(a.geometry.attributes.position.array,prior);
+const pos=a.geometry.attributes.position;
+for(let i=0;i<52;i++)assert(Math.abs(pos.getY(i)-.26*pos.getX(i)+.17*pos.getZ(i))<1e-6);
+assert.equal(samples,5,'idle characters reuse terrain gradient');
+p.pos.y=15;updateContactShadow(p,15);
+for(let i=0;i<52;i++)assert(Math.abs(pos.getY(i))<1e-6,'horizontal roof');
 p.alive=false;updateContactShadow(p,10);assert(!a.visible);
 console.log('PASS single-draw anatomical projected shadow, shared soft texture, changing limb shape, floor contact and visibility');

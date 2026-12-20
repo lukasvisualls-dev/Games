@@ -167,7 +167,7 @@ const AudioSys = (() => {
   }
 
   function play(name,origin=null) {
-    if (!ctx) return;const space=spatial(name,origin);if(space)space.gain*=channel(name==='steps'||name==='jump'?'steps':name.startsWith('grenade')||name.startsWith('hit')?'shots':name==='glider'?'ambient':'ui');if(!space||space.gain<.0005)return;const b=(...args)=>burst(...args,space),t=(...args)=>tone(...args,space);
+    if (!ctx) return;const space=spatial(name,origin);if(space)space.gain*=channel(name==='surf'?'ambient':name.startsWith('step')||name==='jump'?'steps':name.startsWith('grenade')||name.startsWith('hit')?'shots':name==='glider'?'ambient':'ui');if(!space||space.gain<.0005)return;const b=(...args)=>burst(...args,space),t=(...args)=>tone(...args,space);
     switch (name) {
       case 'grenadeBlast': b(.55,'lowpass',400,.45,.35);t('sine',90,35,.45,.25);break;
       case 'grenadeBang': b(.16,'highpass',1800,.22,.12);break;
@@ -181,6 +181,13 @@ const AudioSys = (() => {
       case 'pickup':   t('sine', 600, 950, 0.1, 0.12); break;
       case 'heal':     t('sine', 700, 700, 0.15, 0.1); setTimeout(() => t('sine', 1000, 1000, 0.2, 0.1), 150); break;
       case 'hurt':     t('sine', 200, 90, 0.12, 0.2); break;
+      case 'doorOpen': t('triangle',173,265,.27,.045);b(.093,'bandpass',1250,.09,.085);break;
+      case 'doorShut': b(.18,'lowpass',510,.17,.16);t('sine',116,59,.13,.08);break;
+      case 'surf': b(1.6,'lowpass',530,.1,1.46);b(.86,'bandpass',2600,.023,.81);break;
+      case 'stepWater': b(.24,'bandpass',1150,.09,.2);b(.13,'highpass',3100,.02,.12);break;
+      case 'stepWood': t('sine',195,110,.105,.036);b(.1,'bandpass',820,.053,.075);break;
+      case 'stepRoad': b(.065,'highpass',1480,.026,.055);t('triangle',120,67,.07,.033);break;
+      case 'stepGrass': b(.16,'highpass',3100,.017,.14);b(.09,'lowpass',500,.042,.08);break;
       case 'steps': b(.055,'lowpass',500,.045,.045);break;
       case 'jump':     b(0.08, 'highpass', 900, 0.04, 0.06); break;
       case 'glider':   b(0.5, 'highpass', 600, 0.15, 0.4); break;

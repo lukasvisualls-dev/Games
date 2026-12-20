@@ -1,0 +1,158 @@
+name: FORTZONE 1.5.61 - Costa Boreal, personagens e multiplayer
+on:
+  push:
+    branches: [fortzone-1.5.61-visual]
+    paths: ['.github/workflows/fortzone-1.5.61-visual.yml', 'games/battle-royale/**', 'scripts/test-fortzone-*-61.*', 'scripts/fortzone-progress-fixture.cjs', 'scripts/test-battle-vegetation.mjs','scripts/costa-lock.json','scripts/test-fortzone-p2p-60.mjs']
+  workflow_dispatch:
+concurrency:
+  group: fortzone-character-61
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build-and-validate:
+    if: github.repository == 'lukasvisualls-dev/Games' && github.ref == 'refs/heads/fortzone-1.5.61-visual'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Obter modelos e materiais verificados
+        run: |
+          set -euo pipefail
+          if ! (gh run download 50531215845 --name costa-cc0 --dir coast-a && gh run download 50531402372 --name costa-extra --dir coast-b); then
+            python -m pip install pillow
+            python scripts/import-costa.py --all
+          fi
+      - name: Validar base oficial e aplicar somente arquivos em revisão
+        run: |
+          set -euo pipefail
+          gh release download fortzone-1.5.60 --repo "$GITHUB_REPOSITORY" --pattern battle-royale.zip --dir original
+          echo '0afdfd73099b7ce5689db0da4cebe0cdfab8439f4358038be1eabd7680f0dc8d  original/battle-royale.zip' | sha256sum -c -
+          git fetch --depth=1 origin refs/tags/fortzone-1.5.60:refs/tags/fortzone-1.5.60
+          python - <<'PY'
+          import pathlib,zipfile,stat,shutil,subprocess
+          root=pathlib.Path('battle-package').resolve()
+          root.mkdir()
+          with zipfile.ZipFile('original/battle-royale.zip') as z:
+              assert sum(i.file_size for i in z.infolist())<2_000_000_000
+              for i in z.infolist():
+                  assert (root/i.filename).resolve().is_relative_to(root) and not stat.S_ISLNK(i.external_attr>>16)
+              z.extractall(root)
+          source=pathlib.Path('games/battle-royale')
+          for name in ['jarvis-progress.js','fortzone-human.js','battle-assets.js','battle-coin-toolbar.js','player.js','index.html','multiplayer.json','arena-content.js','arena-world.js','game.js','build.js','friend-multiplayer.js','battle-lobby.js','fortzone-models.js','fortzone-skins.js','battle-vehicles.js','battle-tactical-map.js','audio.js','bots.js','weapons.js']:
+              src=source/name
+              prior=subprocess.check_output(['git','show','fortzone-1.5.60:'+str(src)]).decode()
+              assert (root/name).read_text().strip()==prior.strip(),name
+              shutil.copyfile(src,root/name)
+          for name in ['fortzone-coast.js','fortzone-editor.js']:
+              shutil.copyfile(source/name,root/name)
+          import json,hashlib
+          dest=root/'assets/costa'
+          dest.mkdir()
+          lock=pathlib.Path('scripts/costa-lock.json')
+          rows=json.loads(lock.read_text())
+          assert len(rows)==33
+          for row in rows:
+              f=row['file']
+              assert pathlib.Path(f).name==f and f.endswith(('.glb','.jpg')) and row['license']=='CC0-1.0'
+              data=next(pathlib.Path(d,f) for d in ['coast-assets','coast-a','coast-b'] if pathlib.Path(d,f).is_file())
+              assert hashlib.sha256(data.read_bytes()).hexdigest()==row['sha256'],f
+              shutil.copyfile(data,dest/f)
+          shutil.copyfile(lock,dest/'credits.json')
+          assert json.loads((root/'multiplayer.json').read_text())['version']=='1.5.61'
+          html=(root/'index.html').read_text()
+          assert 'FORTZONE · 1.5.61' in html and 'CANDIDATO' not in html
+          assert 'fortzone-season.js' not in html and 'fortzone-season-config.js' not in html
+          assert not (root/'fortzone-season.js').exists()
+          assert 'MakeHuman' in (root/'assets/fortzone-human/LICENSE.txt').read_text()
+          PY
+      - name: Costa Boreal no jogo · colisões, portas, escadas e inventário
+        run: |
+          set -euo pipefail
+          npm install --no-save --no-audit --no-fund playwright
+          npx playwright install --with-deps chromium
+          node scripts/test-fortzone-coast-61.cjs battle-package
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: FORTZONE-1.5.61-costa
+          path: coast-*.png
+          if-no-files-found: warn
+      - name: Costa Boreal · partida WebRTC com dois jogadores
+        run: FZ_MAP=costa node scripts/test-fortzone-p2p-60.mjs battle-package
+      - name: Validar sintaxe e compatibilidade
+        run: |
+          set -euo pipefail
+          for file in battle-package/*.js; do node --check "$file"; done
+          node --check scripts/test-fortzone-p2p-60.mjs
+          node scripts/test-fortzone-expressions-61.cjs battle-package
+          node scripts/test-fortzone-contact-shadow-59.cjs battle-package
+          node scripts/test-fortzone-gloves-59.cjs battle-package
+          node scripts/test-fortzone-avatar-58.cjs battle-package
+          node scripts/test-fortzone-holster.mjs battle-package
+          node scripts/test-fortzone-fists-vehicles.mjs battle-package
+          node scripts/test-fortzone-sprint-unit.mjs battle-package
+          file=test-fortzone-inventory-unit.mjs
+          gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$file?ref=fortzone-1.5.37" --jq .content | base64 -d > "scripts/$file"
+          node scripts/test-fortzone-inventory-unit.mjs battle-package
+          node scripts/test-fortzone-airdrop-audio.mjs battle-package
+      - name: Renderizar rostos e cabelos em WebGL
+        run: |
+          set -euo pipefail
+          node scripts/test-fortzone-portraits-61.cjs battle-package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FORTZONE-1.5.61-retratos
+          path: face-*-61.png
+          if-no-files-found: error
+      - name: Conferir protocolo e recuperação do P2P
+        run: node scripts/test-fortzone-p2p-60.mjs battle-package
+      - name: Verificar modo solo, treino, inventário e resultados de Rivais
+        run: |
+          set -euo pipefail
+          node scripts/test-fortzone-gloves-webgl-59.cjs battle-package
+          node scripts/test-fortzone-training-59.cjs battle-package
+          node scripts/test-fortzone-settings-54.mjs battle-package
+          FZ_NODE_ONLY=1 node scripts/test-fortzone-cosmetics-unit.mjs battle-package
+          node scripts/test-fortzone-cosmetics-unit.mjs battle-package
+          node scripts/test-fortzone-modular-armor.mjs battle-package
+          node scripts/test-battle-vegetation.mjs battle-package
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: FORTZONE-1.5.61-validacao-visual
+          path: |
+            fortzone-gloves-webgl-59.png
+            fortzone-training-*-59.png
+            battle-*.png
+          if-no-files-found: ignore
+      - name: Empacotar versão validada
+        run: |
+          set -euo pipefail
+          mkdir candidate
+          echo 0afdfd73099b7ce5689db0da4cebe0cdfab8439f4358038be1eabd7680f0dc8d > candidate/BASE_SHA256.txt
+          python - <<'PY'
+          import pathlib,zipfile,hashlib
+          root=pathlib.Path('battle-package');out=pathlib.Path('candidate')
+          p=out/'battle-royale.zip'
+          with zipfile.ZipFile(p,'w',zipfile.ZIP_DEFLATED,compresslevel=5) as z:
+              for f in sorted(root.rglob('*')):
+                  if f.is_file():z.write(f,f.relative_to(root).as_posix())
+          with zipfile.ZipFile(p) as z: assert z.testzip() is None
+          with p.open('rb') as f: sha=hashlib.file_digest(f,'sha256').hexdigest()
+          (out/'SHA256.txt').write_text(sha+'  battle-royale.zip\n')
+          assert 0<p.stat().st_size<400_000_000
+          print('FORTZONE ZIP',p.stat().st_size,'bytes SHA-256',sha)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FORTZONE-1.5.61-validado
+          path: candidate/
+          compression-level: 0
+          if-no-files-found: error

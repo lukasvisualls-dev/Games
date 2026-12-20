@@ -103,7 +103,7 @@ function buildPack(g,level,[m,accent,trim],id){
  if(id!=='original'){for(const s of [-1,1])line(g,accent,[V(s*w*.32,y+h*.27,rear-.013),V(s*w*.22,y+h*.1,rear-.019),V(s*w*.18,y+h*.05,rear-.020)],.008);box(g,trim,0,y-h*.14,rear-.066,w*.27,.037,.009,.006);box(g,accent,0,y-h*.14,rear-.073,w*.19,.009,.008,.003)}
 }
 function hand(parent,position,basis,grip,scale,colors,side,characterId){
- const h=FortzoneHuman.createViewHand(side,characterId==='soldier-female'?'female':'male',colors.worn,colors.mainColor,colors.shirt,colors.shirtColor);
+ const h=FortzoneHuman.createViewHand(side,characterId==='soldier-female'?'female':'male',colors.worn,colors.mainColor,colors.shirt,colors.shirtColor,colors.appearance);
  h.position.copy(position);h.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(...basis));h.scale.setScalar(scale);parent.add(h);h.setGrip(grip?.82:.14);return h;
 }
 
@@ -123,7 +123,7 @@ function gear(kind,level,skin='original',center=true){
 function viewHands(group,held,item,prefs,characterId){
  const worn=!!(prefs.clothesMask&4),pal=fortzoneSkin('gloves',prefs.glovesSkin).colors;
  const skinColor=characterId==='soldier-female'?0xc79c80:0xbe9378;
- const colors={worn,mainColor:worn?pal[0]:skinColor,shirt:!!(prefs.clothesMask&1),shirtColor:fortzoneSkin('shirt',prefs.shirtSkin).colors[0]};
+ const colors={appearance:prefs.appearance,worn,mainColor:worn?pal[0]:skinColor,shirt:!!(prefs.clothesMask&1),shirtColor:fortzoneSkin('shirt',prefs.shirtSkin).colors[0]};
  held.updateMatrixWorld(true);const b=new T.Box3().setFromObject(held),s=b.getSize(V()),c=b.getCenter(V());
  const h=new T.Group();h.userData.viewHands=true;group.add(h);
  const scale=item?1.40:1.85,openBasis=[V(1,0,0),V(0,.6,-.8),V(0,.8,.6)];

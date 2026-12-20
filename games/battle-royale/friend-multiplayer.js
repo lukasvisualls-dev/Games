@@ -106,12 +106,15 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
   type:'world',revision:++net.revision,
   structures:game.build.structures.map(s=>({kind:s.kind,mat:s.mat,key:s.key,aabb:s.aabb,baseY:s.baseY,topY:s.topY,dirX:s.dirX,dirZ:s.dirZ,hp:s.hp,maxHp:s.maxHp})),
   harvest:game.harvestables.map(h=>h.netId),
+  doors:game.world?.doors?.map(d=>d.open),
   chests:game.chests.map(c=>c.opened),
   loot:game.pickups.map(p=>[p.x,p.z,itemOut(p.item),p.baseY])
  });
 
  let worldSignature='',closed=false,guestRevision=0;
  const worldIn=body=>{
+  const doors=game.world?.doors;
+  if(doors&&(!Array.isArray(body.doors)||body.doors.length!==doors.length||!body.doors.every(v=>typeof v==='boolean')))return;
   if(!Array.isArray(body.structures)||body.structures.length>2000||!Array.isArray(body.harvest)||body.harvest.length>12000||!body.harvest.every(Number.isInteger)||!Array.isArray(body.chests)||body.chests.length!==game.chests.length||!Array.isArray(body.loot)||body.loot.length>8192)return;
   if(!body.structures.every(s=>s&&['wall','ramp','floor','pyramid'].includes(s.kind)&&['wood','stone','metal'].includes(s.mat)&&typeof s.key==='string'&&s.key.length<100&&[s.baseY,s.topY,s.dirX,s.dirZ,s.hp,s.maxHp,...Object.values(s.aabb||{})].every(Number.isFinite)&&Object.keys(s.aabb||{}).length===5))return;
   const badItem=body.loot.findIndex(v=>!(Array.isArray(v)&&v.length===4&&finite(v.slice(0,2),2)&&itemIn(v[2])&&Number.isFinite(v[3])&&Math.abs(v[3])<10000));
@@ -128,9 +131,17 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
   });
   const alive=new Set(body.harvest);
   for(const h of [...game.harvestables])if(!alive.has(h.netId))destroyHarvestable(h);
+  if(doors)doors.forEach((d,i)=>d.set(body.doors[i]));
   body.chests.forEach((opened,i)=>{game.chests[i].opened=opened===true;});
-  for(const p of game.pickups)p.remove(game.scene);
-  game.pickups=body.loot.map(v=>new Pickup(game.scene,v[0],v[1],itemIn(v[2]),v[3]));
+  // A new world revision can be a single door or one pickup. Keep unchanged
+  // GPU resources and use a bucket per key to handle identical stacked items.
+  const spare=new Map();
+  for(const pk of game.pickups){
+   const key=JSON.stringify([pk.x,pk.z,itemOut(pk.item),pk.baseY]);
+   let group=spare.get(key);if(!group)spare.set(key,group=[]);group.push(pk);
+  }
+  game.pickups=body.loot.map(v=>spare.get(JSON.stringify(v))?.pop()??new Pickup(game.scene,v[0],v[1],itemIn(v[2]),v[3]));
+  for(const group of spare.values())for(const pk of group)pk.remove(game.scene);
   guestRevision=body.revision;
  };
  const receive=packet=>{
@@ -222,9 +233,10 @@ window.JarvisFriendMultiplayer=(()=>{
   panel.append(title,message,exit);document.body.append(panel);
   function status(s){message.textContent=s;}
   status('Carregando o FORTZONE neste computador…');
+  const content=16;
   let phase='boot',settings,profile,engine,ownsScene=false,started=false;
   let world=null,worldAt=0,remoteReady=false,localReady=false,stalled=false;
-  let lastSignal=0,lastFrame=0,lastFallback=0,worldCheck=0,frameBusy=false;
+  let lastSignal=0,lastFrame=0,lastFallback=0,lastWasFallback=false,worldCheck=0,frameBusy=false;
   let timer,deadline,queue=[],writing=false;
   const stopped=()=>phase==='closed'||phase==='error';
   function dispose(){
@@ -274,12 +286,14 @@ window.JarvisFriendMultiplayer=(()=>{
    // A live channel may remain open but lose all samples. Send a periodic
    // reliable keyframe too. Oversize frames never enter the 48 kB channel.
    const large=host&&bytes.encode(JSON.stringify(body)).length>46000;
-   if(now-lastFallback>= (large?250:1500)&&!queue.length&&!writing){
-    lastFallback=now;reliable({...body,type:'keyframe',serial:++outgoing});
+   // A long render stall can exceed the fallback interval on every tick.
+   // In that case alternate channels instead of starving the live stream.
+   if(now-lastFallback>= (large?250:1500)&&(large||!lastWasFallback)&&!queue.length&&!writing){
+    lastWasFallback=true;lastFallback=now;reliable({...body,type:'keyframe',serial:++outgoing});
     return;
    }
    if(large||frameBusy||writing||queue.length)return;
-   frameBusy=true;
+   lastWasFallback=false;frameBusy=true;
    Promise.resolve(options.send(kind,{...body,serial:++outgoing})).catch(failed).finally(()=>{frameBusy=false;});
   }
   let outgoing=0,incoming=0;
@@ -301,6 +315,7 @@ window.JarvisFriendMultiplayer=(()=>{
   }
   async function build(){
    phase='build';status('Preparando o mapa do anfitrião…');
+   if(settings.mapId==='costa')await FortzoneCoast.load();
    if(settings.mapId==='serra')await BattleAssets.prepareScenery();
    if(stopped())return;
    if(matchPreparing||game||friendBattle)throw Error('Já existe uma partida ativa.');
@@ -346,10 +361,13 @@ window.JarvisFriendMultiplayer=(()=>{
    if(!b||typeof b!=='object'||phase==='boot')return;
    if(b.control===2){
     if(host&&b.type==='join'&&phase==='join'&&validId(BATTLE_CHARACTERS,b.characterId)){
-     settings={content:15,mapId:profile.mapId,hostCharacter:profile.characterId,hostCosmetics:profile.cosmetics,
+     if(b.content!==content)return fail('Versões diferentes do mapa. Atualize o FORTZONE nos dois computadores.');
+     settings={content,mapId:profile.mapId,hostCharacter:profile.characterId,hostCosmetics:profile.cosmetics,
       guestCharacter:b.characterId,guestCosmetics:battleCosmetics(b.cosmetics)};
      phase='build';signal();void build().catch(failed);
-    }else if(!host&&b.type==='map'&&phase==='join'&&b.content===15&&validId(BATTLE_MAPS,b.mapId)&&
+    }else if(!host&&b.type==='map'&&phase==='join'&&b.content!==content){
+     return fail('Versões diferentes do mapa. Atualize o FORTZONE nos dois computadores.');
+    }else if(!host&&b.type==='map'&&phase==='join'&&b.content===content&&validId(BATTLE_MAPS,b.mapId)&&
       validId(BATTLE_CHARACTERS,b.hostCharacter)&&b.guestCharacter===profile.characterId){
      settings={mapId:b.mapId,hostCharacter:b.hostCharacter,guestCharacter:profile.characterId,
       hostCosmetics:battleCosmetics(b.hostCosmetics),guestCosmetics:profile.cosmetics};
@@ -390,7 +408,7 @@ window.JarvisFriendMultiplayer=(()=>{
     if(!boot)return fail('O FORTZONE não conseguiu carregar os arquivos locais. Confira a instalação do jogo e a atualização do JARVIS.');
     if(!battleBridgeCompatible())return fail('Atualize o JARVIS para jogar com amigos.');
     const pref=battlePreferences();
-    profile={mapId:pref.mapId,characterId:pref.characterId,cosmetics:battleCosmetics(pref)};
+    profile={content,mapId:pref.mapId,characterId:pref.characterId,cosmetics:battleCosmetics(pref)};
     phase='join';status('Aguardando o outro computador conectar…');signal();
    }
    if(world&&now-worldAt>3500&&!writing&&!queue.length){worldAt=now;reliable(world);}

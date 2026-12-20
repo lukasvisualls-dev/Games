@@ -238,7 +238,7 @@ function nearbyColliders(list,x,z,r=0){
  }
  return out;
 }
-function prepareWorldCollisionIndex(list){if(!treeColliderIndexes.has(list))for(const a of list)if(a.tree||a.rock)registerTreeCollider(list,a);treeColliderNonTrees.set(list,list.filter(a=>!a.tree&&!a.rock));}
+function prepareWorldCollisionIndex(list){if(!treeColliderIndexes.has(list))for(const a of list)if(a.tree||a.rock||a.coastStatic)registerTreeCollider(list,a);treeColliderNonTrees.set(list,list.filter(a=>!a.tree&&!a.rock&&!a.coastStatic));}
 function frameCollisionList(world,structures){const list=(treeColliderNonTrees.get(world)||world).concat(structures.filter(s=>s.kind==='wall').map(s=>s.aabb));const grid=treeColliderIndexes.get(world);if(grid)treeColliderIndexes.set(list,grid);return list;}
 // The ground support of a rock is its actual upper triangles, not the top
 // of its bounding box. Bake once at creation; no raycaster per actor/frame.
@@ -261,6 +261,9 @@ function rockSurfaceCollider(geometry,matrix){
 // retorna a altura do "chão" sob (x,z) considerando tudo em que dá para pisar
 function groundAt(x, z, curY) {
   let g = activeMapId==='serra'?BattleAssets.groundAt(x,z,curY):terrainHeight(x, z);
+  // The swimming capsule is supported by the waterline. Bridges and
+  // player-built platforms still take precedence over buoyancy.
+  if(activeMapId==='costa')g=Math.max(g,-1.12);
   for (const a of nearbyColliders(game.worldColliders,x,z)) {
     if (!a.removed && x >= a.minX && x <= a.maxX && z >= a.minZ && z <= a.maxZ) {
       const top=typeof a.surfaceY==='function'?a.surfaceY(x,z):a.top;

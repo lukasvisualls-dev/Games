@@ -232,19 +232,34 @@ function updateContactShadow(entity,ground,yaw=0){
   const t=Math.max(0,h)/1.8,fade=(1-t)*(1-t),spread=1+.22*t;
   shadow.position.set(entity.pos.x,ground+.027,entity.pos.z);
   const p=shadow.geometry.attributes.position;let count=0;
+  // Estimate a local receiving plane on the terrain. Elevated floors and roofs
+  // stay flat. Cache the gradient over small movements, including idle actors.
+  const u=shadow.userData,{x:ox,z:oz}=entity.pos;
+  if(typeof terrainHeight==='function'&&(!Number.isFinite(u.ox)||Math.abs(ox-u.ox)+Math.abs(oz-u.oz)>.24||Math.abs(ground-u.ground)>.14)){
+   u.ox=ox;u.oz=oz;u.ground=ground;u.gx=u.gz=0;
+   const center=terrainHeight(ox,oz);
+   if(Math.abs(center-ground)<.05){
+    const dx=(terrainHeight(ox+.48,oz)-terrainHeight(ox-.48,oz))/.96;
+    const dz=(terrainHeight(ox,oz+.48)-terrainHeight(ox,oz-.48))/.96;
+    if(Number.isFinite(dx)&&Number.isFinite(dz)&&Math.hypot(dx,dz)<1.45){u.gx=dx;u.gz=dz;}
+   }
+  }
+  const gx=u.gx||0,gz=u.gz||0;
+  const vertex=(i,x,z)=>p.setXYZ(i,x,gx*x+gz*z,z);
   const segment=(a,b,r)=>{
    if(!a||!b||!a.every(Number.isFinite)||!b.every(Number.isFinite))return;
    let dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
    if(len<.001){dx=0;dz=1;len=1;}else{dx/=len;dz/=len;}
    r*=spread;const x=-dz*r,z=dx*r,bx=b[0]+dx*r,bz=b[1]+dz*r,ax=a[0]-dx*r,az=a[1]-dz*r;
    const i=count++*4;
-   p.setXYZ(i,ax-x,0,az-z);p.setXYZ(i+1,ax+x,0,az+z);p.setXYZ(i+2,bx+x,0,bz+z);p.setXYZ(i+3,bx-x,0,bz-z);
+   vertex(i,ax-x,az-z);vertex(i+1,ax+x,az+z);vertex(i+2,bx+x,bz+z);vertex(i+3,bx-x,bz-z);
   };
   const rig=entity.char?.rig,hips=entity.char?.deformationBones?.[0];
   if(rig&&hips&&rig.head&&rig.spine&&rig.L?.foot&&rig.R?.foot){
    const origin=entity.pos,point=bone=>{
-    const v=bone.getWorldPosition(new THREE.Vector3()),y=Math.max(0,v.y-ground);
-    return [v.x-origin.x-y*(100/180),v.z-origin.z-y*(80/180)];
+    const v=bone.getWorldPosition(new THREE.Vector3()),x=v.x-origin.x,z=v.z-origin.z;
+    const t=Math.max(0,v.y-ground-x*gx-z*gz)/Math.max(.40,1-(100*gx+80*gz)/180);
+    return [x-t*(100/180),z-t*(80/180)];
    };
    const pelvis=point(hips),chest=point(rig.spine),head=point(rig.head);
    segment(pelvis,chest,.29);segment(chest,head,.20);segment(head,[head[0]-.065,head[1]-.05],.18);
@@ -662,13 +677,15 @@ class Player {
     // A conservative horizontal collision footprint prevents the lying mesh
     // from being inserted through a wall. Releasing X stands only when clear.
     const blockedStance=(radius,height)=>BattleAssets.blockedAt(this.pos.x,this.pos.z,this.pos.y,radius,height)||nearbyColliders(game.frameColliders,this.pos.x,this.pos.z,radius).some(a=>!a.removed&&!a.supportOnly&&this.pos.y<a.top-.2&&(!Number.isFinite(a.bottom)||this.pos.y+height>=a.bottom)&&circleRectOverlapXZ(this.pos.x,this.pos.z,radius,a));
-    const wantsProne=heldBind('prone')&&this.onGround&&!invOpen;
+    const afloat=activeMapId==='costa'&&this.pos.y<-.87;
+    const wantsProne=!afloat&&heldBind('prone')&&this.onGround&&!invOpen;
     this.prone=this.prone?(wantsProne||blockedStance(.5,1.45)):wantsProne&&!blockedStance(1.06,.68);
-    const wantsCrouch=heldBind('crouch');
+    const wantsCrouch=!afloat&&heldBind('crouch');
     this.crouching=!this.prone&&(wantsCrouch||(this.crouching||this.height<2)&&blockedStance(.5,2));
     this.radius=this.prone?1.06:.5;this.height=this.prone?.68:this.crouching?1.45:2;
     this.running = !this.prone&&!this.crouching&&heldBind('sprint')&&!!hasMove&&!invOpen;
-    const targetSpeed=this.prone?this.speed*.24:this.crouching?this.speed*.5:this.running?this.speed*1.55:this.speed;
+    if(afloat)this.prone=this.crouching=false;
+    const targetSpeed=afloat?(this.running?4.4:2.85):this.prone?this.speed*.24:this.crouching?this.speed*.5:this.running?this.speed*1.55:this.speed;
     this.moveBlend+=(targetSpeed-this.moveBlend)*(1-Math.exp(-dt*12));
     const speed=this.moveBlend;
 
@@ -694,13 +711,18 @@ class Player {
     }
     if (input.jumpQueued) {
       input.jumpQueued = false;
-      if (this.onGround && !this.crouching&&!this.prone) {
+      if (this.onGround && !this.crouching&&!this.prone&&!afloat) {
         this.vy = 8.5;
         this.onGround = false;
         AudioSys.play('jump',this.pos);
       }
     }
 
+    if(activeMapId==='costa'&&this.pos.y<-.87){
+      this.crouching=this.prone=false;this.swing=0;
+      input.punchQueued=false;input.buildQueued=null;
+      this.syncMesh(hasMove,dt);return;
+    }
     // O convidado prevê só movimento. Dano, loot, cura e construção ficam no host.
     if (predictionOnly) { this.syncMesh(hasMove && this.onGround, dt); return; }
 
@@ -751,7 +773,8 @@ class Player {
   syncMesh(walking, dt = 0.016) {
     this.refreshArmor();if(this.heldVisualKey!==this.visualHeldKey())this.refreshHeld();this.walking=!!walking;animateGlider(this.glider,dt);
     const vehicle=BattleVehicles.current(this);if(vehicle){BattleVehicles.sync(this,vehicle);return;}
-    this.char.gunMount.visible=this.phase==='playing';
+    const swimming=activeMapId==='costa'&&this.phase==='playing'&&this.pos.y<-.87;
+    this.char.gunMount.visible=this.phase==='playing'&&!swimming;
     this.mesh.position.copy(this.pos);
     this.mesh.rotation.order='YXZ';
     this.mesh.rotation.y = game.camYaw;
@@ -763,14 +786,14 @@ class Player {
     const emote=this.phase==='playing'&&!walking&&!this.running&&this.onGround&&!this.crouching&&!this.prone&&(!input.mouseDown||this!==game.player)&&performance.now()<(this.emoteUntil||0)?this.cosmetics?.emote:null;
     if(!emote)this.emoteUntil=0;
     if(emote)this.char.gunMount.visible=false;
-    this.char.animate?.({moving:walking,running:this.running,grounded:this.onGround,vy:this.vy,dt,phase:this.phase,airBoost:this.airBoost,airMoving:this.airMoving,pitch:game.camPitch,crouch:this.crouching,swing:this.swingT,guard:this.fistGuard&&this.canGuard(),punch:this.punchT,punchSide:this.punchSide,weapon:!emote&&(this.visualItem()?.kind==='weapon'||BattleEvents.equipped(this)),heldKind:this.visualItem()?.kind,reload:this.weapon?.reload||0,prone:this.prone,emote});
+    this.char.animate?.({swimming,moving:walking,running:this.running,grounded:this.onGround,vy:this.vy,dt,phase:this.phase,airBoost:this.airBoost,airMoving:this.airMoving,pitch:game.camPitch,crouch:this.crouching,swing:this.swingT,guard:this.fistGuard&&this.canGuard(),punch:this.punchT,punchSide:this.punchSide,weapon:!emote&&(this.visualItem()?.kind==='weapon'||BattleEvents.equipped(this)),heldKind:this.visualItem()?.kind,reload:this.weapon?.reload||0,prone:this.prone,emote});
 
     this.updateHeldVisual(dt);
 
     const ground = this.phase === 'playing'
       ? groundAt(this.pos.x, this.pos.z, this.pos.y)
       : terrainHeight(this.pos.x, this.pos.z);
-    updateContactShadow(this,ground,game.camYaw);
+    updateContactShadow(this,ground,game.camYaw);if(swimming)this.shadow.visible=false;
 
     if (this.flash > 0) this.flash -= dt;
     const f2 = Math.max(0, this.flash / 0.12) * 0.9;

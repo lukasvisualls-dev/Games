@@ -1,0 +1,214 @@
+/* Inspect the generated world and exercise the production gameplay cameras in Chromium. */
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),{chromium}=require('playwright');
+const root=path.resolve(process.argv[2]||'battle-package');
+const progress=require('./fortzone-progress-fixture.cjs')();
+const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.glb':'model/gltf-binary','.mp3':'audio/mpeg','.ogg':'audio/ogg','.wav':'audio/wav'};
+const server=http.createServer((req,res)=>{
+ const u=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
+ if(progress.serve(u,req,res))return;
+ if(u==='/favicon.ico'){res.writeHead(204);return res.end();}
+ const file=path.resolve(root,'.'+(u==='/'?'/index.html':u));
+ if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);return res.end();}
+ res.setHeader('Content-Type',mime[path.extname(file)]||'application/octet-stream');fs.createReadStream(file).pipe(res);
+});
+(async()=>{
+ let browser;
+ try{
+  await new Promise(r=>server.listen(0,'127.0.0.1',r));
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  await progress.verify(browser,'http://127.0.0.1:'+server.address().port);
+  const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
+  page.on('response',r=>{if(r.status()>=400)errors.push(r.status()+' '+new URL(r.url()).pathname);});
+  page.on('pageerror', e=>{console.error(e.stack);errors.push(e.message)});
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.waitForFunction(()=>window.__jarvisGameReady===true,null,{timeout:180000});
+  page.on('console',msg=>{if(msg.type()==='error'&&/shader|WebGLProgram/i.test(msg.text()))errors.push(msg.text());});
+  page.on('console',m=>{if(['error','warning'].includes(m.type()))console.log(m.text().slice(0,380));});
+  await page.locator('[data-lobby-tab=characters]').first().evaluate(b=>b.click());
+  await page.locator('#fzEditor summary').evaluate(b=>b.click());
+  await page.waitForSelector('[data-trait=cheeks]',{state:'attached'});
+  await page.evaluate(()=>{
+   const e=document.querySelector('[data-trait=cheeks]');e.value=64;
+   e.dispatchEvent(new Event('input'));e.dispatchEvent(new Event('change'));
+  });
+  await page.waitForTimeout(360);
+  await page.screenshot({path:'coast-editor.png'});
+  await page.locator('#fzEditor [data-save-shape]').evaluate(b=>b.click());
+  assert.equal(await page.evaluate(()=>fortzoneProfile(battlePreferences().appearance).cheeks),64);
+  const begin=Date.now();
+  await page.locator('[data-map-id=costa]').evaluate(b=>b.click());
+  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('br3d_setup')||'{}').mapId==='costa',null,{timeout:90000});
+  const loadMs=Date.now()-begin;
+  await page.evaluate(async()=>{
+   const camera=document.getElementById('lobbyCamera'),sense=document.getElementById('lobbySensitivity');
+   camera.value='third';camera.dispatchEvent(new Event('change'));
+   sense.value='113';sense.dispatchEvent(new Event('input'));
+   await JarvisGameProgress.flush();
+  });
+  const saved=JSON.parse(progress.read().entries.br3d_setup);
+  assert.equal(saved.mapId,'costa');
+  assert.equal(await page.evaluate(value=>fortzoneProfile(value).cheeks,saved.appearance),64);
+  console.log('PASS: wardrobe appearance and Costa Boreal written to disk under the Desktop schema');
+  const results=await page.evaluate(()=>{
+   const startBuild=performance.now();
+   const check=(v,label)=>{if(!v)throw Error(label);};
+   startMatch({mapId:'costa',characterId:'soldier-female'});
+   const buildMs=Math.round(performance.now()-startBuild);
+   const w=game.world,d=w.doors[0],h=w.houses[0],p=game.player;
+   check(fortzoneProfile(p.cosmetics.appearance).cheeks===64,'perfil escolhido no lobby');
+   check(game.mapId==='costa'&&WORLD_SIZE===8000&&CITIES.length===26&&game.bots.length===75,'escala');
+   const land=game.scene.children.filter(o=>o.name==='Costa · relevo');
+   const sea=game.scene.children.filter(o=>o.name==='Costa · oceano');
+   const tris=meshes=>meshes.reduce((n,m)=>n+m.geometry.index.count/3,0);
+   check(land.length===64&&tris(land)===320000,'todos os setores terrestres');
+   check(sea.length>1&&tris(sea)>30000&&tris(sea)<300000,'recorte do oceano');
+   check([...land,...sea].every(m=>m.frustumCulled&&m.geometry.boundingSphere.radius<800),'limites dos setores');
+   for(const mesh of game.scene.children.filter(m=>m.name==='Costa · arquitetura')){
+    if(mesh.material.vertexColors)check(!!mesh.geometry.attributes.color,'cores por vértice na arquitetura');
+   }
+   check(w.colliders.some(c=>c.rail),'proteção da ponte');
+   check(w.details.bridges>0&&w.houses.length>=104&&w.doors.length===w.houses.length,'localidades');
+   check(game.vehicles.length>0&&game.pickups.length>w.houses.length*2,'equipamentos');
+   let peakGrade=0;
+   for(const r of w.roads){
+    let last=arenaRoadHeight(r.a.x,r.a.z);
+    for(let dist=5;dist<r.len;dist+=5){
+     const next=arenaRoadHeight(r.a.x+r.dx*dist/r.len,r.a.z+r.dz*dist/r.len);
+     peakGrade=Math.max(peakGrade,Math.abs(next-last)/5);last=next;
+    }
+   }
+   check(peakGrade<.4,'acessos rodoviários e cabeceiras das pontes');
+   for(const [i,house] of w.houses.entries()){
+    const portal=w.doors[i];
+    const probe={phase:'playing',pos:new THREE.Vector3(house.x,7,house.z+6.4),height:2,radius:.5,vy:0};
+    const walk=dz=>resolveMovement3D(probe,0,dz,game.worldColliders);
+    walk(-2.3);check(probe.pos.z>house.z+5,'porta fechada '+i);
+    portal.set(true);
+    walk(house.z-3-probe.pos.z);
+    check(probe.pos.z<house.z-2.5,'entrada e cômodo de fundos '+i);
+    portal.set(false);
+    if(house.storeys===2){
+     probe.pos.set(house.x+4.95,house.y,house.z+3.12);
+     walk(-6.2);check(probe.pos.y>house.y+3.1,'subida contínua '+i);
+    }
+   }
+   const imported=WEAPON_TYPES.filter(w=>w.assetId);
+   check(imported.length===12&&imported.every(w=>game.pickups.some(pk=>pk.item.typeId===w.id)),'arsenal');
+   for(const id of ['optic','magazine','grip','bandagem','medkit','escudo'])check(game.pickups.some(pk=>pk.item.id===id),'equipamento garantido · '+id);
+   check(w.stepSound({x:h.x,y:h.y,z:h.z})==='stepWood'&&w.stepSound({x:0,y:-1,z:0})==='stepWater','áudio por superfície');
+   p.pos.set(d.x,d.y,d.z+1.38);p.phase='playing';p.alive=true;p.onGround=true;
+   const closed=()=>nearbyColliders(game.worldColliders,d.x,d.z).some(c=>!c.removed&&!c.supportOnly&&c.minX<d.x&&c.maxX>d.x&&c.bottom<d.y+.3&&c.top>d.y+1.4&&c.minZ<=d.z&&c.maxZ>=d.z);
+   check(closed(),'colisão da porta fechada');
+   input.interactQueued=true;updateInteraction();check(d.open&&!closed(),'abrir porta');
+   p.pos.z=d.z;input.interactQueued=true;updateInteraction();check(d.open,'porta com ocupante');
+   p.pos.z=d.z-1.32;input.interactQueued=true;updateInteraction();check(!d.open&&closed(),'fechar por dentro');
+   let y=h.y;
+   for(let step=0;step<16;step++){
+    y=groundAt(h.x+4.95,h.z+2.64-step*.32,y);
+    check(Math.abs(y-h.y-(step+1)*.2)<.02,'degrau '+step+' '+y);
+   }
+   check(Math.abs(groundAt(h.x+4.95,h.z-3,y)-y)<.02,'piso superior');
+   const loot=game.pickups.find(pk=>Math.hypot(pk.x-h.x-.24,pk.z-h.z-2.28)<.05);
+   check(loot,'loot dentro da casa');
+   p.pos.set(loot.x,h.y,loot.z);input.pickupQueued=true;updateInteraction();
+   check(!game.pickups.includes(loot)||loot.removed||loot.dead,'coletar dentro da casa');
+   d.set(true);
+   const car=game.vehicles[0];
+   p.pos.copy(car.group.position);p.pos.x+=1.45;
+   BattleVehicles.interact(p);check(BattleVehicles.current(p)===car,'entrar no veículo');
+   const start=car.group.position.clone();input.keys.KeyW=true;
+   for(let i=0;i<28;i++)BattleVehicles.drive(p,1/60);
+   input.keys.KeyW=false;check(car.group.position.distanceTo(start)>.01&&car.fuel<100,'dirigir e gastar combustível');
+   car.speed=0;BattleVehicles.interact(p);check(!BattleVehicles.current(p),'desembarcar');
+   const vessels=game.vehicles.filter(v=>v.watercraft);
+   check(vessels.length===12&&game.vehicles.length===64,'frota náutica e terrestre');
+   check(new Set(w.houses.map(h=>h.porch)).size===3,'variações na entrada das casas');
+   for(const v of vessels){
+    const start=v.group.position.clone();
+    check(BattleVehicles.groundFit(v,start.x,start.z,v.yaw,0),'profundidade no fundeio');
+    check(!BattleVehicles.groundFit(v,h.x,h.z,v.yaw,0),'lancha em terra');
+    p.vehicleExitUntil=0;p.pos.set(start.x+3.6,-1.12,start.z);
+    check(BattleVehicles.interact(p)&&BattleVehicles.current(p)===v,'embarque');
+    input.keys.KeyW=true;
+    for(let i=0;i<110;i++)BattleVehicles.drive(p,1/60);
+    input.keys.KeyW=false;
+    check(start.distanceTo(v.group.position)>10&&v.fuel<100&&v.prop.rotation.z!==0,'motor e combustível');
+    check(!BattleVehicles.leave(p),'impedir saída em velocidade');
+    input.keys.Space=true;
+    for(let i=0;i<145;i++)BattleVehicles.drive(p,1/60);
+    input.keys.Space=false;
+    check(BattleVehicles.leave(p)&&!BattleVehicles.current(p)&&p.pos.y<-.87,'retorno à água');
+    check(!circleRectOverlapXZ(p.pos.x,p.pos.z,p.radius,v.collider),'saída livre do casco');
+   }
+   p.pos.set(-3800,-1.12,-3800);p.vy=0;p.onGround=true;
+   p.update(1/60);check(p.char.animationState==='swim'&&Math.abs(p.pos.y+1.12)<.001,'flutuação e animação');
+   p.pos.set(h.x,h.y,h.z+3);
+   const scoped=makeWeapon('sniper',RARITIES[0]);scoped.attachments=1;
+   p.slots[0]=scoped;p.activeSlot=0;scopeItem=scoped;scopeHeld=true;scopeZoom=2;
+   for(const zoom of [3,4,6,8,15]){canvas.dispatchEvent(new WheelEvent('wheel',{deltaY:-1}));check(scopeZoom===zoom,'mira '+zoom);}
+   releaseSniper();
+   const stats={};
+   const take=(id,eye,target)=>{
+    const cam=new THREE.PerspectiveCamera(63,1.6,.05,4000);cam.position.set(...eye);cam.lookAt(...target);
+    w.update(cam.position,32,false,cam);renderer.setSize(1000,625,false);renderer.render(game.scene,cam);
+    stats[id]={calls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
+    check(stats[id].calls>0&&stats[id].triangles>1000,'geometria renderizada');
+    return renderer.domElement.toDataURL('image/png').split(',')[1];
+   };
+   const frames={};
+   frames.street=take('street',[h.x+6,h.y+2,h.z+17],[h.x,h.y+2.92,h.z]);
+   frames.room=take('room',[h.x+1,h.y+1.6,h.z+4.5],[h.x-3,h.y+1,h.z+.6]);
+   frames.town=take('town',[CITIES[0].x,40,CITIES[0].z+78],[CITIES[0].x,9,CITIES[0].z]);
+   const vessel=vessels[0],mooring=vessel.group.position;
+   const visible=vessel.group.visible;
+   vessel.group.visible=true;BattleVehicles.animateBoat(vessel,32,BattleEvents.weatherAt(32).rain);
+   check(vessel.wake.material.uniforms.thrust.value===0,'lancha parada sem esteira de motor');
+   frames.boat=take('boat',[mooring.x-5.1,2.3,mooring.z+1.9],[mooring.x,.4,mooring.z]);
+   p.pos.set(mooring.x+3.6,-1.12,mooring.z);p.vehicleExitUntil=0;
+   check(BattleVehicles.interact(p)&&BattleVehicles.current(p)===vessel,'reembarque');
+   input.keys.KeyW=true;
+   for(let step=0;step<102;step++)BattleVehicles.drive(p,1/60);
+   input.keys.KeyW=false;
+   BattleVehicles.animateBoat(vessel,32,BattleEvents.weatherAt(32).rain);
+   check(vessel.speed>9&&vessel.wake.material.uniforms.thrust.value===vessel.speed/24,'esteira responde ao motor');
+   frames.wake=take('wake',[mooring.x+7,6,mooring.z+4],[mooring.x+1,0,mooring.z+1]);
+   check(BattleVehicles.leave(p,true),'saída de emergência');
+   BattleVehicles.animateBoat(vessel,32,BattleEvents.weatherAt(32).rain);
+   vessel.group.visible=visible;
+   const veranda=w.houses.find(h=>h.porch==='varanda');
+   frames.porch=take('porch',[veranda.x+5,veranda.y+1.73,veranda.z+16],[veranda.x,veranda.y+1.9,veranda.z+3]);
+   frames.sea=take('sea',[-900,94,1730],[-960,0,2420]);
+   renderer.setSize(innerWidth,innerHeight,false);
+   document.getElementById('menu').classList.add('hidden');
+   p.pos.set(h.x,7,h.z+14);p.onGround=true;p.vy=0;p.phase='playing';p.alive=true;
+   p.selectUnarmed();p.firstPerson=true;game.camYaw=Math.PI;game.camPitch=.034;
+   input.keys.Mouse2=true;p.fistGuard=true;
+   return {frames,stats:{buildMs,peakGrade,seaTris:tris(sea),draw:stats,...w.details,boats:vessels.length,houses:w.houses.length,roads:w.roads.length,vehicles:game.vehicles.length,pickups:game.pickups.length}};
+  });
+  for(const [id,data] of Object.entries(results.frames))fs.writeFileSync('coast-'+id+'.png',Buffer.from(data,'base64'));
+  console.log('Costa Boreal',results.stats,'map selection ms',loadMs);
+  await page.waitForFunction(()=>game.fpView?.group.visible===true,null,{timeout:60000});
+  await page.screenshot({path:'coast-fpp.png'});
+  await page.evaluate(()=>{input.keys.Mouse2=false;game.player.fistGuard=false;game.player.firstPerson=false;game.camPitch=-.12;});
+  await page.waitForFunction(()=>!game.fpView.group.visible&&game.player.mesh.visible,null,{timeout:60000});
+  await page.screenshot({path:'coast-tpp.png'});
+  // Report unfiltered elapsed times. Software WebGL on CI must not be
+  // compared directly to a player's hardware or used as a release FPS target.
+  const timings=await page.evaluate(async()=>{
+   const now=()=>new Promise(r=>requestAnimationFrame(r));
+   const samples=[];
+   let last=await now();
+   for(let n=0;n<12;n++){
+    const t=await now();samples.push(t-last);last=t;
+   }
+   const sum=samples.reduce((x,y)=>x+y,0);
+   samples.sort((a,b)=>a-b);
+   return {size:[renderer.domElement.width,renderer.domElement.height],count:samples.length,
+    meanFPS:Math.round(samples.length*10000/sum)/10,medianMs:Math.round(samples[6]),worstMs:Math.round(samples[11]),
+    heapMB:performance.memory?Math.round(performance.memory.usedJSHeapSize/1048576):null,
+    resources:renderer.info.memory,triangles:renderer.info.render.triangles};
+  });
+  console.log('PASS Costa Boreal FPP and TPP (software renderer)',JSON.stringify(timings));
+  assert.deepEqual(errors,[]);
+ }finally{await browser?.close();server.close();progress.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});

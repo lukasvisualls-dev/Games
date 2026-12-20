@@ -1,3 +1,180 @@
+// Original 5.2 m coastal launch. A shared hull, helm and outboard are built
+// once for the match. Each boat keeps its own transform and steering state.
+const CostaBoats=(()=>{
+ const berths=[
+  [1,-2921,-2166,3.8615],[2,-1935,-2822,3.7306],[3,-321,-3289,3.3379],
+  [5,2712,-2335,2.4871],[6,3465,-780,1.5708],[7,2994,662,1.0472],
+  [8,2019,1379,.7854],[9,384,1330,4.3197],[10,-892,1880,6.0214],
+  [11,-2278,1313,5.6287],[12,-3301,248,5.236],[23,1636,2204,2.618]
+ ];
+ function craft(){
+  const V=THREE.Vector3;
+  const boat=new THREE.Group(),positions=[],colors=[],normals=[];
+  const navy=0x142d36,orange=0xdc6329,leather=0x293239,metal=0x95a9a7,deck=0xc1c0a6,black=0x10181a;
+  // Bake fixed parts into one colour mesh. Keep separate normals at the chines.
+  function add(g,c,x=0,y=0,z=0,rx=0,ry=0,rz=0){
+   g.rotateX(rx);g.rotateY(ry);g.rotateZ(rz);g.translate(x,y,z);
+   const a=g.attributes.position,n=g.attributes.normal,tint=new THREE.Color(typeof c==='function'?0:c);
+   for(let k=0;k<(g.index?.count||a.count);k++){
+    const i=g.index?g.index.getX(k):k;
+    if(typeof c==='function'&&k%3===0){
+     const u=g.attributes.uv;
+     tint.setHex(c((u.getX(i)+u.getX(g.index.getX(k+1))+u.getX(g.index.getX(k+2)))/3));
+    }
+    positions.push(a.getX(i),a.getY(i),a.getZ(i));
+    normals.push(n.getX(i),n.getY(i),n.getZ(i));colors.push(tint.r,tint.g,tint.b);
+   }
+   g.dispose();
+  }
+  function finish(name){
+   const g=new THREE.BufferGeometry();
+   for(const [k,values] of [['position',positions],['color',colors],['normal',normals]]){
+    g.setAttribute(k,new THREE.Float32BufferAttribute(values,3));values.length=0;
+   }
+   const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.59,metalness:.16,side:THREE.DoubleSide}));
+   mesh.name=name;mesh.receiveShadow=mesh.castShadow=true;return mesh;
+  }
+  const pipe=(pts,r,c,loop=false)=>add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p=>new V(...p)),loop),Math.max(8,pts.length*3),r,8,loop),c);
+  const round=(x,y,z,w,h,d,c)=>add(new THREE.SphereGeometry(1,16,10).scale(w,h,d),c,x,y,z);
+  // Transverse sections from transom to stem. Keel, chine and deck follow
+  // independent curves, so the bow rises while the waterline tapers.
+  const sections=[[-2.14,.84,.19,-.36],[-1.3,.89,.2,-.43],[.2,.89,.2,-.42],[1,.84,.23,-.29],[1.53,.72,.29,-.13],[1.94,.5,.38,.08],[2.18,.25,.44,.27],[2.26,.025,.46,.39]];
+  const rings=sections.map(([z,w,y,k])=>[[-w,y,z],[-w*.89,.5*(k+y),z],[0,k,z],[w*.89,.5*(k+y),z],[w,y,z]]);
+  function panel(a,b,c,d,tint){
+   const g=new THREE.BufferGeometry();
+   g.setAttribute('position',new THREE.Float32BufferAttribute([...a,...b,...c,...a,...c,...d],3));g.computeVertexNormals();add(g,tint);
+  }
+  for(let j=1;j<rings.length;j++){
+   const a=rings[j-1],b=rings[j];
+   for(let i=0;i<5;i++)panel(a[i],a[(i+1)%5],b[(i+1)%5],b[i],i===4?deck:navy);
+  }
+  const rear=rings[0];panel(rear[0],rear[1],rear[3],rear[4],navy);
+  panel(rear[1],rear[2],rear[3],rear[1],navy);
+  const tube=sections.map(([z,w,y])=>[w,y+.1,z]);
+  const collar=tube.slice(0,-1).map(([x,y,z])=>[-x,y,z]).concat(tube.slice(-1),tube.slice(0,-1).reverse());
+  // Colour uninterrupted spans of the actual mesh. A second intersecting
+  // cylinder causes broken stripes whenever the buoyancy tube curves.
+  const float=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(collar.map(p=>new V(...p))),144,.25,14,false);
+  add(float,u=>{
+   const cell=Math.floor(Math.min(u,1-u)*144);
+   return [3,4,15,42,43,50,59].includes(cell)?orange:navy;
+  });
+  pipe(collar.map(([x,y,z])=>[x*1.225,y+.02,z*1.015+Math.max(0,z-1)*.138]),.036,black);
+  for(const side of [-1,1]){
+   round(.84*side,.29,-2.14,.247,.247,.27,navy);
+   pipe([[-1.84,.55],[-1.18,.59],[-.48,.54],[.38,.58],[1,.56],[1.62,.63]].map(([z,y])=>[side*(z>1?.67:.88),y,z]),.018,metal);
+   for(const z of [-1.79,-1.52,-1.25,.64,.84,1.04,1.24])pipe([[side*.05,.214,z],[side*.63,.214,z]],.009,leather);
+   round(side*.42,.44,-.52,.31,.22,.32,leather);
+   round(side*.42,.71,-.78,.31,.31,.085,navy);
+   round(side*.42,.71,-.765,.275,.28,.08,leather);
+   pipe([[side*.57,.35,-1.2],[side*.57,.97,-1.44],[side*.51,1.15,-1.45],[0,1.16,-1.45]],.028,metal);
+  }
+  // Helm, steering rim, windscreen frame, bow handle and fairlead.
+  add(new THREE.CylinderGeometry(.24,.34,.66,8),deck,-.41,.54,.3);
+  pipe([[-.68,.74,.29],[-.67,1.12,.38],[-.41,1.16,.4],[-.16,1.12,.38],[-.15,.74,.29]],.024,metal);
+  add(new THREE.TorusGeometry(.176,.022,8,28),black,-.41,.83,-.066,.37);
+  round(-.41,.83,-.066,.046,.046,.063,metal);
+  pipe([[-.41,.83,-.084],[-.41,.765,.186]],.032,leather);
+  for(const X of [-.505,-.349]){
+   add(new THREE.CylinderGeometry(.057,.059,.026,16),metal,X,.881,.15);
+   add(new THREE.CylinderGeometry(.047,.047,.026,16),black,X,.887,.15);
+   pipe([[X,.904,.15],[X+.024,.904,.175]],.004,orange);
+  }
+  for(let a=0;a<6.25;a+=Math.PI*2/3)pipe([[-.41,.83,-.066],[-.41+.17*Math.cos(a),.83+.16*Math.sin(a),-.066+.062*Math.sin(a)]],.012,metal);
+  pipe([[-.33,.67,2.07],[0,.82,2.22],[.33,.67,2.07]],.033,black);
+  boat.add(finish('Maré 520 · casco'));
+  const shield=new THREE.Mesh(new THREE.PlaneGeometry(.47,.31),new THREE.MeshStandardMaterial({color:0x59969e,roughness:.14,transparent:true,opacity:.49,side:THREE.DoubleSide,depthWrite:false}));
+  shield.rotation.x=.25;shield.position.set(-.41,.945,.365);shield.name='glass';boat.add(shield);
+  const shell=new THREE.LatheGeometry([[.08,.22],[.21,.26],[.24,.42],[.255,.61],[.252,.666],[.25,.71],[.228,.849],[.17,.898],[0,.92]].map(p=>new THREE.Vector2(...p)),24);
+  shell.scale(1,1,1.34);
+  add(shell,leather);
+  add(new THREE.CylinderGeometry(.26,.262,.055,24,true).scale(1,1,1.34),orange,0,.635,0);
+  for(let i=0;i<3;i++)round(0,.807-i*.035,-.306,.123,.009,.025,black);
+  add(new THREE.CylinderGeometry(.12,.068,.89,12),black,0,.025,0);
+  round(0,-.36,-.055,.09,.1,.21,metal);
+  const motor=finish('motor');motor.position.set(0,0,-2.29);boat.add(motor);
+  for(let k=0;k<3;k++){
+   const a=k*2*Math.PI/3;
+   add(new THREE.SphereGeometry(1,8,6).scale(.052,.114,.013),metal,.1*Math.sin(a),.1*Math.cos(a),0,0,.46,-a);
+  }
+  const prop=finish('hélice');prop.position.set(0,-.36,-.27);motor.add(prop);
+  return boat;
+ }
+ // Water depth is measured from the game's interpolated seabed. In particular
+ // a road bridge is a solid crossing, not a tunnel tall enough for a vessel.
+ function fit(x,z,yaw,speed,steer){
+  const s=Math.sin(yaw),c=Math.cos(yaw);
+  for(const f of [-2.57,-1.3,0,1.3,2.5])for(const r of [-1.05,0,1.05]){
+   const u=x+s*f+c*r,v=z+c*f-s*r;
+   if(Math.abs(u)>3998||Math.abs(v)>3998||arenaGroundBase(u,v)>-.68||FortzoneCoast.roadDistance(u,v)<6.3)return null;
+  }
+  const planing=Math.min(1,Math.abs(speed)/14);
+  return {y:.036+planing*.084,pitch:-.06*planing,roll:steer*.125*planing};
+ }
+ // The surface and wake use the same 20 m grid interpolation. Evaluating a
+ // smooth sine only at the vessel can leave the foam hovering in rough seas.
+ function wave(x,z,t,rain){
+  const a=Math.floor(x/20)*20,b=Math.floor(z/20)*20;
+  const f=u=>Math.sin(.11*u+t),g=u=>Math.sin(.079*u-t*.83);
+  return (.075+.05*rain)*(f(a)+(x-a)/20*(f(a+20)-f(a))+g(b)+(z-b)/20*(g(b+20)-g(b)));
+ }
+ function wake(){
+  const foam=new THREE.ShaderMaterial({
+   transparent:true,depthWrite:false,side:THREE.DoubleSide,
+   uniforms:{clock:{value:0},storm:{value:0},thrust:{value:0}},
+   vertexShader:`uniform float clock,storm;varying vec2 waterPos;
+    void main(){
+     vec4 wp=modelMatrix*vec4(position,1.);
+     vec2 a=floor(wp.xz/20.)*20.;
+     vec2 freq=vec2(.11,.079),phase=vec2(clock,-clock*.83);
+     vec2 rise=mix(sin(a*freq+phase),sin((a+20.)*freq+phase),(wp.xz-a)/20.);
+     wp.y=(.075+.05*storm)*(rise.x+rise.y)+.017;
+     waterPos=position.xz;
+     gl_Position=projectionMatrix*viewMatrix*wp;
+    }`,
+   fragmentShader:`uniform float clock,thrust;varying vec2 waterPos;
+    float grit(vec2 p){
+     return fract(sin(dot(p,vec2(21.3,41.9)))*15789.31);
+    }
+    void main(){
+     float x=abs(waterPos.x),z=waterPos.y;
+     float s=abs(thrust),back=thrust<0.?z:-z;
+     float edge=length(vec2(x,max(0.,abs(z+.21)-1.41)))-1.08;
+     float shade=1.-smoothstep(-.30,.59,edge);
+     float grain=grit(floor(vec2(x*38.,(z+clock*thrust*6.)*25.)));
+     float ring=1.-smoothstep(.015,.22,abs(edge+.067*sin(z*7.-clock*2.4)+.08*grain));
+     float drift=back-1.5;
+     float trail=smoothstep(-.9,.6,drift)*(1.-smoothstep(.9,2.1+8.8*s,drift));
+     float crest=x-1.07-.31*drift+.105*sin(3.7*drift-clock*4.);
+     float curl=1.-smoothstep(.01,.56+.046*max(drift,0.),abs(crest));
+     float churn=1.-smoothstep(.04,.64+.16*max(drift,0.),x);
+     float bubbles=clamp(ring*(.26+.36*s)+trail*(curl+.57*churn)*s,0.,1.)*(.32+.68*grain);
+     float alpha=shade*.42+bubbles*.72;
+     if(alpha<.01)discard;
+     gl_FragColor=vec4(mix(vec3(.013,.074,.087),vec3(.79,.95,.94),min(1.,bubbles*1.74)),min(.86,alpha));
+    }`
+  });
+  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(11.5,27,6,24).rotateX(-Math.PI/2),foam);
+  mesh.name='Maré 520 · esteira';mesh.renderOrder=1;return mesh;
+ }
+ function spawn(gameRef,vehicles,pose,register){
+  const template=craft();
+  for(const [city,x,z,yaw] of berths){
+   const index=vehicles.length,group=new THREE.Group(),model=template.clone(true);
+   group.add(model);
+   const v={id:'mare520',name:'Lancha Maré 520',watercraft:true,index,city,group,model,
+    collider:{vehicleId:index},wheels:[],motor:model.getObjectByName('motor'),prop:model.getObjectByName('hélice'),
+    width:2.3,length:5.2,height:1.46,seats:2,open:true,speed:0,steer:0,fuel:100,driver:null,passenger:null,
+    home:{x,z}};
+   v.wake=wake();group.add(v.wake);
+   const support=fit(x,z,yaw,0,0);
+   if(!support)throw Error('Fundeio sem profundidade em Costa Boreal · '+city);
+   pose(v,x,z,yaw,support);gameRef.scene.add(group);gameRef.worldColliders.push(v.collider);vehicles.push(v);register(v);
+  }
+ }
+ return {spawn,fit,wave};
+})();
+
 // Original JARVIS driving integration. Vehicle meshes: Kenney Car Kit (CC0).
 const BattleVehicles=(()=>{
  const roster=Object.freeze([
@@ -80,6 +257,7 @@ const BattleVehicles=(()=>{
   return {y,pitch,roll};
  }
  function groundFit(v,x,z,yaw,prior,spawn=false){
+  if(v.watercraft)return CostaBoats.fit(x,z,yaw,v.speed,v.steer);
   const points=samples(v,x,z,yaw),pitch=spawn?0:v.model.rotation.x,roll=spawn?0:v.model.rotation.z;
   const offsets=[0,-Math.tan(pitch)*v.length*.34,Math.tan(pitch)*v.length*.34,-Math.tan(roll)*v.width*.35,Math.tan(roll)*v.width*.35];
   const heights=points.map((p,i)=>{
@@ -102,10 +280,13 @@ const BattleVehicles=(()=>{
  }
  function updateCollider(v){
   const hX=Math.abs(Math.cos(v.yaw))*v.width/2+Math.abs(Math.sin(v.yaw))*v.length/2,hZ=Math.abs(Math.sin(v.yaw))*v.width/2+Math.abs(Math.cos(v.yaw))*v.length/2;
-  Object.assign(v.collider,{minX:v.group.position.x-hX,maxX:v.group.position.x+hX,minZ:v.group.position.z-hZ,maxZ:v.group.position.z+hZ,bottom:v.group.position.y,top:v.group.position.y+v.height});
+  Object.assign(v.collider,{minX:v.group.position.x-hX,maxX:v.group.position.x+hX,minZ:v.group.position.z-hZ,maxZ:v.group.position.z+hZ,bottom:v.group.position.y-(v.watercraft?.52:0),top:v.group.position.y+v.height});
  }
  function setPose(v,x,z,yaw,fit,distance=0,steer=0){
   v.group.position.set(x,fit.y,z);if(v.harvest)v.harvest.cy=fit.y+v.height*.5;v.yaw=yaw;v.group.rotation.y=yaw;v.model.rotation.x=fit.pitch;v.model.rotation.z=fit.roll;v.steer=steer;
+  if(v.watercraft){
+   v.motor.rotation.y=-steer*.46;v.prop.rotation.z=(v.prop.rotation.z-distance*6)%(2*Math.PI);
+  }
   for(const w of v.wheels){w.spin-=distance/w.radius;const turn=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),w.front?steer*.42:0);const spin=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),w.spin);w.node.quaternion.copy(turn).multiply(w.rest).multiply(spin);}
   updateCollider(v);
  }
@@ -125,6 +306,7 @@ const BattleVehicles=(()=>{
   function site(x,z,angle,road,offset){
    const y=groundHeight(x,z);
    if(!Number.isFinite(y)||y<1||Math.max(Math.abs(x),Math.abs(z))>HALF_WORLD-25||stations.some(s=>Math.hypot(s.x-x,s.z-z)<50))return null;
+   if(activeMapId==='costa'&&g.world.houses.some(h=>Math.hypot(h.x-x,h.z-z)<36))return null;
    if(roads.some(r=>distance(x,z,r)<15))return null;
    // The forecourt must fit without swallowing a building, vehicle, or tree.
    if(g.worldColliders.some(a=>!a.removed&&a.minX<x+12&&a.maxX>x-12&&a.minZ<z+12&&a.maxZ>z-12&&a.top>y+.35))return null;
@@ -177,6 +359,7 @@ const BattleVehicles=(()=>{
  }
  function spawnAll(gameRef){
   const vehicles=[],used=new Set();gameRef.fuelStations=[];
+  function register(v){v.harvest={kind:'car',aabb:v.collider,collider:v.collider,meshes:[v.group],hp:250,material:'metal',yield:10,cy:v.group.position.y+v.height*.5,onDestroy(){if(v.driver)leave(v.driver,true);if(v.passenger)leave(v.passenger,true);v.destroyed=true;v.speed=0;v.group.visible=false;}};gameRef.harvestables.push(v.harvest);}
   for(const [cityIndex,city]of CITIES.entries()){
    const pair=[];
    for(let j=0;j<2;j++){
@@ -194,10 +377,12 @@ const BattleVehicles=(()=>{
     }
     if(!found)throw Error('Sem vaga segura para veículo na cidade '+cityIndex);
 
-    v.harvest={kind:'car',aabb:v.collider,collider:v.collider,meshes:[v.group],hp:250,material:'metal',yield:10,cy:v.group.position.y+v.height*.5,onDestroy(){if(v.driver)leave(v.driver,true);if(v.passenger)leave(v.passenger,true);v.destroyed=true;v.speed=0;v.group.visible=false;}};gameRef.harvestables.push(v.harvest);
+    register(v);
    }
   }
-  buildFuelStations(gameRef);return vehicles;
+  buildFuelStations(gameRef);
+  if(activeMapId==='costa')CostaBoats.spawn(gameRef,vehicles,setPose,register);
+  return vehicles;
  }
  function current(p){const v=Number.isInteger(p.vehicleId)&&p.vehicleId>=0?game?.vehicles?.[p.vehicleId]:null;return v&&!v.destroyed?v:null;}
  function nearby(p){
@@ -207,6 +392,7 @@ const BattleVehicles=(()=>{
   return best;
  }
  function seatPosition(v,p){
+  if(v.watercraft)return v.model.localToWorld(new THREE.Vector3(p.vehicleSeat===0?-.42:.42,-.1,-.52));
   const driver=p.vehicleSeat===0,x=(v.seats===1?0:(driver?-.19:.19)*v.width),z=v.heavy?v.length*.24:v.open?-v.length*.10:v.length*.08;
   const seatY=v.open?Math.max(.42,v.height*.35):Math.max(.55,v.height*.38);
   return v.group.localToWorld(new THREE.Vector3(x,seatY-.74,z));
@@ -228,7 +414,7 @@ const BattleVehicles=(()=>{
  function exitPoint(p,v,force=false){
   const center=v.group.position,a=v.collider,r=p.radius,clearance=r+.35;
   const colliders=frameCollisionList(game.worldColliders,game.build.structures);
-  const free=(x,z,y)=>Number.isFinite(y)&&y>=.45&&Math.abs(x)<HALF_WORLD-r-1&&Math.abs(z)<HALF_WORLD-r-1&&
+  const free=(x,z,y)=>Number.isFinite(y)&&y>=(v.watercraft?-1.12:.45)&&Math.abs(x)<HALF_WORLD-r-1&&Math.abs(z)<HALF_WORLD-r-1&&
    !BattleAssets.blockedAt(x,z,y,r+.06,2)&&
    !nearbyColliders(colliders,x,z,r+.06).some(b=>!b.supportOnly&&y<b.top-.2&&(!Number.isFinite(b.bottom)||y+2>=b.bottom)&&circleRectOverlapXZ(x,z,r+.06,b));
   const directions=[-1,1].map(side=>v.yaw+side*Math.PI/2).concat([v.yaw+Math.PI,v.yaw]);
@@ -266,7 +452,7 @@ const BattleVehicles=(()=>{
   if(!force&&Math.abs(v.speed)>2.5)return false;
   const target=exitPoint(p,v,force);
   if(!target&&!force)return false;
-  if(v.driver===p){v.driver=null;v.speed=0;if(v.passenger){v.driver=v.passenger;v.passenger=null;v.driver.vehicleSeat=0;sync(v.driver,v);}}
+  if(v.driver===p){v.driver=null;v.speed=0;if(v.watercraft)setPose(v,v.group.position.x,v.group.position.z,v.yaw,{y:.036,pitch:0,roll:0});if(v.passenger){v.driver=v.passenger;v.passenger=null;v.driver.vehicleSeat=0;sync(v.driver,v);}}
   if(v.passenger===p)v.passenger=null;
   if(target)p.pos.set(target.x,target.y,target.z);
   restoreOnFoot(p);
@@ -281,20 +467,23 @@ const BattleVehicles=(()=>{
   if(predictionOnly){sync(p,v);return true;}
   if(p.vehicleSeat!==0){sync(p,v);return true;}
   const throttle=(input.keys.KeyW?1:0)-(input.keys.KeyS?1:0),steer=(input.keys.KeyA?1:0)-(input.keys.KeyD?1:0),brake=!!input.keys.Space||invOpen;
-  const max=v.heavy?21:32,accel=v.heavy?7:12;
-  if(brake)v.speed*=Math.exp(-dt*8);
+  const max=v.watercraft?24:v.heavy?21:32,accel=v.watercraft?6.8:v.heavy?7:12;
+  if(brake)v.speed*=Math.exp(-dt*(v.watercraft?2.65:8));
   else if(throttle&&v.fuel>0)v.speed=Math.max(-max*.34,Math.min(max,v.speed+throttle*accel*dt));
-  else v.speed*=Math.exp(-dt*1.6);
+  else v.speed*=Math.exp(-dt*(v.watercraft?.58:1.6));
   if(Math.abs(v.speed)<.08)v.speed=0;
-  const turn=steer*Math.min(1,Math.abs(v.speed)/4)*1.2*dt*Math.sign(v.speed||1),yaw=v.yaw+turn,dist=v.speed*dt;
+  const turn=steer*Math.min(1,Math.abs(v.speed)/4)*(v.watercraft?.76:1.2)*dt*Math.sign(v.speed||1),yaw=v.yaw+turn,dist=v.speed*dt;
   const n=Math.max(1,Math.ceil(Math.abs(dist)/.22));let moved=0;
   for(let i=0;i<n;i++){
    const x=v.group.position.x+Math.sin(yaw)*dist/n,z=v.group.position.z+Math.cos(yaw)*dist/n;
-   const fit=groundFit(v,x,z,yaw,v.group.position.y);
+   const fit=v.watercraft?CostaBoats.fit(x,z,yaw,v.speed,steer):groundFit(v,x,z,yaw,v.group.position.y);
    if(!fit||!footprint(v,x,z,yaw,fit.y,game.frameColliders,fit)){v.speed=0;break;}
    setPose(v,x,z,yaw,fit,dist/n,steer);moved+=dist/n;
   }
-  v.fuel=fuelAfter(v.fuel,moved,dt,!throttle&&Math.abs(v.speed)<.25&&fuelStation(v));
+  if(v.watercraft&&!v.speed)setPose(v,v.group.position.x,v.group.position.z,v.yaw,{y:.036,pitch:0,roll:0});
+  const refill=!throttle&&Math.abs(v.speed)<.25&&(v.watercraft?
+   game.vehicles.some(b=>b.home&&Math.hypot(v.group.position.x-b.home.x,v.group.position.z-b.home.z)<5):fuelStation(v));
+  v.fuel=fuelAfter(v.fuel,moved,dt,refill);
   if(moved!==0&&!p.friendRemote)game.camYaw+=turn;
   sync(p,v);if(v.passenger)sync(v.passenger,v);
   input.jumpQueued=false;input.buildQueued=null;input.slotQueued=-1;
@@ -303,6 +492,13 @@ const BattleVehicles=(()=>{
  function interact(p){const v=current(p);if(v)return leave(p);const n=nearby(p);return n?enter(p,n):false;}
  function prompt(p){const v=current(p);if(v)return Math.abs(v.speed)>2.5?'Reduza a velocidade para sair':'[E] Sair de '+v.name+' · '+Math.round(Math.abs(v.speed)*3.6)+' km/h';const n=nearby(p);return n?'[E] '+(n.driver?'Entrar como passageiro: ':'Dirigir: ')+n.name:null;}
  function state(){return (game.vehicles||[]).map(v=>[v.group.position.x,v.group.position.y,v.group.position.z,v.yaw,v.speed,v.steer,v.model.rotation.x,v.model.rotation.z,v.fuel]);}
+ function animateBoat(v,t,rain){
+  // Match the phase and amplitude of the two swells in the sea shader.
+  const {x,z}=v.group.position;
+  v.model.position.y=CostaBoats.wave(x,z,t,rain);
+  const u=v.wake.material.uniforms;
+  u.clock.value=t;u.storm.value=rain;u.thrust.value=v.speed/24;
+ }
  function receiveState(values){
   if(!Array.isArray(values)||values.length!==game.vehicles.length||!values.every(v=>Array.isArray(v)&&v.length===9&&v.every(Number.isFinite)&&v[8]>=0&&v[8]<=100&&Math.abs(v[0])<HALF_WORLD+10&&Math.abs(v[2])<HALF_WORLD+10&&Math.abs(v[1])<1000&&Math.abs(v[3])<1e7&&Math.abs(v[4])<100&&Math.abs(v[5])<=1&&Math.abs(v[6])<1.6&&Math.abs(v[7])<1.6))return false;
   values.forEach((a,i)=>{const v=game.vehicles[i],d=Math.hypot(a[0]-v.group.position.x,a[2]-v.group.position.z)*Math.sign(a[4]);v.speed=a[4];v.fuel=a[8];setPose(v,a[0],a[2],a[3],{y:a[1],pitch:a[6],roll:a[7]},d,a[5]);v.driver=v.passenger=null;});return true;
@@ -317,7 +513,7 @@ const BattleVehicles=(()=>{
  function clearPaint(changes){for(const {o,old,shared} of changes){for(const m of Array.isArray(o.material)?o.material:[o.material])m.dispose();o.material=old;o.userData.sharedBattleMaterial=shared;}}
  function updatePaint(players){if(paintGame!==game){activePaint.clear();paintGame=game;}const wanted=new Map();for(const p of players){const v=p?.alive&&p.vehicleSeat===0?current(p):null,id=battleCosmeticId(p?.cosmetics?.vehicleSkin);if(v&&id!=='original')wanted.set(v,id);}for(const [v,entry] of activePaint)if(wanted.get(v)!==entry.id){clearPaint(entry.changes);activePaint.delete(v);}for(const [v,id] of wanted)if(!activePaint.has(v))activePaint.set(v,{id,changes:paintModel(v.model,id)});}
  async function previewVehicle(id,skin){await preload();const t=templates.get(id)||templates.get('sedan'),model=t.model.clone(true);paintModel(model,skin);return model;}
- return {buildFuelStations,fuelStation,fuelAfter,roster,preload,paintModel,clearPaint,updatePaint,previewVehicle,spawnAll,current,nearby,drive,interact,prompt,leave,exitPoint,sync,state,receiveState,assign,fitTerrain,groundFit,footprint};
+ return {animateBoat,buildFuelStations,fuelStation,fuelAfter,roster,preload,paintModel,clearPaint,updatePaint,previewVehicle,spawnAll,current,nearby,drive,interact,prompt,leave,exitPoint,sync,state,receiveState,assign,fitTerrain,groundFit,footprint};
 })();
 
 

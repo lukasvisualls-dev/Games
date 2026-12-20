@@ -15,24 +15,170 @@ const FortzoneHuman=(()=>{
  }
  const fabric=microTexture('fabric'),pores=microTexture('skin'),leather=microTexture('leather'),hairGrain=microTexture('hair');
  const details=kind=>kind==='skin'?{bumpMap:pores,bumpScale:.0028,roughnessMap:pores,roughness:.82}:kind==='gloves'||kind==='boots'?{bumpMap:leather,bumpScale:.0025,roughnessMap:leather,roughness:.9}:{map:fabric,bumpMap:fabric,bumpScale:.003,roughness:.92};
+ // Mirrored half-circumference, back centre at U=0, placket at U=1.
+ // V is anatomical height. The cloth grain and tailoring are generated once
+ // for all actors. Colour and stitch relief follow the same rest-space UVs.
+ function fieldCloth(top){
+  const w=1024,h=top?1024:2048,pixels=new Uint8Array(w*h*4);
+  const {sin,cos,abs,min,max,hypot,round,imul}=Math;
+  let seed=top?4521:2818;
+  const band=(d,width)=>max(0,1-abs(d)/width);
+  for(let j=0;j<h;j++){
+   const v=j/(h-1),warp=sin(j*1.57),fold=sin(v*16)*.023;
+   for(let i=0;i<w;i++){
+    const u=i/(w-1);
+    seed=(imul(seed,1664525)+1013904223)>>>0;
+    const grain=((seed>>>24)-127)*.125+sin(i*1.57)*warp*12;
+    let c=204+grain,edge=2,run=0;
+    if(top){
+     // Tailored shoulder yoke, centre zip and a zipped chest pocket.
+     const yoke=.795-.06*u-.055*band(u-.58,.24);
+     edge=abs(v-yoke);run=i;
+     if(u>.96){
+      c-=22+89*band(u-.989,.007)+49*band(u-.965,.005);
+      if(u>.981&&j%7<4)c+=32;
+      if(abs(u-.973)<.0017&&j%10<6)c+=59;
+     }
+     const x=abs(u-.794),lip=.692-.055*x;
+     if(x<.111&&v>.495&&v<lip){
+      c+=13-36*band(x-.065,.01)-22*band(v-.518,.014);
+      if(v>lip-.054)c+=19-60*band(v-lip+.054,.009);
+      if(hypot(u-.797,v-lip+.033)<.009)c-=96;
+      edge=min(edge,.111-x,v-.495,lip-v,abs(v-lip+.054));
+      if(edge===.111-x)run=j;
+     }
+     // Horizontal compression above the waistband, tapering toward the ribs.
+     const p=v*164+sin(14*u+2*sin(v*16))*1.9+sin(8*u+v*9);
+     c+=(sin(p)*19-42*band(sin(p*.5),.23))*band(v-.163,.163);
+     c-=41*band(v-.063,.006);
+    }else{
+     // A woven webbing belt with keeper loops and front buckle.
+     if(v>.913&&v<.993){
+      c=83+grain+sin(j*1.57)*8;
+      if(abs(u-.242)<.026||abs(u-.554)<.025||abs(u-.87)<.029)c=174+grain;
+      if(u>.923&&abs(v-.953)<.029)c=abs(v-.953)>.019||u<.938?166+grain:53+grain;
+      edge=min(v-.913,.993-v);run=i;
+     }else if(v<.914){
+      const back=u<.322,cx=back?.187:.502;
+      const width=back?.125:.134,base=back?.775:.543;
+      const x=abs(u-cx),lip=(back?.897:.728)-.08*x;
+      if(x<width&&v>base&&v<lip){
+       const flap=lip-(back?.034:.044);
+       c+=12-46*band(x-.075,.014)-22*band(v-base-.015,.016);
+       if(v>flap)c+=18;
+       c-=91*band(v-flap,.009);
+       if(abs(v-lip+.025)<.008&&hypot(.5*(x-.071),v-lip+.025)<.005)c-=106;
+       edge=min(width-x,v-base,lip-v,abs(v-flap));
+       run=edge===width-x?j:i;
+      }else{
+       edge=abs(u-.49);run=j;
+       if(v>.275&&v<.495&&u>.59){
+        c-=23+38*band(v-.472,.006);
+        edge=min(u-.59,v-.275,.495-v);run=i;
+       }
+      }
+      const f=band(v-.48,.10)+band(v-.255,.085);
+      const y=v*202+cos(u*12+v*21)*2.15+fold*70;
+      c+=f*(sin(y)*27-55*band(cos(y*.5),.34));
+     }
+    }
+    c-=87*band(edge,.004);
+    if(edge<.015&&run%9<6)c+=70*band(edge-.007,.002);
+    const t=max(24,min(255,round(c))),k=(j*w+i)*4;
+    pixels[k]=pixels[k+1]=pixels[k+2]=t;pixels[k+3]=255;
+   }
+  }
+  const map=new THREE.DataTexture(pixels,w,h,THREE.RGBAFormat);
+  map.generateMipmaps=true;map.minFilter=THREE.LinearMipmapLinearFilter;map.magFilter=THREE.LinearFilter;
+  map.anisotropy=4;map.needsUpdate=true;return map;
+ }
+ const fieldMaps={};
  // Original first-person glove pattern. Panel seams and stitch detail are
  // drawn in anatomical UV space rather than adding separate floating meshes.
  function viewGloveTexture(){
-  const n=256,pixels=new Uint8Array(n*n*4);
+  const n=512,pixels=new Uint8Array(n*n*4);
   for(let j=0;j<n;j++)for(let i=0;i<n;i++){
    const x=(i/(n-1)-.5)*.16,y=(j/(n-1)-.25)*.20;
    const r=Math.sqrt((x/.035)**2+((y-.041)/.027)**2),seam=Math.abs(r-1);
    const band=Math.min(Math.abs(y+.005),Math.abs(y-.006));
-   const knuckle=Math.abs(y-.065-.10*x*x/.035),panel=(Math.abs(x)-.028)/.007;
-   const fingerSeam=(y>.070&&Math.abs(Math.sin((x+.05)*Math.PI/.021))<.18);
-   const strap=y>-.012&&y<.002,strapEdge=Math.abs(Math.abs(x)-.026)<.0015;
-   const grain=Math.sin(i*2.2+j*.7)*Math.sin(j*1.9-i*.8)*5;
-   const stitching=(seam<.09||band<.0017)&&((i+j)%7<3);
-   const c=Math.round(THREE.MathUtils.clamp(196+(r<.94?28:0)+(knuckle<.004?22:0)-((seam<.05||band<.001||fingerSeam)?40:0)+(stitching?38:0)+(strap?12:0)-(strap&&strapEdge?30:0)+grain,100,255));
+   const finger=(x+.042)/.021,arc=Math.atan2((y-.041)/.027,x/.035);
+   const panel=Math.hypot((finger-Math.floor(finger)-.5)*2.32,(y-.067+.12*Math.abs(x))/.009);
+   const fingerSeam=y>.069&&Math.abs(Math.sin(finger*Math.PI))<.14;
+   const strap=y>-.015&&y<.001,strapEdge=Math.abs(Math.abs(x)-.026)<.0015;
+   const grain=Math.sin(i*2.2+j*.7)*Math.sin(j*1.9-i*.8)*8+5*Math.sin(i*.47+j*.36);
+   const thread=(Math.abs(r-.90)<.029&&Math.cos(arc*56)>.03)||(band<.00052&&Math.sin(1750*x)>0);
+   const ridge=Math.abs(Math.abs(x)-.013-.27*Math.abs(y-.024)),panelZone=y>.008&&y<.050;
+   const stitch=panelZone&&Math.abs(ridge-.0021)<.00053&&Math.sin(1900*y)>-.2;
+   const edge=(panelZone&&ridge<.0012)||seam<.035||Math.abs(band-.0016)<.00055||fingerSeam||Math.abs(panel-1)<.11;
+   const c=Math.round(THREE.MathUtils.clamp(178+(r<.94?21:0)+(panel<1?38*(1-panel*panel):0)
+    -(edge?85:0)+(thread||stitch?84:0)+(strap?21:0)-(strap&&strapEdge?47:0)+grain,82,255));
    pixels.set([c,c,c,255],(j*n+i)*4);
   }
   const t=new THREE.DataTexture(pixels,n,n,THREE.RGBAFormat);t.generateMipmaps=true;t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;t.needsUpdate=true;return t;
  }
+ // Sleeve pattern in forearm space. A pair of stitch rows runs up the arm,
+ // underneath a ribbed cuff, and the warp follows the underlying skinning.
+ function makeSleeveMap(){
+  const n=512,a=new Uint8Array(n*n*4);
+  for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+   const x=Math.abs(i/n-.5),y=j/n;
+   const seam=Math.abs(x-.112),cuff=Math.abs(y-.163);
+   const weave=9*Math.sin(i*1.55)*Math.sin(j*1.61)+4*Math.sin(i*1.8+j*2.6);
+   const thread=(Math.abs(seam-.017)<.003&&j%8<5)||(Math.abs(cuff-.012)<.0025&&i%9<6);
+   const fold=y*73+Math.sin(x*11+y*14)*1.5;
+   const val=196+weave+(y<.16?-29+Math.sin(i*.75)*9:12*Math.cos(fold)-9*Math.cos(fold*2))
+    -(seam<.006?51:0)-(cuff<.006?45:0)+(thread?55:0);
+   const c=Math.min(255,Math.max(42,Math.round(val)));
+   a.set([c,c,c,255],4*(j*n+i));
+  }
+  const t=new THREE.DataTexture(a,n,n,THREE.RGBAFormat);t.generateMipmaps=true;
+  t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;t.needsUpdate=true;return t;
+ }
+ // Five pairs of eyelets, a padded tongue and cross lacing baked once in
+ // instep coordinates. Both the albedo and the relief follow the boot mesh.
+ function makeBootMap(){
+  const n=512,rgba=new Uint8Array(n*n*4);
+  const step=THREE.MathUtils.smoothstep,band=(v,w)=>1-step(Math.abs(v),w*.6,w);
+  for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+   const x=(i+.5)/n*.18-.09,y=(j+.5)/n*.40-.15,ax=Math.abs(x);
+   const row=(y-.027)/.033,f=row-Math.floor(row);
+   const inside=step(row,-.42,0)*(1-step(row,4,4.35));
+   const edge=.032+.003*Math.cos(row*1.3);
+   const thread=band(ax-edge-.004,.0011)*(Math.sin(y*1200)>.05?1:0);
+   const eye=Math.hypot(ax-.025,(row-Math.round(row))*.033);
+   const grain=Math.sin(i*1.3+j*2.1)*Math.cos(j*.85-i*.51)*7;
+   let c=164+grain+inside*(-55*(1-step(ax,.018,.023))-62*band(ax-edge,.002)+43*thread);
+   if(row>-.25&&row<4.25)c+=89*band(eye-.0045,.0017)-70*band(eye,.003);
+   if(row>0&&row<4&&ax<.027){
+    const over=Math.abs((f-.5)*.033-((row|0)%2?-.66:.66)*x);
+    const under=Math.abs((f-.5)*.033+((row|0)%2?-.66:.66)*x);
+    const cord=Math.min(over,under);
+    c-=51*band(cord,.005);
+    c+=(over<.0035?181:141)*band(cord,.0034)+12*Math.sin(3400*x)*band(cord,.003);
+   }
+   // Double seam between the toe cap and the vamp.
+   const cap=y+.021-ax*.15;
+   c-=57*band(cap,.0024);
+   if(Math.sin(x*1160)>0)c+=56*band(cap+.0045,.0012);
+   const v=Math.round(Math.max(30,Math.min(255,c)));
+   rgba.set([v,v,v,255],(j*n+i)*4);
+  }
+  const m=new THREE.DataTexture(rgba,n,n,THREE.RGBAFormat);m.generateMipmaps=true;
+  m.magFilter=THREE.LinearFilter;m.minFilter=THREE.LinearMipmapLinearFilter;m.needsUpdate=true;
+  return m;
+ }
+ const bootMap=makeBootMap();
+ function bootUV(geometry,raw,src){
+  const uv=geometry.attributes.uv;
+  for(let j=0;j<uv.count;j++){
+   const x=raw[3*j]/10000,y=raw[3*j+1]/10000,z=raw[3*j+2]/10000;
+   const foot=src[x>0?'Lfoot':'Rfoot'],forward=z-foot.z,across=x-foot.x;
+   // Carry the side and heel outside the tongue, including the back seam.
+   const rear=1-THREE.MathUtils.smoothstep(forward,-.04,.017);
+   uv.setXY(j,.5+across*(1+.7*rear)/.18,(.15+y-.59*forward+.27*rear)/.4);
+  }
+ }
+ const sleeveMap=makeSleeveMap();
  const viewGloveMap=viewGloveTexture();
  const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
  // Shared anatomical projection: mirrored hands receive the same pattern,
@@ -47,7 +193,167 @@ const FortzoneHuman=(()=>{
   return {wrist,finger,parity,toLocal};
  }
  const gloveUV=q=>[q.x/.16+.5,q.y/.20+.25];
+ // Distances here are millimetres in MakeHuman space. Keep boundary vertices
+ // fixed and store relative offsets on the shared geometry, weights per actor.
+ // Trace each ring along its actual edges. Polar sorting alone breaks closely
+ // spaced vertices around the shin. Match cyclic phase and orientation once.
+ function joinBootCuffs(boots,leg){
+  function ring(geo,sign){
+   const p=geo.attributes.position,index=geo.index.array,edges=new Map(),adj=new Map();
+   for(let i=0;i<index.length;i+=3)for(let k=0;k<3;k++){
+    const a=index[i+k],b=index[i+(k+1)%3],key=Math.min(a,b)*p.count+Math.max(a,b);
+    if(edges.has(key))edges.delete(key);else edges.set(key,[a,b]);
+   }
+   for(const [a,b] of edges.values()){
+    if(sign*p.getX(a)<=0||p.getY(a)>.40)continue;
+    if(!adj.has(a))adj.set(a,[]);
+    if(!adj.has(b))adj.set(b,[]);
+    adj.get(a).push(b);adj.get(b).push(a);
+   }
+   const out=[adj.keys().next().value];
+   if(adj.size!==40)throw Error('Invalid ankle boundary '+adj.size);
+   while(out.length<adj.size){
+    const next=adj.get(out[out.length-1]).find(i=>i!==out[out.length-2]);
+    if(next===undefined||out.includes(next))throw Error('Open ankle edge');
+    out.push(next);
+   }
+   if(!adj.get(out[out.length-1]).includes(out[0]))throw Error('Incomplete cuff');
+   return out;
+  }
+  const seam=[];
+  for(const sign of [1,-1]){
+   const a=ring(boots,sign),b=ring(leg,sign),n=a.length;
+   let best=Infinity,match;
+   for(const dir of [-1,1])for(let k=0;k<n;k++){
+    let cost=0;
+    const order=a.map((_,i)=>b[(n+k+i*dir)%n]);
+    for(let i=0;i<n;i++){
+     const p=boots.attributes.position,q=leg.attributes.position;
+     cost+=(p.getX(a[i])-q.getX(order[i]))**2+(p.getZ(a[i])-q.getZ(order[i]))**2;
+    }
+    if(cost<best){best=cost;match=order;}
+   }
+   for(let j=0;j<n;j++){
+    const dst=a[j],src=match[j];
+    for(const key of ['position','skinIndex','skinWeight'])boots.attributes[key].copyAt(dst,leg.attributes[key],src);
+    boots.attributes.color.setXYZ(dst,.53,.53,.53);seam.push([dst,src]);
+   }
+  }
+  boots.userData.cuff=seam;
+ }
+ // A shared albedo map in face-relative coordinates. Keep the lashes and
+ // fine eyebrow strokes on the animated skin rather than rigid accessories.
+ function complexion(female){
+  const size=512,pixels=new Uint8Array(size*size*4),sat=THREE.MathUtils.clamp;
+  for(let j=0;j<size;j++)for(let i=0;i<size;i++){
+   const x=Math.abs((i+.5)/size-.5)*160,y=(j+.5)/size*170-112;
+   const t=(x-12)/46,arch=(female?15:13)+4*Math.sin(t*Math.PI)-4*t*t;
+   const width=(female?3.3:4.5)*(1-.5*t);
+   const fibers=.79+.14*Math.sin(x*5-y*3)+.07*Math.sin(x*9-y*2);
+   const brow=sat(Math.min(t*8,(1-t)*5,1),0,1)*(1-THREE.MathUtils.smoothstep(Math.abs(y-arch),.32*width,width))*fibers;
+   const lipY=y+(female?64:76)-x*.06;
+   const lips=(1-THREE.MathUtils.smoothstep(Math.abs(lipY),2.1,6.7))*(1-THREE.MathUtils.smoothstep(x,14,26));
+   const light=1-.97*brow;
+   const k=4*(j*size+i);
+   pixels[k]=255*light*(1-.06*lips);pixels[k+1]=255*light*(1-.42*lips);pixels[k+2]=255*light*(1-.32*lips);pixels[k+3]=255;
+  }
+  const map=new THREE.DataTexture(pixels,size,size,THREE.RGBAFormat);
+  map.magFilter=THREE.LinearFilter;map.minFilter=THREE.LinearMipmapLinearFilter;map.generateMipmaps=true;map.needsUpdate=true;
+  return map;
+ }
+ const faceMaps={};
+ function sculptFace(geo,raw,d,sex,scale,seams){
+  const [ex,ey,ez]=d.eyes[0],female=sex==='female',mm=scale/1000;
+  const pos=geo.attributes.position.array,col=geo.attributes.color.array;
+  const blink=new Float32Array(raw.length),jaw=new Float32Array(raw.length);
+  const smooth=THREE.MathUtils.smoothstep,fall=(v,r)=>1-smooth(Math.abs(v),0,r);
+  for(let k=0;k<raw.length;k+=3){
+   const x=raw[k]/10,y=raw[k+1]/10-ey*1000,z=raw[k+2]/10-ez*1000,ax=Math.abs(x);
+   geo.attributes.uv.setXY(k/3,.5+x/160,z<-36?0:(y+112)/170);
+   if(seams.has(raw[k]+','+raw[k+1]+','+raw[k+2]))continue;
+   const dx=ax-ex*1000,front=smooth(z,-14,14);
+   const cheek=fall(ax-43,31)*fall(y+30,32)*front;
+   const bridge=fall(ax,12)*fall(y+20,31)*front;
+   const wing=fall(ax-12,8)*fall(y+(female?39:49),8)*front;
+   const ear=smooth(ax,69,84)*fall(y+16,47)*fall(z+108,50);
+   pos[k]+=Math.sign(x)*mm*(1.1*ear+.6*cheek+.55*wing);
+   pos[k+2]+=mm*(1.6*cheek+1.2*bridge+.7*wing);
+   const lid=y+(female?1.4:3.2)-dx*.045,span=smooth(z,5,12)*(1-smooth(Math.abs(dx),9,17));
+   const reach=span*(1-smooth(Math.abs(lid),5,16));
+   // Upper and lower margins meet over the cornea, with a soft falloff to the brow.
+   blink[k+1]=mm*reach*(-lid-.85);
+   blink[k+2]=mm*reach*Math.max(0,20.5-dx*dx*.037-z);
+   const lip=y+(female?64:76)-ax*.06,center=fall(ax,33)*front;
+   const lower=(1-smooth(lip,-4,2))*fall(lip+9,48)*center;
+   jaw[k+1]=mm*(-2.7*lower+.42*cheek+.4*fall(lip-4,5)*center);
+   jaw[k+2]=mm*(.7*fall(lip,10)*center-.65*lower);
+   const rim=span*fall(lid-4.3,1.7),mouth=fall(lip,2.7)*center;
+   const ao=1-.17*rim-.30*mouth-.10*wing-.08*ear;
+   for(let c=0;c<3;c++)col[k+c]=Math.min(255,Math.round(col[k+c]*ao*(1+(c===0?.045:-.035)*(cheek+ear))));
+  }
+  geo.morphTargetsRelative=true;
+  geo.morphAttributes.position=[blink,jaw].map((a,i)=>{
+   const attr=new THREE.BufferAttribute(a,3);attr.name=i?'jaw':'blink';return attr;
+  });
+ }
+ // Short tapered locks follow actual scalp triangles. The ponytail shares
+ // the same draw call. Wind and lift have zero weight at the roots.
+ function groom(scalp,d,headPoint,scale,female,lengthBias=0,waveBias=0){
+  const pos=[],colors=[],side=[],lift=[],index=[];
+  let seed=10561;
+  const rand=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
+  function strip(steps,shade,fn){
+   for(let j=0;j<=steps;j++){
+    const t=j/steps,[p,w,bend]=fn(t),base=pos.length/3;
+    for(const s of [-1,1]){
+     pos.push(p.x+w.x*s,p.y+w.y*s,p.z+w.z*s);
+     const c=shade*(.72+.42*t)*(s<0?.86:1.1);
+     colors.push(c,c,c);side.push(bend*scale,0,0);lift.push(0,bend*scale*.48,-bend*scale);
+    }
+    if(j)index.push(base-2,base-1,base,base,base-1,base+1);
+   }
+  }
+  const a=scalp.attributes,ix=scalp.index.array;
+  const at=(attr,i)=>V().fromBufferAttribute(attr,ix[i]);
+  for(let i=0;i<ix.length;i+=3){
+   const A=at(a.position,i),B=at(a.position,i+1),C=at(a.position,i+2);
+   const area=B.clone().sub(A).cross(C.clone().sub(A)).length()*.5;
+   const count=Math.min(12,Math.floor(area*26500+rand()));
+   for(let j=0;j<count;j++){
+    const u=Math.sqrt(rand()),v=rand();
+    const interp=attr=>at(attr,i).multiplyScalar(1-u).addScaledVector(at(attr,i+1),u*(1-v)).addScaledVector(at(attr,i+2),u*v);
+    const root=interp(a.position),n=interp(a.normal).normalize();
+    const flow=V(.25+rand()*.25,-.6,-1.0).projectOnPlane(n).normalize();
+    const cross=flow.clone().cross(n).normalize(),length=(.012+.013*rand())*scale*(1+lengthBias*.78);
+    const width=(.00075+rand()*.0011)*scale;
+    strip(3,.72+rand()*.84,t=>[
+     root.clone().addScaledVector(flow,t*length).addScaledVector(n,scale*(-.00065+.0045*Math.sin(t*2.3)-.002*t*t+.003*waveBias*Math.sin(t*7.4))),
+     cross.clone().multiplyScalar(width*(1-.96*t)),t*t*.035
+    ]);
+   }
+  }
+  if((female&&lengthBias>-.84)||lengthBias>.72)for(let i=0;i<144;i++){
+   const angle=i*2.399963,r=Math.sqrt(rand()),x=Math.cos(angle)*r,z=Math.sin(angle)*r;
+   const length=(.185+rand()*.048)*(1+.50*lengthBias),width=scale*(.0028+.003*rand()),twist=rand()*6.28;
+   strip(10,.65+rand()*.82,t=>{
+    const spread=.014+.016*Math.sin(t*2.75),wave=Math.sin((7+waveBias*6)*t+angle)*(.004+.009*waveBias)*t;
+    const p=headPoint(V(x*spread+wave,d.height-.073-length*t,
+      -.041-.081*(1-(1-t)**4)+z*spread+.013*t*t+wave));
+    const w=V(Math.cos(twist+t),0,Math.sin(twist+t)).multiplyScalar(width*(1-t**4));
+    return [p,w,t*t*(.82+.18*r)];
+   });
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  g.setIndex(index);g.computeVertexNormals();g.morphTargetsRelative=true;
+  g.morphAttributes.position=[side,lift].map(a=>new THREE.Float32BufferAttribute(a,3));
+  g.computeBoundingSphere();return g;
+ }
+ let actorSerial=0;
+ const fingerBend=[[.52,.79,.60],[.98,1.41,.84],[1.04,1.48,.90],[1.09,1.50,.92],[1.13,1.51,.95]];
  const gripValue=v=>Number.isFinite(v)?Math.max(0,Math.min(1,v)):0;
+ const seamCache=new WeakMap(),morphCache=new WeakMap();
  const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
  // Radial volume is increased around the anatomical axis, without moving joints
  // or stretching limb length. The same weighted transform is used for clothes.
@@ -154,6 +460,7 @@ const FortzoneHuman=(()=>{
   if(bones.length!==120)throw Error('Rig anatômico incompleto');
   let priorDetail=true;
   function setBodyPose(p={},dt=0,detail=true){
+   expression(p,dt,detail);
    if(!detail&&!priorDetail)return;priorDetail=detail;
    const alpha=dt>0?1-Math.exp(-Math.min(dt,.1)*18):1;
    for(const j of aux){let angle=0;const leg=p[j.side]||{},stride=p.stride||0;
@@ -175,23 +482,35 @@ const FortzoneHuman=(()=>{
    for(const [side,input] of [['L',left],['R',right]])for(let digit=0;digit<5;digit++){
     const v=Array.isArray(input)?input[digit]:input,target=gripValue(v);
     curl[side][digit]+=(target-curl[side][digit])*alpha;
-    fingers[side][digit].forEach(({bone,axis},i)=>bone.quaternion.setFromAxisAngle(axis,curl[side][digit]*(digit===0?[.55,.85,.65][i]:[1.05,1.55,.95][i])));
+    fingers[side][digit].forEach(({bone,axis},i)=>bone.quaternion.setFromAxisAngle(axis,curl[side][digit]*fingerBend[digit][i]));
    }
   }
   const material=(c,props={})=>{const m=new THREE.MeshStandardMaterial({color:c,roughness:.87,...props});mats.push(m);return m;};
   const skin=material(0xffffff,{vertexColors:true,...details('skin')}),plainSkin=material(sex==='female'?0xc79c80:0xbe9378,details('skin')),hair=material(0x3e2b23,{map:hairGrain,bumpMap:hairGrain,bumpScale:.0017,roughness:.88}),underwear=material(0x46574f),eye=material(0xe2d5c0,{roughness:.45}),iris=material(0x453a2e),pupil=material(0x232425);
+  faceMaps[sex]??=complexion(sex==='female');
+  const portrait=material(0xffffff,{vertexColors:true,map:faceMaps[sex],bumpMap:pores,bumpScale:.00032,roughness:.87});
   const clothing=Object.fromEntries(FORTZONE_CLOTHES.map(k=>[k,material(fortzoneSkin(k,'original').colors[0],{...details(k),vertexColors:true})]));
   // Give the continuous third-person glove the same original panel stitching
   // as the first-person glove. No separate shells or additional draw calls.
+  Object.assign(clothing.boots,{map:bootMap,bumpMap:bootMap,bumpScale:.0018,roughness:.91,roughnessMap:null});
+  for(const part of ['shirt','pants']){
+   const atlas=fieldMaps[part]??=fieldCloth(part==='shirt');
+   Object.assign(clothing[part],{map:atlas,bumpMap:atlas,bumpScale:.0015});
+  }
   clothing.gloves.map=viewGloveMap;clothing.gloves.bumpScale=.002;
   const gloveFrames=['L','R'].map(side=>handFrame(src,side));
   // Source seam vertices are identical, including their weights. Never move
   // a vertex independently at a material boundary; taper cloth relief inward.
-  const seamOwners=new Map(),bodySeams=new Set();
   const rawKey=(p,j)=>p[3*j]+','+p[3*j+1]+','+p[3*j+2];
-  for(const [name,data] of Object.entries(d.layers))if(name.startsWith('body:')){
-   const raw=new Int16Array(bytes(data.p).buffer);
-   for(let i=0;i<raw.length/3;i++){const key=rawKey(raw,i),owner=seamOwners.get(key);if(owner&&owner!==name)bodySeams.add(key);else seamOwners.set(key,name);}
+  let bodySeams=seamCache.get(d);
+  if(!bodySeams){
+   bodySeams=new Set();
+   const seamOwners=new Map();
+   for(const [name,data] of Object.entries(d.layers))if(name.startsWith('body:')){
+    const raw=new Int16Array(bytes(data.p).buffer);
+    for(let i=0;i<raw.length/3;i++){const key=rawKey(raw,i),owner=seamOwners.get(key);if(owner&&owner!==name)bodySeams.add(key);else seamOwners.set(key,name);}
+   }
+   seamCache.set(d,bodySeams);
   }
   // Garment variant: a continuous weighted mesh, not floating props or protective equipment.
   function tacticalGeometry(base,part){
@@ -206,7 +525,10 @@ const FortzoneHuman=(()=>{
     p.setXYZ(i,x+n.getX(i)*pad,y+n.getY(i)*pad,z+n.getZ(i)*pad);
     if(c)c.setXYZ(i,c.getX(i)*shade,c.getY(i)*shade,c.getZ(i)*shade);
    }
-   p.needsUpdate=true;geo.computeVertexNormals();geo.computeBoundingSphere();cached[key]=geo;return geo;
+   for(const [dst] of base.userData.cuff||[])p.copyAt(dst,base.attributes.position,dst);
+   p.needsUpdate=true;geo.computeVertexNormals();
+   if(part==='boots')for(let i=0;i<p.count;i++)if(p.getY(i)<.095)geo.attributes.normal.copyAt(i,base.attributes.normal,i);
+   geo.computeBoundingSphere();cached[key]=geo;return geo;
   }
   const layers=[],skeleton=new THREE.Skeleton(bones),surface=new THREE.Group();group.add(surface);
   const cacheKey=id+":"+core.map(k=>dest[k].toArray().map(x=>x.toFixed(4)).join(",")).join(";");let cached=geometryCache[cacheKey];if(!cached)cached=geometryCache[cacheKey]={};
@@ -250,7 +572,7 @@ const FortzoneHuman=(()=>{
      for(const [edge,count] of edgeCount)if(count===1)edge.split(':').forEach(x=>boundary.add(+x));
      for(let pass=0;pass<(part==='boots'?5:3);pass++){const next=new Float32Array(pos);for(let j=0;j<neighbors.length;j++){if(boundary.has(j)||neighbors[j].size<3)continue;for(let axis=0;axis<3;axis++){let avg=0;for(const n of neighbors[j])avg+=pos[n*3+axis];next[j*3+axis]=pos[j*3+axis]+(avg/neighbors[j].size-pos[j*3+axis])*.35;}}pos.set(next);}
     }
-    let bootColors=null;
+    const toeNormals=[];let bootColors=null;
     if(type==='garment'&&['shirt','pants','gloves'].includes(part)){bootColors=new Float32Array(pos.length);for(let j=0;j<pos.length/3;j++){const x=pos[3*j],y=pos[3*j+1],z=pos[3*j+2];let c=1; if(part==='pants'){const seam=Math.abs(Math.abs(x)-.16);if(seam<.013)c=.78;if(y>.58&&y<.65&&z>.015)c*=.84;}else if(part==='shirt'){if(Math.abs(x)<.012&&z>.035)c=.72;if(y>1.16&&y<1.19)c*=.78;}else if(part==='gloves'&&Math.sin(y*130)> .75)c=.88;bootColors.fill(c,j*3,j*3+3);}}
     if(part==='boots'&&type==='garment'){
      bootColors=new Float32Array(pos.length);bootColors.fill(1);
@@ -259,13 +581,27 @@ const FortzoneHuman=(()=>{
       for(let j=0;j<pos.length/3;j++)if(Math.abs(pos[3*j]-foot.x)<Math.abs(pos[3*j]-dest[(side==='L'?'R':'L')+'foot'].x)){ids.push(j);minY=Math.min(minY,pos[j*3+1]);}
       for(const j of ids){const k=j*3,y=pos[k+1]-minY,low=1-THREE.MathUtils.smoothstep(y,.045,.19);
        pos[k]=foot.x+(pos[k]-foot.x)*(1+.13*low);pos[k+2]=foot.z+(pos[k+2]-foot.z)*(1+.09*low);
-       // Round and raise the entire toe box of the existing boot mesh. This
-       // removes the visible depressions between toes rather than painting them.
+       // Project the existing forefoot onto one rounded leather last. The
+       // protrusions and valleys of individual toes must not shape the boot.
+       const short=sex==='female',length=short?.87:1,sign=side==='L'?1:-1;
        const rawX=p[k]/10000-src[side+'foot'].x,rawZ=p[k+2]/10000-src[side+'foot'].z;
-       const toe=THREE.MathUtils.smoothstep(rawZ,.08,.17),above=THREE.MathUtils.smoothstep(y,.035,.10);
-       const round=Math.sqrt(Math.max(0,1-(rawX/.083)**2));
-       pos[k+1]+=toe*above*(.012+.022*round);
-       pos[k+2]+=toe*.011*round;
+       const t=THREE.MathUtils.smoothstep(rawZ,.082*length,.139*length);
+       if(t>0){
+        const cx=sign*(short?.008:.005),rx=short?.066:.073,ry=short?.041:.044,rz=.106*length;
+        const u=(rawX-cx)/rx,v=(p[k+1]/10000-.020)/.033,w=(rawZ-.13*length)/rz;
+        const radius=Math.cbrt(Math.abs(u)**3+Math.abs(v)**3+Math.max(0,w)**3)||1;
+        const X=u/radius,Y=v/radius,Z=w/radius;
+        const h=Math.max(0,Y+.88)*ry;
+        const tx=foot.x+(cx+X*rx)*scale,ty=minY+h*scale;
+        const tz=foot.z+(.13*length+(w>0?Z:w)*rz)*scale;
+        pos[k]+=(tx-pos[k])*t;pos[k+1]+=(ty-pos[k+1])*t;pos[k+2]+=(tz-pos[k+2])*t;
+        const normal=V(X*Math.abs(X)/rx,Y*Math.abs(Y)/ry,Math.max(0,Z)**2/rz).normalize();
+        toeNormals.push([j,normal,t]);
+        const welt=.30+.64*THREE.MathUtils.smoothstep(h,.014,.027);
+        const cap=1-.22*(1-THREE.MathUtils.smoothstep(Math.abs(rawZ/length-.145),.001,.007));
+        bootColors.fill(welt*cap,k,k+3);
+        if(t===1)continue;
+       }
        if(y<.042){pos[k+1]=minY+Math.max(0,y*.38);bootColors.fill(.32,k,k+3);}else if(y<.085)bootColors.fill(.72,k,k+3);
        else{
         // Boot finish follows the ORIGINAL anatomical coordinates: a
@@ -283,14 +619,61 @@ const FortzoneHuman=(()=>{
       }
      }
     }
-    geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(pos,3));if(bootColors)geometry.setAttribute('color',new THREE.BufferAttribute(bootColors,3));const uv=new Float32Array(p.length/3*2);for(let j=0;j<p.length/3;j++){uv[j*2]=Math.atan2(p[j*3],p[j*3+2])/(2*Math.PI)+.5;uv[j*2+1]=p[j*3+1]/10000;}geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));geometry.setAttribute('skinIndex',new THREE.Uint8BufferAttribute(indices,4));geometry.setAttribute('skinWeight',new THREE.Float32BufferAttribute(weights,4));if(data.c&&!bootColors)geometry.setAttribute('color',new THREE.Uint8BufferAttribute(bytes(data.c),3,true));geometry.setIndex(new THREE.BufferAttribute(i,1));geometry.computeVertexNormals();geometry.computeBoundingSphere();cached[name]=geometry;
+    geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(pos,3));if(bootColors)geometry.setAttribute('color',new THREE.BufferAttribute(bootColors,3));const uv=new Float32Array(p.length/3*2);for(let j=0;j<p.length/3;j++){uv[j*2]=Math.atan2(p[j*3],p[j*3+2])/(2*Math.PI)+.5;uv[j*2+1]=p[j*3+1]/10000;}geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));geometry.setAttribute('skinIndex',new THREE.Uint8BufferAttribute(indices,4));geometry.setAttribute('skinWeight',new THREE.Float32BufferAttribute(weights,4));if(data.c&&!bootColors)geometry.setAttribute('color',new THREE.Uint8BufferAttribute(bytes(data.c),3,true));geometry.setIndex(new THREE.BufferAttribute(i,1));if(name==='body:skin:0')sculptFace(geometry,p,d,sex,scale,bodySeams);
+    if(name==='garment:boots'){
+     bootUV(geometry,p,src);
+     joinBootCuffs(geometry,cached['body:skin:2']);
+    }
+    geometry.computeVertexNormals();
+    for(const [j,n,t] of toeNormals){
+     const a=geometry.attributes.normal,v=V().fromBufferAttribute(a,j).lerp(n,t).normalize();
+     a.setXYZ(j,v.x,v.y,v.z);
+    }
+    geometry.computeBoundingSphere();cached[name]=geometry;
    }
    const mesh=new THREE.SkinnedMesh(geometry,mat);mesh.frustumCulled=false;mesh.userData.sharedBattleGeometry=true;mesh.userData.anatomicalLayer=name;surface.add(mesh);mesh.bind(skeleton);layers.push({mesh,type,part,mask:Number(mask),name,mat,baseGeometry:geometry});
   }
   const attach=(o,bone)=>{group.add(o);group.updateMatrixWorld(true);bone.attach(o);return o;};
   const headPoint=p=>transforms.head.apply(p);
-  for(const a of d.eyes){const e=V().fromArray(a);for(const [m,r,z]of [[iris,.007,.0155],[pupil,.0035,.018]]){const o=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),m);o.position.copy(headPoint(e.clone().add(V(0,0,z))));o.scale.set(r*scale,r*scale,r*.45*scale);attach(o,rig.head);}}
-  const pony=new THREE.Group();if(sex==='female'){const h=d.height;for(let j=0;j<9;j++){const a=j*Math.PI*2/9,x=Math.cos(a)*.025,z=-.105+Math.sin(a)*.019,points=[[x*.55,h-.09,z+.036],[x,h-.15,z],[x*.7,h-.23,z-.015],[x*.4,h-.28,z+.005]].map(a=>headPoint(V().fromArray(a)));pony.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),12,.009*scale,7,false),hair));}attach(pony,rig.head);}
+  const face=layers.find(l=>l.name==='body:skin:0').mesh;
+  const eyes=layers.filter(l=>l.type==='eye').map(l=>l.mesh);
+  for(const a of d.eyes){
+   const e=V().fromArray(a);
+   for(const [m,r,z]of [[iris,.007,.0155],[pupil,.0035,.018]]){
+    const o=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),m);
+    o.position.copy(headPoint(e.clone().add(V(0,0,z))));
+    o.scale.set(r*scale,r*scale,r*.45*scale);attach(o,rig.head);eyes.push(o);
+   }
+  }
+  const fibers=material(0xffffff,{vertexColors:true,roughness:.74,side:THREE.DoubleSide});
+  fibers.color=hair.color;
+  cached.groom??=groom(cached['body:scalp:0'],d,headPoint,scale,sex==='female');
+  const pony=new THREE.Mesh(cached.groom,fibers);
+  pony.name='FZ_hair';pony.userData.sharedBattleGeometry=true;attach(pony,rig.head);
+  const phase=(++actorSerial*.618033989)%1,period=3.2+phase*2;
+  let clock=phase*2.8,sway=0,velocity=0,lift=0,near=true;
+  function expression(p,dt,detail){
+   const step=Number.isFinite(dt)?THREE.MathUtils.clamp(dt,0,.1):0;
+   clock+=step;
+   if(!detail&&!near)return;
+   near=detail;pony.visible=near&&!helmet;
+   const smooth=THREE.MathUtils.smoothstep,cycle=clock%period;
+   const blink=near?smooth(cycle,.42,.50)*(1-smooth(cycle,.535,.65)):0;
+   const effort=p.run||0;
+   const jaw=near?Math.max(0,Math.sin(clock*1.69+.4))**4*(.53+.47*effort):0;
+   face.morphTargetInfluences[0]=blink;face.morphTargetInfluences[1]=jaw;
+   for(const o of eyes)o.visible=blink<.96;
+   if(!pony.visible){velocity=sway=lift=0;return;}
+   const wind=Math.sin(clock*2.21)*.012+Math.sin(clock*4.03)*.004;
+   const goal=wind+.047*(p.stride||0);
+   // A damped spring with a bounded integration step for low frame rates.
+   const count=Math.max(1,Math.ceil(step*90)),h=step/count;
+   for(let j=0;j<count;j++){
+    velocity+=((goal-sway)*150-17*velocity)*h;sway+=velocity*h;
+   }
+   lift+=(.025*effort+.012*(p.air||0)+Math.abs(wind)*.38-lift)*(1-Math.exp(-step*9));
+   pony.morphTargetInfluences[0]=sway;pony.morphTargetInfluences[1]=lift;
+  }
   model.traverse(o=>{if(o.isSkinnedMesh)o.visible=false;});
   const helmetMount=new THREE.Group(),vestMount=new THREE.Group(),packMount=new THREE.Group();
   const hs=sex==='female'?.84:.88,ey=V().fromArray(d.eyes[0]);helmetMount.position.copy(headPoint(V(0,ey.y-.055*hs,ey.z-.103*hs+.012)));
@@ -300,7 +683,7 @@ const FortzoneHuman=(()=>{
   function continuousCloth(l,part,variant='original'){
    const key='continuous:'+l.name+':'+part+':'+(variant==='tactical'?'tactical':'regular');if(cached[key])return cached[key];
    const geo=l.baseGeometry.clone(),p=geo.attributes.position,n=geo.attributes.normal,rgb=new Float32Array(p.count*3);
-   const raw=new Int16Array(bytes(d.layers[l.name].p).buffer),gloveUVs=part==='gloves'?new Float32Array(p.count*2):null;
+   const raw=new Int16Array(bytes(d.layers[l.name].p).buffer),tailoredUVs=new Float32Array(p.count*2);
    const distance=new Uint8Array(p.count);distance.fill(3);
    for(let i=0;i<p.count;i++)if(bodySeams.has(rawKey(raw,i)))distance[i]=0;
    const ix=geo.index.array;
@@ -319,23 +702,43 @@ const FortzoneHuman=(()=>{
      const trunk=1-THREE.MathUtils.smoothstep(ax,.16,.30),wrinkle=Math.sin((y-waist)*57+ax*22+z*11);
      // Thin raised hems, chest seam and folds; no projection outside the original rig.
      const collarBand=band(y,collar-.065,.050)*trunk,waistBand=band(y,waist+.035,.075)*trunk;
+     const u=.5+Math.atan2(z,Math.max(.0001,ax))/Math.PI,v=(y-waist)/(collar-waist);
+     tailoredUVs.set([u,v],i*2);
+     const chestPocket=box(u,.683,.905,.022)*box(v,.495,.688,.018);
+     const pocketLip=box(u,.68,.91,.025)*band(v,.65,.057);
+     const bunch=band(v,.163,.165)*Math.sin(v*115+Math.sin(u*16+v*13)*1.42);
      const sleeve=box(ax,.23,.52,.04)*Math.sin(y*49+z*24);
-     pad=.004+.006*collarBand+.005*waistBand+.006*wrinkle*waistBand+.003*sleeve;
+     // Extra ease in the jacket and gathered fabric at the waistband.
+     pad=.012+.005*trunk+.006*collarBand+.009*waistBand+.004*wrinkle*waistBand+.006*sleeve;
+     pad+=.011*chestPocket+.006*pocketLip+.009*bunch;
+     pad+=.007*band(y,src.Lfore.y,.094)*Math.sin(y*106+z*31)*(1-trunk);
      const seam=band(ax,.012,.010)*front*trunk;
-     c=.98-.13*hem-.13*seam-.09*waistBand*wrinkle+.06*collarBand;
+     const yoke=trunk*band(y,collar-.13-.3*ax,.016);
+     const cuff=band(ax,.49,.045)*Math.sin(y*108+z*29);
+     pad+=.003*yoke+.002*cuff;
+     c=.98-.18*hem-.19*seam-.12*waistBand*wrinkle+.06*collarBand-.16*yoke-.09*sleeve-.07*cuff;
     }else if(part==='pants'){
      const hip=src.hips.y,knee=src.Lcalf.y,ankle=src.Lfoot.y,rel=(y-knee)/(hip-knee);
      const front=THREE.MathUtils.smoothstep(z,-.025,.075);
-     const pocket=box(rel,.40,.73,.05)*box(ax,.12,.215,.025)*front;
+     const z0=src.Lcalf.z+(src.Lthigh.z-src.Lcalf.z)*Math.max(0,Math.min(1,rel));
+     const u=.5+Math.atan2(z-z0,Math.max(.0001,ax))/Math.PI,v=(y-ankle)/(hip-ankle);
+     tailoredUVs.set([u,v],i*2);
+     const pocket=box(v,.543,.728,.031)*box(u,.368,.636,.037);
+     const sideFlap=band(v,.698,.052)*box(u,.355,.645,.032);
      const flap=band(rel,.72,.045)*box(ax,.11,.23,.025)*front;
      const rearPocket=box(rel,.75,.91,.035)*box(ax,.07,.16,.022)*(1-THREE.MathUtils.smoothstep(z,-.085,-.015));
      const kneeFold=band(y,knee,.11)*Math.sin(y*70+ax*26);
      const ankleFold=band(y,ankle+.20,.10)*Math.sin(y*83+ax*12);
-     pad=.007+.019*pocket+.011*rearPocket+.010*flap+.006*kneeFold+.004*ankleFold;
-     c=.99-.13*hem-.18*flap-.10*pocket-.13*rearPocket-.10*kneeFold-.07*ankleFold;
+     const belt=box(v,.913,.993,.012);
+     const ripple=band(v,.47,.10)*Math.cos(v*155+u*11)+band(v,.25,.08)*Math.cos(v*158-u*8);
+     pad=.012+.026*pocket+.011*rearPocket+.004*flap+.009*kneeFold+.008*ankleFold;
+     pad+=.012*sideFlap+.009*belt+.007*ripple+.007*band(v,.32,.19);
+     const rearFlap=band(rel,.90,.043)*box(ax,.07,.16,.026)*(1-front);
+     pad+=.006*rearFlap;
+     c=1.03-.12*hem-.11*flap-.09*pocket-.08*rearPocket-.14*rearFlap-.18*kneeFold-.14*ankleFold+.066*ripple;
     }else{
      const frame=gloveFrames[0].wrist.distanceToSquared(a)<=gloveFrames[1].wrist.distanceToSquared(a)?gloveFrames[0]:gloveFrames[1];
-     const q=frame.toLocal(a);gloveUVs.set(gloveUV(q),i*2);
+     const q=frame.toLocal(a);tailoredUVs.set(gloveUV(q),i*2);
      const reinforcement=q.z<0?band(q.y,.049,.031)*band(q.x,0,.042):0;
      c=.92+.08*reinforcement-.12*band(q.y,0,.018);
     }
@@ -343,14 +746,187 @@ const FortzoneHuman=(()=>{
     if(pad&&fade)p.setXYZ(i,p.getX(i)+n.getX(i)*pad*fade,p.getY(i)+n.getY(i)*pad*fade,p.getZ(i)+n.getZ(i)*pad*fade);
     rgb.fill(THREE.MathUtils.clamp(c,.55,1.15),i*3,i*3+3);
    }
-   geo.setAttribute('color',new THREE.BufferAttribute(rgb,3));if(gloveUVs)geo.setAttribute('uv',new THREE.BufferAttribute(gloveUVs,2));
+   geo.setAttribute('color',new THREE.BufferAttribute(rgb,3));geo.setAttribute('uv',new THREE.BufferAttribute(tailoredUVs,2));
    if(part!=='gloves'){geo.computeVertexNormals();geo.computeBoundingSphere();}
    cached[key]=geo;return geo;
   }
-  function update(){for(const l of layers){
+  // The shoulder is part of the face layer in both source meshes. Continue
+  // the selected fabric over that layer up to the neck and keep morphs intact.
+  function neckline(l){
+   const key='collar:'+clothing.shirt.color.getHexString();
+   if(cached[key])return cached[key];
+   const g=l.baseGeometry.clone(),{position:p,normal:n,color:c}=g.attributes;
+   const raw=new Int16Array(bytes(d.layers[l.name].p).buffer),tint=clothing.shirt.color;
+   for(let i=0;i<p.count;i++){
+    const y=raw[3*i+1]/10000,z=raw[3*i+2]/10000;
+    const below=src.neck.y+.010-.017*THREE.MathUtils.smoothstep(z,.014,.083)-y;
+    if(below<-.008)continue;
+    const edge=1-THREE.MathUtils.smoothstep(below,0,.014),v=.68-.22*edge;
+    const w=THREE.MathUtils.smoothstep(below,-.008,.005);
+    for(let k=0;k<3;k++){
+     const q=3*i+k;
+     c.array[q]=Math.round(c.array[q]*(1-w)+[tint.r,tint.g,tint.b][k]*v*255*w);
+    }
+    if(bodySeams.has(rawKey(raw,i)))continue;
+    const pad=w*(.003+.004*edge);
+    p.setXYZ(i,p.getX(i)+n.getX(i)*pad,p.getY(i)+n.getY(i)*pad,p.getZ(i)+n.getZ(i)*pad);
+   }
+   g.computeVertexNormals();g.computeBoundingSphere();
+   return cached[key]=g;
+  }
+  // A personalized actor owns just its edited geometry. Derive deltas from
+  // the unmorphed rest surface on every edit, keeping UVs, weights and clips.
+  let traits=fortzoneProfile(''),personalKey='';
+  const edited=new Map();
+  // Sparse linear displacements are independent of garment colour, skeleton
+  // pose and actor. Compute once per anatomical source, never per slider tick.
+  function shapeBasis(l){
+   const data=d.layers[l.name];
+   if(morphCache.has(data))return morphCache.get(data);
+   const raw=new Int16Array(bytes(data.p).buffer),rawBones=bytes(data.b),weights=bytes(data.w);
+   const [ex,ey,ez]=d.eyes[0],female=sex==='female';
+   const smooth=THREE.MathUtils.smoothstep,fall=(v,r)=>1-smooth(Math.abs(v),0,r);
+   const offsets=new Map(),tints=[];
+   let k;
+   function move(key,x,y,z){
+    if(!x&&!y&&!z)return;
+    if(!offsets.has(key))offsets.set(key,[]);
+    offsets.get(key).push(k,x,y,z);
+   }
+   for(let i=0;i<raw.length/3;i++){
+    k=i*3;
+    const x=raw[k]/1e4,y=raw[k+1]/1e4,z=raw[k+2]/1e4,ax=Math.abs(x),s=Math.sign(x);
+    if(l.name==='body:skin:0'){
+     const Y=(y-ey)*1000,Z=(z-ez)*1000,X=ax*1000;
+     const face=smooth(Z,-35,6),cheek=fall(X-43,33)*fall(Y+32,32)*face;
+     const wing=fall(X-13,10)*fall(Y+(female?39:49),9)*face;
+     const ear=smooth(X,66,84)*fall(Y+16,47)*fall(Z+108,52);
+     const lip=fall(Y+(female?64:76),11)*fall(X,29)*face;
+     const chin=fall(Y+(female?91:103),24)*fall(X,37)*face;
+     const jaw=fall(Y+72,44)*fall(X-53,36)*fall(Z+25,68);
+     const brow=fall(X-ex*1000,28)*fall(Y-16,10)*face;
+     move('cheeks',s*.005*cheek,0,.004*cheek);
+     move('ears',s*.005*ear,0,0);
+     move('nostrils',s*.003*wing,0,0);
+     move('jaw',s*.007*jaw,0,0);
+     move('bridge',0,0,.0045*fall(X,11)*fall(Y+18,27)*face);
+     move('nose',0,0,.006*fall(X,14)*fall(Y+(female?35:44),16)*face);
+     move('lips',0,0,.003*lip);
+     move('chin',0,-.004*chin,.005*chin);
+     move('brow',0,.0025*brow,.003*brow);
+     const fleck=Math.sin(i*132.47)*.5+.5;
+     const beard=fall(Y+86,42)*fall(Z+16,66)*smooth(X,6,32)*(1-lip)*.87+chin*.65;
+     if(beard||cheek)tints.push(i,(.71+.25*fleck)*Math.min(1,beard),fleck>.96?.45*cheek:0);
+    }
+    const side=x<0?'R':'L',foot=src[side+'foot'],wrist=src[side+'hand'];
+    if(y<foot.y+.25){
+     const low=1-smooth(y,foot.y+.025,foot.y+.18);
+     const ankle=.1*fall(y-foot.y-.08,.14);
+     move('foot',(x-foot.x)*.14*low,0,(z-foot.z)*.14*low*.48);
+     move('ankle',(x-foot.x)*ankle,0,(z-foot.z)*ankle*.48);
+     if(l.type!=='garment')move('toe',0,0,.009*smooth(z-foot.z,.08,.15)*low);
+    }
+    const torso=1-smooth(ax,.16,.295),neck=fall(y-src.neck.y,.073)*torso;
+    const waist=fall(y-(src.hips.y+.19),.17)*torso,chest=fall(y-src.spine.y,.16)*torso,hip=fall(y-src.hips.y,.15)*torso;
+    move('chest',x*.105*chest,0,z*.105*chest);
+    move('waist',x*.12*waist,0,z*.12*waist);
+    move('hip',x*.085*hip,0,z*.085*hip);
+    move('neck',x*.1*neck,0,z*.1*neck);
+    move('shoulder',s*.013*fall(ax-src.Lupper.x,.11)*fall(y-src.Lupper.y,.105),0,0);
+    for(let j=i*4;j<i*4+4;j++){
+     if(!weights[j])continue;
+     const bone=d.bones[rawBones[j]],v=bone.slice(1);
+     const a=src[bone],b=src[bone[0]+({thigh:'calf',calf:'foot',upper:'fore',fore:'hand',hand:'finger3-1'})[v]];
+     const digit=v.startsWith('finger'),end=digit?src[bone.slice(0,-1)+(+bone.slice(-1)+1)]:b;
+     if(!a||!end)continue;
+     const axis=end.clone().sub(a),offset=V(x,y,z).sub(a);
+     offset.addScaledVector(axis,-offset.dot(axis)/Math.max(1e-9,axis.lengthSq())).multiplyScalar(weights[j]/255);
+     const add=(key,gain)=>move(key,offset.x*gain,offset.y*gain,offset.z*gain);
+     if(v==='thigh')add('thigh',.115);
+     if(v==='calf')add('calf',.13);
+     if(v==='upper')add('arm',.135);
+     if(v==='fore'||v==='hand'){
+      const near=fall(ax-Math.abs(wrist.x),.065);
+      add(v==='fore'?'fore':'palm',.128*(1-near));
+      add('wrist',.128*near);
+     }
+     if(digit)add('finger',.13);
+    }
+   }
+   const basis={moves:Array.from(offsets,([key,values])=>[key,new Float32Array(values)]),tints:new Float32Array(tints)};
+   morphCache.set(data,basis);
+   return basis;
+  }
+  function customSurface(l){
+   const base=l.mesh.geometry;
+   if(l.type==='eye'||l.part==='scalp')return;
+   const {moves,tints}=shapeBasis(l);
+   const key=moves.map(([k])=>traits[k]).join(',')+(tints.length?','+traits.beard+','+traits.freckles:'');
+   const leg=l.part==='boots'?layers.find(o=>o.name==='body:skin:2').mesh.geometry:null;
+   const prior=edited.get(l);
+   if(prior&&prior.base===base&&prior.key===key&&prior.leg===leg){
+    l.mesh.geometry=prior.geo;l.mesh.userData.sharedBattleGeometry=false;return;
+   }
+   const g=base.clone(),pos=g.attributes.position,col=g.attributes.color;
+   for(const [name,delta] of moves){
+    const amount=traits[name]*.01*scale;
+    if(!amount)continue;
+    const arr=pos.array;
+    for(let i=0;i<delta.length;i+=4){
+     const k=delta[i];
+     arr[k]+=delta[i+1]*amount;arr[k+1]+=delta[i+2]*amount;arr[k+2]+=delta[i+3]*amount;
+    }
+   }
+   if(col&&(traits.beard||traits.freckles)){
+    for(let j=0;j<tints.length;j+=3){
+     const i=tints[j],tint=1-.01*(tints[j+1]*traits.beard+tints[j+2]*traits.freckles);
+     col.setXYZ(i,col.getX(i)*tint,col.getY(i)*tint,col.getZ(i)*tint);
+    }
+   }
+   if(leg)for(const [i,j] of base.userData.cuff||[])pos.copyAt(i,leg.attributes.position,j);
+   g.computeVertexNormals();g.computeBoundingSphere();
+   if(prior)prior.geo.dispose();
+   edited.set(l,{base,key,leg,geo:g});
+   l.mesh.geometry=g;l.mesh.userData.sharedBattleGeometry=false;
+  }
+  function applyProfile(){
+   const key=prefs.appearance||'';
+   if(personalKey!==key){
+    const prev=traits;
+    personalKey=key;traits=fortzoneProfile(key);
+    const tone=fortzoneTone(traits.tone);
+    portrait.color.setRGB(...tone);skin.color.setRGB(...tone);
+    plainSkin.color.setHex(sex==='female'?0xc79c80:0xbe9378).multiply(skin.color);
+    iris.color.setHex(0x453a2e).lerp(new THREE.Color(traits.eyes>0?0x5f91ad:0x68804c),Math.abs(traits.eyes)*.01);
+    if(prev.hair===traits.hair&&prev.curl===traits.curl)return;
+    if(pony.geometry!==cached.groom)pony.geometry.dispose();
+    pony.geometry=cached.groom;pony.userData.sharedBattleGeometry=true;
+    if(traits.hair||traits.curl){
+     pony.geometry=groom(cached['body:scalp:0'],d,headPoint,scale,sex==='female',traits.hair/100,traits.curl/100);
+     pony.userData.sharedBattleGeometry=false;
+    }
+   }
+  }
+  function setWeather(rain=0,effort=0){
+   const wet=Math.max(0,Math.min(1,rain)),sweat=Math.max(0,Math.min(1,effort));
+   skin.roughness=portrait.roughness=.87-.34*wet-.14*sweat;
+   hair.roughness=fibers.roughness=.74-.32*wet;
+   for(const [part,mat] of Object.entries(clothing)){
+    mat.roughness=(part==='boots'?.91:.87)-.28*wet;
+    mat.color.setHex(fortzoneSkin(part,prefs[part+'Skin']).colors[0]).multiplyScalar(1-.24*wet);
+   }
+  }
+
+  function update(){
+   applyProfile();
+   for(const l of layers){
    l.mesh.userData.anatomicalLayer=l.name;l.mesh.material=l.mat;l.mesh.geometry=l.baseGeometry;
    if(l.type==='body'){
     const covering=l.mask&prefs.clothesMask;
+    if(l.name==='body:skin:0'){
+     l.mesh.material=portrait;
+     if(prefs.clothesMask&1)l.mesh.geometry=neckline(l);
+    }
     // The original skin regions carry exactly the same seam vertices. Recolour
     // them as fabric/glove instead of cutting the skin away under detached shells.
     l.mesh.visible=!(covering&8);
@@ -364,7 +940,10 @@ const FortzoneHuman=(()=>{
     l.mesh.geometry=prefs[l.part+'Skin']==='tactical'?tacticalGeometry(l.baseGeometry,l.part):l.baseGeometry;
    }else l.mesh.visible=true;
    if(l.part==='scalp')l.mesh.material=helmet?plainSkin:hair;
-   }pony.visible=!helmet;
+   l.mesh.userData.sharedBattleGeometry=true;
+   if(personalKey&&l.mesh.visible)customSurface(l);
+   else if(edited.has(l)){edited.get(l).geo.dispose();edited.delete(l);}
+   }pony.visible=near&&!helmet;
   }
   function setCosmetics(value){prefs=fortzoneCosmetics(value);for(const k of FORTZONE_CLOTHES)clothing[k].color.setHex(fortzoneSkin(k,prefs[k+'Skin']).colors[0]);hair.color.setHex(fortzoneSkin('hair',prefs.hairSkin).colors[0]);update();}
   function setHelmet(level){helmet=level;update();}
@@ -377,10 +956,10 @@ const FortzoneHuman=(()=>{
    if(!ids){ids=[];for(const sign of [-1,1]){const side=[];for(let i=0;i<p.count;i++)if(p.getX(i)*sign>0)side.push(i);side.sort((a,b)=>p.getY(a)-p.getY(b));ids.push(...side.slice(0,12));}g.userData.fzSoleIndices=ids;}
    for(const index of ids)solePoints.push({mesh:l.mesh,index});
   }
-  return {solePoints,helmetMount,vestMount,packMount,gearFit:{helmet:[hs*1.04*scale,hs*scale,hs*1.30*scale],vest:[scale*(sex==='female'?.89:1.06),scale,scale*1.06],backpack:[scale*(sex==='female'?.89:1.06),scale,scale*1.04]},setCosmetics,setHelmet,setHandPose,setBodyPose,auxiliaryBones:aux,deformationBones:bones,fingerBones:fingers,anatomical:true};
+  return {setWeather,solePoints,helmetMount,vestMount,packMount,gearFit:{helmet:[hs*1.04*scale,hs*scale,hs*1.30*scale],vest:[scale*(sex==='female'?.89:1.06),scale,scale*1.06],backpack:[scale*(sex==='female'?.89:1.06),scale,scale*1.04]},setCosmetics,setHelmet,setHandPose,setBodyPose,auxiliaryBones:aux,deformationBones:bones,fingerBones:fingers,anatomical:true};
  }
  const viewCache={};
- function createViewHand(side,sex,worn,color,shirt=false,shirtColor=color){
+ function createViewHand(side,sex,worn,color,shirt=false,shirtColor=color,appearance){
   const d=modelData[sex];if(!d)throw Error('Malha da mão não carregada');
   const src=Object.fromEntries(Object.entries(d.joints).map(([k,p])=>[k,V().fromArray(p)]));
   const {wrist,finger,parity,toLocal}=handFrame(src,side);
@@ -404,7 +983,9 @@ const FortzoneHuman=(()=>{
    const b=new THREE.Bone();b.name=n===sections.length-1?'FZ_viewForearm':'FZ_viewForearmSupport'+n;
    b.position.copy(elbow).multiplyScalar(sections[n]);root.add(b);bones.push(b);supports.push(b);
   }
-  const cacheKey=[side,sex,worn,shirt].join(':');let geometries=viewCache[cacheKey];
+  const profile=fortzoneProfile(appearance);
+  const personalized=!!(profile.palm||profile.finger||profile.wrist||profile.fore);
+  const cacheKey=[side,sex,worn,shirt].join(':');let geometries=personalized?null:viewCache[cacheKey];
   if(!geometries){
    const slots={skin:{pos:[],uv:[],idx:[],weights:[],indices:[],rgb:[]},gloves:{pos:[],uv:[],idx:[],weights:[],indices:[],rgb:[]},shirt:{pos:[],uv:[],idx:[],weights:[],indices:[],rgb:[]}};
    // Derive every visible first-person surface from the same continuous
@@ -428,13 +1009,22 @@ const FortzoneHuman=(()=>{
      let sample=canonical.get(key);
      if(!sample){
       const out=V(),sum=w[j*4]+w[j*4+1]+w[j*4+2]+w[j*4+3]||1,ii=[],ww=[];
-      for(let k=0;k<4;k++){const at=j*4+k,f=w[at]/sum,bi=lookup.get(b[at])??(a.clone().sub(wrist).dot(src[side+'fore'].clone().sub(wrist))>0?foreIndex:0);ii.push(bi);ww.push(f);if(f)out.addScaledVector(volume(a,keys[bi]),f);}
+      for(let k=0;k<4;k++){const at=j*4+k,f=w[at]/sum,bi=lookup.get(b[at])??(a.clone().sub(wrist).dot(src[side+'fore'].clone().sub(wrist))>0?foreIndex:0);ii.push(bi);ww.push(f);if(f){
+       const b=volume(a,keys[bi]);
+       if(personalized){
+        const v=keys[bi].slice(1),near=1-THREE.MathUtils.smoothstep(Math.abs(a.x-wrist.x),0,.065);
+        const gain=v.startsWith('finger')?profile.finger:near*profile.wrist+(1-near)*(v==='fore'?profile.fore:profile.palm);
+        b.addScaledVector(b.clone().sub(a),gain*.005);
+       }
+       out.addScaledVector(b,f);
+      }}
       const q=toLocal(out),along=q.dot(elbow)/elbow.lengthSq();
       // A continuous, padded wrist cuff, sampled identically at every
       // material seam. Full radial support rather than an open sleeve.
       const axial=axis.clone().multiplyScalar(q.dot(axis)),radial=q.clone().sub(axial);
       const cuff=Math.exp(-Math.pow((along-.055)/.14,2)),sleeve=THREE.MathUtils.smoothstep(along,.04,.24);
-      q.addScaledVector(radial,(shirt ? .26*sleeve : 0)+((worn||shirt) ? .40*cuff : .21*cuff));
+      const ripple=Math.sin(42*along+22*q.x)*Math.sin(18*along+6*q.z);
+      q.addScaledVector(radial,(shirt ? (.26+.069*ripple)*sleeve : 0)+((worn||shirt) ? .40*cuff : .21*cuff));
       // Source forearm weights on the palm must follow the wrist.
       for(let k=0;k<4;k++)if(ii[k]===foreIndex)ii[k]=0;
       if(along>=0){
@@ -446,7 +1036,7 @@ const FortzoneHuman=(()=>{
       sample={q,along,ii,ww};canonical.set(key,sample);
      }
      const {q,along,ii,ww}=sample;indices.push(...ii);weights.push(...ww);
-     pos.push(...q.toArray());uv.push(...(kind==='gloves'?gloveUV(q):[q.x*6+.5,q.y*6]));if(kind==='skin')rgb.push(...(c?[c[j*3],c[j*3+1],c[j*3+2]]:[255,255,255]));
+     pos.push(...q.toArray());uv.push(...(kind==='gloves'?gloveUV(q):kind==='shirt'?[.5+q.x/.15,along]:[q.x*6+.5,q.y*6]));if(kind==='skin')rgb.push(...(c?[c[j*3],c[j*3+1],c[j*3+2]]:[255,255,255]));
      else{
       const band=(v,center,width)=>Math.max(0,1-Math.abs(v-center)/width);
       const cuff=band(along,kind==='gloves'?.045:.16,.032),edge=band(along,kind==='gloves'?.080:.195,.012),fold=kind==='shirt'?Math.sin(along*70+q.x*120)*band(along,.36,.33):0;
@@ -465,12 +1055,12 @@ const FortzoneHuman=(()=>{
     const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geometry.setAttribute('skinIndex',new THREE.Uint8BufferAttribute(indices,4));geometry.setAttribute('skinWeight',new THREE.Float32BufferAttribute(weights,4));geometry.setAttribute('color',new THREE.Uint8BufferAttribute(rgb,3,true));geometry.setIndex(idx);geometry.computeVertexNormals();geometry.computeBoundingSphere();geometries[kind]=geometry;
    }
    if(!geometries[worn?'gloves':'skin']||geometries[worn?'gloves':'skin'].index.count<300)throw Error('Geometria da mão incompleta');
-   viewCache[cacheKey]=geometries;
+   if(!personalized)viewCache[cacheKey]=geometries;
   }
   group.updateMatrixWorld(true);const skeleton=new THREE.Skeleton(bones);
   for(const [kind,geometry] of Object.entries(geometries)){
-   const mat=new THREE.MeshStandardMaterial({color:kind==='skin'?0xffffff:kind==='shirt'?shirtColor:color,vertexColors:true,...details(kind==='skin'?'skin':kind),...(kind==='gloves'?{map:viewGloveMap,bumpScale:.00095,roughness:.96,roughnessMap:null}:{})});
-   const mesh=new THREE.SkinnedMesh(geometry,mat);mesh.name='FZ_view_'+kind;mesh.userData.sharedBattleGeometry=true;mesh.frustumCulled=false;group.add(mesh);mesh.bind(skeleton);
+   const mat=new THREE.MeshStandardMaterial({color:kind==='skin'?0xffffff:kind==='shirt'?shirtColor:color,vertexColors:true,...details(kind==='skin'?'skin':kind),...(kind==='shirt'?{map:sleeveMap,bumpMap:sleeveMap,bumpScale:.0012}:kind==='gloves'?{map:viewGloveMap,bumpMap:viewGloveMap,bumpScale:.0011,roughness:.96,roughnessMap:null}:{})});
+   const mesh=new THREE.SkinnedMesh(geometry,mat);mesh.name='FZ_view_'+kind;if(kind==='skin')mat.color.setRGB(...fortzoneTone(profile.tone));mesh.userData.sharedBattleGeometry=!personalized;mesh.frustumCulled=false;group.add(mesh);mesh.bind(skeleton);
   }
   group.setForearm=target=>{
    if(!target||!target.toArray().every(Number.isFinite)||target.lengthSq()<1e-6)return;
@@ -485,7 +1075,7 @@ const FortzoneHuman=(()=>{
   };
   group.userData.palmParity=parity;group.userData.fingerJointCount=15;group.userData.anatomicalViewHand=true;group.userData.palmPoint=toLocal(finger(3,1)).multiplyScalar(.65).add(V(0,0,.011)).toArray();
   const curl=Array(5).fill(0);
-  group.setGrip=(value,dt=0,spread=false)=>{const alpha=Number.isFinite(dt)&&dt>0?1-Math.exp(-Math.min(dt,.1)*24):1;for(let i=0;i<5;i++){const v=Array.isArray(value)?value[i]:value;curl[i]+=(gripValue(v)-curl[i])*alpha;chains[i].forEach(({bone,axis},n)=>{bone.quaternion.setFromAxisAngle(axis,curl[i]*(i===0?[.55,.85,.65][n]:[1.02,1.42,.9][n]));if(spread&&n===0&&i>0)bone.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(V(0,0,1),[0,.15,.045,-.06,-.16][i]*(1-curl[i])));});}};
+  group.setGrip=(value,dt=0,spread=false)=>{const alpha=Number.isFinite(dt)&&dt>0?1-Math.exp(-Math.min(dt,.1)*24):1;for(let i=0;i<5;i++){const v=Array.isArray(value)?value[i]:value;curl[i]+=(gripValue(v)-curl[i])*alpha;chains[i].forEach(({bone,axis},n)=>{bone.quaternion.setFromAxisAngle(axis,curl[i]*fingerBend[i][n]);if(spread&&n===0&&i>0)bone.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(V(0,0,1),[0,.15,.045,-.06,-.16][i]*(1-curl[i])));});}};
   return group;
  }
  return {load,create,createViewHand,details};

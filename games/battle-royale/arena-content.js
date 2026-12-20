@@ -4,6 +4,7 @@ const BATTLE_MAPS={
  classic:{name:'Ilha clássica',size:800,description:'O mapa original, com montanhas, cidades e construções.',theme:'classic',color:'#7ead6b'},
  tropical:{name:'Horizonte tropical',size:4000,description:'4 × 4 km · porto, indústria, rio, praias e observatório.',theme:'tropical',color:'#3bbfac'},
  islands:{name:'Arquipélago',size:2000,description:'Ilhas conectadas por pontes, vilas e florestas.',theme:'islands',color:'#489ac4'},
+ costa:{name:'Costa Boreal',size:8000,description:'8 × 8 km · 26 localidades, estuário e ilha sul. Arte 3D e materiais · Poly Haven, CC0.',theme:'costa',color:'#56857b'},
  serra:{name:'Vale dos cenários',size:4000,description:'4 × 4 km · floresta, deserto, cidade, ponte, ruínas e os cenários enviados.',theme:'serra',color:'#c6a068'}
 };
 const BATTLE_CHARACTERS={
@@ -20,6 +21,11 @@ function selectBattleMap(id){
  arenaHeightCache=null;
  activeMapId=Object.hasOwn(BATTLE_MAPS,id)?id:'classic';ACTIVE_MAP=BATTLE_MAPS[activeMapId];WORLD_SIZE=ACTIVE_MAP.size;HALF_WORLD=WORLD_SIZE/2;
  if(activeMapId==='classic'){MOUNTAINS.splice(0,MOUNTAINS.length,...CLASSIC_MOUNTAINS.map(x=>({...x})));CITIES.splice(0,CITIES.length,...CLASSIC_CITIES.map(x=>({...x})));MAP_ROADS=[];return;}
+ if(activeMapId==='costa'){
+  const coast=FortzoneCoast.layout();
+  CITIES.splice(0,CITIES.length,...coast.towns);MOUNTAINS.splice(0,MOUNTAINS.length,...coast.mountains);
+  MAP_ROADS=coast.roads;return;
+ }
  const h=HALF_WORLD;
  const layout=activeMapId==='islands'?[['Ilha norte',-.45,-.42,'village'],['Farol',.49,-.50,'observatory'],['Vila central',-.40,.47,'town'],['Porto sul',.47,.45,'harbor']]:activeMapId==='serra'?[['Vila da serra',-.29,.12,'town'],['Estação',.46,.44,'military'],['Fazenda',-.55,-.50,'mill'],['Oficinas',.44,-.52,'factory']]:POI_LAYOUT;
  CITIES.splice(0,CITIES.length,...layout.map(([name,x,z,type])=>({name,x:x*h,z:z*h,r:type==='town'?105:65,type})));
@@ -42,6 +48,7 @@ function selectBattleMap(id){
  if(activeMapId==='serra')BattleAssets.alignTerrainPatches();
 }
 function arenaBaseHeight(x,z){
+ if(activeMapId==='costa')return FortzoneCoast.height(x,z);
  const h=HALF_WORLD,nx=x/h,nz=z/h;
  let y=12+4*Math.sin(x*.008)*Math.cos(z*.009)+1.15*Math.sin(x*.020+z*.012);
  for(const m of MOUNTAINS)y+=m.h*Math.exp(-((x-m.x)**2+(z-m.z)**2)/(m.r*m.r*.5));
@@ -88,6 +95,7 @@ function arenaMeshHeight(x,z){
 // Shared road and shoulder surface. A bridge remains elevated over water,
  // but its land approaches merge gradually into the surrounding terrain.
 function arenaRoadDistance(x,z){
+ if(activeMapId==='costa')return FortzoneCoast.roadDistance(x,z);
  let nearest=Infinity;
  for(const {a,b}of MAP_ROADS){const dx=b.x-a.x,dz=b.z-a.z,len2=dx*dx+dz*dz;if(!len2)continue;const t=clamp01(((x-a.x)*dx+(z-a.z)*dz)/len2);nearest=Math.min(nearest,Math.hypot(x-a.x-t*dx,z-a.z-t*dz));}
  return nearest;

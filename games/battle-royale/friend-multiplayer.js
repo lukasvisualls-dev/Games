@@ -133,8 +133,15 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
   for(const h of [...game.harvestables])if(!alive.has(h.netId))destroyHarvestable(h);
   if(doors)doors.forEach((d,i)=>d.set(body.doors[i]));
   body.chests.forEach((opened,i)=>{game.chests[i].opened=opened===true;});
-  for(const p of game.pickups)p.remove(game.scene);
-  game.pickups=body.loot.map(v=>new Pickup(game.scene,v[0],v[1],itemIn(v[2]),v[3]));
+  // A new world revision can be a single door or one pickup. Keep unchanged
+  // GPU resources and use a bucket per key to handle identical stacked items.
+  const spare=new Map();
+  for(const pk of game.pickups){
+   const key=JSON.stringify([pk.x,pk.z,itemOut(pk.item),pk.baseY]);
+   let group=spare.get(key);if(!group)spare.set(key,group=[]);group.push(pk);
+  }
+  game.pickups=body.loot.map(v=>spare.get(JSON.stringify(v))?.pop()??new Pickup(game.scene,v[0],v[1],itemIn(v[2]),v[3]));
+  for(const group of spare.values())for(const pk of group)pk.remove(game.scene);
   guestRevision=body.revision;
  };
  const receive=packet=>{
@@ -228,7 +235,7 @@ window.JarvisFriendMultiplayer=(()=>{
   status('Carregando o FORTZONE neste computador…');
   let phase='boot',settings,profile,engine,ownsScene=false,started=false;
   let world=null,worldAt=0,remoteReady=false,localReady=false,stalled=false;
-  let lastSignal=0,lastFrame=0,lastFallback=0,worldCheck=0,frameBusy=false;
+  let lastSignal=0,lastFrame=0,lastFallback=0,lastWasFallback=false,worldCheck=0,frameBusy=false;
   let timer,deadline,queue=[],writing=false;
   const stopped=()=>phase==='closed'||phase==='error';
   function dispose(){
@@ -278,12 +285,14 @@ window.JarvisFriendMultiplayer=(()=>{
    // A live channel may remain open but lose all samples. Send a periodic
    // reliable keyframe too. Oversize frames never enter the 48 kB channel.
    const large=host&&bytes.encode(JSON.stringify(body)).length>46000;
-   if(now-lastFallback>= (large?250:1500)&&!queue.length&&!writing){
-    lastFallback=now;reliable({...body,type:'keyframe',serial:++outgoing});
+   // A long render stall can exceed the fallback interval on every tick.
+   // In that case alternate channels instead of starving the live stream.
+   if(now-lastFallback>= (large?250:1500)&&(large||!lastWasFallback)&&!queue.length&&!writing){
+    lastWasFallback=true;lastFallback=now;reliable({...body,type:'keyframe',serial:++outgoing});
     return;
    }
    if(large||frameBusy||writing||queue.length)return;
-   frameBusy=true;
+   lastWasFallback=false;frameBusy=true;
    Promise.resolve(options.send(kind,{...body,serial:++outgoing})).catch(failed).finally(()=>{frameBusy=false;});
   }
   let outgoing=0,incoming=0;

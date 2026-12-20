@@ -1604,6 +1604,10 @@ function updateBattleLOD(){
  if(!game?.botLOD)return;const matrix=botLODMatrix,p=game.events?.spectator&&game.events.target?.alive?game.events.target.pos:game.player.pos;
  const t=game.events?.time||0;
  game.world?.update?.(p,t,game.training);
+ if(game.mapId==='costa'){
+  for(const chest of game.chests)if(chest.coastal&&chest.eventKind!=='drop')chest.group.visible=(p.x-chest.x)**2+(p.z-chest.z)**2<130*130;
+  for(const v of game.vehicles)if(!v.destroyed)v.group.visible=(p.x-v.group.position.x)**2+(p.z-v.group.position.z)**2<720*720;
+ }
  const rain=game.training?0:BattleEvents.weatherAt(t).rain;
  for(const a of friendBattle?.humans||[game.player])a.char?.setWeather?.(rain,a.running?1:0);
  for(let i=0;i<game.bots.length;i++){const b=game.bots[i],distance=b.pos.distanceToSquared(p),far=b.alive&&b.phase!=='bus'&&distance>100*100;

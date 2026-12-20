@@ -375,6 +375,9 @@ class Chest {
       emissive: 0x8a5f10,
       emissiveIntensity: 0.35,
     });
+    if(activeMapId==='costa'){
+      FortzoneCoast.crate(this);scene.add(this.group);return;
+    }
     const darkMat = new THREE.MeshLambertMaterial({ color: 0x6e4a14 });
 
     const base = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.7, 0.85), this.mat);

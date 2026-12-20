@@ -83,10 +83,13 @@ try {
    assert.deepEqual(tones,[[14,-14],[14,-14]]);
    const signatures=await both(()=>game.world.doors.map(d=>[d.x,d.z]));
    assert.deepEqual(signatures[0],signatures[1]);
+   await b.evaluate(()=>{window.initialItems=game.pickups.slice();});
    await a.evaluate(()=>game.world.doors[0].set(true));
    await b.waitForFunction(()=>game.world.doors[0].open);
    await a.evaluate(()=>game.world.doors[0].set(false));
    await b.waitForFunction(()=>!game.world.doors[0].open);
+   assert(await b.evaluate(()=>initialItems.length>0&&initialItems.every(item=>game.pickups.includes(item))),'replicating doors must preserve unchanged items');
+   await b.evaluate(()=>{delete window.initialItems;});
   }
   await a.evaluate(()=>{friendBattle.humans[1].hp=73;});
   await b.waitForFunction(()=>game.player.hp===73);

@@ -75,10 +75,12 @@ const server=http.createServer((req,res)=>{
    p.slots[0]=scoped;p.activeSlot=0;scopeItem=scoped;scopeHeld=true;scopeZoom=2;
    for(const zoom of [3,4,6,8,15]){canvas.dispatchEvent(new WheelEvent('wheel',{deltaY:-1}));check(scopeZoom===zoom,'mira '+zoom);}
    releaseSniper();
+   const stats={};
    const take=(id,eye,target)=>{
     const cam=new THREE.PerspectiveCamera(63,1.6,.05,4000);cam.position.set(...eye);cam.lookAt(...target);
     w.update(cam.position,32);renderer.setSize(1000,625,false);renderer.render(game.scene,cam);
-    console.log(id,renderer.info.render.calls,renderer.info.render.triangles);
+    stats[id]={calls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
+    check(stats[id].calls>0&&stats[id].triangles>1000,'geometria renderizada');
     return renderer.domElement.toDataURL('image/png').split(',')[1];
    };
    const frames={};
@@ -86,7 +88,7 @@ const server=http.createServer((req,res)=>{
    frames.room=take('room',[h.x+1,h.y+1.6,h.z+4.5],[h.x-3,h.y+1,h.z+.6]);
    frames.town=take('town',[CITIES[0].x,40,CITIES[0].z+78],[CITIES[0].x,9,CITIES[0].z]);
    frames.sea=take('sea',[-900,94,1730],[-960,0,2420]);
-   return {frames,stats:{...w.details,houses:w.houses.length,roads:w.roads.length,vehicles:game.vehicles.length,pickups:game.pickups.length}};
+   return {frames,stats:{draw:stats,...w.details,houses:w.houses.length,roads:w.roads.length,vehicles:game.vehicles.length,pickups:game.pickups.length}};
   });
   for(const [id,data] of Object.entries(results.frames))fs.writeFileSync('coast-'+id+'.png',Buffer.from(data,'base64'));
   console.log('Costa Boreal',results.stats);

@@ -94,7 +94,7 @@ window.FortzoneCoast=(()=>{
    const parts=[];
    root.traverse(o=>{if(o.isMesh){
     const transform=new THREE.Matrix4().makeTranslation(-center.x,-box.min.y,-center.z).multiply(o.matrixWorld);
-    parts.push({geometry:o.geometry,material:o.material,transform});
+    parts.push({geometry:o.geometry,material:o.material,transform,name:o.name});
    }});
    models[id]={size,parts};
   })];
@@ -116,6 +116,16 @@ window.FortzoneCoast=(()=>{
   }
   ground.setIndex(groups.flat());let off=0;
   groups.forEach((g,i)=>{ground.addGroup(off,g.length,i);off+=g.length;});ground.computeVertexNormals();
+  // Fade between differently scaled UVs on broad expanses so hilltops do
+  // not repeat the same prominent path at five metre intervals.
+  mats[0].onBeforeCompile=shader=>{
+   shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+    vec2 macroUV=mat2(.8,.6,-.6,.8)*vUv*.158;
+    vec4 turf=texture2D(map,vUv);
+    float mixMask=.31+.11*sin(vUv.x*.39+sin(vUv.y*.7))+.09*cos(vUv.y*.94);
+    diffuseColor*=mix(turf,texture2D(map,macroUV),mixMask);
+   `);
+  };
   const colors=new Float32Array(pos.count*3);
   for(let i=0;i<pos.count;i++){
    const x=pos.getX(i),z=pos.getZ(i),y=pos.getY(i);
@@ -167,7 +177,22 @@ window.FortzoneCoast=(()=>{
   const water=landscape(scene),doors=[],houses=[],colliders=[],harvestables=[],chestSpots=[],lootSpots=[];
   const details={grass:0,shrubs:0,trees:0,bridges:0,farms:0},batches=new Map(),assets=new Map(),streams=[];
   const paint=new Map(),color=hex=>{
-   if(!paint.has(hex))paint.set(hex,new THREE.MeshStandardMaterial({color:hex,roughness:.86,side:THREE.DoubleSide}));
+   if(!paint.has(hex)){
+    const plaster=[0xbbac91,0x8e9c97,0xbeb7a8].includes(hex);
+    const surface=new THREE.MeshStandardMaterial({color:hex,roughness:.86,side:THREE.DoubleSide});
+    if(plaster){
+     surface.normalMap=mats[2].normalMap;surface.normalScale.set(.15,.15);
+     surface.roughnessMap=mats[2].roughnessMap;
+     surface.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
+       #include <color_fragment>
+       float mottling=texture2D(roughnessMap,vUv*1.72).r;
+       diffuseColor.rgb*=.73+.38*mottling;
+      `);
+     };
+    }
+    paint.set(hex,surface);
+   }
    return paint.get(hex);
   };
   const mtx=(x,y,z,w,h,d,rx=0,ry=0,rz=0)=>new THREE.Matrix4().compose(new THREE.Vector3(x,y,z),new THREE.Quaternion().setFromEuler(new THREE.Euler(rx,ry,rz,'YXZ')),new THREE.Vector3(w,h,d));
@@ -179,10 +204,10 @@ window.FortzoneCoast=(()=>{
   wedge.setAttribute('uv',new THREE.Float32BufferAttribute([0,0,4,0,2,1],2));wedge.computeVertexNormals();
   function piece(material,x,y,z,w,h,d,rx=0,ry=0,rz=0,shape=unit){
    const mat=typeof material==='number'?color(material):material;
-   const key=[mat.id,shape.id,mat.map?w:0,mat.map?h:0,mat.map?d:0].join('/');
+   const key=[mat.id,shape.id,mat.map||mat.normalMap?w:0,mat.map||mat.normalMap?h:0,mat.map||mat.normalMap?d:0].join('/');
    if(!batches.has(key)){
     let geo=shape;
-    if(mat.map&&shape===unit){
+    if((mat.map||mat.normalMap)&&shape===unit){
      geo=unit.clone();const {uv,normal}=geo.attributes;
      for(let i=0;i<uv.count;i++){
       const a=normal.getX(i)?d:w,b=normal.getY(i)?d:h;
@@ -203,7 +228,7 @@ window.FortzoneCoast=(()=>{
    }
    return spot;
   }
-  function stream(geometry,material,spots,range,limit,transform){
+  function stream(geometry,material,spots,range,limit,transform,nearOnly=false){
    const mesh=new THREE.InstancedMesh(geometry,material,Math.min(spots.length,limit));
    mesh.count=0;mesh.castShadow=range>26;mesh.frustumCulled=false;mesh.receiveShadow=true;
    if(transform){mesh.userData.sharedBattleGeometry=true;shared(mesh);}
@@ -211,6 +236,7 @@ window.FortzoneCoast=(()=>{
    mesh.name='Costa · '+(transform?'modelo':'arquitetura');scene.add(mesh);
    const tmp=new THREE.Matrix4();
    streams.push((p)=>{
+    if(nearOnly&&p.high){mesh.visible=false;return;}
     let n=0;
     for(const s of spots){
      if(s.gone||(p.x-s.x)**2+(p.z-s.z)**2>range*range)continue;
@@ -347,7 +373,7 @@ window.FortzoneCoast=(()=>{
    const spot=prop('tree',x,y-.23,z,h,random()*6.28,false);
    details.trees++;
    const trunk=solid(x,y-.26,z,.6,h*.64,.6,{tree:true});
-   if(harvestables.length<1800)harvestables.push({kind:'tree',x,z,r:1.18,collider:trunk,meshes:[],hp:150,material:'wood',yield:10,cy:y+2.5,onDestroy(){spot.gone=true;dirty=true;}});
+   if(harvestables.length<1800)harvestables.push({kind:'tree',x,z,r:1.18,collider:trunk,meshes:[],hp:150,material:'wood',yield:10,cy:y+2.5,onDestroy(){spot.gone=true;if(spot.cell)spot.cell.changed=true;dirty=true;}});
   }
   for(const c of towns){
    addBattleLocationLabel(scene,c.name,c.x,c.z,18);
@@ -398,9 +424,41 @@ window.FortzoneCoast=(()=>{
   for(const {mat,geo,spots} of batches.values())stream(geo,mat,spots,850,spots.length);
   for(const [id,spots] of assets){
    const [range,limit]=id==='tree'?[540,1600]:id==='shrub_01'?[22,6]:id==='grass_medium_01'?[26,96]:[59,16];
-   for(const part of models[id].parts)stream(part.geometry,part.material,spots,range,limit,part.transform);
+   if(id==='tree'){
+    // One immutable batch per 160 m cell. Update visibility at sector
+    // boundaries, rebuilding only a cell whose trunk has been harvested.
+    const cells=new Map();
+    for(const s of spots){
+     const cx=Math.floor(s.x/160),cz=Math.floor(s.z/160),key=cx+64*cz;
+     if(!cells.has(key))cells.set(key,{x:(cx+.5)*160,z:(cz+.5)*160,spots:[],meshes:[],changed:true});
+     const cell=cells.get(key);cell.spots.push(s);s.cell=cell;
+    }
+    const tmp=new THREE.Matrix4();
+    for(const cell of cells.values()){
+     for(const part of models.tree.parts){
+      const mesh=shared(new THREE.InstancedMesh(part.geometry,part.material,cell.spots.length));
+      mesh.name='Costa · bosque';mesh.userData.sharedBattleGeometry=true;
+      mesh.visible=false;mesh.receiveShadow=true;mesh.frustumCulled=false;
+      scene.add(mesh);cell.meshes.push([mesh,part.transform]);
+     }
+    }
+    streams.push(p=>{
+     for(const cell of cells.values()){
+      const d=(cell.x-p.x)**2+(cell.z-p.z)**2;
+      for(const [mesh,transform] of cell.meshes){
+       mesh.visible=d<560*560;
+       if(!mesh.visible)continue;
+       mesh.castShadow=d<182*182;
+       if(!cell.changed)continue;
+       let j=0;for(const s of cell.spots)if(!s.gone)mesh.setMatrixAt(j++,tmp.multiplyMatrices(s.mat,transform));
+       mesh.count=j;mesh.instanceMatrix.needsUpdate=true;
+      }
+      if(d<560*560)cell.changed=false;
+     }
+    });
+   }else for(const part of models[id].parts)stream(part.geometry,part.material,spots,range,limit,part.transform,true);
   }
-  let lx=Infinity,lz=Infinity,lastSurf=-10;
+  let lx=Infinity,lz=Infinity,lastSurf=-10,above=false;
   function stepSound(pos){
    if(pos.y<.06)return 'stepWater';
    if(roadDistance(pos.x,pos.z)<5)return 'stepRoad';
@@ -422,17 +480,41 @@ window.FortzoneCoast=(()=>{
    const rain=training?0:BattleEvents.weatherAt(t).rain;
    water.uniforms.clock.value=t;water.uniforms.storm.value=rain;
    mats[6].roughness=.98-rain*.64;mats[4].roughness=.93-rain*.5;
-   if(!dirty&&(p.x-lx)**2+(p.z-lz)**2<16)return;
-   if(sun?.castShadow){
-    const y=arenaMeshHeight(p.x,p.z);
+   const ground=arenaMeshHeight(p.x,p.z),high=Number.isFinite(p.y)&&p.y>ground+85;
+   if(!dirty&&high===above&&(p.x-lx)**2+(p.z-lz)**2<(high?900:16))return;
+   above=high;
+   if(sun&&shading!=='off'){
+    const y=ground;
     sun.target.position.set(p.x,y,p.z);sun.position.set(p.x+59,y+80,p.z+47);
     sun.shadow.needsUpdate=true;
    }
-   for(const fn of streams)fn(p);
+   const eye={x:p.x,z:p.z,high};for(const fn of streams)fn(eye);
    lx=p.x;lz=p.z;dirty=false;
   }
   update(towns[0],0);
   return {stepSound,dispose(){if(sun?.castShadow){sun.shadow.dispose();renderer.shadowMap.enabled=false;}},houses,doors,colliders,harvestables,chestSpots,lootSpots,roads,details,update};
  }
- return {height,roadDistance,build,load,thumbnail,layout:()=>({towns,roads,mountains})};
+ // The original hinged Poly Haven crate replaces the bright placeholder
+ // for local chests. Keep the game's opening state and interaction bounds.
+ function crate(chest){
+  const asset=models.wooden_crate_01;
+  const scale=1.26/asset.size.x;
+  const lid=new THREE.Group();lid.position.set(0,.81*asset.size.y*scale,-asset.size.z*scale*.5);
+  chest.group.add(lid);
+  for(const part of asset.parts){
+   const isLid=part.name.toLowerCase().includes('lid');
+   const piece=shared(new THREE.Mesh(part.geometry,part.material));
+   piece.userData.sharedBattleGeometry=true;
+   const matrix=new THREE.Matrix4().makeScale(scale,scale,scale).multiply(part.transform);
+   matrix.decompose(piece.position,piece.quaternion,piece.scale);
+   if(isLid)piece.position.sub(lid.position);
+   piece.castShadow=true;piece.receiveShadow=true;
+   (isLid?lid:chest.group).add(piece);
+  }
+  // The metal seal retains the game's colour signal for vaults and drops.
+  const seal=new THREE.Mesh(new THREE.BoxGeometry(.21,.063,.025),chest.mat);
+  seal.position.set(.25,.61*asset.size.y*scale,asset.size.z*scale*.5);chest.group.add(seal);
+  chest.lid=lid;chest.coastal=true;
+ }
+ return {crate,height,roadDistance,build,load,thumbnail,layout:()=>({towns,roads,mountains})};
 })();

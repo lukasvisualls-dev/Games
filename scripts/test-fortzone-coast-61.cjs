@@ -54,6 +54,29 @@ const server=http.createServer((req,res)=>{
    check(w.colliders.some(c=>c.rail),'proteção da ponte');
    check(w.details.bridges>0&&w.houses.length>=104&&w.doors.length===w.houses.length,'localidades');
    check(game.vehicles.length>0&&game.pickups.length>w.houses.length*2,'equipamentos');
+   let peakGrade=0;
+   for(const r of w.roads){
+    let last=arenaRoadHeight(r.a.x,r.a.z);
+    for(let dist=5;dist<r.len;dist+=5){
+     const next=arenaRoadHeight(r.a.x+r.dx*dist/r.len,r.a.z+r.dz*dist/r.len);
+     peakGrade=Math.max(peakGrade,Math.abs(next-last)/5);last=next;
+    }
+   }
+   check(peakGrade<.4,'acessos rodoviários e cabeceiras das pontes');
+   for(const [i,house] of w.houses.entries()){
+    const portal=w.doors[i];
+    const probe={phase:'playing',pos:new THREE.Vector3(house.x,7,house.z+6.4),height:2,radius:.5,vy:0};
+    const walk=dz=>resolveMovement3D(probe,0,dz,game.worldColliders);
+    walk(-2.3);check(probe.pos.z>house.z+5,'porta fechada '+i);
+    portal.set(true);
+    walk(house.z-3-probe.pos.z);
+    check(probe.pos.z<house.z-2.5,'entrada e cômodo de fundos '+i);
+    portal.set(false);
+    if(house.storeys===2){
+     probe.pos.set(house.x+4.95,house.y,house.z+3.12);
+     walk(-6.2);check(probe.pos.y>house.y+3.1,'subida contínua '+i);
+    }
+   }
    const imported=WEAPON_TYPES.filter(w=>w.assetId);
    check(imported.length===12&&imported.every(w=>game.pickups.some(pk=>pk.item.typeId===w.id)),'arsenal');
    for(const id of ['optic','magazine','grip','bandagem','medkit','escudo'])check(game.pickups.some(pk=>pk.item.id===id),'equipamento garantido · '+id);
@@ -107,7 +130,7 @@ const server=http.createServer((req,res)=>{
    p.pos.set(h.x,7,h.z+14);p.onGround=true;p.vy=0;p.phase='playing';p.alive=true;
    p.selectUnarmed();p.firstPerson=true;game.camYaw=Math.PI;game.camPitch=.034;
    input.keys.Mouse2=true;p.fistGuard=true;
-   return {frames,stats:{buildMs,seaTris:tris(sea),draw:stats,...w.details,houses:w.houses.length,roads:w.roads.length,vehicles:game.vehicles.length,pickups:game.pickups.length}};
+   return {frames,stats:{buildMs,peakGrade,seaTris:tris(sea),draw:stats,...w.details,houses:w.houses.length,roads:w.roads.length,vehicles:game.vehicles.length,pickups:game.pickups.length}};
   });
   for(const [id,data] of Object.entries(results.frames))fs.writeFileSync('coast-'+id+'.png',Buffer.from(data,'base64'));
   console.log('Costa Boreal',results.stats,'map selection ms',loadMs);

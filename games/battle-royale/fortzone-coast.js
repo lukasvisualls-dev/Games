@@ -27,7 +27,7 @@ window.FortzoneCoast=(()=>{
  for(const c of towns)index(district,c,c.x-300,c.z-300,c.x+300,c.z+300);
  for(const r of roads){
   const {a,b}=r;r.dx=b.x-a.x;r.dz=b.z-a.z;r.len=Math.hypot(r.dx,r.dz);
-  index(roadIndex,r,Math.min(a.x,b.x)-80,Math.min(a.z,b.z)-80,Math.max(a.x,b.x)+80,Math.max(a.z,b.z)+80);
+  index(roadIndex,r,Math.min(a.x,b.x)-160,Math.min(a.z,b.z)-160,Math.max(a.x,b.x)+160,Math.max(a.z,b.z)+160);
  }
  function roadDistance(x,z){
   let best=1e12;
@@ -37,7 +37,7 @@ window.FortzoneCoast=(()=>{
   }
   return Math.sqrt(best);
  }
- function height(x,z){
+ function terrain(x,z){
   const s=Math.sin,c=Math.cos;
   const edge=1-Math.min(Math.hypot(x/3550,(z+670)/2640),Math.hypot((x-200)/2080,(z-2760)/780),Math.hypot((x+3020)/490,(z-2330)/560),Math.hypot((x-3070)/520,(z-1830)/620));
   const cove=edge*2100+69*s(x*.007+z*.002)*c(z*.009)+28*c(x*.018-z*.02);
@@ -51,6 +51,33 @@ window.FortzoneCoast=(()=>{
    if(d<285)y=7+(y-7)*smooth((d-142)/143);
   }
   return y;
+ }
+ // Carve a drivable grade into the terrain grid beneath roads. Two passes
+ // limit neighbour differences without moving building pads or bridge beds.
+ let prepared;
+ function gradeGrid(){
+  const g=new Float32Array(401*401);
+  for(let j=0;j<=400;j++)for(let i=0;i<=400;i++)g[j*401+i]=Math.max(1.45,terrain(i*20-4000,j*20-4000));
+  for(let pass=0;pass<2;pass++){
+   const dir=pass?-1:1,first=pass?400:0;
+   for(let j=first;j>=0&&j<=400;j+=dir)for(let i=first;i>=0&&i<=400;i+=dir){
+    const k=j*401+i;
+    if(i!==first)g[k]=Math.min(g[k],g[k-dir]+2.6);
+    if(j!==first)g[k]=Math.min(g[k],g[k-dir*401]+2.6);
+   }
+  }
+  return g;
+ }
+ function height(x,z){
+  const y=terrain(x,z);
+  if(y<=1.45||Math.abs(x)>4000||Math.abs(z)>4000)return y;
+  const d=roadDistance(x,z);
+  if(d>=160)return y;
+  prepared??=gradeGrid();
+  const i=x/20+200,j=z/20+200,a=Math.min(399,Math.floor(i)),b=Math.min(399,Math.floor(j));
+  const k=b*401+a,u=i-a,v=j-b;
+  const grade=(prepared[k]*(1-u)+prepared[k+1]*u)*(1-v)+(prepared[k+401]*(1-u)+prepared[k+402]*u)*v;
+  return y-(1-smooth((d-34)/126))*Math.max(0,y-grade);
  }
  let thumb;
  function thumbnail(){

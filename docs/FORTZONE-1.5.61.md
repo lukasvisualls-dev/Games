@@ -1,0 +1,44 @@
+# FORTZONE 1.5.61 · Costa Boreal
+
+Esta é uma versão de desenvolvimento para testes. O jogo do catálogo continua separado. A base é o pacote `fortzone-1.5.60`, com quatro mapas e Rivais para dois participantes. A nova ilha tem geografia, localidades e edificações próprias. Os outros quatro mapas continuam disponíveis.
+
+## Como testar
+
+1. Abra o [fluxo de validação](https://github.com/lukasvisualls-dev/Games/actions/workflows/fortzone-1.5.61-visual.yml) na branch `fortzone-1.5.61-visual`. Confira o commit e o resultado. O fluxo exige o pacote oficial de base com a soma conferida. Ele não altera o catálogo.
+2. Baixe o artefato `FORTZONE-1.5.61-validado` da execução aprovada. Extraia a camada externa em uma pasta vazia, confirme a soma de `battle-royale.zip` com `SHA256.txt` e extraia o ZIP interno em uma subpasta `battle-package`. Preserve a instalação e os salvamentos do JARVIS.
+3. Para o modo local, execute `python -m http.server 8080 --bind 127.0.0.1 --directory battle-package`. Abra [o endereço local](http://127.0.0.1:8080) em um perfil de teste com WebGL habilitado. Convites, carteira e serviços da conta dependem do aplicativo JARVIS.
+4. Em **Trocar personagem**, escolha um dos soldados e abra **Rosto e corpo**. Ajuste o perfil, gire a prévia e use **Salvar aparência**. Confira a persistência após recarregar. A configuração fica no dispositivo em `br3d_setup`. O botão **Restaurar** permite reverter a edição antes de salvar.
+5. Em **Alterar mapa**, selecione **Costa Boreal**. Experimente pousar em Ribeira, entrar pela porta com E, subir as escadas, recolher itens com F, abrir o inventário com Tab e trocar de câmera com V. Com a mira equipada na arma compatível, teste a roda do mouse durante a mira. A frota, o consumo de combustível e os postos seguem o sistema de veículos do jogo.
+
+## Partidas entre amigos
+
+O anfitrião executa a simulação no próprio computador. Os dois computadores precisam de versões compatíveis. O JARVIS faz a sinalização do convite. O jogo recebe os canais WebRTC e sincroniza o mapa do anfitrião, aparência dos jogadores, portas, itens, veículo e estado de partida. A versão de desenvolvimento usa o protocolo de conteúdo 15.
+
+A validação automatizada liga dois clientes Chromium locais, descarta pacotes e interrompe o tráfego temporariamente. Testar também em dois PCs físicos com redes diferentes, primeiro com A convidando B e depois com B convidando A. Confirmar o carregamento dos dois lados, o mesmo mapa, movimento, coleta, entrada no carro, reconexão, fim da partida e novo convite. Em caso de falha, anotar horário, versão do JARVIS e do jogo, fase e mensagem dos dois lados. Não publicar dados pessoais ou informações privadas de conexão nos relatórios.
+
+## Arte e licenciamento
+
+- [Manifesto de Costa Boreal](../scripts/costa-lock.json) com URLs, autores, identificação dos originais, conversões, tamanhos e SHA-256. O pacote inclui uma cópia em `assets/costa/credits.json`. São 12 modelos GLB e sete superfícies com cor, normal e rugosidade em 1K, sob [CC0 da Poly Haven](https://polyhaven.com/license). Custo de aquisição dos novos arquivos de arte de R$ 0,00.
+- Os créditos do jogo base são preservados. A árvore de 00amza mantém a atribuição CC BY 4.0 em `assets/credits.json`. As bases anatômicas MakeHuman usam CC0, com as fontes em `assets/fortzone-human/LICENSE.txt`. As referências visuais dos pacotes de planejamento e os recursos proprietários de outros jogos não entram na distribuição.
+- Para reconstruir os novos arquivos a partir das fontes, use Python 3 e Pillow com `python scripts/import-costa.py --all`. O fluxo confere os 33 arquivos contra o manifesto antes de incluí-los. Arquivos adicionais baixados na pesquisa ficam fora da compilação. Uma divergência de hash exige revisão da fonte antes de alterar o manifesto.
+
+## Validação técnica
+
+O [workflow](../.github/workflows/fortzone-1.5.61-visual.yml) contém as etapas reproduzíveis de montagem e regressão. Execute os comandos na raiz do repositório depois de montar o pacote. Para os testes WebGL utilize Node 22, Playwright e Chromium conforme o fluxo.
+
+```bash
+node scripts/test-fortzone-expressions-61.cjs battle-package
+node scripts/test-fortzone-coast-61.cjs battle-package
+FZ_MAP=costa node scripts/test-fortzone-p2p-60.mjs battle-package
+node scripts/test-fortzone-p2p-60.mjs battle-package
+```
+
+O teste de expressões informa mediana e percentil 95 de 24 edições após aquecimento, com os dois modelos. Ele também verifica o reaproveitamento da geometria, os pesos, o descarte das malhas e as junções das botas. Os tempos medem o cálculo das malhas na CPU. O teste do mapa registra a geração, triângulos e chamadas de desenho por cena. As capturas com câmera de inspeção, as câmeras da partida e os retratos estão nos artefatos da execução. Medir FPS, tempo de quadro, memória de vídeo e carregamento em computadores reais antes de definir a qualidade de entrega.
+
+## Escopo ainda aberto
+
+- Ampliar diversidade de interiores e edifícios, vegetação, veículos, física, armas virtuais e acessórios. A frota atual ainda inclui modelos estilizados. Faltam motos e barcos.
+- Refinar pele, cabelo, tecidos, roupas sobrepostas, interação corporal, sujeira e efeitos físicos. Os 30 controles atuais não representam um editor anatômico irrestrito.
+- Completar os materiais 2K e 4K seletivos, a biblioteca de gravações e a mixagem espacial. Os novos efeitos sintetizados de passos, portas e mar não representam a meta de 1.250 sons. A meta de 450 objetos distintos também segue pendente.
+- Validar convites e estabilidade no JARVIS Desktop, redes externas e hardware real. Manter o passe gratuito fora desta revisão até haver serviço autenticado e autorização para ativá-lo.
+

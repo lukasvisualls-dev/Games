@@ -275,6 +275,7 @@ const FortzoneHuman=(()=>{
  let actorSerial=0;
  const fingerBend=[[.52,.79,.60],[.98,1.41,.84],[1.04,1.48,.90],[1.09,1.50,.92],[1.13,1.51,.95]];
  const gripValue=v=>Number.isFinite(v)?Math.max(0,Math.min(1,v)):0;
+ const seamCache=new WeakMap(),morphCache=new WeakMap();
  const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
  // Radial volume is increased around the anatomical axis, without moving joints
  // or stretching limb length. The same weighted transform is used for clothes.
@@ -418,11 +419,16 @@ const FortzoneHuman=(()=>{
   const gloveFrames=['L','R'].map(side=>handFrame(src,side));
   // Source seam vertices are identical, including their weights. Never move
   // a vertex independently at a material boundary; taper cloth relief inward.
-  const seamOwners=new Map(),bodySeams=new Set();
   const rawKey=(p,j)=>p[3*j]+','+p[3*j+1]+','+p[3*j+2];
-  for(const [name,data] of Object.entries(d.layers))if(name.startsWith('body:')){
-   const raw=new Int16Array(bytes(data.p).buffer);
-   for(let i=0;i<raw.length/3;i++){const key=rawKey(raw,i),owner=seamOwners.get(key);if(owner&&owner!==name)bodySeams.add(key);else seamOwners.set(key,name);}
+  let bodySeams=seamCache.get(d);
+  if(!bodySeams){
+   bodySeams=new Set();
+   const seamOwners=new Map();
+   for(const [name,data] of Object.entries(d.layers))if(name.startsWith('body:')){
+    const raw=new Int16Array(bytes(data.p).buffer);
+    for(let i=0;i<raw.length/3;i++){const key=rawKey(raw,i),owner=seamOwners.get(key);if(owner&&owner!==name)bodySeams.add(key);else seamOwners.set(key,name);}
+   }
+   seamCache.set(d,bodySeams);
   }
   // Garment variant: a continuous weighted mesh, not floating props or protective equipment.
   function tacticalGeometry(base,part){
@@ -674,24 +680,25 @@ const FortzoneHuman=(()=>{
   // A personalized actor owns just its edited geometry. Derive deltas from
   // the unmorphed rest surface on every edit, keeping UVs, weights and clips.
   let traits=fortzoneProfile(''),personalKey='';
-  const edited=new Map(),owned=new Set();
-  function clearEdits(){
-   for(const g of owned)g.dispose();
-   edited.clear();owned.clear();
-  }
-  function customSurface(l){
-   const base=l.mesh.geometry;
-   if(edited.has(base))return edited.get(base);
-   if(l.type==='eye'||l.part==='scalp')return base;
-   const g=base.clone(),pos=g.attributes.position,col=g.attributes.color;
-   const data=d.layers[l.name],raw=new Int16Array(bytes(data.p).buffer);
-   const rawBones=bytes(data.b),weights=bytes(data.w);
+  const edited=new Map();
+  // Sparse linear displacements are independent of garment colour, skeleton
+  // pose and actor. Compute once per anatomical source, never per slider tick.
+  function shapeBasis(l){
+   const data=d.layers[l.name];
+   if(morphCache.has(data))return morphCache.get(data);
+   const raw=new Int16Array(bytes(data.p).buffer),rawBones=bytes(data.b),weights=bytes(data.w);
    const [ex,ey,ez]=d.eyes[0],female=sex==='female';
    const smooth=THREE.MathUtils.smoothstep,fall=(v,r)=>1-smooth(Math.abs(v),0,r);
-   const val=k=>traits[k]*.01;
-   for(let i=0;i<pos.count;i++){
-    const k=i*3,x=raw[k]/1e4,y=raw[k+1]/1e4,z=raw[k+2]/1e4,ax=Math.abs(x),s=Math.sign(x);
-    let dx=0,dz=0,dy=0;
+   const offsets=new Map(),tints=[];
+   let k;
+   function move(key,x,y,z){
+    if(!x&&!y&&!z)return;
+    if(!offsets.has(key))offsets.set(key,[]);
+    offsets.get(key).push(k,x,y,z);
+   }
+   for(let i=0;i<raw.length/3;i++){
+    k=i*3;
+    const x=raw[k]/1e4,y=raw[k+1]/1e4,z=raw[k+2]/1e4,ax=Math.abs(x),s=Math.sign(x);
     if(l.name==='body:skin:0'){
      const Y=(y-ey)*1000,Z=(z-ez)*1000,X=ax*1000;
      const face=smooth(Z,-35,6),cheek=fall(X-43,33)*fall(Y+32,32)*face;
@@ -701,68 +708,105 @@ const FortzoneHuman=(()=>{
      const chin=fall(Y+(female?91:103),24)*fall(X,37)*face;
      const jaw=fall(Y+72,44)*fall(X-53,36)*fall(Z+25,68);
      const brow=fall(X-ex*1000,28)*fall(Y-16,10)*face;
-     dx+=s*(.005*val('cheeks')*cheek+.005*val('ears')*ear+.003*val('nostrils')*wing+.007*val('jaw')*jaw);
-     dz+=.004*val('cheeks')*cheek+.0045*val('bridge')*fall(X,11)*fall(Y+18,27)*face+
-      .006*val('nose')*fall(X,14)*fall(Y+(female?35:44),16)*face+.003*val('lips')*lip+.005*val('chin')*chin+.003*val('brow')*brow;
-     dy+=.0025*val('brow')*brow-.004*val('chin')*chin;
-     if(col&&(traits.beard||traits.freckles)){
-      const fleck=Math.sin(i*132.47)*.5+.5;
-      const beard=fall(Y+86,42)*fall(Z+16,66)*smooth(X,6,32)*(1-lip)*.87+chin*.65;
-      const tint=1-(.71+.25*fleck)*Math.min(1,beard)*Math.max(0,val('beard'))-(fleck>.96?.45:0)*cheek*Math.max(0,val('freckles'));
-      col.setXYZ(i,col.getX(i)*tint,col.getY(i)*tint,col.getZ(i)*tint);
-     }
+     move('cheeks',s*.005*cheek,0,.004*cheek);
+     move('ears',s*.005*ear,0,0);
+     move('nostrils',s*.003*wing,0,0);
+     move('jaw',s*.007*jaw,0,0);
+     move('bridge',0,0,.0045*fall(X,11)*fall(Y+18,27)*face);
+     move('nose',0,0,.006*fall(X,14)*fall(Y+(female?35:44),16)*face);
+     move('lips',0,0,.003*lip);
+     move('chin',0,-.004*chin,.005*chin);
+     move('brow',0,.0025*brow,.003*brow);
+     const fleck=Math.sin(i*132.47)*.5+.5;
+     const beard=fall(Y+86,42)*fall(Z+16,66)*smooth(X,6,32)*(1-lip)*.87+chin*.65;
+     if(beard||cheek)tints.push(i,(.71+.25*fleck)*Math.min(1,beard),fleck>.96?.45*cheek:0);
     }
     const side=x<0?'R':'L',foot=src[side+'foot'],wrist=src[side+'hand'];
     if(y<foot.y+.25){
      const low=1-smooth(y,foot.y+.025,foot.y+.18);
-     const amount=.14*val('foot')*low+.1*val('ankle')*fall(y-foot.y-.08,.14);
-     dx+=(x-foot.x)*amount;dz+=(z-foot.z)*amount*.48;
-     if(l.type!=='garment')dz+=.009*val('toe')*smooth(z-foot.z,.08,.15)*low;
+     const ankle=.1*fall(y-foot.y-.08,.14);
+     move('foot',(x-foot.x)*.14*low,0,(z-foot.z)*.14*low*.48);
+     move('ankle',(x-foot.x)*ankle,0,(z-foot.z)*ankle*.48);
+     if(l.type!=='garment')move('toe',0,0,.009*smooth(z-foot.z,.08,.15)*low);
     }
     const torso=1-smooth(ax,.16,.295),neck=fall(y-src.neck.y,.073)*torso;
     const waist=fall(y-(src.hips.y+.19),.17)*torso,chest=fall(y-src.spine.y,.16)*torso,hip=fall(y-src.hips.y,.15)*torso;
-    const bulk=.105*val('chest')*chest+.12*val('waist')*waist+.085*val('hip')*hip+.1*val('neck')*neck;
-    dx+=x*bulk+s*.013*val('shoulder')*fall(ax-src.Lupper.x,.11)*fall(y-src.Lupper.y,.105);
-    dz+=z*bulk;
+    move('chest',x*.105*chest,0,z*.105*chest);
+    move('waist',x*.12*waist,0,z*.12*waist);
+    move('hip',x*.085*hip,0,z*.085*hip);
+    move('neck',x*.1*neck,0,z*.1*neck);
+    move('shoulder',s*.013*fall(ax-src.Lupper.x,.11)*fall(y-src.Lupper.y,.105),0,0);
     for(let j=i*4;j<i*4+4;j++){
      if(!weights[j])continue;
      const bone=d.bones[rawBones[j]],v=bone.slice(1);
      const a=src[bone],b=src[bone[0]+({thigh:'calf',calf:'foot',upper:'fore',fore:'hand',hand:'finger3-1'})[v]];
-     let gain=0;
-     if(v==='thigh')gain=val('thigh')*.115;
-     if(v==='calf')gain=val('calf')*.13;
-     if(v==='upper')gain=val('arm')*.135;
+     const digit=v.startsWith('finger'),end=digit?src[bone.slice(0,-1)+(+bone.slice(-1)+1)]:b;
+     if(!a||!end)continue;
+     const axis=end.clone().sub(a),offset=V(x,y,z).sub(a);
+     offset.addScaledVector(axis,-offset.dot(axis)/Math.max(1e-9,axis.lengthSq())).multiplyScalar(weights[j]/255);
+     const add=(key,gain)=>move(key,offset.x*gain,offset.y*gain,offset.z*gain);
+     if(v==='thigh')add('thigh',.115);
+     if(v==='calf')add('calf',.13);
+     if(v==='upper')add('arm',.135);
      if(v==='fore'||v==='hand'){
       const near=fall(ax-Math.abs(wrist.x),.065);
-      gain=.128*((1-near)*val(v==='fore'?'fore':'palm')+near*val('wrist'));
+      add(v==='fore'?'fore':'palm',.128*(1-near));
+      add('wrist',.128*near);
      }
-     const digit=v.startsWith('finger'),end=digit?src[bone.slice(0,-1)+(+bone.slice(-1)+1)]:b;
-     if(digit)gain=.13*val('finger');
-     if(!gain||!a||!end)continue;
-     const axis=end.clone().sub(a),offset=V(x,y,z).sub(a);
-     offset.addScaledVector(axis,-offset.dot(axis)/Math.max(1e-9,axis.lengthSq())).multiplyScalar(gain*weights[j]/255);
-     dx+=offset.x;dy+=offset.y;dz+=offset.z;
+     if(digit)add('finger',.13);
     }
-    pos.setXYZ(i,pos.getX(i)+scale*dx,pos.getY(i)+scale*dy,pos.getZ(i)+scale*dz);
    }
-   if(l.part==='boots'){
-    const leg=layers.find(o=>o.name==='body:skin:2').mesh.geometry.attributes.position;
-    for(const [i,j] of base.userData.cuff||[])pos.copyAt(i,leg,j);
+   const basis={moves:Array.from(offsets,([key,values])=>[key,new Float32Array(values)]),tints:new Float32Array(tints)};
+   morphCache.set(data,basis);
+   return basis;
+  }
+  function customSurface(l){
+   const base=l.mesh.geometry;
+   if(l.type==='eye'||l.part==='scalp')return;
+   const {moves,tints}=shapeBasis(l);
+   const key=moves.map(([k])=>traits[k]).join(',')+(tints.length?','+traits.beard+','+traits.freckles:'');
+   const leg=l.part==='boots'?layers.find(o=>o.name==='body:skin:2').mesh.geometry:null;
+   const prior=edited.get(l);
+   if(prior&&prior.base===base&&prior.key===key&&prior.leg===leg){
+    l.mesh.geometry=prior.geo;l.mesh.userData.sharedBattleGeometry=false;return;
    }
-   g.computeVertexNormals();g.computeBoundingSphere();edited.set(base,g);owned.add(g);return g;
+   const g=base.clone(),pos=g.attributes.position,col=g.attributes.color;
+   for(const [name,delta] of moves){
+    const amount=traits[name]*.01*scale;
+    if(!amount)continue;
+    const arr=pos.array;
+    for(let i=0;i<delta.length;i+=4){
+     const k=delta[i];
+     arr[k]+=delta[i+1]*amount;arr[k+1]+=delta[i+2]*amount;arr[k+2]+=delta[i+3]*amount;
+    }
+   }
+   if(col&&(traits.beard||traits.freckles)){
+    for(let j=0;j<tints.length;j+=3){
+     const i=tints[j],tint=1-.01*(tints[j+1]*traits.beard+tints[j+2]*traits.freckles);
+     col.setXYZ(i,col.getX(i)*tint,col.getY(i)*tint,col.getZ(i)*tint);
+    }
+   }
+   if(leg)for(const [i,j] of base.userData.cuff||[])pos.copyAt(i,leg.attributes.position,j);
+   g.computeVertexNormals();g.computeBoundingSphere();
+   if(prior)prior.geo.dispose();
+   edited.set(l,{base,key,leg,geo:g});
+   l.mesh.geometry=g;l.mesh.userData.sharedBattleGeometry=false;
   }
   function applyProfile(){
    const key=prefs.appearance||'';
    if(personalKey!==key){
-    clearEdits();personalKey=key;traits=fortzoneProfile(key);
+    const prev=traits;
+    personalKey=key;traits=fortzoneProfile(key);
     const tone=fortzoneTone(traits.tone);
     portrait.color.setRGB(...tone);skin.color.setRGB(...tone);
     plainSkin.color.setHex(sex==='female'?0xc79c80:0xbe9378).multiply(skin.color);
     iris.color.setHex(0x453a2e).lerp(new THREE.Color(traits.eyes>0?0x5f91ad:0x68804c),Math.abs(traits.eyes)*.01);
+    if(prev.hair===traits.hair&&prev.curl===traits.curl)return;
+    if(pony.geometry!==cached.groom)pony.geometry.dispose();
     pony.geometry=cached.groom;pony.userData.sharedBattleGeometry=true;
     if(traits.hair||traits.curl){
      pony.geometry=groom(cached['body:scalp:0'],d,headPoint,scale,sex==='female',traits.hair/100,traits.curl/100);
-     owned.add(pony.geometry);pony.userData.sharedBattleGeometry=false;
+     pony.userData.sharedBattleGeometry=false;
     }
    }
   }
@@ -800,9 +844,8 @@ const FortzoneHuman=(()=>{
    }else l.mesh.visible=true;
    if(l.part==='scalp')l.mesh.material=helmet?plainSkin:hair;
    l.mesh.userData.sharedBattleGeometry=true;
-   if(personalKey&&l.mesh.visible){
-    l.mesh.geometry=customSurface(l);l.mesh.userData.sharedBattleGeometry=!owned.has(l.mesh.geometry);
-   }
+   if(personalKey&&l.mesh.visible)customSurface(l);
+   else if(edited.has(l)){edited.get(l).geo.dispose();edited.delete(l);}
    }pony.visible=near&&!helmet;
   }
   function setCosmetics(value){prefs=fortzoneCosmetics(value);for(const k of FORTZONE_CLOTHES)clothing[k].color.setHex(fortzoneSkin(k,prefs[k+'Skin']).colors[0]);hair.color.setHex(fortzoneSkin('hair',prefs.hairSkin).colors[0]);update();}

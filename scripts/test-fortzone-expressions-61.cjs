@@ -83,6 +83,31 @@ function fixture(d,sex){
   });
   for(const [i,j] of boots.geometry.userData.cuff)
    assert(new THREE.Vector3().fromBufferAttribute(boots.geometry.attributes.position,i).distanceTo(new THREE.Vector3().fromBufferAttribute(shin.geometry.attributes.position,j))<1e-6);
+  // Face edits leave the outfit, boot seam and groom intact. Moving a
+  // different slider and returning to the original must never accumulate drift.
+  const outfit=shin.geometry,bootShape=boots.geometry,locks=hair.geometry;
+  const ref=editedHead.attributes.position.array.slice(),profile=ctx.fortzoneProfile(shape);
+  const samples=[];
+  let disposed=0;
+  editedHead.addEventListener('dispose',()=>disposed++);
+  for(let j=-12;j<12;j++){
+   const appearance=ctx.fortzoneEncode({...profile,cheeks:j});
+   const t=performance.now();result.setCosmetics({appearance});samples.push(performance.now()-t);
+   assert.equal(outfit,shin.geometry);assert.equal(bootShape,boots.geometry);assert.equal(locks,hair.geometry);
+   assert.notDeepEqual(ref,head.geometry.attributes.position.array);
+  }
+  assert.equal(disposed,1);samples.sort((a,b)=>a-b);
+  console.log('Editor CPU (warm, ms)',sex,JSON.stringify({samples:samples.length,median:samples[12],p95:samples[22]}));
+  const cheeks=head.geometry;
+  result.setCosmetics({appearance:ctx.fortzoneEncode({...profile,cheeks:11,eyes:-45,tone:-35})});
+  assert.equal(cheeks,head.geometry);
+  result.setCosmetics({appearance:shape});assert.deepEqual(ref,head.geometry.attributes.position.array);
+  result.setCosmetics({appearance:ctx.fortzoneEncode({...profile,calf:-100,ankle:-100})});
+  assert.notEqual(shin.geometry,outfit);assert.notEqual(bootShape,boots.geometry);
+  for(const [i,j] of boots.geometry.userData.cuff)
+   assert(new THREE.Vector3().fromBufferAttribute(boots.geometry.attributes.position,i).distanceTo(new THREE.Vector3().fromBufferAttribute(shin.geometry.attributes.position,j))<1e-6);
+  result.setCosmetics({appearance:shape});
+  assert.deepEqual(ref,head.geometry.attributes.position.array);
   result.setWeather(1,1);assert(head.material.roughness<.5);
   result.setWeather(0,0);assert.equal(head.material.roughness,.87);
   const hand=api.createViewHand('L',sex,true,0x353535,true,0x676755,shape);hand.setGrip(.88);finite(hand);

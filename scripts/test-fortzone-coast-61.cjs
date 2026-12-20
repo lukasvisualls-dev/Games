@@ -1,4 +1,4 @@
-/* Capture the production actors in a fixed WebGL inspection scene. */
+/* Inspect the generated world and exercise the production gameplay cameras in Chromium. */
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),{chromium}=require('playwright');
 const root=path.resolve(process.argv[2]||'battle-package');
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.glb':'model/gltf-binary','.mp3':'audio/mpeg','.ogg':'audio/ogg','.wav':'audio/wav'};
@@ -30,14 +30,25 @@ const server=http.createServer((req,res)=>{
   await page.screenshot({path:'coast-editor.png'});
   await page.locator('#fzEditor [data-save-shape]').evaluate(b=>b.click());
   assert.equal(await page.evaluate(()=>fortzoneProfile(battlePreferences().appearance).cheeks),64);
+  const begin=Date.now();
   await page.locator('[data-map-id=costa]').evaluate(b=>b.click());
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('br3d_setup')||'{}').mapId==='costa',null,{timeout:90000});
+  const loadMs=Date.now()-begin;
   const results=await page.evaluate(()=>{
+   const startBuild=performance.now();
    const check=(v,label)=>{if(!v)throw Error(label);};
    startMatch({mapId:'costa',characterId:'soldier-female'});
+   const buildMs=Math.round(performance.now()-startBuild);
    const w=game.world,d=w.doors[0],h=w.houses[0],p=game.player;
    check(fortzoneProfile(p.cosmetics.appearance).cheeks===64,'perfil escolhido no lobby');
    check(game.mapId==='costa'&&WORLD_SIZE===8000&&CITIES.length===26&&game.bots.length===75,'escala');
+   const land=game.scene.children.filter(o=>o.name==='Costa · relevo');
+   const sea=game.scene.children.filter(o=>o.name==='Costa · oceano');
+   const tris=meshes=>meshes.reduce((n,m)=>n+m.geometry.index.count/3,0);
+   check(land.length===64&&tris(land)===320000,'todos os setores terrestres');
+   check(sea.length>1&&tris(sea)>30000&&tris(sea)<300000,'recorte do oceano');
+   check([...land,...sea].every(m=>m.frustumCulled&&m.geometry.boundingSphere.radius<800),'limites dos setores');
+   check(w.colliders.some(c=>c.rail),'proteção da ponte');
    check(w.details.bridges>0&&w.houses.length>=104&&w.doors.length===w.houses.length,'localidades');
    check(game.vehicles.length>0&&game.pickups.length>w.houses.length*2,'equipamentos');
    const imported=WEAPON_TYPES.filter(w=>w.assetId);
@@ -88,10 +99,21 @@ const server=http.createServer((req,res)=>{
    frames.room=take('room',[h.x+1,h.y+1.6,h.z+4.5],[h.x-3,h.y+1,h.z+.6]);
    frames.town=take('town',[CITIES[0].x,40,CITIES[0].z+78],[CITIES[0].x,9,CITIES[0].z]);
    frames.sea=take('sea',[-900,94,1730],[-960,0,2420]);
-   return {frames,stats:{draw:stats,...w.details,houses:w.houses.length,roads:w.roads.length,vehicles:game.vehicles.length,pickups:game.pickups.length}};
+   renderer.setSize(innerWidth,innerHeight,false);
+   document.getElementById('menu').classList.add('hidden');
+   p.pos.set(h.x,7,h.z+14);p.onGround=true;p.vy=0;p.phase='playing';p.alive=true;
+   p.selectUnarmed();p.firstPerson=true;game.camYaw=Math.PI;game.camPitch=.034;
+   input.keys.Mouse2=true;p.fistGuard=true;
+   return {frames,stats:{buildMs,seaTris:tris(sea),draw:stats,...w.details,houses:w.houses.length,roads:w.roads.length,vehicles:game.vehicles.length,pickups:game.pickups.length}};
   });
   for(const [id,data] of Object.entries(results.frames))fs.writeFileSync('coast-'+id+'.png',Buffer.from(data,'base64'));
-  console.log('Costa Boreal',results.stats);
+  console.log('Costa Boreal',results.stats,'map selection ms',loadMs);
+  await page.waitForFunction(()=>game.fpView?.group.visible===true,null,{timeout:60000});
+  await page.screenshot({path:'coast-fpp.png'});
+  await page.evaluate(()=>{input.keys.Mouse2=false;game.player.fistGuard=false;game.player.firstPerson=false;game.camPitch=-.12;});
+  await page.waitForFunction(()=>!game.fpView.group.visible&&game.player.mesh.visible,null,{timeout:60000});
+  await page.screenshot({path:'coast-tpp.png'});
+  console.log('PASS Costa Boreal FPP and TPP');
   assert.deepEqual(errors,[]);
  }finally{await browser?.close();server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -148,6 +148,7 @@ jobs:
           with p.open('rb') as f: sha=hashlib.file_digest(f,'sha256').hexdigest()
           (out/'SHA256.txt').write_text(sha+'  battle-royale.zip\n')
           assert 0<p.stat().st_size<400_000_000
+          print('FORTZONE ZIP',p.stat().st_size,'bytes SHA-256',sha)
           PY
       - uses: actions/upload-artifact@v4
         with:

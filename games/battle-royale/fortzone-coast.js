@@ -102,20 +102,47 @@ window.FortzoneCoast=(()=>{
   return ready=Promise.all([next(),next(),next(),next()]).catch(e=>{ready=null;throw e;});
  }
  const shared=o=>{o.userData.sharedBattleMaterial=true;return o;};
+ // Index the continuous mesh in 1 km sectors. Boundary vertices, normals and
+ // UVs are shared. Three can reject whole sectors outside the camera frustum.
+ function sectors(scene,source,materials,name,water=false){
+  const pos=source.attributes.position,depth=source.attributes.depthM,ids=source.index.array;
+  const buckets=new Map();
+  for(let i=0;i<ids.length;i+=3){
+   const a=ids[i],b=ids[i+1],c=ids[i+2];
+   // The ocean and land share a 20 m triangulation. Reject only triangles
+   // fully above wave crests (25 cm maximum displacement plus a margin).
+   if(water&&Math.max(depth.getX(a),depth.getX(b),depth.getX(c))<-.32)continue;
+   const x=Math.floor((pos.getX(a)+pos.getX(b)+pos.getX(c))/3000);
+   const z=Math.floor((pos.getZ(a)+pos.getZ(b)+pos.getZ(c))/3000);
+   const id=x+32*z;
+   if(!buckets.has(id))buckets.set(id,{groups:[[],[],[]],bounds:new THREE.Box3()});
+   const {groups,bounds}=buckets.get(id),y=(pos.getY(a)+pos.getY(b)+pos.getY(c))/3;
+   groups[water?0:y<4?1:y>69?2:0].push(a,b,c);
+   for(const j of [a,b,c]){
+    const X=pos.getX(j),Y=pos.getY(j),Z=pos.getZ(j);
+    bounds.min.set(Math.min(X,bounds.min.x),Math.min(Y,bounds.min.y),Math.min(Z,bounds.min.z));
+    bounds.max.set(Math.max(X,bounds.max.x),Math.max(Y,bounds.max.y),Math.max(Z,bounds.max.z));
+   }
+  }
+  for(const {groups,bounds} of buckets.values()){
+   const g=new THREE.BufferGeometry(),index=[];
+   for(const [key,attr] of Object.entries(source.attributes))g.setAttribute(key,attr);
+   groups.forEach((part,i)=>{if(part.length){g.addGroup(index.length,part.length,i);index.push(...part);}});
+   g.setIndex(index);g.boundingBox=bounds.expandByScalar(water?.32:.01);
+   g.boundingSphere=bounds.getBoundingSphere(new THREE.Sphere());
+   const mesh=new THREE.Mesh(g,materials);
+   if(!water){shared(mesh);mesh.receiveShadow=true;}
+   mesh.name=name;scene.add(mesh);
+  }
+ }
  function landscape(scene){
   const ground=new THREE.PlaneGeometry(8000,8000,400,400).rotateX(-Math.PI/2);
-  const pos=ground.attributes.position,uv=ground.attributes.uv,groups=[[],[],[]];
+  const pos=ground.attributes.position,uv=ground.attributes.uv;
   for(let i=0;i<pos.count;i++){
    const x=pos.getX(i),z=pos.getZ(i);
    pos.setY(i,arenaMeshHeight(x,z));uv.setXY(i,x/5,z/5);
   }
-  const ids=ground.index.array;
-  for(let i=0;i<ids.length;i+=3){
-   const y=(pos.getY(ids[i])+pos.getY(ids[i+1])+pos.getY(ids[i+2]))/3;
-   groups[y<4?1:y>69?2:0].push(ids[i],ids[i+1],ids[i+2]);
-  }
-  ground.setIndex(groups.flat());let off=0;
-  groups.forEach((g,i)=>{ground.addGroup(off,g.length,i);off+=g.length;});ground.computeVertexNormals();
+  ground.computeVertexNormals();
   // Fade between differently scaled UVs on broad expanses so hilltops do
   // not repeat the same prominent path at five metre intervals.
   mats[0].onBeforeCompile=shader=>{
@@ -134,8 +161,8 @@ window.FortzoneCoast=(()=>{
   }
   ground.setAttribute('color',new THREE.BufferAttribute(colors,3));
   for(const mat of mats.slice(0,3))mat.vertexColors=true;
-  const mesh=shared(new THREE.Mesh(ground,[mats[0],mats[1],mats[2]]));mesh.receiveShadow=true;mesh.name='Costa · relevo';scene.add(mesh);
-  const sea=new THREE.PlaneGeometry(8100,8100,405,405).rotateX(-Math.PI/2);
+  sectors(scene,ground,mats.slice(0,3),'Costa · relevo');
+  const sea=new THREE.PlaneGeometry(8080,8080,404,404).rotateX(-Math.PI/2);
   const p=sea.attributes.position,depth=new Float32Array(p.count);
   for(let i=0;i<p.count;i++)depth[i]=-arenaMeshHeight(p.getX(i),p.getZ(i));
   sea.setAttribute('depthM',new THREE.BufferAttribute(depth,1));
@@ -144,15 +171,17 @@ window.FortzoneCoast=(()=>{
    void main(){w=position;d=depthM;w.y+=(.075+.05*storm)*(sin(.11*w.x+clock)+sin(.079*w.z-clock*.83));gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
    fragmentShader:`uniform float clock,storm;varying vec3 w;varying float d;
    void main(){vec3 v=normalize(cameraPosition-w);float n=sin(w.x*.71+w.z*1.81+clock*1.4)+sin(w.x*2.17+clock*1.3)+cos(w.z*.68-w.x*.41-clock);
-    vec3 norm=normalize(vec3(.054*n,1.,.063*sin(w.z*1.91+n+clock)));
+    float ripple=1.-smoothstep(52.,390.,distance(cameraPosition,w));
+    float swell=sin(w.x*.069+w.z*.101+clock)+cos(w.z*.05-w.x*.13-clock*.8);
+    vec3 norm=normalize(vec3(.048*n*ripple+.035*swell,1.,.063*sin(w.z*1.91+n+clock)*ripple+.02*swell));
     float f=pow(1.-clamp(dot(v,norm),0.,1.),3.);
     float sun=pow(max(dot(reflect(-v,norm),normalize(vec3(.47,.69,.56))),0.),115.);
     vec3 col=mix(vec3(.14,.46,.46),vec3(.026,.17,.24),smoothstep(.1,5.,d));
     col=mix(col,vec3(.56,.78,.92),f*.81)+sun*.66;
-    float foam=1.-smoothstep(.05,.63,d+.13*n);col=mix(col,vec3(.9,.98,1.),foam*.86);
+    float foam=1.-smoothstep(.025,.55,d+.09*n*ripple+.15*swell);col=mix(col,vec3(.9,.98,1.),foam*.86);
     gl_FragColor=vec4(col*(1.-.25*storm),.65+smoothstep(.1,4.,d)*.3);
    }`});
-  const ocean=new THREE.Mesh(sea,water);ocean.name='Costa · oceano';scene.add(ocean);
+  sectors(scene,sea,water,'Costa · oceano',true);
   return water;
  }
  function build(scene){
@@ -268,7 +297,12 @@ window.FortzoneCoast=(()=>{
       const xx=x+nx*4.94*side,zz=z+nz*4.94*side;
       piece(0x9b9f98,xx,2.17,zz,.115,.14,len/n+.11,0,yaw);
       piece(0x525956,xx,1.81,zz,.14,.82,.17,0,yaw);
-      solid(xx,1.38,zz,.26,.9,.26);
+      // Keep the rail continuous between posts, including diagonals.
+      const spacing=len/n/6;
+      for(let j=0;j<6;j++){
+       const offset=(j-2.5)*spacing;
+       solid(xx+dx/len*offset,1.38,zz+dz/len*offset,.18+Math.abs(dx/len)*spacing,.9,.18+Math.abs(dz/len)*spacing,{rail:true});
+      }
      }
      if(i%5===0)piece(0x66685e,x,-3,z,7.8,8.6,1.6,0,yaw);
     }
@@ -280,10 +314,38 @@ window.FortzoneCoast=(()=>{
   const road=shared(new THREE.Mesh(asphalt,mats[6]));road.receiveShadow=true;road.name='Costa · estradas';scene.add(road);
   let dirty=true;
   const wall=mats[3],tile=mats[4],oak=mats[5],trim=0xded7bb,slate=0x323f42;
+  const shutters=[0x365354,0x4a5946,0x743e32].map(tint=>{
+   const mat=oak.clone();mat.color.setHex(tint);return mat;
+  });
+  const gutter=new THREE.CylinderGeometry(1,1,1,8);
   function cottage(x,z,upper,variant){
    const y=7.19,h=upper?6.4:3.2,front=z+5,style=variant%3,facade=style===0?wall:color(style===1?0xbbac91:0x8e9c97);
    const house={x,z,y,width:12,depth:10,height:h+2,variant:upper?'sobrado':'casa',door:{x,z:front},storeys:upper?2:1};
    houses.push(house);
+   // Wood shutters flank open windows. Rainwater drains to either side
+   // of the entrance. Keep the doorway, sight lines and steps unobstructed.
+   for(const side of [-1,1]){
+    piece(slate,x+side*5.88,y+h*.5,front+.25,.073,h+.07,.073,0,0,0,gutter);
+    piece(slate,x+side*5.88,y+.17,front+.33,.08,.34,.08,-.96,0,0,gutter);
+    for(let k=1;k<h;k+=2)piece(0x8c8571,x+side*5.88,y+k,front+.25,.092,.049,.092,0,0,0,gutter);
+    piece(wall,x+side*3.47,y+.07,front,5.34,.43,.31);
+    piece(slate,x+side*3.47,y+.31,front,5.36,.06,.36);
+    piece(slate,x+side*1.09,y+2.32,front+.47,.08,.96,.085,.89);
+    const finish=shutters[style];
+    for(let floor=0;floor<house.storeys;floor++){
+     const X=x+side*3.35,Y=y+floor*3.2+1.73;
+     for(const edge of [-1,1]){
+      const xx=X+edge*1.63;
+      piece(finish,xx,Y,front+.148,.84,1.5,.068);
+      for(const k of [-1,1])piece(slate,xx-edge*.23,Y+k*.51,front+.195,.48,.054,.04);
+      for(let j=-3;j<=3;j++)piece(finish,xx,Y+j*.18,front+.192,.77,.156,.035,-.21);
+     }
+    }
+   }
+   // A recessed entrance, threshold and flagstones lead to the yard.
+   piece(slate,x,y-.112,front+.35,1.78,.204,.72);
+   for(let k=0;k<6;k++)piece(mats[2],x+(k%2?.024:-.024),7.01,front+1.14+k*.72,1.43,.034,.65,0,.027*Math.sin(k));
+
    function panel(mat,X,Y,Z,w,H,d,extra){
     piece(mat,x+X,y+Y+H/2,z+Z,w,H,d);
     const part=solid(x+X,y+Y,z+Z,w,H,d,extra);part.botDoor={x,z:front,y};return part;
@@ -421,7 +483,10 @@ window.FortzoneCoast=(()=>{
     tree(x,z);
    }
   }
-  for(const {mat,geo,spots} of batches.values())stream(geo,mat,spots,850,spots.length);
+  for(const {mat,geo,spots} of batches.values()){
+   const small=shutters.includes(mat)||geo===gutter||mat===mats[2];
+   stream(geo,mat,spots,small?115:850,spots.length);
+  }
   for(const [id,spots] of assets){
    const [range,limit]=id==='tree'?[540,1600]:id==='shrub_01'?[22,6]:id==='grass_medium_01'?[26,96]:[59,16];
    if(id==='tree'){

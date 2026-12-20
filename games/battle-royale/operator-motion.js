@@ -23,26 +23,66 @@ const OperatorMotion=(()=>{
    setWorld(b,Q().setFromUnitVectors(dir,toward));
   }
   // Two-bone analytic solve. Constrain the reach and choose an outward elbow pole.
-  function reach(side,sign,target,bend=1){
+  function reach(side,sign,target,low,anchor){
    const r=rig[side],shoulder=pos(r.upper),l=r.fore.position.length(),m=r.hand.position.length();
+   if(anchor){
+    // View arms have no torso. Move the hidden shoulder, preserving anatomical
+    // segment lengths, so even the shorter rig can reach the prop socket.
+    const delta=target.clone().sub(shoulder),gap=delta.length()-(l+m-.012);
+    if(gap>0){
+     delta.setLength(gap);
+     shoulder.add(delta);
+     r.upper.position.add(delta.applyQuaternion(orientation(r.clavicle).invert()));
+    }
+   }
    const dir=target.clone().sub(shoulder),d=limit(dir.length(),Math.abs(l-m)+.001,l+m-.0002);dir.normalize();
-   const v=V(.22*sign,-.81*bend,-.98).projectOnPlane(dir);
+   const v=V((.28+1.09*low)*sign,-.87,-.92+.91*low).projectOnPlane(dir);
    if(v.lengthSq()<.00001)v.set(sign,0,0).projectOnPlane(dir);
-   const x=(l*l-m*m+d*d)/(2*d),joint=shoulder.clone().addScaledVector(dir,x).addScaledVector(v.normalize(),Math.sqrt(Math.max(0,l*l-x*x)));
+   const x=(l*l-m*m+d*d)/(2*d),joint=shoulder.clone().addScaledVector(dir,x);
+   const radius=Math.sqrt(Math.max(0,l*l-x*x));
+   v.normalize();
+   if(low>.5&&!view&&radius>.001){
+    // A prone elbow moves on the IK circle, never through the receiving plane.
+    const up=V(0,1,0).projectOnPlane(dir),height=up.length();
+    if(height>.001){
+     const dy=limit(((data.sex==='female'?.044:.061)-joint.y)/(radius*height),-1,1);
+     up.normalize();
+     const support=up.clone().cross(dir).multiplyScalar(sign*Math.sqrt(1-dy*dy)).addScaledVector(up,dy);
+     v.lerp(support,T.MathUtils.smoothstep(low,.50,.95)).normalize();
+    }
+   }
+   joint.addScaledVector(v,radius);
    orient(r.upper,r.fore,joint);orient(r.fore,r.hand,shoulder.addScaledVector(dir,d));
    r.hand.quaternion.identity();
+   return dir.multiplyScalar(d).add(pos(r.upper)).sub(joint).normalize();
   }
   function pointPalm(side,direction){
    const palm=fingers[side][2][0].bone.position.clone().normalize();
    setWorld(rig[side].hand,Q().setFromUnitVectors(palm,direction.normalize()));
   }
-  function digits(side,value,dt){
-   const factor=dt?1-Math.exp(-dt*23):1;
+  // Align both segments using the same roll. Pointing only the hand at a
+  // world direction would twist the wrist when the elbow changes angle.
+  function alignWrist(side,axis,normal,aim=axis){
+   const {palm,inward,forearm}=a.palms[side],r=rig[side];
+   const direction=aim.normalize();
+   const desired=normal.projectOnPlane(direction);
+   if(desired.lengthSq()<1e-6)return;
+   const swing=Q().setFromUnitVectors(palm,direction);
+   const from=inward.clone().applyQuaternion(swing);
+   const roll=Math.atan2(direction.dot(from.clone().cross(desired)),from.dot(desired));
+   const q=swing.premultiply(Q().setFromAxisAngle(direction,roll));
+   setWorld(r.fore,Q().setFromUnitVectors(direction,axis).multiply(q).multiply(Q().setFromUnitVectors(forearm,palm)));
+   setWorld(r.hand,q);
+  }
+  function digits(side,value,dt,lock){
+   const factor=dt&&!lock?1-Math.exp(-dt*29):1;
    for(let i=0;i<5;i++){
     const target=limit(Array.isArray(value)?value[i]:value,0,1);
     const amount=curl[side][i]+=(target-curl[side][i])*factor;
-    fingers[side][i].forEach(({bone,axis},j)=>{
-     bone.quaternion.setFromAxisAngle(axis,(i?[1.05,1.38,.86]:[.64,.78,.57])[j]*amount);
+    fingers[side][i].forEach(({bone,folded},j)=>{
+     // Proximal joints lead. The thumb folds over the fingers last.
+     const flex=amount*(1+(1-amount)*(i===0?-.32:.22-.19*j));
+     bone.quaternion.identity().slerp(folded,flex);
     });
    }
   }
@@ -85,33 +125,56 @@ const OperatorMotion=(()=>{
    if(stand&&grounded&&wasFalling)impact=0;
    wasFalling=!grounded||flown;impact+=dt;
    const landing=impact<.29?Math.sin(impact*Math.PI/.29):0;
-   gait+=dt*(7.54+run*3.66-duck*1.85-low*2.9);
+   if(!moving&&walk<.001)gait=0;
+   else gait=(gait+dt*(7.54+run*3.66-duck*1.85-low*2.9))%(2*Math.PI);
+   // Visual direction from real movement in the actor's frame (including
+   // backward and diagonal steps). Never write to the collision capsule.
+   const dx=group.position.x-(state.x??group.position.x),dz=group.position.z-(state.z??group.position.z);
+   state.x=group.position.x;state.z=group.position.z;
+   const dist=Math.hypot(dx,dz),yaw=group.rotation.y;
+   const directed=moving&&stand&&dist>.00001&&dist<2&&dt>0;
+   const sideStep=lerp('side',directed?(dx*Math.cos(yaw)-dz*Math.sin(yaw))/dist:0,18);
+   if(state.forward===undefined)state.forward=1;
+   const forward=lerp('forward',directed?(dx*Math.sin(yaw)+dz*Math.cos(yaw))/dist:1,18);
    const wave=Math.sin(gait)*walk;
+   a.uniforms.effort.value=run;
    const motion=gestures.includes(emote)?emote:null;
    if(lastEmote!==motion){lastEmote=motion;gestureTime=0;}
    gestureTime+=dt;
    const u=gestureTime,signal=motion==='signal',palm=motion==='halt',rally=motion==='rally',flex=motion==='flex';
    const gesture=motion&&stand&&grounded&&!moving&&!guard;
    const pulse=.5-.5*Math.cos(2*Math.PI*u/1.28);
-   const breathe=Math.sin(time*1.95),squat=duck*.315+landing*.156;
-   const strike=guard&&opt.punch>0?Math.sin(Math.PI*limit(opt.punch/.32,0,1))**1.45:0;
+   const breathe=Math.sin(time*1.95),squat=duck*.267+landing*.136;
+   const guardBlend=lerp('guard',guard,26);
+   const elapsed=1-limit((opt.punch||0)/.32,0,1);
+   const strike=guard?T.MathUtils.smoothstep(elapsed,0,.425)*(1-T.MathUtils.smoothstep(elapsed,.50,1)):0;
    const swivel=strike*(opt.punchSide===1?1:-1);
    by.Pelvis.position.copy(idle);
-   by.Pelvis.position.y+=-squat+walk*(.017+.019*run)*Math.cos(2*gait)-.045*air;
-   by.Pelvis.position.x+=.022*wave+.014*breathe*(1-walk);
+   by.Pelvis.position.y+=-squat+walk*(.014+.015*run)*Math.cos(2*gait)-.045*air;
+   by.Pelvis.position.x+=.026*Math.cos(gait)*walk+.006*breathe*(1-walk);
    by.Pelvis.position.z+=-.128*duck-.053*landing;
-   by.Pelvis.rotation.set(low*1.47+(swimming?1.10:0),-.107*wave+.16*swivel,.025*wave);
-   if(low||swimming)by.Pelvis.position.y=T.MathUtils.lerp(by.Pelvis.position.y,swimming?.58:.231,swimming?1:low);
+   by.Pelvis.rotation.set(low*1.47+(swimming?1.10:0),-.105*wave*forward+.13*swivel+.12*sideStep,.038*walk*Math.cos(gait)-.08*sideStep);
+   if(low||swimming)by.Pelvis.position.y=T.MathUtils.lerp(by.Pelvis.position.y,swimming?.58:(data.sex==='female'?.114:.158),swimming?1:low);
    if(seated)by.Pelvis.position.y=.80;
-   const lean=.045+.29*run+.365*duck+.178*landing+.062*walk+.16*air;
+   const lean=.038+.24*run+.305*duck+.178*landing+.05*walk+.16*air+.064*guardBlend;
    by.Spine.rotation.set(lean*.44,.065*wave,-.022*wave);
-   by.Spine1.rotation.set(lean*.27+.012*breathe,.079*wave+.148*swivel,0);
-   by.Spine2.rotation.set(lean*.29-.15*pitch-.18*low,.051*wave+.115*swivel,gesture&&motion==='dance'?.123*Math.sin(5*u):-.02*wave);
+   by.Spine1.rotation.set(lean*.27+.012*breathe,.079*wave+.13*swivel,0);
+   by.Spine2.rotation.set(lean*.29-.15*pitch-.18*low,.051*wave+.11*swivel,gesture&&motion==='dance'?.123*Math.sin(5*u):-.02*wave);
    by.Neck.rotation.x=-.27*lean-.14*pitch;
-   rig.head.rotation.set(-.6*lean-.42*pitch-.48*low+(dive?.11:0),-.065*wave+.045*Math.sin(time*1.11),-.017*wave);
+   rig.head.rotation.set(-.6*lean-.42*pitch-.68*low+(dive?.11:0),-.065*wave+.033*Math.sin(time*1.11)-.27*swivel,-.017*wave);
    for(const [side,sign] of sides){
     const r=rig[side],cycle=gait+(sign<0?Math.PI:0);
     const step=Math.sin(cycle),liftFoot=Math.max(0,Math.cos(cycle));
+    // Keep the shoulder below the near plane of the first-person camera,
+    // including during follow-through. A world-space pose can expose a cut edge.
+    if(view){
+     const rest=points[side+' UpperArm'];
+     r.upper.position.copy(rest).sub(points[side+' Clavicle']);
+     r.upper.position.x+=sign*.034;
+     r.upper.position.y-=opt.contacts?.[side] ? .21 : .069*guardBlend;
+     r.upper.position.z-=.052*guardBlend;
+    }
+    r.clavicle.rotation.set(.012*breathe,view?0:-sign*(.15*guardBlend+.17*Math.max(0,-sign*swivel)),sign*(.019*breathe+.072*guardBlend+.055*run*step));
     let knee=.054+walk*(.15+.18*run+(.515+.52*run)*liftFoot**1.6)+1.49*duck+.98*landing;
     let hip=-.026-step*walk*(.33+.243*run)*(1-duck*.53)-.125*walk-.875*duck-.52*landing;
     let toe=liftFoot*.4*walk+run*Math.max(0,-step)*.38;
@@ -119,32 +182,58 @@ const OperatorMotion=(()=>{
     if(chute){hip=-.43+.097*sign;knee=.58+.12*sign;}
     if(dive){hip=.065; knee=(opt.airBoost?.095:.33)+Math.sin(time*3.3+sign)*.055;}
     if(seated){hip=-1.38;knee=1.44;}
-    if(low>0){hip=T.MathUtils.lerp(hip,.086-.085*wave*sign,low);knee=T.MathUtils.lerp(knee,.18+Math.max(0,sign*wave)*.32,low);}
+    if(low>0){hip=T.MathUtils.lerp(hip,.029-.048*wave*sign,low);knee=T.MathUtils.lerp(knee,.128+Math.max(0,sign*wave)*.27,low);}
     if(swimming){hip=.14*sign*Math.sin(time*6);knee=.29+.15*Math.cos(time*6)*sign;}
-    r.thigh.rotation.set(hip,0,sign*(.033+.145*duck+.075*low));
+    r.thigh.rotation.set(hip,0,sign*(.033+.145*duck+(.117+.23*Math.max(0,step)*walk)*low));
     r.calf.rotation.x=knee;
-    r.foot.rotation.set(-hip-knee+toe+(air+low)*.49,0,-sign*.033);
+    r.foot.rotation.set(-hip-knee+toe+air*.49+low*.11,sign*low*.52,-sign*.033);
     r.toe.rotation.x=-toe*.61;
    }
-   // Pin the stance foot in model space. The physics capsule remains untouched.
-   if(stand&&grounded&&low<.08&&!view){
-    let floor=Infinity;
-    for(const side of ['L','R']){
-     const r=rig[side];
-     floor=Math.min(floor,pos(r.toe).y-.003,pos(r.foot).y-.097);
+   // Solve both ankles against one floor. Lower the pelvis only as far
+   // as the shorter available reach requires. Swing alternates with stance.
+   if(stand&&grounded&&low<.68&&!view){
+    const blend=(1-T.MathUtils.smoothstep(low,0,.68))*(1-air);
+    const legs=[];
+    let sink=0;
+    for(const [side,sign] of sides){
+     const r=rig[side],root=pos(r.thigh),rest=points[side+' Foot'];
+     const front=sign*Math.sin(gait),swing=Math.max(0,sign*Math.cos(gait));
+     const stride=walk*(.31+.162*run-.167*duck);
+     const pitchFoot=walk*((.19+.49*run)*swing-.21*Math.max(0,front)**4)*(1-.66*duck);
+     const lift=swing**1.55*walk*(.098+.14*run-.04*duck);
+     const ankle=V(rest.x+sign*(.009+.048*duck)+front*Math.min(.113,stride*.49)*sideStep,
+      rest.y+lift+Math.max(.127*Math.sin(pitchFoot),-.074*Math.sin(pitchFoot)),
+      rest.z+front*stride*forward-.048*run);
+     const l=r.calf.position.length(),m=r.foot.position.length(),max=l+m-.002;
+     const drop=Math.sqrt(Math.max(0,max*max-(root.x-ankle.x)**2-(root.z-ankle.z)**2));
+     sink=Math.max(sink,root.y-ankle.y-drop);
+     legs.push({r,sign,ankle,pitchFoot,l,m});
     }
-    by.Pelvis.position.y+=limit(-floor+.008,-.20,.31);
+    by.Pelvis.position.y-=sink*blend;
+    for(const {r,sign,ankle,pitchFoot,l,m} of legs){
+     const root=pos(r.thigh),d=ankle.clone().sub(root),len=limit(d.length(),Math.abs(l-m)+.001,l+m-.0001);
+     d.normalize();
+     const pole=V(sign*(.105+.23*duck)+.22*sideStep,0,1).projectOnPlane(d).normalize();
+     const projection=(l*l-m*m+len*len)/(2*len);
+     const knee=root.addScaledVector(d,projection).addScaledVector(pole,Math.sqrt(Math.max(0,l*l-projection*projection)));
+     const old=[r.thigh,r.calf,r.foot].map(b=>b.quaternion.clone());
+     orient(r.thigh,r.calf,knee);orient(r.calf,r.foot,ankle);
+     setWorld(r.foot,Q().setFromEuler(new T.Euler(pitchFoot,.06*sign+.10*sideStep,0)));
+     [r.thigh,r.calf,r.foot].forEach((b,i)=>b.quaternion.slerp(old[i],1-blend));
+     r.toe.rotation.x=-Math.max(0,pitchFoot)*.64;
+    }
    }
    const chest=pos(rig.spine),y=chest.y,z=chest.z;
    const reload=opt.reload>0?Math.sin(Math.PI*limit(opt.reload/1.3,0,1)):0;
    const heal=heldKind==='heal',grenade=heldKind==='grenade';
    for(const [side,sign] of sides){
-    const right=sign<0,step=sign*wave;
-    let target=V(sign*(.263+.028*run),y-.356+.169*run+.092*Math.max(0,step),z+.091+step*(.202+.143*run)+.063*run);
+    const right=sign<0,step=sign*wave*forward;
+    let target=V(sign*(.263+.028*run),y-.394+.186*run+.086*duck+.105*Math.max(0,-step)+.008*breathe,z+.072-step*(.194+.125*run)+.067*run+.129*duck);
     let grip=[.12,.21,.26,.29,.35].map((v,i)=>v+.28*run+.052*step+.035*Math.sin(time*1.82+i*.27));
     let dir=null;
     if(view){
-     target=V(sign*.249,1.32+.04*step,.435+.043*step);
+     target=V(sign*.233,1.306-.023*step+.005*breathe,.41-.04*step);
+     grip=[.16,.11,.135,.166,.22].map(v=>v+.35*run);
     }
     if(swimming){
      const stroke=time*(moving?4.18:2.35)+sign*Math.PI*.5;
@@ -163,28 +252,53 @@ const OperatorMotion=(()=>{
      }else if(flex){target=V(.22,y+.08,z+.30);grip=pulse;dir=V(0,1,.28);}
     }else if(guard){
      const k=opt.punchSide===(right?1:2)?strike:0;
-     target=V(sign*(.183-.10*k),y+.157-.052*k,z+.249+.292*k);grip=[.95,1,1,1,1];dir=V(0,.817-k,.72+k);
+     const lead=right?0:1;
+     target=view?V(sign*(.168-.094*k),1.412+.008*breathe+.060*k+.012*lead,.263+.032*lead+.17*k):
+      V(sign*(.145-.093*k),y+.185+.039*lead-.04*k+.008*breathe,z+.205+.054*lead+.518*k);
+     grip=1;
     }else if(heal){target=V(sign*.098,y-.015+.025*Math.sin(6*time),z+.356);grip=.59;}
     else if(grenade&&right){target=V(-.305,y+.085,z+.321);grip=.82;}
     else if(weapon){
      const aim=view?0:pitch;
      target=opt.lobbyPose?V(right?-.176:.224,y-(right?.068:.191),z+.269):
       V(right?-.156:.038+.105*reload,y+.068+aim*(right?.226:.346)-(right?.034:.021+reload*.265)-run*.098,z+(right?.356:.596-reload*.218)-.078*run);
-     if(view)target=right?V(-.267,1.254,.489):V(-.169,1.231-reload*.14,.696-.156*reload);
+     if(view&&!opt.contacts)target=right?V(-.267,1.254,.489):V(-.169,1.231-reload*.14,.696-.156*reload);
      grip=right?[.78,.36,.93,.95,.95]:[.63,.77,.78,.8,.82].map(v=>v*(1-.86*reload));
      dir=right?V(.095,.96,.15):V(-.38,.28,1);
     }else if(low>.2){
-     target=V(sign*.24,.105,z+.364+.146*step);grip=.137;
+     target=view?V(sign*.206,1.339+.025*step,.407+.068*step):
+      V(sign*.224,.059+.061*Math.max(0,step),z+.386+.102*step);
+     grip=.022;
     }else if(air){target.x+=sign*.143*air;target.y+=.175*air;grip=.11;}
+    const socket=view&&opt.contacts?.[side];
+    if(socket){
+     target=socket.wrist.clone();
+     grip=socket.curl;
+     if(!right&&weapon){
+      target.y-=.124*reload;target.z-=.137*reload;
+      grip=grip.map(v=>v*(1-.86*reload));
+     }
+    }
     if(!state[side])state[side]=target.clone();
     state[side].lerp(target,dt?1-Math.exp(-dt*(strike?39:21)):1);
-    reach(side,sign,state[side]);
-    if(dir)pointPalm(side,dir);
-    digits(side,grip,dt);
+    const axis=reach(side,sign,state[side],low,socket);
+    if(socket){
+     alignWrist(side,axis,socket.normal.clone(),socket.facing.clone());
+    }else if(guard){
+     const k=opt.punchSide===(right?1:2)?strike:0;
+     alignWrist(side,axis,V(-sign*(.72-.57*k),-1,-.05*(1-k)));
+    }else if(dir)pointPalm(side,dir);
+    else if(!gesture&&!swimming&&!seated&&!dive&&!heal&&!grenade){
+     if(low>.2&&!view)alignWrist(side,axis,V(0,-1,0),V(-sign*.19,.071,1));
+     else alignWrist(side,axis,V(-sign,view?-.75:-.24,view?-.08:.19));
+    }
+    digits(side,grip,dt,(guard&&strike>0)||(socket&&right));
    }
    for(const t of twists){
     const q=t.end.quaternion,axis=t.axis,dot=q.x*axis.x+q.y*axis.y+q.z*axis.z;
-    t.roll.quaternion.setFromAxisAngle(axis,limit(2*Math.atan2(dot,q.w),-1.14,1.14)*.45);
+    // q and -q must yield the same twist when passing between poses.
+    const angle=2*Math.atan2(q.w<0?-dot:dot,Math.abs(q.w));
+    t.roll.quaternion.setFromAxisAngle(axis,limit(angle,-1.14,1.14)*.45);
    }
    if(!view){
     face(dt,run,wave,air+Number(dive),landing,detail);
@@ -209,14 +323,44 @@ const OperatorMotion=(()=>{
   const result={group,model,gunMount,rig,characterId:id,anatomical:true,bakedArmor:false,bones,deformationBones:bones,fingerBones:fingers,nativeClips:[],mats:a.mats,
    source:data.name,surfaces:meshes,...gear,setHelmet,setCosmetics,animate,
    legL:rig.L.thigh,legR:rig.R.thigh,armL:rig.L.upper,armR:rig.R.upper,
-   setWeather(rain,effort){for(const m of a.mats)m.roughness=.79-.29*limit(rain||0,0,1)-.069*(effort||0);}};
+   setWeather(rain,effort){
+    a.uniforms.wetness.value=limit(rain||0,0,1);
+    a.uniforms.effort.value=limit(effort||0,0,1);
+   }};
   setCosmetics(OperatorKit.defaults(id));animate();return result;
+ }
+ // Capture prop sockets once in the camera group before the camera moves.
+ function contactsFor(group,held,item){
+  if(!item||!held)return null;
+  group.updateWorldMatrix(true,true);
+  const bounds=new T.Box3().setFromObject(held);
+  if(bounds.isEmpty())return null;
+  const center=group.worldToLocal(bounds.getCenter(V())),size=bounds.getSize(V());
+  const local=v=>V(-v.x,1.54+v.y,-v.z);
+  const right=(at,r,curl)=>({wrist:at.clone().add(V(-r,-.006,-.071)),normal:V(1,.04,.02),facing:V(.18,.025,1),curl});
+  if(item.kind==='weapon'){
+   const socket=held.getObjectByName('FZ_grip');
+   const cls=typeof weaponClass==='function'?weaponClass(item):item.typeId;
+   const short=cls==='pistola'||cls==='revolver';
+   const grip=local(socket?group.worldToLocal(socket.getWorldPosition(V())):
+    center.clone().add(V(0,-.20*size.y,size.z*(short?.28:.20))));
+   const support=grip.clone().add(short?V(.062,-.035,-.046):V(.045,-.022,limit(size.z*.27,.095,.192)));
+   return {R:right(grip,.043,[.68,.26,.79,.81,.84]),
+    L:{wrist:support,normal:short?V(-1,.36,0):V(-.46,1,0),facing:V(-.28,.11,1),curl:[.65,.48,.55,.62,.68]}};
+  }
+  if(item.kind==='grenade')return {R:right(local(center),size.x*.5+.012,[.57,.39,.44,.47,.51])};
+  if(item.kind==='heal'){
+   const at=local(center),r=size.x*.5+.014;
+   return {R:right(at,r,.32),L:{wrist:at.clone().add(V(r,-.036,-.055)),normal:V(-1,.21,0),facing:V(-.16,.18,1),curl:.34}};
+  }
+  return null;
  }
  function viewHands(group,held,item,prefs,id){
   const actor=create(id,true);
   actor.setCosmetics(prefs);actor.group.position.set(0,-1.54,0);actor.group.rotation.y=Math.PI;
   actor.surfaces.body.renderOrder=1000;group.add(actor.group);
-  return {actor,animate(o){actor.animate({...o,weapon:item?.kind==='weapon',heldKind:item?.kind});}};
+  const contacts=contactsFor(group,held,item);
+  return {actor,animate(o){actor.animate({...o,contacts,weapon:item?.kind==='weapon',heldKind:item?.kind});}};
  }
  return {create,viewHands,gestures};
 })();

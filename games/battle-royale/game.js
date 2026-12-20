@@ -1615,6 +1615,7 @@ function updateBattleLOD(){
  }
  const rain=game.training?0:BattleEvents.weatherAt(t).rain;
  for(const a of friendBattle?.humans||[game.player])a.char?.setWeather?.(rain,a.running?1:0);
+ game.fpView?.hands?.actor?.setWeather?.(rain,game.player.running?1:0);
  for(let i=0;i<game.bots.length;i++){const b=game.bots[i],distance=b.pos.distanceToSquared(p),far=b.alive&&b.phase!=='bus'&&distance>100*100;
   if(b.alive&&b.phase!=='bus'&&!far){b.ensureAppearance();b.char?.setWeather?.(rain,b.running?1:0);}b.mesh.visible=b.alive&&b.phase!=='bus'&&!far;b.shadow.visible=b.mesh.visible&&!(game.mapId==='costa'&&b.pos.y<-.87)&&b.phase==='playing'&&b.shadow.userData.contactVisible===true;b.tag.sprite.visible=distance<45*45;
   if(far)matrix.makeTranslation(b.pos.x,b.pos.y+1.05,b.pos.z);else matrix.makeScale(0,0,0);game.botLOD.setMatrixAt(i,matrix);

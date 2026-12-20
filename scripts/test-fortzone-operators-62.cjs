@@ -34,6 +34,11 @@ const server=http.createServer((req,res)=>{
    const rim=new THREE.DirectionalLight(0xb5dcff,.67);rim.position.set(2,4,-3);
    scene.add(sun,rim,new THREE.HemisphereLight(0xe4edff,0xc3aa90,.78));render.outputEncoding=THREE.sRGBEncoding;
    for(const id of ids){
+    const assets=OperatorSurface.lib[id].images;
+    for(const key of ['head_color','head_normal','body_color','body_normal']){
+     const t=assets[key];check(t.image.width===2048&&t.image.height===2048&&t.generateMipmaps,'native 2K '+id);
+    }
+    for(const name of ['dermis','canvas','hide'])check(assets[name].image.width===512,'micro surface');
     const c=buildImportedCharacter(id),{group:g,rig}=c;scene.add(g);
     const capture=(name,x,y,z,cy=y)=>{
      cam.position.set(x,y,z);cam.lookAt(0,cy,0);render.render(scene,cam);
@@ -88,13 +93,38 @@ const server=http.createServer((req,res)=>{
     const fp=new THREE.Group(),hands=FortzoneModels.viewHands(fp,new THREE.Group(),null,battleCosmetics(OperatorKit.defaults(id)),id);
     hands.animate({guard:true,dt:.08});
     check(hands.actor.source===c.source&&hands.actor.surfaces.body.geometry.index.count<c.surfaces.body.geometry.index.count,'own arms');
-    disposeScene(fp);scene.remove(g);disposeScene(g);
+    scene.remove(g);disposeScene(g);
+    const eye=new THREE.PerspectiveCamera(75,1.8,.1,30);
+    render.setSize(1080,600);
+    const photograph=name=>{
+     render.render(scene,eye);
+     const url=render.domElement.toDataURL().split(',')[1];
+     check(url.length>16000,'empty frame '+id+' '+name);
+     images[id+'-'+name]=url;
+    };
+    scene.add(fp);
+    hands.animate({guard:true,dt:0});photograph('defesa');
+    for(const side of [1,2]){
+     hands.animate({guard:true,punchSide:side,punch:.16,dt:0});photograph('soco'+side);
+    }
+    hands.actor.setCosmetics({...OperatorKit.defaults(id),clothesMask:11});
+    hands.animate({guard:true,dt:0});photograph('sem-luvas');
+    scene.remove(fp);disposeScene(fp);
+    for(const it of [makeWeapon('fuzil',RARITIES[0]),makeGrenade(0)]){
+     const group=new THREE.Group(),prop=buildItemMesh(it);
+     prop.position.set(.26,-.29,-.58);prop.rotation.y=Math.PI;prop.scale.setScalar(.65);
+     group.add(prop);scene.add(group);
+     const view=FortzoneModels.viewHands(group,prop,it,OperatorKit.defaults(id),id);
+     view.animate({dt:0});photograph(it.kind);
+     scene.remove(group);disposeScene(group);
+    }
+    render.setSize(510,620);
    }
    check(sets.size===20&&new Set(cast).size===4,'independent operators');
    render.dispose();return {images,cast};
   });
   for(const [key,data] of Object.entries(report.images)){
-   const png=Buffer.from(data,'base64');assert(png.length>18000,key);fs.writeFileSync('op62-'+key+'.png',png);
+   const png=Buffer.from(data,'base64');assert(png.length>18000,key);fs.writeFileSync('op63-'+key+'.png',png);
   }
   console.log('PASS',report.cast,'112 cosmetics, 20 outfits, 90 bones, gestures, fingers, hair, eyes, gear and FPP');
   const open=async()=>page.locator('.lobbyCharacter [data-lobby-tab="characters"]').click();
@@ -110,16 +140,16 @@ const server=http.createServer((req,res)=>{
   await page.reload();await page.waitForFunction(()=>window.__jarvisGameReady===true,null,{timeout:180000});await open();
   const saved=await page.evaluate(()=>{const p=battlePreferences();return [p.characterId,p.earringsSkin,p.hairSkin,p.emote,fortzoneProfile(p.appearance).tone,p.pantsSkin];});
   assert.deepEqual(saved,['soldier-nara','earrings6','red','rally',-40,'shorts8']);
-  await page.screenshot({path:'op62-vestiario.png'});
+  await page.screenshot({path:'op63-vestiario.png'});
   await page.evaluate(async()=>{
    await startMatchResponsive({training:true,mapId:'classic',characterId:battlePreferences().characterId},()=>{});
    document.getElementById('menu').classList.add('hidden');game.player.selectUnarmed();game.player.firstPerson=true;
   });
   await page.waitForFunction(()=>game.fpView?.hands?.actor?.source==='Female_Adult_17',null,{timeout:60000});
-  await page.screenshot({path:'op62-treino-fpp.png'});
+  await page.screenshot({path:'op63-treino-fpp.png'});
   await page.evaluate(()=>{game.player.firstPerson=false;game.player.syncMesh(false,.06);});
   await page.waitForFunction(()=>game.player.mesh.visible&&!game.fpView?.group.visible);
-  await page.screenshot({path:'op62-treino-tpp.png'});
+  await page.screenshot({path:'op63-treino-tpp.png'});
   assert.deepEqual(errors,[]);console.log('PASS loadout after reload, training, both cameras');
  }finally{await browser?.close();server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

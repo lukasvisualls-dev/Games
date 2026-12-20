@@ -13,7 +13,7 @@ const OperatorRig=(()=>{
   }
   add('Pelvis');let prev='Pelvis';
   for(const k of ['Spine','Spine1','Spine2','Neck','Head']){add(k,prev);prev=k;}
-  const fingers={},rig={spine:by.Spine2,head:by.Head};
+  const fingers={},palms={},rig={spine:by.Spine2,head:by.Head};
   for(const side of ['L','R']){
    const key=s=>side+' '+s;
    const arm=rig[side]={};
@@ -27,14 +27,27 @@ const OperatorRig=(()=>{
    arm.hand=add(key('Hand'),key('Forearm'));
    fingers[side]=[];
    const wrist=points[key('Hand')],palm=points[key('Finger2')].clone().sub(wrist).normalize();
-   const normal=V(side==='L'?-1:1,-.4,.25).projectOnPlane(palm).normalize();
+   // Derive a mirrored hand frame from this actor's actual knuckles. All targets
+   // are directions in the bind pose, independent of the pointing/striking arm.
+   const radial=points[key('Finger1')].clone().sub(points[key('Finger4')]).projectOnPlane(palm).normalize();
+   const inward=palm.clone().cross(radial).multiplyScalar(side==='L'?1:-1);
+   const forearm=wrist.clone().sub(points[key('Forearm')]).normalize();
+   palms[side]={palm,inward,radial,forearm};
+   const local=(f,n,t)=>palm.clone().multiplyScalar(f).addScaledVector(inward,n).addScaledVector(radial,t).normalize();
+   // Absolute flexion in radians at MCP/PIP/DIP. Shorter fingers close further.
+   const flex=[null,[1.67,3.22,4.23],[1.69,3.23,4.25],[1.72,3.24,4.26],[1.77,3.29,4.29]];
    for(let i=0;i<5;i++){
-    const chain=[];let last=key('Hand');
+    const chain=[],parent=new T.Quaternion();let last=key('Hand');
     for(let j=0;j<3;j++){
      const k=key('Finger'+i+(j||'')),nxt=key('Finger'+i+(j+1));
-     const bone=add(k,last),dir=(points[nxt]||points[k]).clone().sub(j===2?points[last]:points[k]).normalize();
-     const toward=i?normal:points[key('Finger4')].clone().sub(points[k]).normalize();
-     chain.push({bone,axis:dir.cross(toward).normalize()});last=k;
+     const bone=add(k,last);
+     const dir=(points[nxt]||points[k]).clone().sub(j===2?points[last]:points[k]).normalize();
+     // The thumb crosses the curled index from outside, never towards the wrist.
+     const goal=i===0?[local(.58,.78,.20),local(.82,.34,-.46),local(.39,.01,-.92)][j]:
+      local(Math.cos(flex[i][j]),Math.sin(flex[i][j]),(i-2.3)*.023);
+     const folded=new T.Quaternion().setFromUnitVectors(dir,goal.applyQuaternion(parent.clone().invert()));
+     parent.multiply(folded);
+     chain.push({bone,folded});last=k;
     }
     fingers[side].push(chain);
    }
@@ -53,6 +66,9 @@ const OperatorRig=(()=>{
   const skeleton=new T.Skeleton(bones);
   const {mats,apply,u}=OperatorSurface.materials(data,view),meshes={};
   const raw=Object.entries(data.parts);
+  const sleeveAxis=palms.L.forearm;
+  const wrist=points['L Hand'],armStart=points['L UpperArm'];
+  const wristDistance=(x,y,z)=>(Math.abs(x)-wrist.x)*sleeveAxis.x+(y-wrist.y)*sleeveAxis.y+(z-wrist.z)*sleeveAxis.z;
   for(const [part,[rows,index]] of raw){
    if(view&&part!=='body')continue;
    const g=new T.BufferGeometry(),pos=[],uv=[],normal=[],weights=[],ids=[],morph=[];
@@ -82,7 +98,7 @@ const OperatorRig=(()=>{
    if(part==='head'||part==='opacity'){g.morphTargetsRelative=true;g.morphAttributes.position=[new T.Float32BufferAttribute(morph,3)];}
    if(view){
     const ix=[];for(let j=0;j<index.length;j+=3){const tri=index.slice(j,j+3);
-     if(tri.every(i=>Math.abs(rows[i][0])>Math.abs(points['L Forearm'].x)-.015))ix.push(...tri);}
+     if(tri.every(i=>Math.abs(rows[i][0])>armStart.x+.067&&rows[i][1]>.82))ix.push(...tri);}
     g.setIndex(ix);
    }else g.setIndex(index);
    const mesh=new T.SkinnedMesh(g,mats[part]);mesh.frustumCulled=false;mesh.name='RB_'+part;
@@ -111,7 +127,12 @@ const OperatorRig=(()=>{
       const side=a>.305&&y>.85;
       const radius=side?t.arm*bell(a-.31,.09)+t.fore*bell(a-.444,.055)+t.wrist*bell(a-.53,.028)+t.palm*bell(a-.568,.026)+t.finger*bell(a-.61,.036):
        t.shoulder*bell(y-1.39,.096)+t.chest*bell(y-1.27,.092)+t.waist*bell(y-1.09,.086)+t.hip*bell(y-.928,.07)+t.thigh*bell(y-.73,.15)+t.calf*bell(y-.36,.115)+t.ankle*bell(y-.16,.037)+t.foot*bell(y-.07,.031)+t.toe*bell(y-.04,.03)*bell(z-.12,.09);
-      const gain=.000072*radius;
+      // Expand along rest normals, not the world axes. Keep the cuff and
+      // knuckle padding aligned with the surface material at all slider values.
+      const w=side?wristDistance(x,y,z):-1;
+      const glove=side&&cut.gloved?T.MathUtils.smoothstep(w,-.057,-.051)*
+       (.00135+.0019*bell(w+.036,.011)+.0016*bell(w-.092,.017)):0;
+      const gain=.000072*radius+glove*.01;
       x+=rows[i][3]*100*gain;y+=rows[i][4]*100*gain;z+=rows[i][5]*100*gain;
      }
      attr.setXYZ(i,x,y,z);
@@ -120,7 +141,7 @@ const OperatorRig=(()=>{
    }
    return cut;
   }
-  return {by,points,eye,bones,twists,hair,tail,rig,fingers,meshes,shape,mats:Object.values(mats),uniforms:u};
+  return {by,points,eye,bones,twists,hair,tail,rig,fingers,palms,meshes,shape,mats:Object.values(mats),uniforms:u};
  }
  return {create};
 })();

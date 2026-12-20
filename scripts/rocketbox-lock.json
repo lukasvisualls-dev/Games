@@ -1,0 +1,31 @@
+{
+  "commit": "0943055db6ec570bcef9f2c8b41c9e5467c808f9",
+  "files": {
+    "Assets/Avatars/Adults/Female_Adult_08/Export/Female_Adult_08_facial.fbx": "a98436064305b968d8bbf8a84632c746dbf5674c572f1916264f13ce53e7422d",
+    "Assets/Avatars/Adults/Female_Adult_08/Textures/f008_body_color.tga": "13fad57cdcfaee92264172ef076539d928bbc1ba86309f493cd7dae06137d4fa",
+    "Assets/Avatars/Adults/Female_Adult_08/Textures/f008_body_normal.tga": "f972d479856273160ea49b01e0e4f5a15fb557d9651053bbd530bc4e106c4791",
+    "Assets/Avatars/Adults/Female_Adult_08/Textures/f008_head_color.tga": "17e73fd0e0fb4e769b2a29c85922bad356a55d1fa0d4628c906ead0403793d35",
+    "Assets/Avatars/Adults/Female_Adult_08/Textures/f008_head_normal.tga": "547c1ff67a6308f2a1396af71b9dfe30d133525cf0d2b632085302b51a800ca9",
+    "Assets/Avatars/Adults/Female_Adult_08/Textures/f008_opacity_color.tga": "9d2fdbbf9df2ecbb34082541c82bf1d464fbddc3b5f8683d0ea060a667cdeb8e",
+    "Assets/Avatars/Adults/Female_Adult_17/Export/Female_Adult_17_facial.fbx": "9d17d5b7d9dc32f5e975ab8d8cd269cc5469cfd95c2f34305c5df3259ed0a8de",
+    "Assets/Avatars/Adults/Female_Adult_17/Textures/f006_body_color.tga": "d657c9113b23c72a58bca56bcfe7c0956caea976a6144c3f53c0181b9f2b746d",
+    "Assets/Avatars/Adults/Female_Adult_17/Textures/f006_body_normal.tga": "2ff583af536bd7b2e4de27242a37d6a2659c7274c835ea0f397d96256b62ba60",
+    "Assets/Avatars/Adults/Female_Adult_17/Textures/f006_head_color.tga": "f23bfa861e036dc9a39ae8c6595bf0128f021eb762464e58f72907a9b49ecbfa",
+    "Assets/Avatars/Adults/Female_Adult_17/Textures/f006_head_normal.tga": "9388005b0d2a3b90c6d83c280fd603851a181f1ab2a4af02bbc348169a230c92",
+    "Assets/Avatars/Adults/Female_Adult_17/Textures/f006_opacity_color.tga": "2ce67c662cf20256c8bf0713e4aeff5f7be0ae3cee981df119dbc7d32111e3d0",
+    "Assets/Avatars/Adults/Male_Adult_09/Export/Male_Adult_09_facial.fbx": "4f2c074dde9e8fe7628e497e24f97557209c1997209a5004001660dded9ed142",
+    "Assets/Avatars/Adults/Male_Adult_09/Textures/m017_body_color.tga": "6959a7dca441963ac10b0f86df4b3191ad5da839c16a1fc972da8464b6807b65",
+    "Assets/Avatars/Adults/Male_Adult_09/Textures/m017_body_normal.tga": "f537feb3af08b044db6fcff7f64f80b1d5b0f6ca754165bb1534e6e6aa7d2f7c",
+    "Assets/Avatars/Adults/Male_Adult_09/Textures/m017_head_color.tga": "5e4b4af1dc24660607fb96cebdafacae649f36d4a7bc8af99178634126664cb8",
+    "Assets/Avatars/Adults/Male_Adult_09/Textures/m017_head_normal.tga": "0198600cca68ce2fd7390593d547bb4b7c51cbbaaaca7f33599ba4750d351e53",
+    "Assets/Avatars/Adults/Male_Adult_09/Textures/m017_opacity_color.tga": "510c4b20b534a1b3d488638a33319968c4108f1aac887ab50188a77980cf1bc0",
+    "Assets/Avatars/Adults/Male_Adult_11/Export/Male_Adult_11_facial.fbx": "7c58b696c6f570a13dc6cb4d22f71d7ea82884eca095549fe2122c94a7f0b857",
+    "Assets/Avatars/Adults/Male_Adult_11/Textures/m001_body_color.tga": "6e41493d53f3c52d59d70d0eb299b580e7e1895a599ee5843689691d20f9ca9f",
+    "Assets/Avatars/Adults/Male_Adult_11/Textures/m001_body_normal.tga": "e76e69a044c4bdb458ca112f87439aef2b9d9139b8ae695b2ea72fc7e7caff2c",
+    "Assets/Avatars/Adults/Male_Adult_11/Textures/m001_head_color.tga": "75a2f5e67d9f2c43e83f2fa29e70c1e9bd83e5f2704e563997ae914f03f9771b",
+    "Assets/Avatars/Adults/Male_Adult_11/Textures/m001_head_normal.tga": "d1bf524ea5776dabf3597900932064a2b2cfc953c6f9ea9c5e4d5db6bd457e18",
+    "Assets/Avatars/Professions/Sports_Female_02/Export/Sports_Female_02_facial.fbx": "fd210811a60683342573b75a51bcd4e152ae023bab073bc78c70286c88863aa5",
+    "Assets/Avatars/Professions/Sports_Male_01/Export/Sports_Male_01_facial.fbx": "b0e262262fef3d4fee50189ec34ec1bc73e053c42d65fca81cf0c3674742de06",
+    "LICENSE.md": "17474e386e0b9e1a700cc3d06b2b0882a2c376d9c6b49c7f8274409b8f8d2352"
+  }
+}

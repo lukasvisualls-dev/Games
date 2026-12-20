@@ -7,6 +7,15 @@ const FortzoneWardrobe=(()=>{
   root.innerHTML='<details open class="fz-clothes"><summary>ROUPAS E CABELO</summary><div class="fz-clothing"></div><div class="fz-outfit-actions"><button type="button" data-dress="15">Vestir tudo</button><button type="button" data-dress="0">Roupa íntima</button></div></details><details open class="fz-gear"><summary>COLEÇÕES DE EQUIPAMENTOS</summary><div class="fz-categories" role="group" aria-label="Categoria"></div><div class="fz-levels" role="group" aria-label="Nível"></div><label class="fz-link"><input type="checkbox" id="fzLinkLevels"> Vincular os 3 níveis da categoria</label><div class="fz-filters"><input id="fzSearch" type="search" placeholder="Buscar skin" aria-label="Buscar skin"><select id="fzRarity" aria-label="Raridade"><option value="">Todas</option><option>Comum</option><option>Rara</option><option>Épica</option><option>Lendária</option></select></div><div class="fz-cards" aria-label="Coleções de skins"></div><div class="fz-preview-actions"><button type="button" id="fzOnCharacter">Ver no personagem</button><button type="button" id="fzSolo">Só o item</button><button type="button" id="fzRemove">Remover da prévia</button></div></details>';
   const q=s=>root.querySelector(s),pc=document.getElementById('cosmeticPreview');
   const clothing=q('.fz-clothing');
+  function sync(){
+   for(const [i,k] of [...FORTZONE_CLOTHES,'hair'].entries()){
+    const select=clothing.children[i].querySelector('select'),entry=OperatorKit.get(k,pref[k+'Skin']);
+    select.querySelector('[data-field-choice]')?.remove();
+    if(entry){const option=new Option(entry.label,entry.id);option.dataset.fieldChoice='';select.add(option);}
+    select.value=pref[k+'Skin'];
+   }
+   outfitSync();renderClothes();
+  }
   function outfitSync(){for(const [i,k]of FORTZONE_CLOTHES.entries())q('[data-clothing="'+k+'"]').checked=!!(pref.clothesMask&(1<<i));}
   for(const [i,k]of [...FORTZONE_CLOTHES,'hair'].entries()){
    const row=document.createElement('div');row.className='fz-clothing-row';
@@ -46,7 +55,7 @@ const FortzoneWardrobe=(()=>{
     if(active)requestAnimationFrame(()=>{if(serial!==rev||!active)return;try{img.src=BattleInventoryArt.thumbnail(k,n,entry.id);}catch(e){console.warn('Miniatura de skin',e);}});
    }
   }
-  return {previewLevels,setActive(value){if(active===value)return;active=value;if(value)render();else serial++;},render};
+  return {sync,previewLevels,setActive(value){if(active===value)return;active=value;if(value)render();else serial++;},render};
  }
  return {mount};
 })();

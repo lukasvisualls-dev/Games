@@ -2,7 +2,9 @@
 const BattleAssets={scans:[],error:null,realism:{},normalizations:{},weaponPreviews:[],weaponPreviewCache:new Map(),playableWeapons:new Map()};
 window.BattleAssets=BattleAssets;
 BattleAssets.ready=(async()=>{
- await FortzoneHuman.load();
+ await Promise.all([FortzoneHuman.load(),OperatorSurface.load().then(entries=>Object.assign(BattleAssets.realism,entries)).catch(e=>{
+  console.error('Não foi possível carregar os operadores externos',e);BattleAssets.error='Confira a instalação dos quatro operadores.';
+ })]);
  const loader=new BattleGLTF.GLTFLoader();
  for(const [id,file] of [['soldier-male','soldier-rigged.glb'],['soldier-female','female-soldier-rigged.glb']]){
   try{const gltf=await loader.loadAsync('assets/realism/'+file);gltf.scene.updateMatrixWorld(true);if(id.startsWith('soldier-')&&(!gltf.animations.some(c=>c.name==='walk')||!gltf.animations.some(c=>c.name==='run')))throw Error('Clipes ausentes');BattleAssets.realism[id]=gltf;}
@@ -258,6 +260,7 @@ function flattenBattleScenery(source){
 // Modular uniform candidate using the original imported skeleton and locomotion clips.
 // Original GLB remains untouched. All equipment is attached to separate animated sockets.
 function buildImportedCharacter(id){
+ if(typeof OperatorKit!=='undefined'&&Object.hasOwn(OperatorKit.roster,id))return OperatorMotion.create(id);
  const realistic=id==='soldier-male'||id==='soldier-female',asset=realistic?BattleAssets.realism[id]:null;
  if(!realistic)return null;
  if(!asset)throw Error('Modelo original não carregado: '+id);

@@ -121,6 +121,7 @@ function gear(kind,level,skin='original',center=true){
  group.traverse(o=>{if(o.isMesh){o.userData.sharedBattleGeometry=true;o.userData.sharedBattleMaterial=true;}});gearCache.set(key,group);return group.clone(true);
 }
 function viewHands(group,held,item,prefs,characterId){
+ if(typeof OperatorKit!=='undefined'&&Object.hasOwn(OperatorKit.roster,characterId))return OperatorMotion.viewHands(group,held,item,prefs,characterId);
  const worn=!!(prefs.clothesMask&4),pal=fortzoneSkin('gloves',prefs.glovesSkin).colors;
  const skinColor=characterId==='soldier-female'?0xc79c80:0xbe9378;
  const colors={appearance:prefs.appearance,worn,mainColor:worn?pal[0]:skinColor,shirt:!!(prefs.clothesMask&1),shirtColor:fortzoneSkin('shirt',prefs.shirtSkin).colors[0]};

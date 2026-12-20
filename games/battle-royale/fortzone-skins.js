@@ -68,7 +68,7 @@ for(const kind of ['helmet','vest','pack'])window.FORTZONE_SKINS[kind]=window.FO
 const FORTZONE_CLOTHES=['shirt','pants','gloves','boots'];
 const FORTZONE_GEAR_KINDS=['helmet','vest','backpack'];
 const FORTZONE_HAIR=[{id:'original',label:'Castanho',colors:[0x3e2b23]},{id:'black',label:'Preto',colors:[0x241f20]},{id:'blond',label:'Loiro',colors:[0xaa824c]},{id:'red',label:'Ruivo',colors:[0x9c5131]},{id:'silver',label:'Grisalho',colors:[0x86858b]}];
-function fortzoneSkin(kind,value){const rows=kind==='hair'?FORTZONE_HAIR:window.FORTZONE_SKINS[kind==='backpack'?'pack':kind];return rows?.find(s=>s.id===value)||rows?.[0];}
+function fortzoneSkin(kind,value){const rows=kind==='hair'?FORTZONE_HAIR:window.FORTZONE_SKINS[kind==='backpack'?'pack':kind];return (typeof OperatorKit!=='undefined'&&OperatorKit.get(kind,value))||rows?.find(s=>s.id===value)||rows?.[0];}
 // Canonical, versioned scalar wire format. Fixed keys, no remote textures,
 // mesh data or game attributes. The empty string is the original operator.
 const FZ_TRAITS={
@@ -93,5 +93,5 @@ function fortzoneTone(value){
  return t<0?[1+.86*t,1+.91*t,1+.93*t]:[1+.52*t,1+.75*t,1+.87*t];
 }
 
-function fortzoneCosmetics(p){const out={appearance:fortzoneEncode(fortzoneProfile(p?.appearance)),clothesMask:Number.isInteger(p?.clothesMask)&&p.clothesMask>=0&&p.clothesMask<=15?p.clothesMask:15};for(const kind of [...FORTZONE_CLOTHES,'hair'])out[kind+'Skin']=fortzoneSkin(kind,p?.[kind+'Skin']).id;for(const kind of FORTZONE_GEAR_KINDS)for(let l=1;l<=3;l++)out[kind+'Skin'+l]=fortzoneSkin(kind,p?.[kind+'Skin'+l]).id;return out;}
+function fortzoneCosmetics(p){const out={appearance:fortzoneEncode(fortzoneProfile(p?.appearance)),clothesMask:Number.isInteger(p?.clothesMask)&&p.clothesMask>=0&&p.clothesMask<=15?p.clothesMask:15};for(const kind of [...FORTZONE_CLOTHES,'hair'])out[kind+'Skin']=fortzoneSkin(kind,p?.[kind+'Skin']).id;for(const kind of FORTZONE_GEAR_KINDS)for(let l=1;l<=3;l++)out[kind+'Skin'+l]=fortzoneSkin(kind,p?.[kind+'Skin'+l]).id;return typeof OperatorKit==='undefined'?out:OperatorKit.validate(p,out);}
 function fortzoneGearSkin(p,kind,level){return fortzoneSkin(kind,p?.[kind+'Skin'+level]).id;}

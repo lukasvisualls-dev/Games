@@ -1,7 +1,13 @@
 (()=>{
  const status=document.getElementById('assetStatus'),play=document.getElementById('playBtn'),menu=document.getElementById('menu');let pref=battlePreferences(),busy=false,preview=null,mode="solo",tab="home",loaded=false;
- const save=()=>{try{localStorage.setItem('br3d_setup',JSON.stringify(pref));}catch{status.textContent='Seleção aplicada; não foi possível salvá-la neste aparelho.';}};
- const wardrobe=FortzoneWardrobe.mount(pref,()=>{save();showCharacter();});
+ const looks={};
+ try{
+  const old=JSON.parse(localStorage.getItem('br3d_setup')||'{}').operatorLooks;
+  for(const id of Object.keys(BATTLE_CHARACTERS))if(old?.[id])looks[id]=battleCosmetics(old[id]);
+ }catch{}
+ function remember(){looks[pref.characterId]=battleCosmetics(pref);}
+ const save=()=>{remember();try{localStorage.setItem('br3d_setup',JSON.stringify({...pref,operatorLooks:looks}));}catch{status.textContent='Seleção aplicada; não foi possível salvá-la neste aparelho.';}};
+ const wardrobe=FortzoneWardrobe.mount(pref,()=>{save();kitSync();wardrobe.sync();showCharacter();});
  const editor=FortzoneEditor.mount(pref,appearance=>{
   if(tab==='characters'&&preview?.character){preview.character.setCosmetics({...pref,appearance});preview.dirty=true;}
  },save);
@@ -9,7 +15,19 @@
  for(const [kind,name] of [['helmet','Capacete'],['vest','Colete'],['backpack','Mochila']])for(let level=1;level<=3;level++)document.getElementById('equipmentPreviewOptions').append(new Option(name+' '+level,'gear:'+kind+':'+level));
  previewClip.onchange=()=>{if(!preview?.native)return;const {mixer,clips}=preview.native;mixer.stopAllAction();const clip=clips.find(c=>c.name===previewClip.value);if(clip)mixer.clipAction(clip).reset().play();};
  for(const key of ['weaponSkin','gliderSkin','vehicleSkin']){const sel=document.getElementById(key);for(const [id,p] of Object.entries(BATTLE_COSMETIC_PALETTES))sel.add(new Option(p.name,id));sel.value=pref[key];sel.onchange=()=>{pref[key]=battleCosmeticId(sel.value);save();showCharacter();};}
- const emoteChoice=document.getElementById('emoteChoice');emoteChoice.value=pref.emote;emoteChoice.onchange=()=>{pref.emote=emoteChoice.value;save();document.getElementById('previewMotion').value=pref.emote;};
+ const kitSync=OperatorKit.mount(pref,()=>{cosmeticPreview.value='character';save();kitSync();wardrobe.sync();showCharacter();});
+ const emoteChoice=document.getElementById('emoteChoice'),motionChoice=document.getElementById('previewMotion');
+ for(const [key,label] of [['signal','Apontar'],['halt','Alto'],['rally','Venha'],['flex','Abrir e fechar as mãos']]){
+  for(const sel of [emoteChoice,motionChoice])sel.add(new Option(label,key));
+ }
+ function syncActor(){
+  const external=!!OperatorKit.roster[pref.characterId];
+  for(const sel of [emoteChoice,motionChoice])for(const option of sel.options)if(['signal','halt','rally','flex'].includes(option.value))option.hidden=option.disabled=!external;
+  if(!external&&['signal','halt','rally','flex'].includes(pref.emote))pref.emote='wave';
+  emoteChoice.value=pref.emote;motionChoice.value='idle';kitSync();wardrobe.sync();
+ }
+ syncActor();
+ emoteChoice.value=pref.emote;emoteChoice.onchange=()=>{pref.emote=emoteChoice.value;save();document.getElementById('previewMotion').value=pref.emote;};
  cosmeticPreview.onchange=()=>showCharacter();
  const cameraSelect=document.getElementById('lobbyCamera'),sens=document.getElementById('lobbySensitivity');
  const read=(key,fallback)=>{try{return localStorage.getItem(key)??fallback}catch{return fallback}};
@@ -101,7 +119,12 @@
  }
  for(const [id,c]of Object.entries(BATTLE_CHARACTERS)){
   const b=document.createElement('button');b.type='button';b.className='characterChoice';b.dataset.characterId=id;b.textContent=c.name;b.title=c.description;document.getElementById('characterChoices').append(b);
-   b.addEventListener('click',()=>{if(id.startsWith('soldier-')&&!BattleAssets.realism[id]){status.textContent='Arquivo original indisponível';return;}pref.characterId=id;save();selected();showCharacter();status.textContent=c.description+' · seleção salva';});
+   b.addEventListener('click',()=>{if(id.startsWith('soldier-')&&!BattleAssets.realism[id]){status.textContent='Arquivo original indisponível';return;}remember();
+   if(id!==pref.characterId){
+    const next=looks[id]||battleCosmetics({...OperatorKit.defaults(id),weaponSkin:pref.weaponSkin,gliderSkin:pref.gliderSkin,vehicleSkin:pref.vehicleSkin});
+    Object.assign(pref,next,{characterId:id});for(const k of ['weaponSkin','gliderSkin','vehicleSkin'])document.getElementById(k).value=pref[k];
+   }
+   cosmeticPreview.value='character';editor.reset();syncActor();save();selected();showCharacter();status.textContent=c.description+' · seleção salva';});
  }
  let previewRevision=0;
  async function showCharacter(){
@@ -123,16 +146,20 @@
   for(const b of document.querySelectorAll('[data-character-id^="soldier-"]'))b.disabled=!BattleAssets.realism[b.dataset.characterId];if(pref.characterId.startsWith('soldier-')&&!BattleAssets.realism[pref.characterId]){pref.characterId=Object.keys(BATTLE_CHARACTERS).find(id=>BattleAssets.realism[id])||'soldier-male';save();}loaded=!!BattleAssets.realism[pref.characterId];wardrobe.setActive(tab==='characters'&&loaded);refreshPlay();if(!loaded){status.textContent='Modelos realistas indisponíveis. Reinstale somente o jogo pelo catálogo.';return;}status.textContent=BattleAssets.error||'Pronto · 75 bots em cada partida · escolhas salvas neste aparelho';selected();
   if(preview)return;for(const entry of BattleAssets.weaponPreviews)document.getElementById('weaponPreviewOptions').append(new Option(entry.name,'preview:'+entry.id));const cv=document.getElementById('characterPreview'),r=new THREE.WebGLRenderer({canvas:cv,alpha:true,antialias:true});r.outputEncoding=THREE.sRGBEncoding;r.setPixelRatio(Math.min(devicePixelRatio,1.5));r.setSize(260,290,false);
   const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,260/290,.1,30);cam.position.set(2.6,1.65,4.9);cam.lookAt(0,1.09,0);scene.add(new THREE.HemisphereLight(0xe4f6ff,0x55634c,1.3));const light=new THREE.DirectionalLight(0xffffff,1);light.position.set(3,5,4);scene.add(light);preview={scene,cam,renderer:r,character:null};showCharacter();
-  let orbit=-.43,drag=null;cv.addEventListener('pointerdown',e=>{if(tab!=='characters')return;drag={x:e.clientX,id:e.pointerId};cv.setPointerCapture(e.pointerId);});cv.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;orbit+=(e.clientX-drag.x)*.012;drag.x=e.clientX;});for(const event of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(event,()=>{drag=null;});
-  let previous=0;function frame(t){requestAnimationFrame(frame);if(document.hidden||menu.classList.contains('hidden')||!['home','characters'].includes(tab)||t-previous<66)return;const rect=cv.getBoundingClientRect();if(rect.width<=0||rect.height<=0)return;const w=Math.round(rect.width),h=Math.round(rect.height),sizeChanged=preview.width!==w||preview.height!==h;if(tab==='home'&&!preview.dirty&&!sizeChanged&&t-previous<100)return;const dt=Math.min(.05,(t-previous)/1000);previous=t;const action=tab==='characters'?document.getElementById('previewMotion').value:'idle';if(preview.asset){preview.asset.rotation.y=orbit;if(!drag)orbit+=dt*.6;}preview.native?.mixer.update(dt);if(preview.character){preview.character.group.rotation.y=orbit;preview.character.group.position.y=action==='jump'?Math.abs(Math.sin(t/440))*.65:0;preview.character.gunMount.visible=['idle','aim'].includes(action);}preview.character?.animate?.({moving:['walk','run','crouch-walk'].includes(action),running:action==='run',crouch:action.startsWith('crouch'),grounded:action!=='jump',vy:action==='jump'?3:0,dt,lobbyPose:action==='idle',weapon:action==='aim'||action==='idle',emote:['hands','wave','dance'].includes(action)?action:null});const zoom=tab==='characters'&&editor.face()&&preview.character;
+  let orbit=.12,drag=null;cv.addEventListener('pointerdown',e=>{if(tab!=='characters')return;drag={x:e.clientX,id:e.pointerId};cv.setPointerCapture(e.pointerId);});cv.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;orbit+=(e.clientX-drag.x)*.012;drag.x=e.clientX;});for(const event of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(event,()=>{drag=null;});
+  let previous=0;function frame(t){requestAnimationFrame(frame);if(document.hidden||menu.classList.contains('hidden')||!['home','characters'].includes(tab)||t-previous<66)return;const rect=cv.getBoundingClientRect();if(rect.width<=0||rect.height<=0)return;const w=Math.round(rect.width),h=Math.round(rect.height),sizeChanged=preview.width!==w||preview.height!==h;if(tab==='home'&&!preview.dirty&&!sizeChanged&&t-previous<100)return;const dt=Math.min(.1,(t-previous)/1000);previous=t;const action=tab==='characters'?document.getElementById('previewMotion').value:'idle';if(preview.asset){preview.asset.rotation.y=orbit;if(!drag)orbit+=dt*.6;}preview.native?.mixer.update(dt);if(preview.character){preview.character.group.rotation.y=orbit;preview.character.group.position.y=action==='jump'?Math.abs(Math.sin(t/440))*.65:0;preview.character.gunMount.visible=['idle','aim'].includes(action);}preview.character?.animate?.({moving:['walk','run','crouch-walk'].includes(action),running:action==='run',crouch:action.startsWith('crouch'),grounded:action!=='jump',vy:action==='jump'?3*Math.cos((t/440)%Math.PI):0,dt,lobbyPose:action==='idle',weapon:action==='aim'||action==='idle',emote:OperatorMotion.gestures.includes(action)?action:null});const zoom=tab==='characters'&&editor.face()&&preview.character;
   if(zoom){
    const c=preview.character;c.group.updateMatrixWorld(true);
-   const center=c.rig.head.getWorldPosition(new THREE.Vector3());center.y+=.055;
+   const center=c.rig.head.getWorldPosition(new THREE.Vector3());center.y+=c.source?.093:.055;
    cam.position.copy(center).add(new THREE.Vector3(0,.013,.86));cam.lookAt(center);
    c.gunMount.visible=false;
+   }else if(tab==='characters'&&preview.character?.source){
+   const distance=Math.max(action==='jump'?5.14:4.06,2.1/cam.aspect);
+   cam.position.set(1.06,1.34,distance);cam.lookAt(0,action==='jump'?1.35:1.08,0);
   }else{cam.position.set(2.6,1.65,4.9);cam.lookAt(0,1.09,0);}
   if(sizeChanged){preview.width=w;preview.height=h;r.setPixelRatio(Math.min(devicePixelRatio,1.5,Math.sqrt(500000/(w*h))));r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();}r.render(scene,cam);preview.dirty=false;}requestAnimationFrame(frame);
  }};
+ const credit=document.createElement('p');credit.textContent='Caio, Ren, Lia e Nara · Microsoft Rocketbox, © 2020 Microsoft · MIT · assets/operators/LICENSE.txt';document.getElementById('assetCreditsText').append(credit);
  FortzoneSettings.initLobby();selected();setTab('home');
  fetch('assets/credits.json').then(r=>r.json()).then(credits=>{const box=document.getElementById('assetCreditsText');for(const c of credits){const p=document.createElement('p');p.textContent=c.title+' — '+c.author+' · '+c.license+' · '+(c.source||'Original JARVIS')+' · Posicionado/redimensionado; malhas agrupadas e texturas reduzidas em memória.';box.append(p);}}).catch(()=>{});
 })();

@@ -53,7 +53,7 @@ try {
  assert(await page.evaluate(()=>{const p=battlePreferences();return p.weaponSkin==='neon'&&p.gliderSkin==='sand'&&p.vehicleSkin==='urban'&&p.emote==='dance';}),'wardrobe saves all four choices');
  assert(await page.evaluate(()=>{const g=new THREE.Group(),m=new THREE.MeshLambertMaterial({color:0xffffff}),a=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),m),b=new THREE.Mesh(a.geometry,m);a.name='body';b.name='wheel';a.userData.sharedBattleMaterial=b.userData.sharedBattleMaterial=true;g.add(a,b);const changes=BattleVehicles.paintModel(g,'neon');const ok=changes.length===1&&a.material!==m&&a.material.color.getHex()!==m.color.getHex()&&b.material===m;BattleVehicles.clearPaint(changes);const restored=a.material===m&&a.userData.sharedBattleMaterial===true;disposeScene(g);m.dispose();return ok&&restored;}),'vehicle paint is isolated from shared materials and wheels');
  for(const [width,height] of [[1366,900],[1180,600],[1024,560]]){await page.setViewportSize({width,height});assert(await page.evaluate(()=>{const panel=document.querySelector('.characterPanel'),opts=panel.querySelector('.wardrobeOptions'),preview=panel.querySelector('.wardrobePreview'),canvas=panel.querySelector('#characterPreview'),a=opts.getBoundingClientRect(),b=preview.getBoundingClientRect(),c=canvas.getBoundingClientRect();return panel.children.length===2&&document.querySelector('#wardrobeStatusSlot #assetStatus')&&a.right<=b.left+1&&c.width>200&&c.height>=240&&c.top>=0&&c.bottom<=innerHeight&&c.left>=b.left-1&&c.right<=b.right+1;}),'wardrobe full preview '+width+'x'+height);}await page.setViewportSize({width:1366,height:900});await page.screenshot({timeout:120000,path:'battle-1.5.59-wardrobe.png'});
- assert.deepEqual(await page.locator('#characterChoices [data-character-id]').evaluateAll(a=>a.map(x=>x.dataset.characterId)),['soldier-male','soldier-female']);
+ assert.deepEqual(await page.locator('#characterChoices [data-character-id]').evaluateAll(a=>a.map(x=>x.dataset.characterId)),['soldier-male','soldier-female','soldier-caio','soldier-ren','soldier-lia','soldier-nara']);
  assert(await page.evaluate(()=>{const old=localStorage.getItem('br3d_setup');localStorage.setItem('br3d_setup',JSON.stringify({characterId:'swat',mapId:'serra',weaponSkin:'sand'}));const p=battlePreferences();if(old===null)localStorage.removeItem('br3d_setup');else localStorage.setItem('br3d_setup',old);return p.characterId==='soldier-male'&&p.mapId==='serra'&&p.weaponSkin==='sand';}),'legacy avatar migration preserves map and skin');
  await page.locator('#cosmeticPreview').selectOption('glider');await page.locator('#cosmeticPreview').selectOption('weapon');await page.locator('#cosmeticPreview').selectOption('character');
  for(const id of ['weaponSkin','gliderSkin','vehicleSkin'])await page.locator('#'+id).selectOption('original');await page.locator('#emoteChoice').selectOption('wave');await page.locator('.lobbyNav [data-lobby-tab="home"]').click();
@@ -439,7 +439,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
    destroyHarvestable(tree);check(!game.worldColliders.includes(a),'colisão removida ao destruir árvore');
    p.phase='playing';game.frameColliders=game.worldColliders.slice();
    check(document.querySelector('#combatDock #hotbar')!==null&&document.querySelector('#combatDock #healthBar')!==null&&document.querySelector('#hudBag')!==null,'HUD central');
-   check(document.querySelector('.lobbyVersion').textContent.includes('1.5.61'),'versão lobby');
+   check(document.querySelector('.lobbyVersion').textContent.includes('1.5.62'),'versão lobby');
    input.pickupQueued=input.interactQueued=false;
    window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyF',key:'f',bubbles:true}));check(input.pickupQueued&&!input.interactQueued,'F coleta');input.pickupQueued=false;
    window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyE',key:'e',bubbles:true}));check(input.interactQueued&&!input.pickupQueued,'E interage');input.interactQueued=false;
@@ -752,9 +752,13 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
   for(const id of Object.keys(BATTLE_CHARACTERS)){
    const c=buildImportedCharacter(id)||buildCharacter({shirt:0x3fa7ff,pants:0x2b3a52});
    if(id.startsWith('soldier-')){
+    if(OperatorKit.roster[id]){
+     if(!c.source||c.bones.length!==90||!c.surfaces.head||c.nativeClips.length||c.bakedArmor)throw Error('external rig '+id);
+    }else{
     if(c.bakedArmor||c.bones.length!==24||c.nativeClips.length!==2||!c.packMount||!c.helmetMount||!c.vestMount||!c.mats.some(m=>m.map))throw Error('modular soldier not loaded '+id);
     let originals=0,visibleOriginals=0;c.model.traverse(o=>{if(o.isSkinnedMesh){originals++;if(o.visible)visibleOriginals++;}});
     if(!originals||visibleOriginals)throw Error('fused armor surface remains visible '+id);
+    }
     for(const [kind,socket]of [['helmet',c.helmetMount],['vest',c.vestMount],['backpack',c.packMount]]){
      if(socket.children.length)throw Error('spawned equipped '+id+' '+kind);
      for(let level=1;level<=3;level++){
@@ -774,7 +778,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
   }
   return out;
  });
- assert.deepEqual(animations.sort(),['soldier-male','soldier-female'].sort());console.log('PASS: sete estados nos dois soldados',animations);
+ assert.deepEqual(animations.sort(),['soldier-male','soldier-female','soldier-caio','soldier-ren','soldier-lia','soldier-nara'].sort());console.log('PASS: sete estados nos seis personagens',animations);
  const report=await page.evaluate(()=>{
   const p=game.player;p.matchStats=BattleResults.fresh();p.alive=true;
   const e=game.bots[0];e.alive=true;e.hp=50;e.shield=10;BattleResults.shot(p,3);
@@ -809,7 +813,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
  await dockPage.waitForFunction(()=>{const a=document.querySelector('[data-battle-coin-dock]')?.getBoundingClientRect(),b=document.querySelector('button[aria-label="Tela cheia"]').getBoundingClientRect();return a&&Math.abs(b.left-a.right-12)<1;});
  await dockPage.waitForFunction(()=>document.querySelector('header').offsetHeight===40);
  assert(await dockPage.evaluate(()=>Array.from(document.querySelector('header').children).every(e=>e.getBoundingClientRect().bottom<=40)));
- await dockPage.screenshot({timeout:120000,path:'battle-1.5.61-toolbar.png'});
+ await dockPage.screenshot({timeout:120000,path:'battle-1.5.62-toolbar.png'});
  await dockPage.evaluate(()=>document.querySelector('button[aria-label]').setAttribute('aria-label','Sair da tela cheia'));
  await dockPage.waitForFunction(()=>document.querySelector('header').offsetHeight===64);
  await dockPage.evaluate(()=>document.querySelector('button[aria-label]').setAttribute('aria-label','Tela cheia'));

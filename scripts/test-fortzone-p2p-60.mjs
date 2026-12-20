@@ -17,7 +17,7 @@ try {
   page.on('console',m=>{if(m.type()==='error'||m.text().startsWith('RTC:'))console.log(role,m.text().slice(0,400));});
   await page.addInitScript(([role,mapId])=>{
    const host=role==='host';
-   localStorage.setItem('br3d_setup',JSON.stringify({mapId:host?mapId:'islands',appearance:mapId==='costa'?('a1'+(host?'72':'56')+'64'.repeat(29)):'',characterId:host?'soldier-male':'soldier-female'}));
+   localStorage.setItem('br3d_setup',JSON.stringify({mapId:host?mapId:'islands',appearance:mapId==='costa'?('a1'+(host?'72':'56')+'64'.repeat(29)):'',characterId:mapId==='costa'?(host?'soldier-ren':'soldier-lia'):(host?'soldier-male':'soldier-female'),maskSkin:host?'mask3':'mask1',pantsSkin:host?'shorts2':'pants6'}));
    window.early=false;window.sent={};window.liveFrames=0;window.violations=[];window.block=false;
    const pc=window.pc=new RTCPeerConnection({iceServers:[]});
    const reliable=window.link=pc.createDataChannel('control',{negotiated:true,id:0});
@@ -77,8 +77,10 @@ try {
   const data=await both(()=>({phase:session.phase,early,chars:window.__jarvisFriendDebug?.characters,map:window.__jarvisFriendDebug?.mapId,bots:game?.bots.length,errors:violations,frames:liveFrames,sent}));
   console.log(JSON.stringify(data));
   for(const x of data){assert.equal(x.phase,'play');assert(x.early);assert.equal(x.map,process.env.FZ_MAP||'classic');assert.equal(x.bots,75);assert.deepEqual(x.errors,[]);}
-  assert.deepEqual(data[0].chars,['soldier-male','soldier-female']);assert.deepEqual(data[1].chars,data[0].chars.slice().reverse());
+  assert.deepEqual(data[0].chars,process.env.FZ_MAP==='costa'?['soldier-ren','soldier-lia']:['soldier-male','soldier-female']);assert.deepEqual(data[1].chars,data[0].chars.slice().reverse());
   if(process.env.FZ_MAP==='costa'){
+   const kits=await both(()=>friendBattle.humans.map(p=>[p.char.source,p.cosmetics.maskSkin,p.cosmetics.pantsSkin]));
+   for(const kit of kits)assert.deepEqual(kit,[['Male_Adult_11','mask3','shorts2'],['Female_Adult_08','mask1','pants6']]);
    const fleet=await both(()=>game.vehicles.filter(v=>v.watercraft).map(v=>[v.index,v.home.x,v.home.z,v.seats]));
    assert.equal(fleet[0].length,12);assert.deepEqual(fleet[0],fleet[1]);
    await a.evaluate(()=>{game.vehicles.find(v=>v.watercraft).fuel=64.375;});

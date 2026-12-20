@@ -233,7 +233,7 @@ window.JarvisFriendMultiplayer=(()=>{
   panel.append(title,message,exit);document.body.append(panel);
   function status(s){message.textContent=s;}
   status('Carregando o FORTZONE neste computador…');
-  const content=16;
+  const content=17;
   let phase='boot',settings,profile,engine,ownsScene=false,started=false;
   let world=null,worldAt=0,remoteReady=false,localReady=false,stalled=false;
   let lastSignal=0,lastFrame=0,lastFallback=0,lastWasFallback=false,worldCheck=0,frameBusy=false;

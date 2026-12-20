@@ -441,6 +441,16 @@ html, body {
 
 
 .characterPanel{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:stretch;gap:18px;margin-top:15px}
+#menu .operator-kit{padding:11px 12px;background:#0b1722;border:1px solid #244251;border-radius:7px}
+.operator-kit header,.operator-looks{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.operator-kit header{color:#edf8ff;font:600 14px system-ui}
+.operator-kit header span{color:#4de2cd;font:bold 10px system-ui;letter-spacing:1px}
+.operator-looks{margin:9px 0 12px}
+#menu .operator-looks button{border:1px solid #305062;background:#132634;flex:1 auto;padding:6px 8px;cursor:pointer;color:#d5e9f6;border-radius:5px;font:600 12px system-ui}
+#menu .operator-looks button[aria-pressed=true]{background:#5ae1e4;color:#102128}
+.operator-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 10px}
+#menu .operator-options label{display:grid;color:#a9c1d2;font:500 11px system-ui;gap:4px}
+#menu .operator-options select{width:100%;min-width:0;max-width:100%;background:#132633;color:#e7f4ff;border:1px solid #2b4859;padding:5px 8px;border-radius:5px;font:500 12px system-ui}
 #characterChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 #assetStatus{font-size:12px;color:#9ab9b7;text-align:center;margin:10px 16px}
 #menuPanels{max-width:none;width:100%;margin:12px 0;display:flex;gap:12px}.lobbyContent .panel{flex:1;min-width:0;background:#091219;border:1px solid #29424d}

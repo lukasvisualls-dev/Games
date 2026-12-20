@@ -15,6 +15,84 @@ const FortzoneHuman=(()=>{
  }
  const fabric=microTexture('fabric'),pores=microTexture('skin'),leather=microTexture('leather'),hairGrain=microTexture('hair');
  const details=kind=>kind==='skin'?{bumpMap:pores,bumpScale:.0028,roughnessMap:pores,roughness:.82}:kind==='gloves'||kind==='boots'?{bumpMap:leather,bumpScale:.0025,roughnessMap:leather,roughness:.9}:{map:fabric,bumpMap:fabric,bumpScale:.003,roughness:.92};
+ // Mirrored half-circumference, back centre at U=0, placket at U=1.
+ // V is anatomical height. The cloth grain and tailoring are generated once
+ // for all actors. Colour and stitch relief follow the same rest-space UVs.
+ function fieldCloth(top){
+  const w=1024,h=top?1024:2048,pixels=new Uint8Array(w*h*4);
+  const {sin,cos,abs,min,max,hypot,round,imul}=Math;
+  let seed=top?4521:2818;
+  const band=(d,width)=>max(0,1-abs(d)/width);
+  for(let j=0;j<h;j++){
+   const v=j/(h-1),warp=sin(j*1.57),fold=sin(v*16)*.023;
+   for(let i=0;i<w;i++){
+    const u=i/(w-1);
+    seed=(imul(seed,1664525)+1013904223)>>>0;
+    const grain=((seed>>>24)-127)*.125+sin(i*1.57)*warp*12;
+    let c=204+grain,edge=2,run=0;
+    if(top){
+     // Tailored shoulder yoke, centre zip and a zipped chest pocket.
+     const yoke=.795-.06*u-.055*band(u-.58,.24);
+     edge=abs(v-yoke);run=i;
+     if(u>.96){
+      c-=22+89*band(u-.989,.007)+49*band(u-.965,.005);
+      if(u>.981&&j%7<4)c+=32;
+      if(abs(u-.973)<.0017&&j%10<6)c+=59;
+     }
+     const x=abs(u-.794),lip=.692-.055*x;
+     if(x<.111&&v>.495&&v<lip){
+      c+=13-36*band(x-.065,.01)-22*band(v-.518,.014);
+      if(v>lip-.054)c+=19-60*band(v-lip+.054,.009);
+      if(hypot(u-.797,v-lip+.033)<.009)c-=96;
+      edge=min(edge,.111-x,v-.495,lip-v,abs(v-lip+.054));
+      if(edge===.111-x)run=j;
+     }
+     // Horizontal compression above the waistband, tapering toward the ribs.
+     const p=v*164+sin(14*u+2*sin(v*16))*1.9+sin(8*u+v*9);
+     c+=(sin(p)*19-42*band(sin(p*.5),.23))*band(v-.163,.163);
+     c-=41*band(v-.063,.006);
+    }else{
+     // A woven webbing belt with keeper loops and front buckle.
+     if(v>.913&&v<.993){
+      c=83+grain+sin(j*1.57)*8;
+      if(abs(u-.242)<.026||abs(u-.554)<.025||abs(u-.87)<.029)c=174+grain;
+      if(u>.923&&abs(v-.953)<.029)c=abs(v-.953)>.019||u<.938?166+grain:53+grain;
+      edge=min(v-.913,.993-v);run=i;
+     }else if(v<.914){
+      const back=u<.322,cx=back?.187:.502;
+      const width=back?.125:.134,base=back?.775:.543;
+      const x=abs(u-cx),lip=(back?.897:.728)-.08*x;
+      if(x<width&&v>base&&v<lip){
+       const flap=lip-(back?.034:.044);
+       c+=12-46*band(x-.075,.014)-22*band(v-base-.015,.016);
+       if(v>flap)c+=18;
+       c-=91*band(v-flap,.009);
+       if(abs(v-lip+.025)<.008&&hypot(.5*(x-.071),v-lip+.025)<.005)c-=106;
+       edge=min(width-x,v-base,lip-v,abs(v-flap));
+       run=edge===width-x?j:i;
+      }else{
+       edge=abs(u-.49);run=j;
+       if(v>.275&&v<.495&&u>.59){
+        c-=23+38*band(v-.472,.006);
+        edge=min(u-.59,v-.275,.495-v);run=i;
+       }
+      }
+      const f=band(v-.48,.10)+band(v-.255,.085);
+      const y=v*202+cos(u*12+v*21)*2.15+fold*70;
+      c+=f*(sin(y)*27-55*band(cos(y*.5),.34));
+     }
+    }
+    c-=87*band(edge,.004);
+    if(edge<.015&&run%9<6)c+=70*band(edge-.007,.002);
+    const t=max(24,min(255,round(c))),k=(j*w+i)*4;
+    pixels[k]=pixels[k+1]=pixels[k+2]=t;pixels[k+3]=255;
+   }
+  }
+  const map=new THREE.DataTexture(pixels,w,h,THREE.RGBAFormat);
+  map.generateMipmaps=true;map.minFilter=THREE.LinearMipmapLinearFilter;map.magFilter=THREE.LinearFilter;
+  map.anisotropy=4;map.needsUpdate=true;return map;
+ }
+ const fieldMaps={};
  // Original first-person glove pattern. Panel seams and stitch detail are
  // drawn in anatomical UV space rather than adding separate floating meshes.
  function viewGloveTexture(){
@@ -415,6 +493,10 @@ const FortzoneHuman=(()=>{
   // Give the continuous third-person glove the same original panel stitching
   // as the first-person glove. No separate shells or additional draw calls.
   Object.assign(clothing.boots,{map:bootMap,bumpMap:bootMap,bumpScale:.0018,roughness:.91,roughnessMap:null});
+  for(const part of ['shirt','pants']){
+   const atlas=fieldMaps[part]??=fieldCloth(part==='shirt');
+   Object.assign(clothing[part],{map:atlas,bumpMap:atlas,bumpScale:.0015});
+  }
   clothing.gloves.map=viewGloveMap;clothing.gloves.bumpScale=.002;
   const gloveFrames=['L','R'].map(side=>handFrame(src,side));
   // Source seam vertices are identical, including their weights. Never move
@@ -601,7 +683,7 @@ const FortzoneHuman=(()=>{
   function continuousCloth(l,part,variant='original'){
    const key='continuous:'+l.name+':'+part+':'+(variant==='tactical'?'tactical':'regular');if(cached[key])return cached[key];
    const geo=l.baseGeometry.clone(),p=geo.attributes.position,n=geo.attributes.normal,rgb=new Float32Array(p.count*3);
-   const raw=new Int16Array(bytes(d.layers[l.name].p).buffer),gloveUVs=part==='gloves'?new Float32Array(p.count*2):null;
+   const raw=new Int16Array(bytes(d.layers[l.name].p).buffer),tailoredUVs=new Float32Array(p.count*2);
    const distance=new Uint8Array(p.count);distance.fill(3);
    for(let i=0;i<p.count;i++)if(bodySeams.has(rawKey(raw,i)))distance[i]=0;
    const ix=geo.index.array;
@@ -620,8 +702,16 @@ const FortzoneHuman=(()=>{
      const trunk=1-THREE.MathUtils.smoothstep(ax,.16,.30),wrinkle=Math.sin((y-waist)*57+ax*22+z*11);
      // Thin raised hems, chest seam and folds; no projection outside the original rig.
      const collarBand=band(y,collar-.065,.050)*trunk,waistBand=band(y,waist+.035,.075)*trunk;
+     const u=.5+Math.atan2(z,Math.max(.0001,ax))/Math.PI,v=(y-waist)/(collar-waist);
+     tailoredUVs.set([u,v],i*2);
+     const chestPocket=box(u,.683,.905,.022)*box(v,.495,.688,.018);
+     const pocketLip=box(u,.68,.91,.025)*band(v,.65,.057);
+     const bunch=band(v,.163,.165)*Math.sin(v*115+Math.sin(u*16+v*13)*1.42);
      const sleeve=box(ax,.23,.52,.04)*Math.sin(y*49+z*24);
-     pad=.004+.006*collarBand+.005*waistBand+.006*wrinkle*waistBand+.003*sleeve;
+     // Extra ease in the jacket and gathered fabric at the waistband.
+     pad=.012+.005*trunk+.006*collarBand+.009*waistBand+.004*wrinkle*waistBand+.006*sleeve;
+     pad+=.011*chestPocket+.006*pocketLip+.009*bunch;
+     pad+=.007*band(y,src.Lfore.y,.094)*Math.sin(y*106+z*31)*(1-trunk);
      const seam=band(ax,.012,.010)*front*trunk;
      const yoke=trunk*band(y,collar-.13-.3*ax,.016);
      const cuff=band(ax,.49,.045)*Math.sin(y*108+z*29);
@@ -630,18 +720,25 @@ const FortzoneHuman=(()=>{
     }else if(part==='pants'){
      const hip=src.hips.y,knee=src.Lcalf.y,ankle=src.Lfoot.y,rel=(y-knee)/(hip-knee);
      const front=THREE.MathUtils.smoothstep(z,-.025,.075);
-     const pocket=box(rel,.40,.73,.05)*box(ax,.12,.215,.025)*front;
+     const z0=src.Lcalf.z+(src.Lthigh.z-src.Lcalf.z)*Math.max(0,Math.min(1,rel));
+     const u=.5+Math.atan2(z-z0,Math.max(.0001,ax))/Math.PI,v=(y-ankle)/(hip-ankle);
+     tailoredUVs.set([u,v],i*2);
+     const pocket=box(v,.543,.728,.031)*box(u,.368,.636,.037);
+     const sideFlap=band(v,.698,.052)*box(u,.355,.645,.032);
      const flap=band(rel,.72,.045)*box(ax,.11,.23,.025)*front;
      const rearPocket=box(rel,.75,.91,.035)*box(ax,.07,.16,.022)*(1-THREE.MathUtils.smoothstep(z,-.085,-.015));
      const kneeFold=band(y,knee,.11)*Math.sin(y*70+ax*26);
      const ankleFold=band(y,ankle+.20,.10)*Math.sin(y*83+ax*12);
-     pad=.007+.019*pocket+.011*rearPocket+.010*flap+.006*kneeFold+.004*ankleFold;
+     const belt=box(v,.913,.993,.012);
+     const ripple=band(v,.47,.10)*Math.cos(v*155+u*11)+band(v,.25,.08)*Math.cos(v*158-u*8);
+     pad=.012+.026*pocket+.011*rearPocket+.004*flap+.009*kneeFold+.008*ankleFold;
+     pad+=.012*sideFlap+.009*belt+.007*ripple+.007*band(v,.32,.19);
      const rearFlap=band(rel,.90,.043)*box(ax,.07,.16,.026)*(1-front);
      pad+=.006*rearFlap;
-     c=.99-.18*hem-.24*flap-.10*pocket-.13*rearPocket-.16*rearFlap-.14*kneeFold-.10*ankleFold;
+     c=1.03-.12*hem-.11*flap-.09*pocket-.08*rearPocket-.14*rearFlap-.18*kneeFold-.14*ankleFold+.066*ripple;
     }else{
      const frame=gloveFrames[0].wrist.distanceToSquared(a)<=gloveFrames[1].wrist.distanceToSquared(a)?gloveFrames[0]:gloveFrames[1];
-     const q=frame.toLocal(a);gloveUVs.set(gloveUV(q),i*2);
+     const q=frame.toLocal(a);tailoredUVs.set(gloveUV(q),i*2);
      const reinforcement=q.z<0?band(q.y,.049,.031)*band(q.x,0,.042):0;
      c=.92+.08*reinforcement-.12*band(q.y,0,.018);
     }
@@ -649,7 +746,7 @@ const FortzoneHuman=(()=>{
     if(pad&&fade)p.setXYZ(i,p.getX(i)+n.getX(i)*pad*fade,p.getY(i)+n.getY(i)*pad*fade,p.getZ(i)+n.getZ(i)*pad*fade);
     rgb.fill(THREE.MathUtils.clamp(c,.55,1.15),i*3,i*3+3);
    }
-   geo.setAttribute('color',new THREE.BufferAttribute(rgb,3));if(gloveUVs)geo.setAttribute('uv',new THREE.BufferAttribute(gloveUVs,2));
+   geo.setAttribute('color',new THREE.BufferAttribute(rgb,3));geo.setAttribute('uv',new THREE.BufferAttribute(tailoredUVs,2));
    if(part!=='gloves'){geo.computeVertexNormals();geo.computeBoundingSphere();}
    cached[key]=geo;return geo;
   }

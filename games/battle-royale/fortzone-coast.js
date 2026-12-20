@@ -204,7 +204,7 @@ window.FortzoneCoast=(()=>{
    if(sky){sky.intensity=.57;sky.groundColor.setHex(0x9a8e7a);}
   }
   const water=landscape(scene),doors=[],houses=[],colliders=[],harvestables=[],chestSpots=[],lootSpots=[];
-  const details={grass:0,shrubs:0,trees:0,bridges:0,farms:0},batches=new Map(),assets=new Map(),streams=[];
+  const details={grass:0,shrubs:0,trees:0,bridges:0,farms:0},batches=new Map(),assets=new Map(),streams=[],visibility=[];
   const paint=new Map(),color=hex=>{
    if(!paint.has(hex)){
     const plaster=[0xbbac91,0x8e9c97,0xbeb7a8].includes(hex);
@@ -249,7 +249,8 @@ window.FortzoneCoast=(()=>{
   }
   function prop(id,x,y,z,h,yaw=0,collision=true){
    const size=models[id].size,s=h/size.y;
-   const spot={x,z,mat:mtx(x,y,z,s,s,s,0,yaw)};
+   const radius=.5*s*size.length()+.3;
+   const spot={x,z,bounds:new THREE.Sphere(new THREE.Vector3(x,y+h/2,z),radius),mat:mtx(x,y,z,s,s,s,0,yaw)};
    if(!assets.has(id))assets.set(id,[]);assets.get(id).push(spot);
    if(collision){
     const a=Math.abs(Math.cos(yaw)),b=Math.abs(Math.sin(yaw));
@@ -264,8 +265,34 @@ window.FortzoneCoast=(()=>{
    if(mats.includes(material))shared(mesh);
    mesh.name='Costa · '+(transform?'modelo':'arquitetura');scene.add(mesh);
    const tmp=new THREE.Matrix4();
+   if(nearOnly){
+    // Keep the complete surroundings in the simulation. Only upload the
+    // instances inside the current camera frustum, nearest first.
+    const candidates=[],shown=[];
+    streams.push(p=>{
+     candidates.length=0;shown.length=0;
+     if(!p.high)for(const s of spots){
+      const d=(p.x-s.x)**2+(p.z-s.z)**2;
+      if(!s.gone&&d<=range*range){s.distance=d;candidates.push(s);}
+     }
+     candidates.sort((a,b)=>a.distance-b.distance);
+    });
+    visibility.push(frustum=>{
+     let n=0,changed=false;
+     for(const s of candidates){
+      if(frustum&&!frustum.intersectsSphere(s.bounds))continue;
+      if(shown[n]!==s){
+       shown[n]=s;changed=true;
+       mesh.setMatrixAt(n,tmp.multiplyMatrices(s.mat,transform));
+      }
+      if(++n===limit)break;
+     }
+     mesh.count=n;mesh.visible=n>0;
+     if(changed)mesh.instanceMatrix.needsUpdate=true;
+    });
+    return;
+   }
    streams.push((p)=>{
-    if(nearOnly&&p.high){mesh.visible=false;return;}
     let n=0;
     for(const s of spots){
      if(s.gone||(p.x-s.x)**2+(p.z-s.z)**2>range*range)continue;
@@ -314,6 +341,9 @@ window.FortzoneCoast=(()=>{
   const road=shared(new THREE.Mesh(asphalt,mats[6]));road.receiveShadow=true;road.name='Costa · estradas';scene.add(road);
   let dirty=true;
   const wall=mats[3],tile=mats[4],oak=mats[5],trim=0xded7bb,slate=0x323f42;
+  // Terrain has vertex tints. Pavers use the same photographed rock
+  // surface without the terrain colour channel.
+  const paver=mats[2].clone();paver.vertexColors=false;paver.color.setHex(0xb6a88d);
   const shutters=[0x365354,0x4a5946,0x743e32].map(tint=>{
    const mat=oak.clone();mat.color.setHex(tint);return mat;
   });
@@ -344,7 +374,7 @@ window.FortzoneCoast=(()=>{
    }
    // A recessed entrance, threshold and flagstones lead to the yard.
    piece(slate,x,y-.112,front+.35,1.78,.204,.72);
-   for(let k=0;k<6;k++)piece(mats[2],x+(k%2?.024:-.024),7.01,front+1.14+k*.72,1.43,.034,.65,0,.027*Math.sin(k));
+   for(let k=0;k<6;k++)piece(paver,x+(k%2?.024:-.024),7.01,front+1.14+k*.72,1.43,.034,.65,0,.027*Math.sin(k));
 
    function panel(mat,X,Y,Z,w,H,d,extra){
     piece(mat,x+X,y+Y+H/2,z+Z,w,H,d);
@@ -484,7 +514,7 @@ window.FortzoneCoast=(()=>{
    }
   }
   for(const {mat,geo,spots} of batches.values()){
-   const small=shutters.includes(mat)||geo===gutter||mat===mats[2];
+   const small=shutters.includes(mat)||geo===gutter||mat===paver;
    stream(geo,mat,spots,small?115:850,spots.length);
   }
   for(const [id,spots] of assets){
@@ -499,7 +529,10 @@ window.FortzoneCoast=(()=>{
      const cell=cells.get(key);cell.spots.push(s);s.cell=cell;
     }
     const tmp=new THREE.Matrix4();
+    const active=[];
     for(const cell of cells.values()){
+     cell.bounds=new THREE.Box3();
+     for(const s of cell.spots)cell.bounds.union(s.bounds.getBoundingBox(new THREE.Box3()));
      for(const part of models.tree.parts){
       const mesh=shared(new THREE.InstancedMesh(part.geometry,part.material,cell.spots.length));
       mesh.name='Costa · bosque';mesh.userData.sharedBattleGeometry=true;
@@ -507,9 +540,18 @@ window.FortzoneCoast=(()=>{
       scene.add(mesh);cell.meshes.push([mesh,part.transform]);
      }
     }
+    visibility.push(frustum=>{
+     for(const cell of active){
+      const show=!frustum||cell.casts||frustum.intersectsBox(cell.bounds);
+      for(const [mesh] of cell.meshes)mesh.visible=show;
+     }
+    });
     streams.push(p=>{
+     active.length=0;
      for(const cell of cells.values()){
       const d=(cell.x-p.x)**2+(cell.z-p.z)**2;
+      if(d<560*560)active.push(cell);
+      cell.casts=d<182*182;
       for(const [mesh,transform] of cell.meshes){
        mesh.visible=d<560*560;
        if(!mesh.visible)continue;
@@ -530,7 +572,15 @@ window.FortzoneCoast=(()=>{
    if(houses.some(h=>Math.abs(h.x-pos.x)<6.1&&Math.abs(h.z-pos.z)<5.15&&pos.y>=h.y-.05))return 'stepWood';
    return 'stepGrass';
   }
-  function update(p,t,training=false){
+  const frustum=new THREE.Frustum(),projection=new THREE.Matrix4();
+  function cull(view){
+   if(view){
+    view.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse));
+   }
+   for(const check of visibility)check(view?frustum:null);
+  }
+  function update(p,t,training=false,view=null){
    if(t-lastSurf>1.14&&p.y<9){
     lastSurf=t;
     for(let r=2;r<=42;r+=8){
@@ -546,7 +596,7 @@ window.FortzoneCoast=(()=>{
    water.uniforms.clock.value=t;water.uniforms.storm.value=rain;
    mats[6].roughness=.98-rain*.64;mats[4].roughness=.93-rain*.5;
    const ground=arenaMeshHeight(p.x,p.z),high=Number.isFinite(p.y)&&p.y>ground+85;
-   if(!dirty&&high===above&&(p.x-lx)**2+(p.z-lz)**2<(high?900:16))return;
+   if(!dirty&&high===above&&(p.x-lx)**2+(p.z-lz)**2<(high?900:16))return cull(view);
    above=high;
    if(sun&&shading!=='off'){
     const y=ground;
@@ -554,7 +604,7 @@ window.FortzoneCoast=(()=>{
     sun.shadow.needsUpdate=true;
    }
    const eye={x:p.x,z:p.z,high};for(const fn of streams)fn(eye);
-   lx=p.x;lz=p.z;dirty=false;
+   lx=p.x;lz=p.z;dirty=false;cull(view);
   }
   update(towns[0],0);
   return {stepSound,dispose(){if(sun?.castShadow){sun.shadow.dispose();renderer.shadowMap.enabled=false;}},houses,doors,colliders,harvestables,chestSpots,lootSpots,roads,details,update};

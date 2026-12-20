@@ -48,6 +48,9 @@ const server=http.createServer((req,res)=>{
    check(land.length===64&&tris(land)===320000,'todos os setores terrestres');
    check(sea.length>1&&tris(sea)>30000&&tris(sea)<300000,'recorte do oceano');
    check([...land,...sea].every(m=>m.frustumCulled&&m.geometry.boundingSphere.radius<800),'limites dos setores');
+   for(const mesh of game.scene.children.filter(m=>m.name==='Costa · arquitetura')){
+    if(mesh.material.vertexColors)check(!!mesh.geometry.attributes.color,'cores por vértice na arquitetura');
+   }
    check(w.colliders.some(c=>c.rail),'proteção da ponte');
    check(w.details.bridges>0&&w.houses.length>=104&&w.doors.length===w.houses.length,'localidades');
    check(game.vehicles.length>0&&game.pickups.length>w.houses.length*2,'equipamentos');
@@ -89,7 +92,7 @@ const server=http.createServer((req,res)=>{
    const stats={};
    const take=(id,eye,target)=>{
     const cam=new THREE.PerspectiveCamera(63,1.6,.05,4000);cam.position.set(...eye);cam.lookAt(...target);
-    w.update(cam.position,32);renderer.setSize(1000,625,false);renderer.render(game.scene,cam);
+    w.update(cam.position,32,false,cam);renderer.setSize(1000,625,false);renderer.render(game.scene,cam);
     stats[id]={calls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
     check(stats[id].calls>0&&stats[id].triangles>1000,'geometria renderizada');
     return renderer.domElement.toDataURL('image/png').split(',')[1];
@@ -113,7 +116,23 @@ const server=http.createServer((req,res)=>{
   await page.evaluate(()=>{input.keys.Mouse2=false;game.player.fistGuard=false;game.player.firstPerson=false;game.camPitch=-.12;});
   await page.waitForFunction(()=>!game.fpView.group.visible&&game.player.mesh.visible,null,{timeout:60000});
   await page.screenshot({path:'coast-tpp.png'});
-  console.log('PASS Costa Boreal FPP and TPP');
+  // Report unfiltered elapsed times. Software WebGL on CI must not be
+  // compared directly to a player's hardware or used as a release FPS target.
+  const timings=await page.evaluate(async()=>{
+   const now=()=>new Promise(r=>requestAnimationFrame(r));
+   const samples=[];
+   let last=await now();
+   for(let n=0;n<12;n++){
+    const t=await now();samples.push(t-last);last=t;
+   }
+   const sum=samples.reduce((x,y)=>x+y,0);
+   samples.sort((a,b)=>a-b);
+   return {size:[renderer.domElement.width,renderer.domElement.height],count:samples.length,
+    meanFPS:Math.round(samples.length*10000/sum)/10,medianMs:Math.round(samples[6]),worstMs:Math.round(samples[11]),
+    heapMB:performance.memory?Math.round(performance.memory.usedJSHeapSize/1048576):null,
+    resources:renderer.info.memory,triangles:renderer.info.render.triangles};
+  });
+  console.log('PASS Costa Boreal FPP and TPP (software renderer)',JSON.stringify(timings));
   assert.deepEqual(errors,[]);
  }finally{await browser?.close();server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -1603,7 +1603,7 @@ const botLODMatrix=new THREE.Matrix4();
 function updateBattleLOD(){
  if(!game?.botLOD)return;const matrix=botLODMatrix,p=game.events?.spectator&&game.events.target?.alive?game.events.target.pos:game.player.pos;
  const t=game.events?.time||0;
- game.world?.update?.(p,t,game.training);
+ game.world?.update?.(p,t,game.training,camera);
  if(game.mapId==='costa'){
   for(const chest of game.chests)if(chest.coastal&&chest.eventKind!=='drop')chest.group.visible=(p.x-chest.x)**2+(p.z-chest.z)**2<130*130;
   for(const v of game.vehicles)if(!v.destroyed)v.group.visible=(p.x-v.group.position.x)**2+(p.z-v.group.position.z)**2<720*720;

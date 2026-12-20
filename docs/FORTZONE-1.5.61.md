@@ -19,7 +19,7 @@ A validação automatizada liga dois clientes Chromium locais, descarta pacotes 
 ## Arte e licenciamento
 
 - [Manifesto de Costa Boreal](../scripts/costa-lock.json) com URLs, autores, identificação dos originais, conversões, tamanhos e SHA-256. O pacote inclui uma cópia em `assets/costa/credits.json`. São 12 modelos GLB e sete superfícies com cor, normal e rugosidade em 1K, sob [CC0 da Poly Haven](https://polyhaven.com/license). Custo de aquisição dos novos arquivos de arte de R$ 0,00.
-- Os créditos do jogo base são preservados. A árvore de 00amza mantém a atribuição CC BY 4.0 em `assets/credits.json`. As bases anatômicas MakeHuman usam CC0, com as fontes em `assets/fortzone-human/LICENSE.txt`. As referências visuais dos pacotes de planejamento e os recursos proprietários de outros jogos não entram na distribuição.
+- Os créditos do jogo base são preservados. O tecido gerado no jogo usa um mapa de 1.024 × 1.024 para a jaqueta e outro de 1.024 × 2.048 para a calça. A árvore de 00amza mantém a atribuição CC BY 4.0 em `assets/credits.json`. As bases anatômicas MakeHuman usam CC0, com as fontes em `assets/fortzone-human/LICENSE.txt`. As referências visuais dos pacotes de planejamento e os recursos proprietários de outros jogos não entram na distribuição.
 - Para reconstruir os novos arquivos a partir das fontes, use Python 3 e Pillow com `python scripts/import-costa.py --all`. O fluxo confere os 33 arquivos contra o manifesto antes de incluí-los. Arquivos adicionais baixados na pesquisa ficam fora da compilação. Uma divergência de hash exige revisão da fonte antes de alterar o manifesto.
 
 ## Validação técnica
@@ -33,7 +33,7 @@ FZ_MAP=costa node scripts/test-fortzone-p2p-60.mjs battle-package
 node scripts/test-fortzone-p2p-60.mjs battle-package
 ```
 
-O teste de expressões informa mediana e percentil 95 de 24 edições após aquecimento, com os dois modelos. Ele também verifica o reaproveitamento da geometria, os pesos, o descarte das malhas e as junções das botas. Os tempos medem o cálculo das malhas na CPU. O teste do mapa registra a geração, triângulos e chamadas de desenho por cena. As capturas com câmera de inspeção, as câmeras da partida e os retratos estão nos artefatos da execução. Medir FPS, tempo de quadro, memória de vídeo e carregamento em computadores reais antes de definir a qualidade de entrega.
+O teste de expressões informa mediana e percentil 95 de 24 edições após aquecimento, com os dois modelos. Ele também verifica o reaproveitamento da geometria, os pesos, o descarte das malhas e as junções das botas. Os tempos medem o cálculo das malhas na CPU. O teste do mapa registra a geração, triângulos e chamadas de desenho por cena. Uma amostra curta em terceira pessoa mede 12 intervalos de quadro, memória aproximada do JavaScript quando disponível e recursos do renderizador por software. As capturas com câmera de inspeção, as câmeras da partida e os retratos estão nos artefatos da execução. Medir FPS, tempo de quadro, memória de vídeo e carregamento em computadores reais antes de definir a qualidade de entrega.
 
 ## Escopo ainda aberto
 

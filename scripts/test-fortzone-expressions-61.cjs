@@ -85,6 +85,17 @@ function fixture(d,sex){
    assert(new THREE.Vector3().fromBufferAttribute(boots.geometry.attributes.position,i).distanceTo(new THREE.Vector3().fromBufferAttribute(shin.geometry.attributes.position,j))<1e-6);
   // Face edits leave the outfit, boot seam and groom intact. Moving a
   // different slider and returning to the original must never accumulate drift.
+  let jacket;
+  group.traverse(o=>{if(o.userData.anatomicalLayer==='garment:shirt:body:skin:1')jacket=o;});
+  for(const [layer,h] of [[jacket,1024],[shin,2048]]){
+   const map=layer.material.map;
+   assert.equal(map,layer.material.bumpMap);
+   assert.equal(map.image.height,h);
+   assert.equal(map.image.width,1024);
+   assert(layer.geometry.attributes.uv.array.every(Number.isFinite));
+   const texels=map.image.data;
+   assert(texels.some(v=>v<85)&&texels.some(v=>v>210&&v<255));
+  }
   const outfit=shin.geometry,bootShape=boots.geometry,locks=hair.geometry;
   const ref=editedHead.attributes.position.array.slice(),profile=ctx.fortzoneProfile(shape);
   const samples=[];

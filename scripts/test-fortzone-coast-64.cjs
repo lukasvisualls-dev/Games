@@ -115,6 +115,10 @@ const server=http.createServer((req,res)=>{
    check(Math.abs(groundAt(h.x+4.95,h.z-3,y)-y)<.02,'piso superior');
    const loot=game.pickups.find(pk=>Math.hypot(pk.x-h.x-.24,pk.z-h.z-2.28)<.05);
    check(loot,'loot dentro da casa');
+   loot.update(0,0,{x:loot.x,y:loot.baseY,z:loot.z});
+   check(loot.group?.parent===game.scene&&loot.rarityRing.visible,'loot visível de perto');
+   loot.update(0,0,{x:loot.x+41,y:loot.baseY,z:loot.z});
+   check(!loot.group.parent&&game.pickups.includes(loot),'loot distante tem estado sem renderização');
    p.pos.set(loot.x,h.y,loot.z);input.pickupQueued=true;updateInteraction();
    check(!game.pickups.includes(loot)||loot.removed||loot.dead,'coletar dentro da casa');
    d.set(true);
@@ -155,7 +159,9 @@ const server=http.createServer((req,res)=>{
    const stats={};
    const take=(id,eye,target)=>{
     const cam=new THREE.PerspectiveCamera(63,1.6,.05,4000);cam.position.set(...eye);cam.lookAt(...target);
-    w.update(cam.position,32,false,cam);renderer.setSize(1000,625,false);renderer.render(game.scene,cam);
+    w.update(cam.position,32,false,cam);
+    for(const pickup of game.pickups)pickup.update(.016,32,cam.position);
+    renderer.setSize(1000,625,false);renderer.render(game.scene,cam);
     stats[id]={calls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
     check(stats[id].calls>0&&stats[id].triangles>1000,'geometria renderizada');
     return renderer.domElement.toDataURL('image/png').split(',')[1];
@@ -171,10 +177,15 @@ const server=http.createServer((req,res)=>{
    frames.tower=take('tower',[apt.x+8,apt.y+14,apt.z+apt.f*19],[apt.x,apt.y+6,apt.z]);
    const rock=w.wild.coast[0];
    frames.rocks=take('rocks',[rock.x+5,3,rock.z+6],[rock.x,.5,rock.z]);
-   const grove=w.wild.boulders[0];
+   const grove=w.wild.boulders.find(b=>b.top-b.bottom>7&&w.wild.mines.every(m=>Math.abs(m.x-b.cx)>35||Math.abs(m.z-b.cz)>60));
    frames.grove=take('grove',[grove.cx,arenaMeshHeight(grove.cx,grove.cz+13)+3,grove.cz+13],[grove.cx,grove.top-1,grove.cz]);
-   frames.street=take('street',[h.x+6,h.y+2,h.z+17],[h.x,h.y+2.92,h.z]);
+   frames.street=take('street',[h.x+2,h.y+2,h.z+12],[h.x,h.y+2.92,h.z]);
    frames.room=take('room',[h.x+1,h.y+1.6,h.z+4.5],[h.x-3,h.y+1,h.z+.6]);
+   const church=w.urban.buildings.find(b=>b.kind==='church');
+   frames.church=take('church',[church.x+7,church.y+5,church.z+church.f*17],[church.x,church.y+5,church.z]);
+   const barn=w.urban.buildings.find(b=>b.kind==='barn');
+   barn.door.set(true);
+   frames.barn=take('barn',[barn.x+13,barn.y+4,barn.z+barn.f*18],[barn.x,barn.y+2,barn.z]);
    frames.town=take('town',[CITIES[0].x,40,CITIES[0].z+78],[CITIES[0].x,9,CITIES[0].z]);
    const vessel=vessels[0],mooring=vessel.group.position;
    const visible=vessel.group.visible;

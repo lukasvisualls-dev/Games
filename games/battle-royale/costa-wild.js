@@ -255,28 +255,56 @@ function populateCoast(env,urban){
  details.pines=firs;
  // Field plants are generated in deterministic 12 m ground cells. They never
  // produce a million individual Three nodes, nor do they affect peer physics.
- function plant(flower,bush){
+ // Use the same cut-out branch atlas for shrubs and distant crowns.
+ // Build the distant mesh in model space so switching it needs no new
+ // instance buffer, and the trunk remains at the exact same contact point.
+ function crown(model){
+  const v=[],uv=[],ix=[],size=model?.size;
+  const put=(points,region)=>{
+   const n=v.length/3;
+   for(const point of points)v.push(...point);
+   uv.push(...region);ix.push(n,n+1,n+2,n,n+2,n+3);
+  };
+  if(model)for(let i=0;i<4;i++){
+   const base=(a,y,w)=>[Math.sin(a)*w,y,Math.cos(a)*w],a=i*TAU/4,b=a+TAU/4;
+   put([base(a,0,.033),base(b,0,.033),base(b,.69,.013),base(a,.69,.013)],[.68,0,.98,0,.98,1,.68,1]);
+  }
+  const count=model?35:58;
+  for(let i=0;i<count;i++){
+   const a=2.39996*i,c=Math.cos(a),s=Math.sin(a),frac=i/count;
+   const h=model?.41+.59*frac:.4+.62*frac;
+   const r=(model?.51:.74)*Math.sqrt(Math.max(.01,1-((frac-.32)/.79)**2));
+   const width=(model?.245:.34)*(.9+.14*Math.sin(i*1.6));
+   const start=model?.36+.32*frac:.045;
+   const pt=(u,w,y)=>[u*c+s*w,y,u*s-c*w];
+   put([pt(0,-width*.59,start),pt(0,width*.59,start),pt(r,width,h+.11*s),pt(r,-width,h-.11*s)],
+     [.008,.094,.649,.094,.649,.98,.008,.98]);
+  }
+  const geo=new THREE.BufferGeometry();geo.setIndex(ix);
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(v,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  if(model){
+   geo.scale(size.x,size.y,size.z);
+   geo.applyMatrix4(model.parts[0].transform.clone().invert());
+  }
+  geo.computeVertexNormals();return geo;
+ }
+ function plant(flower){
   const v=[],colors=[],ix=[];
   function triangle(a,b,c,u,t){const k=v.length/3;v.push(...a,...b,...c);colors.push(...u,...u,...t);ix.push(k,k+1,k+2);}
-  for(let k=0;k<(bush?68:flower?8:13);k++){
+  for(let k=0;k<(flower?8:13);k++){
    const a=k*2.4,c=Math.cos(a),s=Math.sin(a),r=.33*(.2+(k%6)*.16),h=.49+.46*Math.sin(k*11)**2;
    const x=c*r,z=s*r;
-   if(bush){
-    const Y=.14+h*.69;
-    triangle([x*.32,.14,z*.3],[x*2+.18*s,Y-.07,z*2-.18*c],[x*2-.24*s,Y,z*2+.24*c],[.035,.075,.013],[.39,.50,.16]);
-    triangle([x*2+.18*s,Y-.07,z*2-.18*c],[x*2-.24*s,Y,z*2+.24*c],[x*1.76,Y+.18,z*1.76],[.12,.28,.044],[.42,.61,.19]);
-   }else{
     triangle([x-.035*s,-.04,z+.035*c],[x+.035*s,-.04,z-.035*c],[x*1.32,h,z*1.32],[.09,.145,.043],[.55,.65,.23]);
     if(flower)for(let j=0;j<5;j++){
      const A=j*TAU/5,B=A+.94;
      triangle([x*1.32,h,z*1.32],[x*1.32+.086*Math.cos(A),h+.04,z*1.32+.086*Math.sin(A)],[x*1.32+.09*Math.cos(B),h+.04,z*1.32+.09*Math.sin(B)],[1,.84,.39],[1,.96,.9]);
     }
-   }
   }
   const geo=new THREE.BufferGeometry();geo.setIndex(ix);geo.setAttribute('position',new THREE.Float32BufferAttribute(v,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals();return geo;
  }
  const shrub=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});wind(shrub);
- const bush=scatter(plant(false,true),shrub,114);
+ const leaves=models.tree0.parts[0].material.clone();wind(leaves);
+ const bush=scatter(crown(),leaves,142);
  for(const b of urban.gardens)for(const sign of S){
   const x=b.x+sign*5.1,z=b.z+b.s*(b.d+1.72);
   if(roadDistance(x,z)>7)bush(x,g(x,z)-.135,z,1.7,1.23,1.65,b.x,0x96aa6c);
@@ -289,7 +317,7 @@ function populateCoast(env,urban){
    bush(x,g(x,z)-.13,z,h*1.28,h,h*1.34,k,palettes[(j+k%2)%7]);details.shrubs++;
   }
  }
- const grass=new THREE.InstancedMesh(plant(false,false),shrub,15360),flowers=new THREE.InstancedMesh(plant(true,false),shrub,1600);
+ const grass=new THREE.InstancedMesh(plant(false),shrub,15360),flowers=new THREE.InstancedMesh(plant(true),shrub,1600);
  for(const m of [grass,flowers]){m.frustumCulled=false;m.receiveShadow=true;m.name='Costa · prado';scene.add(m);}
  const pigment=new THREE.Color(),dummy=new THREE.Object3D();
  const flowerColors=[0xf4e7b3,0xffc743,0xf37268,0xcc99fe];
@@ -315,11 +343,21 @@ function populateCoast(env,urban){
   }
   for(const m of [grass,flowers]){m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;}
  });
+ // Rock shoulders soften the cut ends of each tunnel. Leave a clear
+ // path along the entire axis, including both exits and the ore carts.
+ for(const m of mines)for(const end of S)for(const side of S){
+  const z=m.z+end*m.half;
+  for(let n=0;n<(m.kind==='arch'?1:3);n++){
+   const r=n===0?1.52:2.13+n*.26,x=m.x+side*(5.92+n*2.06);
+   rock(x,z+end*(.24+.43*n),r,n===0?3.52:5.8-n*.95,r*.7,(m.half+n)%9);
+  }
+ }
+ details.solidRocks=boulders.length;
  for(const batch of groups){
   const {cells,geo,material,range,count,shadow}=batch;
   if(!count)continue;
   const mesh=new THREE.InstancedMesh(geo,material,count);mesh.frustumCulled=false;
-  mesh.name='Costa · '+(material===pineMat?'pinheiral':material===spray?'espuma':material===shrub?'moitas':'rochas');
+  mesh.name='Costa · '+(material===pineMat?'pinheiral':material===spray?'espuma':material===leaves?'moitas':'rochas');
   mesh.castShadow=mesh.receiveShadow=shadow;scene.add(mesh);
   let X,Z;
   streams.push(p=>{
@@ -346,5 +384,5 @@ function populateCoast(env,urban){
   clock.value=t;wet.value=rain;
   moss.roughness=.94-.46*rain;granite.roughness=.93-.49*rain;brine.roughness=.42-.25*rain;
  }
- return {mines,boulders,coast,update};
+ return {mines,boulders,coast,update,crown};
 }

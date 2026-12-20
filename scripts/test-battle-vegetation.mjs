@@ -439,7 +439,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
    destroyHarvestable(tree);check(!game.worldColliders.includes(a),'colisão removida ao destruir árvore');
    p.phase='playing';game.frameColliders=game.worldColliders.slice();
    check(document.querySelector('#combatDock #hotbar')!==null&&document.querySelector('#combatDock #healthBar')!==null&&document.querySelector('#hudBag')!==null,'HUD central');
-   check(document.querySelector('.lobbyVersion').textContent.includes('1.5.63'),'versão lobby');
+   check(document.querySelector('.lobbyVersion').textContent.includes('1.5.64'),'versão lobby');
    input.pickupQueued=input.interactQueued=false;
    window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyF',key:'f',bubbles:true}));check(input.pickupQueued&&!input.interactQueued,'F coleta');input.pickupQueued=false;
    window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyE',key:'e',bubbles:true}));check(input.interactQueued&&!input.pickupQueued,'E interage');input.interactQueued=false;
@@ -813,7 +813,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
  await dockPage.waitForFunction(()=>{const a=document.querySelector('[data-battle-coin-dock]')?.getBoundingClientRect(),b=document.querySelector('button[aria-label="Tela cheia"]').getBoundingClientRect();return a&&Math.abs(b.left-a.right-12)<1;});
  await dockPage.waitForFunction(()=>document.querySelector('header').offsetHeight===40);
  assert(await dockPage.evaluate(()=>Array.from(document.querySelector('header').children).every(e=>e.getBoundingClientRect().bottom<=40)));
- await dockPage.screenshot({timeout:120000,path:'battle-1.5.63-toolbar.png'});
+ await dockPage.screenshot({timeout:120000,path:'battle-1.5.64-toolbar.png'});
  await dockPage.evaluate(()=>document.querySelector('button[aria-label]').setAttribute('aria-label','Sair da tela cheia'));
  await dockPage.waitForFunction(()=>document.querySelector('header').offsetHeight===64);
  await dockPage.evaluate(()=>document.querySelector('button[aria-label]').setAttribute('aria-label','Tela cheia'));

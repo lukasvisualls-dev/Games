@@ -46,7 +46,7 @@ jobs:
           src=pathlib.Path('games/battle-royale')
           for path in subprocess.check_output(['git','diff','--name-only','fortzone-1.5.63','HEAD','--',str(src)],text=True).splitlines():
               f=pathlib.Path(path)
-              assert f.parent==src and f.name in ['costa-districts.js', 'build.js', 'index.html', 'audio.js', 'fortzone-coast.js', 'battle-tactical-map.js', 'bots.js', 'costa-wild.js', 'multiplayer.json', 'game.js', 'battle-vehicles.js', 'friend-multiplayer.js']
+              assert f.parent==src and f.name in ['costa-districts.js', 'build.js', 'index.html', 'audio.js', 'fortzone-coast.js', 'battle-tactical-map.js', 'bots.js', 'costa-wild.js', 'multiplayer.json', 'game.js', 'battle-vehicles.js', 'friend-multiplayer.js', 'weapons.js']
               dest=root/f.name
               if dest.exists(): assert dest.read_bytes()==subprocess.check_output(['git','show','fortzone-1.5.63:'+path]),path
               shutil.copyfile(f,dest)

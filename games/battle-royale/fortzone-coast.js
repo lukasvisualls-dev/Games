@@ -347,11 +347,11 @@ window.FortzoneCoast=(()=>{
        vUv*=vec2(abs(normal.x)>.5?scaleM.z:scaleM.x,abs(normal.y)>.5?scaleM.z:scaleM.y)/2.7;
       `);
      };
-     surface.customProgramCacheKey=()=>mat.map?'coast-wall':'coast-trim';
+     surface.customProgramCacheKey=()=>mat.userData.paintedSteel?'coast-steel':mat.map?'coast-wall':'coast-trim';
     }
     batches.set(key,{mat:surface,geo:shape,spots:[]});
    }
-   const spot={x,z,range:Math.max(w,d,h)<2.76?115:850,mat:mtx(x,y,z,w,h,d,rx,ry,rz)};batches.get(key).spots.push(spot);return spot;
+   const spot={x,z,range:Math.max(w,d,h)<2.76&&Math.min(w,d,h)<.10?115:850,mat:mtx(x,y,z,w,h,d,rx,ry,rz)};batches.get(key).spots.push(spot);return spot;
   }
   function prop(id,x,y,z,h,yaw=0,collision=true){
    const size=models[id].size,s=h/size.y;
@@ -655,6 +655,7 @@ window.FortzoneCoast=(()=>{
     // One immutable batch per 160 m cell. Update visibility at sector
     // boundaries, rebuilding only a cell whose trunk has been harvested.
     const cells=new Map();
+    const far=models[id].far??=wild.crown(models[id]);
     for(const s of spots){
      const cx=Math.floor(s.x/160),cz=Math.floor(s.z/160),key=cx+64*cz;
      if(!cells.has(key))cells.set(key,{x:(cx+.5)*160,z:(cz+.5)*160,spots:[],meshes:[],changed:true});
@@ -669,7 +670,7 @@ window.FortzoneCoast=(()=>{
       const mesh=shared(new THREE.InstancedMesh(part.geometry,part.material,cell.spots.length));
       mesh.name='Costa · bosque';mesh.userData.sharedBattleGeometry=true;
       mesh.visible=false;mesh.receiveShadow=true;mesh.frustumCulled=false;
-      scene.add(mesh);cell.meshes.push([mesh,part.transform]);
+      scene.add(mesh);cell.meshes.push([mesh,part.transform,part.geometry]);
      }
     }
     visibility.push(frustum=>{
@@ -684,7 +685,8 @@ window.FortzoneCoast=(()=>{
       const d=(cell.x-p.x)**2+(cell.z-p.z)**2;
       if(d<560*560)active.push(cell);
       cell.casts=d<182*182;
-      for(const [mesh,transform] of cell.meshes){
+      for(const [mesh,transform,full] of cell.meshes){
+       mesh.geometry=d<286*286?full:far;
        mesh.visible=d<560*560;
        if(!mesh.visible)continue;
        mesh.castShadow=d<182*182;

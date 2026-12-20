@@ -300,6 +300,14 @@ class Pickup {
     this.baseY = Number.isFinite(y)?y:terrainHeight(x, z);
     this.phase = Math.random() * Math.PI * 2;
 
+    this.scene = scene;
+    // Costa has thousands of replicated drops. Keep coordinates and inventory
+    // ready for interaction, and allocate the mesh on the first local visit.
+    if (typeof activeMapId === 'undefined' || activeMapId !== 'costa') this.materialize();
+  }
+
+  materialize() {
+    const { x, z, item } = this;
     this.group = new THREE.Group();
     this.group.position.set(x, this.baseY, z);
 
@@ -325,18 +333,20 @@ class Pickup {
     this.group.add(ring);
 
     // Keep the logical item and reusable mesh, but outside the render scene by default.
-    this.scene = scene;
     this.group.visible = false;
   }
 
   update(dt, t, viewer = game?.events?.spectator && game.events.target?.alive ? game.events.target.pos : game?.player?.pos) {
     const d2 = viewer ? (viewer.x-this.x)**2 + (viewer.y-this.baseY)**2 + (viewer.z-this.z)**2 : Infinity;
+    if (this.disposed) return;
     if (!(d2 < 1600)) {
+      if (!this.group) return;
       if(this.group.parent) this.group.parent.remove(this.group);
       this.group.visible = false;
       this.rarityRing.visible = false;
       return; // No scene traversal, draw calls, shadows or animation for distant pickups.
     }
+    if (!this.group) this.materialize();
     if(!this.group.parent) this.scene.add(this.group);
     this.group.visible = true;
     this.rarityRing.visible = d2 <= 25;
@@ -348,8 +358,11 @@ class Pickup {
   }
 
   remove(scene) {
+    if (this.disposed) return;
+    this.disposed = true;
+    if (!this.group) return;
     if(this.group.parent) this.group.parent.remove(this.group);
-    if(!this.disposed){this.disposed=true;disposeScene(this.group);}
+    disposeScene(this.group);
   }
 }
 

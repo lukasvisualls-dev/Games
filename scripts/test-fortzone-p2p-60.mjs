@@ -97,6 +97,11 @@ try {
    await b.waitForFunction(()=>!game.world.doors[0].open);
    assert(await b.evaluate(()=>initialItems.length>0&&initialItems.every(item=>game.pickups.includes(item))),'replicating doors must preserve unchanged items');
    await b.evaluate(()=>{delete window.initialItems;});
+   for(const open of [true,false]){
+    await a.evaluate(v=>{for(const d of game.world.urban.containers.at(-1).leaves)d.set(v);},open);
+    await b.waitForFunction(v=>game.world.urban.containers.at(-1).leaves.every(d=>d.open===v),open);
+   }
+   console.log('PASS: both leaves of container 300 replicated over WebRTC');
   }
   await a.evaluate(()=>{friendBattle.humans[1].hp=73;});
   await b.waitForFunction(()=>game.player.hp===73);

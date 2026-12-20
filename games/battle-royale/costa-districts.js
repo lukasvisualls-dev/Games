@@ -97,7 +97,15 @@ function buildCoastDistricts(env){
  const siding=tinted(oak,[0x724138,0x4a6557,0x788086,0x7b674b]);
  const rock=tinted(mats[7],[0x857f70])[0];
  const metal=[0x724134,0x3b5963,0x6c7750,0x9d793d,0x424954,0x425748].map(color=>{
-  const m=mats[9].clone();m.color.setHex(color);m.metalness=.39;m.roughness=.74;m.normalScale.set(.1,.1);return m;
+  const m=mats[9].clone();m.color.setHex(color);m.metalness=.39;m.roughness=.74;m.normalScale.set(.14,.14);
+  m.userData.paintedSteel=true;
+  m.onBeforeCompile=shader=>{
+   shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+    #include <map_fragment>
+    diffuseColor.rgb=mix(diffuseColor.rgb,diffuse,.68);
+   `);
+  };
+  return m;
  });
  function gate(x,y,z,f,span,H,material,side=-1,cargo=false){
   const pivot=x+side*span/2;
@@ -157,7 +165,25 @@ function buildCoastDistricts(env){
   for(const side of S){
    draw(trim,side*(opening/2+.057),entry/2,d,.112,entry,.35);
    for(const sign of S)draw(frame,w*side,H/2,sign*d,.34,H+.1,.34);
-   if(!ruined||side<0)panel(skin,side*w,0,0,.23,H,d*2);
+   if(roofAccess||home){
+    // Side windows open onto the first room. Keep a solid stair wall.
+    if(side>0&&up>1)panel(skin,side*w,0,0,.23,H,d*2);
+    else{
+     const mid=1.85;
+     for(const sign of S){
+      const edge=mid+sign*1.02;
+      panel(skin,side*w,0,(sign*d+edge)*.5,.23,H,Math.abs(sign*d-edge));
+      draw(frame,side*w,H*.5,edge,.32,H,.11);
+     }
+     for(let k=0;k<up;k++){
+      panel(skin,side*w,k*h,mid,.23,1.06,2.04);
+      panel(skin,side*w,k*h+2.42,mid,.23,h-2.42,2.04);
+      draw(trim,side*w,k*h+1.03,mid,.43,.123,2.34);
+      draw(slate,side*w,k*h+1.73,mid,.095,1.36,.056);
+      draw(frame,side*w,k*h+2.47,mid,.31,.107,2.28);
+     }
+    }
+   }else if(!ruined||side<0)panel(skin,side*w,0,0,.23,H,d*2);
    else{panel(skin,w,0,-3.4,.23,H,6.4);panel(skin,w,0,3,.23,1.2,6.4);}
   }
   draw(frame,0,entry+.06,d,opening+.32,.12,.38);
@@ -204,6 +230,20 @@ function buildCoastDistricts(env){
    for(const sign of S){
     panel(rock,w*sign,H,0,.24,.93,2*d);
     panel(rock,0,H,d*sign,2*w,.93,.24);
+   }
+   for(const sign of S){
+    draw(slate,w*sign,H+.95,0,.48,.13,2*d+.5);
+    draw(slate,0,H+.95,d*sign,2*w+.28,.13,.48);
+    for(let k=1;k<=up;k++){
+     draw(trim,w*sign,k*h-.11,0,.36,.23,2*d+.3);
+     draw(trim,0,k*h-.11,d*sign,2*w+.38,.23,.36);
+    }
+   }
+   // Covered entrance, with steel ties and a contrasting lintel.
+   draw(metal[style],0,2.89,d+1.01,4.68,.21,2.34);
+   for(const sign of S){
+    draw(slate,sign*1.91,3.32,d+1,.067,.062,2.24,.401);
+    draw(metal[style],sign*(w-.44),H*.5,d+.138,.42,H,.2);
    }
    for(const X of [-w+1.4,-w+3.3]){
     panel(metal[3],X,H,-d+1.6,1.31,.93,1.5);
@@ -303,10 +343,16 @@ function buildCoastDistricts(env){
   for(const a of S){
    box(1.25*a,0,0,.105,2.58,6,coat);
    for(let j=0;j<20;j++)piece(coat,x+1.31*a,y+1.29,z-2.82+j*.294,.082,2.26,.135);
-   for(const k of S)piece(slate,x+a*1.25,y+1.34,z+k*3,.16,2.76,.18);
+   for(const k of S){
+    piece(slate,x+a*1.25,y+1.34,z+k*3,.16,2.76,.18);
+    piece(slate,x+a*1.31,y+1.35+k*1.22,z,.16,.13,6.12);
+    piece(slate,x,y+1.35+a*1.27,z+k*3,2.64,.13,.16);
+   }
    leaves.push(gate(x+a*.59,y,z+3*f,f,1.17,2.57,coat,a,true));
   }
   for(let j=0;j<12;j++)box(2.06,0,f*(2.7-.34*j),1.36,.225*(j+1),.343,oak,true);
+  for(const j of [0,4,8,11])piece(slate,x+2.75,y+.225*(j+1)+.41,z+f*(2.7-.34*j),.049,.89,.05);
+  piece(slate,x+2.75,y+2.288,z+f*.83,.062,.071,4.58,.585*f);
   lootSpots.push({x,z,y:y+.03},{x,z:z+.8,y:y+2.73});
   containers.push({x,z,y,f,leaves});
  }

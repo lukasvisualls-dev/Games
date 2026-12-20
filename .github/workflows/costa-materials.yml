@@ -1,0 +1,21 @@
+name: Costa Boreal • verificar materiais CC0
+on:
+  push:
+    branches: [fortzone-1.5.64-costa]
+    paths: ['.github/workflows/costa-materials.yml']
+permissions:
+  contents: read
+jobs:
+  materials:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python scripts/costa-materials.py materials
+      - uses: actions/upload-artifact@v4
+        with:
+          name: costa-materials
+          path: materials
+          retention-days: 2

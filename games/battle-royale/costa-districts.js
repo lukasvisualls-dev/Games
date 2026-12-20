@@ -61,8 +61,7 @@ function buildCoastDistricts(env){
  }
  const industrial=c=>['factory','harbor','shipyard','dockyard'].includes(c.type)?5:1;
  const civic=c=>c.type==='town'?3:1;
- // The stores occupy 15 of the existing 26 fuel stops. Keep the remaining
- // 11 self-service pumps to avoid removing refuelling along old routes.
+ // One service area per town, at its existing coordinates.
  place('church',12,()=>1,1);place('ruin',8,()=>1,1);
  place('school',10,civic,1);place('clinic',8,civic,1);
  place('factory',20,industrial);place('apartments',60,civic);
@@ -383,22 +382,21 @@ function buildCoastDistricts(env){
   piece(mats[6],x,y-.085,z,17,.12,20);
   piece(finish,x,y+4.18,z,14,.42,8);
   piece(trim,x,y+3.96,z,13.86,.085,7.85);
-  s.pumps=[];s.store=idx<15;
+  s.pumps=[];s.store=true;s.style=idx%8;
+  const forecourt=FleetArt.station(s.style);forecourt.position.set(x,y,z);forecourt.rotation.y=f>0?0:Math.PI;
+  s.art=forecourt;env.scene.add(forecourt);
   for(const side of S){
    const X=x+side*4;
-   solid(X,y-.1,z,.99,4.2,.85);
+   solid(X,y-.1,z+f*.26,1.45,2.3,1.81,{pump:true});
+   solid(X,y+2.2,z,.37,1.82,.37);
    piece(slate,X,y+2,z,.37,4,.37);
-   piece(finish,X,y+.69,z+f*.26,.92,1.47,.61);
-   piece(trim,X,y+1.52,z+f*.26,.97,.61,.67);
-   piece(slate,X,y+1.59,z+f*.61,.68,.28,.034);
-   piece(slate,X+side*.54,y+.85,z+f*.16,.08,1.46,.095);
    s.pumps.push({x:X,z:z+f*.26});
   }
   if(s.store){
    const Z=z-f*7;
    for(const side of S){
     piece(wall,x+side*5,y+1.53,Z,.25,3.2,4);solid(x+side*5,y,Z,.25,3.2,4);
-    piece(mats[9],x+side*2.92,y+1.53,Z+f*2,4.19,3.2,.22);solid(x+side*2.92,y,Z+f*2,4.19,3.2,.22);
+    piece(plaster[idx%6],x+side*2.92,y+1.53,Z+f*2,4.19,3.2,.22);solid(x+side*2.92,y,Z+f*2,4.19,3.2,.22);
     prop('Shelf_01',x+side*3,y,Z-f*1.21,1.9,f<0?Math.PI:0);
    }
    piece(wall,x,y+1.53,Z-2*f,10,3.2,.24);solid(x,y,Z-2*f,10,3.2,.24);
@@ -406,7 +404,7 @@ function buildCoastDistricts(env){
    piece(finish,x,y+2.76,Z+2*f,1.7,.78,.25);
    s.door=gate(x,y,Z+f*2,f,1.63,2.4,siding[1]);lootSpots.push({x,z:Z,y});
   }
-  addBattleLocationLabel(env.scene,'Posto de combustível',x,z,5.5).name='battle-fuel-station';
+  s.nozzles=forecourt.children.filter(c=>c.name.startsWith('pump-')).map(c=>c.getObjectByName('nozzle'));
  }
  for(const b of buildings){
   counts[b.kind]=(counts[b.kind]||0)+1;

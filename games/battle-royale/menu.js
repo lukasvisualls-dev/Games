@@ -9,6 +9,8 @@
   const menuBtn = document.getElementById('menuBtn');
 
   const BIND_DEFS = [
+    {act:'moveForward',label:'Mover para frente'},{act:'moveBack',label:'Mover para trás'},
+    {act:'moveLeft',label:'Mover à esquerda'},{act:'moveRight',label:'Mover à direita'},
     { act: 'jump',    label: '🦘 Pular' },
     { act: 'crouch',  label: '🧎 Agachar' },
     { act: 'prone', label: 'Deitar / rastejar (segurar)' },
@@ -56,7 +58,7 @@
 
   function canonicalBind(code){return code.replace(/^Numpad([09])$/,'Digit$1').replace(/^ShiftRight$/,'ShiftLeft').replace(/^ControlRight$/,'ControlLeft');}
   function validBinding(act,code){
-    if(['Escape','KeyW','KeyA','KeyS','KeyD','KeyP','Mouse0','Mouse2','MetaLeft','MetaRight','F5','F11','F12'].includes(code))return false;
+    if(['Escape','KeyP','Mouse0','Mouse2','MetaLeft','MetaRight','F5','F11','F12'].includes(code))return false;
     if(code==='KeyR'&&act!=='reload')return false;
     if(code==='Mouse1'&&act!=='ping')return false;
     if(!/^(Key[A-Z]|Digit[0-9]|Numpad[0-9]|Space|Tab|Shift(Left|Right)|Control(Left|Right)|Alt(Left|Right)|Arrow(Up|Down|Left|Right)|Mouse[134]|F[1-4]|F[6-9]|F10)$/.test(code))return false;
@@ -65,6 +67,7 @@
   }
   function setBinding(act,code){
     const status=document.getElementById('bindStatus');
+    if(['map','camera','inventory','heal','shield','interact'].includes(act)&&Object.values(FleetControls.keys).includes(code)){if(status)status.textContent='Tecla reservada nos veículos.';return;}
     if(!validBinding(act,code)){if(status)status.textContent='Tecla reservada ou incompatível. Escolha outra.';return;}
     const other=BIND_DEFS.find(d=>d.act!==act&&canonicalBind(binds[d.act])===canonicalBind(code));
     if(other){if(status)status.textContent='Tecla já usada em '+other.label+'. Escolha outra.';return;}
@@ -93,23 +96,29 @@
       row.appendChild(btn);
       bindList.appendChild(row);
     }
+    FleetControls.render(bindList,renderBinds);
   }
   renderBinds();
   document.querySelector('[data-lobby-panel="settings"] .lobbyConfirm')?.addEventListener('click',()=>{window.captureBind=null;saveBinds();renderBinds();});
-  document.getElementById('resetBinds')?.addEventListener('click',()=>{window.captureBind=null;Object.assign(binds,defaultBinds);saveBinds();renderBinds();const status=document.getElementById('bindStatus');if(status)status.textContent='Controles padrão restaurados.';});
+  document.getElementById('resetBinds')?.addEventListener('click',()=>{window.captureBind=null;FleetControls.reset();Object.assign(binds,defaultBinds);saveBinds();renderBinds();const status=document.getElementById('bindStatus');if(status)status.textContent='Controles padrão restaurados.';});
 
   // captura da próxima tecla / botão do mouse
   window.addEventListener('keydown', (e) => {
     if (!window.captureBind) return;
     e.preventDefault();
     e.stopPropagation();
-    if(e.code!=='Escape')setBinding(window.captureBind,e.code);else{const status=document.getElementById('bindStatus');if(status)status.textContent='Alteração cancelada.';}
+    if(window.captureBind.startsWith('fleet:')&&e.code!=='Escape'){
+      if(e.code.startsWith('Control')&&window.captureBind.startsWith('fleet:seat'))return;
+      const status=FleetControls.capture(window.captureBind.slice(6),e);
+      document.getElementById('bindStatus').textContent=status;
+    }else if(e.code!=='Escape')setBinding(window.captureBind,e.code);else{const status=document.getElementById('bindStatus');if(status)status.textContent='Alteração cancelada.';}
     window.captureBind = null;
     renderBinds();
   }, true);
 
   window.addEventListener('mousedown', (e) => {
     if (!window.captureBind) return;
+    if(window.captureBind.startsWith('fleet:'))return;
     if (e.target.classList && e.target.classList.contains('bindBtn')) return;
     if (e.button === 0) return; // clique esquerdo é fixo (atirar)
     e.preventDefault();

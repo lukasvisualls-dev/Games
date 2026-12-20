@@ -65,6 +65,9 @@ const AudioSys = (() => {
     busGain.gain.value = 0;
     bus.connect(busLp).connect(busGain).connect(master);
     bus.start();
+    for(const hz of [51.4,53.2,55.2,57.5]){
+      const prop=ctx.createOscillator(),mix=ctx.createGain();prop.type='triangle';prop.frequency.value=hz;mix.gain.value=.32;prop.connect(mix).connect(busGain);prop.start();
+    }
     motorOsc=ctx.createOscillator();motorOsc.type='triangle';motorOsc.frequency.value=42;
     const motorFilter=ctx.createBiquadFilter();motorFilter.type='lowpass';motorFilter.frequency.value=280;
     motorGain=ctx.createGain();motorGain.gain.value=0;motorOsc.connect(motorFilter).connect(motorGain).connect(master);motorOsc.start();
@@ -133,6 +136,27 @@ const AudioSys = (() => {
     o.stop(ctx.currentTime + dur + 0.1);
   }
 
+  function fleet(event,position,hz=48){
+    if(!ctx)return;
+    const space=spatial('vehicle',position);if(!space)return;
+    const gain=channel(event==='horn'?'horn':['tyre','glass','metal','crash'].includes(event)?'impacts':'vehicles');
+    if(!gain)return;
+    const note=(a,b,t,g,type='triangle')=>tone(type,a,b,t,g*gain,space);
+    const hit=(f,t,g)=>burst(t,'bandpass',f,g*gain,t,space);
+    switch(event){
+     case 'start':hit(370,.31,.26);note(hz*.54,hz*2.24,.48,.14,'sawtooth');break;
+     case 'stop':note(hz*1.6,24,.41,.17);hit(171,.28,.13);break;
+     case 'horn':note(266+hz,266+hz,.39,.12,'square');note(343+hz,343+hz,.43,.117,'sawtooth');break;
+     case 'metal':case 'crash':hit(1186,.165,.55);note(819,785,.23,.128);note(364,218,.31,.123);if(event==='crash')hit(148,.52,.69);break;
+     case 'tyre':hit(170,.16,.73);hit(2500,1.14,.25);break;
+     case 'glass':hit(5300,.43,.6);for(const f of [2105,2974,3260,4709])note(f,f*.89,.31,.061);break;
+     case 'pump':hit(908,.14,.37);note(78,169,.4,.083);break;
+     case 'flow':hit(517,.44,.31);note(104,107,.36,.046);break;
+     case 'full':hit(1581,.13,.36);note(915,915,.36,.15,'sine');note(1372,1372,.54,.09,'sine');break;
+     case 'door':hit(162,.14,.68);note(253,112,.162,.15);break;
+     case 'skid':hit(1432,.22,.28);note(922,750,.21,.04);break;
+    }
+  }
   function chirp() {
     const base = 1800 + Math.random() * 900;
     tone('sine', base, base * 1.4, 0.12, 0.05*channel('ambient'));
@@ -274,7 +298,7 @@ const AudioSys = (() => {
     windGain.gain.setTargetAtTime(f.wind*channel('ambient'), t, 0.4);
     stormGain.gain.setTargetAtTime(f.storm ? 0.3*channel('ambient') : 0, t, 0.5);
     busGain.gain.setTargetAtTime(.12*Math.max(0,Math.min(1,Number(f.bus)||0))*channel('vehicles'), t, 0.4);
-    const speed=Number.isFinite(f.vehicle)?Math.abs(f.vehicle):null;motorGain.gain.setTargetAtTime(speed===null?0:(.055+Math.min(speed,32)*.002)*(f.vehicleGain??1)*channel('vehicles'),t,.12);motorOsc.frequency.setTargetAtTime(speed===null?42:42+speed*3,t,.12);
+    const speed=Number.isFinite(f.vehicle)?Math.abs(f.vehicle):null;motorGain.gain.setTargetAtTime(speed===null?0:(.055+Math.min(speed,32)*.002)*(f.vehicleGain??1)*channel('vehicles'),t,.12);motorOsc.frequency.setTargetAtTime(speed===null?42:(f.hz||42)*(1+speed*.051+(f.boost?.64:0)),t,.12);
   }
 
   function setVolume(v) {
@@ -283,7 +307,7 @@ const AudioSys = (() => {
   }
 
   return {
-    init, play, shot, spatial, setAmbience, setVolume,
+    init, play, shot, spatial, fleet, setAmbience, setVolume,
     startLobbyMusic, stopLobbyMusic,
     get volume() { return volume; },
   };

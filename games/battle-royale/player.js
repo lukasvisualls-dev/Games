@@ -606,14 +606,14 @@ class Player {
 
     let mx = 0;
     let mz = 0;
-    if (input.keys['KeyW']) { mx += fx;  mz += fz; }
-    if (input.keys['KeyS']) { mx -= fx;  mz -= fz; }
-    if (input.keys['KeyD']) { mx += rxv; mz += rzv; }
-    if (input.keys['KeyA']) { mx -= rxv; mz -= rzv; }
+    if (heldBind('moveForward')) { mx += fx;  mz += fz; }
+    if (heldBind('moveBack')) { mx -= fx;  mz -= fz; }
+    if (heldBind('moveRight')) { mx += rxv; mz += rzv; }
+    if (heldBind('moveLeft')) { mx -= rxv; mz -= rzv; }
     const len = Math.hypot(mx, mz) || 1;
     mx /= len;
     mz /= len;
-    const hasMove = Math.hypot(mx, mz) > 0.01 && (input.keys['KeyW'] || input.keys['KeyA'] || input.keys['KeyS'] || input.keys['KeyD']);
+    const hasMove = Math.hypot(mx, mz) > 0.01 && (heldBind('moveForward') || heldBind('moveLeft') || heldBind('moveBack') || heldBind('moveRight'));
 
     // ---------- NO ÔNIBUS ----------
     if (this.phase === 'bus') {
@@ -653,7 +653,7 @@ class Player {
       resolveMovement3D(this,this.airVX*dt,this.airVZ*dt,game.frameColliders);
       const ground = groundAt(this.pos.x, this.pos.z, priorY);
       this.pos.y = Math.max(ground,priorY+this.vy*dt);
-      this.airTilt=(this.airTilt||0)+((hasMove?(boost?1.66+.25*dive:1.48+.18*dive):1.10)-(this.airTilt||0))*(1-Math.exp(-dt*5));this.mesh.rotation.x=this.airTilt;this.mesh.rotation.z+=( (input.keys.KeyA?.22:input.keys.KeyD?-.22:0)-this.mesh.rotation.z)*(1-Math.exp(-dt*4));
+      this.airTilt=(this.airTilt||0)+((hasMove?(boost?1.66+.25*dive:1.48+.18*dive):1.10)-(this.airTilt||0))*(1-Math.exp(-dt*5));this.mesh.rotation.x=this.airTilt;this.mesh.rotation.z+=( (heldBind('moveLeft')?.22:heldBind('moveRight')?-.22:0)-this.mesh.rotation.z)*(1-Math.exp(-dt*4));
       if (input.jumpQueued) {
         input.jumpQueued = false;
         this.deployGlider();
@@ -667,7 +667,7 @@ class Player {
     // ---------- PLANANDO ----------
     if (this.phase === 'glider') {
       input.jumpQueued = false; // evita pular sozinho ao pousar
-      this.mesh.rotation.x+=((hasMove?.22:.05)-this.mesh.rotation.x)*(1-Math.exp(-dt*5));this.mesh.rotation.z+=((input.keys.KeyA?.16:input.keys.KeyD?-.16:0)-this.mesh.rotation.z)*(1-Math.exp(-dt*4));
+      this.mesh.rotation.x+=((hasMove?.22:.05)-this.mesh.rotation.x)*(1-Math.exp(-dt*5));this.mesh.rotation.z+=((heldBind('moveLeft')?.16:heldBind('moveRight')?-.16:0)-this.mesh.rotation.z)*(1-Math.exp(-dt*4));
       this.vy += ((hasMove?-3.8:-5.5) - this.vy) * Math.min(1, dt * 5);
       const priorY=this.pos.y;
       const blend=1-Math.exp(-dt*2.5);this.airVX=(this.airVX||0)+(mx*20-(this.airVX||0))*blend;this.airVZ=(this.airVZ||0)+(mz*20-(this.airVZ||0))*blend;resolveMovement3D(this,this.airVX*dt,this.airVZ*dt,game.frameColliders);

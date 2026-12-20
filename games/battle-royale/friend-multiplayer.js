@@ -71,8 +71,8 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
   const action=net.input&&performance.now()-net.lastInput<500?net.input:{};
   camera.updateMatrixWorld();net.localAudioRight=camera.matrixWorld.elements.slice(0,3);
   game.player=remote;game.camYaw=net.yaw;game.camPitch=net.pitch;game.materials=net.materials;invOpen=action.inv===true;
-  input.remoteScope=action.scope===true;input.keys={Mouse2:action.guard===true,KeyW:!!action.w,KeyA:!!action.a,KeyS:!!action.s,KeyD:!!action.d,Space:!!action.brake,[binds.crouch]:!!action.crouch,[binds.prone]:!!action.prone,[binds.sprint]:!!action.sprint};
-  Object.assign(input,{mouseDown:!!action.fire,punchQueued:!!action.punch,jumpQueued:!!action.jump,cutGliderQueued:!!action.cutGlider,interactQueued:!!action.interact,pickupQueued:!!action.pickup,buildQueued:action.build||null,slotQueued:action.slot??-1});
+  input.remoteScope=action.scope===true;input.keys={Mouse2:action.guard===true,[binds.moveForward]:!!action.w,[binds.moveLeft]:!!action.a,[binds.moveBack]:!!action.s,[binds.moveRight]:!!action.d,Space:!!action.brake,[binds.crouch]:!!action.crouch,[binds.prone]:!!action.prone,[binds.sprint]:!!action.sprint};
+  Object.assign(input,{driveKeys:action.driveKeys||{},vehicleAction:action.vehicleAction||null,mouseDown:!!action.fire,punchQueued:!!action.punch,jumpQueued:!!action.jump,cutGliderQueued:!!action.cutGlider,interactQueued:!!action.interact,pickupQueued:!!action.pickup,buildQueued:action.build||null,slotQueued:action.slot??-1});
   try{
    remote.firstPerson=action.camera===true;remote.vehicleFirstPerson=action.vehicleCamera===true;
    if(game.bus.done&&remote.phase==='bus')remote.startFreefall();
@@ -80,7 +80,7 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
    net.ack=net.inputSeq||0;
   }finally{
    net.materials=game.materials;
-   for(const key of ['jump','cutGlider','interact','pickup','build','slot','punch'])delete action[key];
+   for(const key of ['vehicleAction','jump','cutGlider','interact','pickup','build','slot','punch'])delete action[key];
    game.player=saved.player;game.camYaw=saved.yaw;game.camPitch=saved.pitch;game.materials=saved.materials;Object.assign(input,saved.input);invOpen=saved.inv;game.interactTarget=saved.target;camera.position.copy(saved.camPos);camera.quaternion.copy(saved.camQuat);
   }
  };
@@ -91,12 +91,12 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
  net.guestStep=(dt,t)=>{
   // Respond on this render frame, without waiting for the round trip.
   const before=local.pos.clone(),phase=local.phase,vehicle=local.vehicleId;
-  if(input.punchQueued||input.cutGliderQueued||input.jumpQueued||input.interactQueued||input.pickupQueued||input.buildQueued||input.slotQueued>=0)send('input',{type:'action',punch:!!input.punchQueued,guard:!!input.keys.Mouse2,jump:input.jumpQueued,cutGlider:input.cutGliderQueued,interact:input.interactQueued,pickup:input.pickupQueued,build:input.buildQueued,slot:input.slotQueued});
+  if(input.vehicleAction||input.punchQueued||input.cutGliderQueued||input.jumpQueued||input.interactQueued||input.pickupQueued||input.buildQueued||input.slotQueued>=0)send('input',{type:'action',vehicleAction:input.vehicleAction,punch:!!input.punchQueued,guard:!!input.keys.Mouse2,jump:input.jumpQueued,cutGlider:input.cutGliderQueued,interact:input.interactQueued,pickup:input.pickupQueued,build:input.buildQueued,slot:input.slotQueued});
   game.frameColliders=frameCollisionList(game.worldColliders,game.build.structures);
   if(!game.matchEnded)local.update(Math.min(dt,.05),true);
   history.push({seq:++inputSeq,at:performance.now(),delta:local.pos.clone().sub(before),phase,vehicle});
   history=history.filter(h=>performance.now()-h.at<=300).slice(-60);
-  input.pickupQueued=input.jumpQueued=input.interactQueued=input.cutGliderQueued=false;input.buildQueued=null;input.slotQueued=-1;
+  input.vehicleAction=null;input.pickupQueued=input.jumpQueued=input.interactQueued=input.cutGliderQueued=false;input.buildQueued=null;input.slotQueued=-1;
   for(const c of game.chests)c.update(dt,t);
   for(const p of game.pickups)p.update(dt,t);
   game.zone.updateMeshes();updateParticles(dt);updateCamera();
@@ -152,6 +152,7 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
    if(body.type==='inventory'){const a=body.action;if(a?.kind==='nearbyPickup'){if(Array.isArray(a.key)&&a.key.length===4)collectNearbyInventory(remote,...a.key);}else remote.inventoryAction(a);return;}
    if(body.type==='action'){
     const action=net.input ||= {};
+    if(FleetControls.actions.includes(body.vehicleAction))action.vehicleAction=body.vehicleAction;
     if(body.punch===true&&body.guard===true){action.guard=true;action.punch=true;}if(body.jump===true)action.jump=true;if(body.cutGlider===true)action.cutGlider=true;if(body.interact===true)action.interact=true;if(body.pickup===true)action.pickup=true;
     if(['wall','ramp','floor','pyramid'].includes(body.build))action.build=body.build;
     if(Number.isInteger(body.slot)&&body.slot>=0&&body.slot<2)action.slot=body.slot;
@@ -160,7 +161,7 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
    if(body.type!=='frame'||!Number.isFinite(body.yaw)||Math.abs(body.yaw)>1e9||!Number.isFinite(body.pitch))return;
    if(body.cosmetics)remote.setCosmetics(body.cosmetics);
    const prior=net.input||{};
-   net.input={w:body.w===true,a:body.a===true,s:body.s===true,d:body.d===true,fire:body.fire===true,guard:body.guard===true,punch:body.guard===true&&prior.punch===true,crouch:body.crouch===true,prone:body.prone===true,sprint:body.sprint===true,inv:body.inv===true,brake:body.brake===true,camera:body.camera===true,vehicleCamera:body.vehicleCamera===true,scope:body.scope===true,jump:prior.jump||body.jump===true,cutGlider:prior.cutGlider===true,interact:prior.interact||body.interact===true,pickup:prior.pickup||body.pickup===true,build:['wall','ramp','floor','pyramid'].includes(body.build)?body.build:prior.build,slot:Number.isInteger(body.slot)&&body.slot>=0&&body.slot<2?body.slot:prior.slot};
+   net.input={driveKeys:FleetControls.remote(body.driveKeys),vehicleAction:prior.vehicleAction,w:body.w===true,a:body.a===true,s:body.s===true,d:body.d===true,fire:body.fire===true,guard:body.guard===true,punch:body.guard===true&&prior.punch===true,crouch:body.crouch===true,prone:body.prone===true,sprint:body.sprint===true,inv:body.inv===true,brake:body.brake===true,camera:body.camera===true,vehicleCamera:body.vehicleCamera===true,scope:body.scope===true,jump:prior.jump||body.jump===true,cutGlider:prior.cutGlider===true,interact:prior.interact||body.interact===true,pickup:prior.pickup||body.pickup===true,build:['wall','ramp','floor','pyramid'].includes(body.build)?body.build:prior.build,slot:Number.isInteger(body.slot)&&body.slot>=0&&body.slot<2?body.slot:prior.slot};
    net.yaw=body.yaw;net.pitch=clamp(body.pitch,-1.15,1.3);net.lastInput=performance.now();
    if(Number.isSafeInteger(body.seq)&&body.seq>0)net.inputSeq=body.seq;
   }else if(role==='guest'&&packet.kind==='state'){
@@ -206,7 +207,7 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
    const z=game.zone;
    send('state',{type:'frame',events:BattleEvents.wire(),ack:net.ack||0,own:entityOut(remote,net.yaw,net.pitch),other:entityOut(local,game.camYaw,game.camPitch),bots:game.bots.map(botOut),botGear:game.bots.map(b=>[itemOut(b.lootWeapon),itemOut(b.armor.helmet),itemOut(b.armor.vest),b.glider?1:0,b.crouchTime>0?1:0,b.onGround?1:0,b.backpackLevel||0,b.healing?.item?.id||null]),audioShots:(game.audioShots||[]).slice(-48),vehicles:BattleVehicles.state(),coinMask:BattleCoins.mask(),shots:game.projectiles.slice(0,512).map(p=>[...p.mesh.position.toArray(),p.mesh.material.color.getHex()]),zone:{x:z.x,z:z.z,radius:z.radius,targetX:z.targetX,targetZ:z.targetZ,targetRadius:z.targetRadius,timer:z.timer,phaseIndex:z.phaseIndex,state:z.state},bus:[...game.bus.group.position.toArray(),game.bus.group.rotation.y],busDone:game.bus.done,materials:Object.values(net.materials),victory:game.matchEnded===true&&remote.alive&&remote.matchStats?.placement===1,matchEnded:game.matchEnded===true,placement:remote.matchStats?.placement||0,revision:net.revision});
   }else{
-   send('input',{type:'frame',seq:inputSeq,yaw:game.camYaw,pitch:game.camPitch,w:!!input.keys.KeyW,a:!!input.keys.KeyA,s:!!input.keys.KeyS,d:!!input.keys.KeyD,crouch:heldBind('crouch'),prone:heldBind('prone'),sprint:heldBind('sprint'),fire:input.mouseDown,guard:!!input.keys.Mouse2,inv:invOpen,brake:!!input.keys.Space,camera:local.firstPerson,vehicleCamera:!!local.vehicleFirstPerson,scope:sniperAiming()||standardAiming(),cosmetics:battleCosmetics(local.cosmetics)});
+   send('input',{type:'frame',seq:inputSeq,yaw:game.camYaw,pitch:game.camPitch,driveKeys:FleetControls.sample(),w:heldBind('moveForward'),a:heldBind('moveLeft'),s:heldBind('moveBack'),d:heldBind('moveRight'),crouch:heldBind('crouch'),prone:heldBind('prone'),sprint:heldBind('sprint'),fire:input.mouseDown,guard:!!input.keys.Mouse2,inv:invOpen,brake:!!input.keys.Space,camera:local.firstPerson,vehicleCamera:!!local.vehicleFirstPerson,scope:sniperAiming()||standardAiming(),cosmetics:battleCosmetics(local.cosmetics)});
   }
  }
  window.__jarvisFriendDebug={get own(){return entityOut(local,game.camYaw,game.camPitch);},get remote(){return entityOut(remote,net.yaw,net.pitch);},get mapId(){return game?.mapId;},get characters(){return [local.characterId,remote.characterId];},get world(){return {harvest:game.harvestables.length,chests:game.chests.length,loot:game.pickups.length,structures:game.build.structures.length};},get lastState(){return net.lastState;}};
@@ -233,7 +234,7 @@ window.JarvisFriendMultiplayer=(()=>{
   panel.append(title,message,exit);document.body.append(panel);
   function status(s){message.textContent=s;}
   status('Carregando o FORTZONE neste computador…');
-  const content=18;
+  const content=19;
   let phase='boot',settings,profile,engine,ownsScene=false,started=false;
   let world=null,worldAt=0,remoteReady=false,localReady=false,stalled=false;
   let lastSignal=0,lastFrame=0,lastFallback=0,lastWasFallback=false,worldCheck=0,frameBusy=false;

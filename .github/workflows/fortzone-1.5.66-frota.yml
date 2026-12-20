@@ -1,0 +1,160 @@
+name: FORTZONE 1.5.66 - frota, tripulação, voo e postos da Costa Boreal
+on:
+  push:
+    branches: [fortzone-1.5.66-frota]
+    paths:
+      - '.github/workflows/fortzone-1.5.66-frota.yml'
+      - 'games/battle-royale/**'
+      - 'scripts/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: fortzone-frota-66
+  cancel-in-progress: true
+jobs:
+  package:
+    if: github.repository == 'lukasvisualls-dev/Games' && github.ref == 'refs/heads/fortzone-1.5.66-frota'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      BASE: ca14bd4ef648decc5ab02a32b1367a4bd034030831f326a72a73b6cda64952f2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Conferir o ZIP 1.5.65 e preservar mapas, áudio e itens originais
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download fortzone-1.5.65 --repo "$GITHUB_REPOSITORY" --pattern battle-royale.zip --dir original
+          echo "$BASE  original/battle-royale.zip" | sha256sum -c -
+          git fetch --depth=1 origin refs/tags/fortzone-1.5.65:refs/tags/fortzone-1.5.65
+          test "$(git rev-parse fortzone-1.5.65^{commit})" = "2f562505f6691858ca0e12281d5a2c04d869bd6f"
+          python - <<'PY'
+          import pathlib,zipfile,stat,shutil,subprocess,json
+          root=pathlib.Path('battle-package').resolve()
+          root.mkdir()
+          with zipfile.ZipFile('original/battle-royale.zip') as z:
+              assert len(z.infolist())==224 and sum(i.file_size for i in z.infolist())<800_000_000
+              for i in z.infolist():
+                  assert (root/i.filename).resolve().is_relative_to(root) and not stat.S_ISLNK(i.external_attr>>16)
+              z.extractall(root)
+          src=pathlib.Path('games/battle-royale')
+          for path in subprocess.check_output(['git','diff','--name-only','fortzone-1.5.65','HEAD','--',str(src)],text=True).splitlines():
+              f=pathlib.Path(path)
+              assert f.parent==src and f.name in ["menu.js","costa-districts.js","player.js","fleet-controls.js","index.html","audio.js","fortzone-settings.js","style.css","multiplayer.json","game.js","battle-vehicles.js","fleet-models.js","friend-multiplayer.js"],path
+              dest=root/f.name
+              if dest.exists(): assert dest.read_bytes()==subprocess.check_output(['git','show','fortzone-1.5.65:'+path]),path
+              shutil.copyfile(f,dest)
+          assert json.loads((root/'multiplayer.json').read_text())['version']=='1.5.66'
+          assert 'FORTZONE · 1.5.66' in (root/'index.html').read_text()
+          PY
+          python -m pip install --disable-pip-version-check pillow==11.3.0 numpy==2.3.5
+          python scripts/fleet-materials.py battle-package/assets/fleet
+          node scripts/test-costa-layout.cjs battle-package
+      - name: Sintaxe, inventário, malhas originais e testes de regressão
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for file in battle-package/*.js; do node --check "$file"; done
+          node --check scripts/test-fortzone-operators-62.cjs
+          node scripts/test-fortzone-movement-63.cjs battle-package
+          node --check scripts/test-fortzone-p2p-60.mjs
+          node scripts/test-fortzone-expressions-61.cjs battle-package
+          node scripts/test-fortzone-contact-shadow-59.cjs battle-package
+          node scripts/test-fortzone-gloves-59.cjs battle-package
+          node scripts/test-fortzone-avatar-58.cjs battle-package
+          node scripts/test-fortzone-holster.mjs battle-package
+          node scripts/test-fortzone-fists-vehicles.mjs battle-package
+          node scripts/test-fortzone-sprint-unit.mjs battle-package
+          file=test-fortzone-inventory-unit.mjs
+          gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$file?ref=fortzone-1.5.37" --jq .content | base64 -d > "scripts/$file"
+          node scripts/test-fortzone-inventory-unit.mjs battle-package
+          node scripts/test-fortzone-airdrop-audio.mjs battle-package
+      - name: Empacotar uma única vez para todos os testes
+        run: |
+          set -euo pipefail
+          mkdir candidate
+          echo "$BASE" > candidate/BASE_SHA256.txt
+          python - <<'PY'
+          import pathlib,zipfile,hashlib
+          root=pathlib.Path('battle-package');out=pathlib.Path('candidate')
+          p=out/'battle-royale.zip'
+          with zipfile.ZipFile(p,'w',zipfile.ZIP_DEFLATED,compresslevel=5) as z:
+              for f in sorted(root.rglob('*')):
+                  if f.is_file():z.write(f,f.relative_to(root).as_posix())
+          with zipfile.ZipFile(p) as z: assert len(z.infolist())==229 and z.testzip() is None
+          with p.open('rb') as f: sha=hashlib.file_digest(f,'sha256').hexdigest()
+          (out/'SHA256.txt').write_text(sha+'  battle-royale.zip\n')
+          assert 0<p.stat().st_size<400_000_000
+          print('FORTZONE ZIP',p.stat().st_size,'bytes SHA-256',sha)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FORTZONE-1.5.66-validado
+          path: candidate/
+          retention-days: 2
+          compression-level: 0
+          if-no-files-found: error
+  validation:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [hands, operators, rivals, gameplay, coast, fleet, equipment]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: FORTZONE-1.5.66-validado
+          path: candidate
+      - name: Validar e abrir o mesmo pacote
+        run: |
+          set -euo pipefail
+          (cd candidate && sha256sum -c SHA256.txt)
+          unzip -q candidate/battle-royale.zip -d battle-package
+          npm install --no-save --no-audit --no-fund playwright@1.62.1
+          npx playwright install --with-deps chromium
+      - name: Testar no Chromium com WebGL
+        run: |
+          set -euo pipefail
+          case "${{ matrix.suite }}" in
+            hands)
+              node scripts/test-fortzone-frota-66.cjs battle-package ;;
+            operators)
+              node scripts/test-fortzone-operators-62.cjs battle-package
+              node scripts/test-fortzone-portraits-61.cjs battle-package ;;
+            coast)
+              node scripts/test-fortzone-coast-64.cjs battle-package ;;
+            fleet)
+              FZ_MAP=costa node scripts/test-fortzone-p2p-60.mjs battle-package ;;
+            rivals)
+              node scripts/test-fortzone-p2p-60.mjs battle-package ;;
+            gameplay)
+              node scripts/test-battle-vegetation.mjs battle-package ;;
+            equipment)
+              node scripts/test-fortzone-gloves-webgl-59.cjs battle-package
+              node scripts/test-fortzone-training-59.cjs battle-package
+              node scripts/test-fortzone-settings-54.mjs battle-package
+              FZ_NODE_ONLY=1 node scripts/test-fortzone-cosmetics-unit.mjs battle-package
+              node scripts/test-fortzone-cosmetics-unit.mjs battle-package
+              node scripts/test-fortzone-modular-armor.mjs battle-package ;;
+            *) exit 1 ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: FORTZONE-1.5.66-${{ matrix.suite }}
+          path: '*.png'
+          if-no-files-found: ignore
+          retention-days: 4

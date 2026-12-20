@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),asse
 const root=path.resolve(process.argv[2]||'games/battle-royale'),T=require(root+'/engine/three.min.js');
 const ctx={THREE:T,console,window:null,addBattleLocationLabel(){return{}},FortzoneSettings:{get(){return 'off'}},AudioSys:{play(){}},BattleEvents:{weatherAt(){return{rain:.32}}}};
 ctx.window=ctx;vm.createContext(ctx);
-for(let file of ['world.js','arena-content.js','build.js','costa-districts.js','costa-wild.js','fortzone-coast.js']){
+for(let file of ['world.js','arena-content.js','build.js','fleet-models.js','costa-districts.js','costa-wild.js','fortzone-coast.js']){
  const src=fs.readFileSync(path.join(root,file),'utf8').replace('return {crate,height,','return {models,mats,crate,height,');
  vm.runInContext(src,ctx,{filename:file});
 }
@@ -24,7 +24,7 @@ console.time('stream');for(let i=0;i<60;i++){view.position.x+=5;w.update(view.po
 assert.equal(w.houses.length,1000);
 assert.equal(w.urban.buildings.length,1348);
 assert.equal(w.urban.containers.length,300);
-assert.equal(w.urban.stations.filter(s=>s.store).length,15);
+assert.equal(w.urban.stations.filter(s=>s.store&&s.nozzles.length===2).length,26);
 assert.equal(w.wild.mines.filter(s=>s.kind==='mine').length,15);
 assert(w.details.trees>=62000&&w.details.pines>8000);
 assert(w.lootSpots.length<4800);

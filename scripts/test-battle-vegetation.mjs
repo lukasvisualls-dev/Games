@@ -403,7 +403,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
      check([...chests,...items].every(o=>Number.isFinite(o.baseY)&&Math.abs(o.group.position.y-o.baseY)<.001),'altura do loot '+id);
      console.log('LOOT '+id+': '+chests.length+' baús, '+items.length+' itens');
     }
-   }check(game.vehicles.length===CITIES.length*2,'dois veículos por cidade');check(game.fuelStations.length===CITIES.length&&game.vehicles.every(v=>v.fuel===100),'fuel stations and full tanks');check(BattleVehicles.fuelAfter(50,100,0,false)===48&&BattleVehicles.fuelAfter(90,0,1,true)===100&&BattleVehicles.fuelAfter(1,100,0,false)===0,'fuel consumption and capped refill');check(game.fuelStations.every(s=>s.pumps.length===2&&s.road&&Number.isFinite(s.y)),'physical fuel station pumps');for(const station of game.fuelStations){const pump=station.pumps[0];check(BattleVehicles.fuelStation({group:{position:{x:pump.x,y:station.y,z:pump.z}}}),'refill at pump');}const vehicleWire=BattleVehicles.state();check(vehicleWire.every(v=>v.length===9&&v[8]===100),'fuel wire');const invalid=vehicleWire.map(v=>[...v]);invalid[0][8]=101;check(!BattleVehicles.receiveState(invalid),'reject invalid fuel');
+   }check(game.vehicles.length===CITIES.length*2,'dois veículos por cidade');check(game.fuelStations.length===CITIES.length&&game.vehicles.every(v=>v.fuel===100),'fuel stations and full tanks');check(BattleVehicles.fuelAfter(50,100,0,false)===48&&BattleVehicles.fuelAfter(90,0,1,true)===100&&BattleVehicles.fuelAfter(1,100,0,false)===0,'fuel consumption and capped refill');check(game.fuelStations.every(s=>s.pumps.length===2&&s.road&&Number.isFinite(s.y)),'physical fuel station pumps');for(const station of game.fuelStations){const pump=station.pumps[0];check(BattleVehicles.fuelStation({group:{position:{x:pump.x,y:station.y,z:pump.z}}}),'refill at pump');}const vehicleWire=BattleVehicles.state();check(vehicleWire.every(v=>v.length===13&&v[8]===100),'fuel wire');const invalid=vehicleWire.map(v=>[...v]);invalid[0][8]=101;check(!BattleVehicles.receiveState(invalid),'reject invalid fuel');
    check(game.nCoins.length===10,'dez moedas');
    check(game.vehicles.every(v=>[v.width,v.height,v.length,v.group.position.y].every(Number.isFinite)&&game.worldColliders.includes(v.collider)),'veículos físicos');
    check(game.vehicles.every((v,i)=>i%2===0||v.id!==game.vehicles[i-1].id),'modelos distintos por cidade');
@@ -439,7 +439,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
    destroyHarvestable(tree);check(!game.worldColliders.includes(a),'colisão removida ao destruir árvore');
    p.phase='playing';game.frameColliders=game.worldColliders.slice();
    check(document.querySelector('#combatDock #hotbar')!==null&&document.querySelector('#combatDock #healthBar')!==null&&document.querySelector('#hudBag')!==null,'HUD central');
-   check(document.querySelector('.lobbyVersion').textContent.includes('1.5.65'),'versão lobby');
+   check(document.querySelector('.lobbyVersion').textContent.includes('1.5.66'),'versão lobby');
    input.pickupQueued=input.interactQueued=false;
    window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyF',key:'f',bubbles:true}));check(input.pickupQueued&&!input.interactQueued,'F coleta');input.pickupQueued=false;
    window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyE',key:'e',bubbles:true}));check(input.interactQueued&&!input.pickupQueued,'E interage');input.interactQueued=false;
@@ -813,7 +813,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
  await dockPage.waitForFunction(()=>{const a=document.querySelector('[data-battle-coin-dock]')?.getBoundingClientRect(),b=document.querySelector('button[aria-label="Tela cheia"]').getBoundingClientRect();return a&&Math.abs(b.left-a.right-12)<1;});
  await dockPage.waitForFunction(()=>document.querySelector('header').offsetHeight===40);
  assert(await dockPage.evaluate(()=>Array.from(document.querySelector('header').children).every(e=>e.getBoundingClientRect().bottom<=40)));
- await dockPage.screenshot({timeout:120000,path:'battle-1.5.65-toolbar.png'});
+ await dockPage.screenshot({timeout:120000,path:'battle-1.5.66-toolbar.png'});
  await dockPage.evaluate(()=>document.querySelector('button[aria-label]').setAttribute('aria-label','Sair da tela cheia'));
  await dockPage.waitForFunction(()=>document.querySelector('header').offsetHeight===64);
  await dockPage.evaluate(()=>document.querySelector('button[aria-label]').setAttribute('aria-label','Tela cheia'));

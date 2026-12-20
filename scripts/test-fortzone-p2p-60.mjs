@@ -129,6 +129,8 @@ try {
     return v.driver===friendBattle.humans[0]&&v.passenger===game.player&&game.player.vehicleSeat===1;
    },initial.id,{polling:175});
    assert(await a.evaluate(()=>BattleVehicles.leave(game.player)),'host can leave a stationary vessel');
+   await b.waitForFunction(id=>!game.vehicles[id].driver&&game.player.vehicleSeat===1,initial.id,{polling:175});
+   await b.keyboard.press('Control+1');
    await b.waitForFunction(id=>game.vehicles[id].driver===game.player&&game.player.vehicleSeat===0,initial.id,{polling:175});
    await b.evaluate(()=>{input.keys.KeyW=true;});
    try{
@@ -137,7 +139,7 @@ try {
      return v.fuel<100&&Math.hypot(v.group.position.x-x,v.group.position.z-z)>.005;
     },initial,{polling:175,timeout:75000})));
    }finally{await b.evaluate(()=>{input.keys.KeyW=false;});}
-   console.log('PASS: boat boarding, guest promotion, throttle and movement received on both peers');
+   console.log('PASS: boat boarding, guest takes the free driver seat, throttle and movement received on both peers');
   }
   for(const ok of await both(()=>{session.close();session.close();pc.close();return !friendBattle&&!game&&!matchPreparing&&!violations.length&&!document.querySelector('#fortzoneNetwork');}))assert(ok);
   assert.deepEqual(errors,[]);

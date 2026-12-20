@@ -83,6 +83,7 @@ function aimRaycast() {
 
 // ---------- teclas configuráveis (menu.js carrega/salva) ----------
 const binds = {
+  moveForward:'KeyW',moveBack:'KeyS',moveLeft:'KeyA',moveRight:'KeyD',
   jump: 'Space',
   crouch: 'ControlLeft',prone:'KeyX',
   sprint: 'ShiftLeft',
@@ -102,7 +103,7 @@ const input = {
   mouseDown: false,
   punchQueued:false,
   buildQueued: null,
-  interactQueued: false,
+  interactQueued: false,vehicleAction:null,driveKeys:null,boostOn:false,
   pickupQueued: false,
   slotQueued: -1,
   jumpQueued: false,
@@ -158,7 +159,7 @@ function toggleBigMap(recapture=true) {
   if (!game||game.victory||!game.player.alive||invOpen) return;
   bigMapOpen = !bigMapOpen;
   el.bigMap.classList.toggle('hidden', !bigMapOpen);
-  releaseSniper();input.keys={};input.punchQueued=false;input.mouseDown=false;input.pickupQueued=input.interactQueued=input.jumpQueued=input.cutGliderQueued=false;input.buildQueued=null;input.slotQueued=-1;
+  releaseSniper();input.keys={};input.vehicleAction=null;input.boostOn=false;input.punchQueued=false;input.mouseDown=false;input.pickupQueued=input.interactQueued=input.jumpQueued=input.cutGliderQueued=false;input.buildQueued=null;input.slotQueued=-1;
   if(bigMapOpen){document.exitPointerLock();document.getElementById('lockHint').classList.add('hidden');BattleTacticalMap.draw(true);}
   else if(recapture)captureGameMouse();
   syncGameMouse();
@@ -176,6 +177,7 @@ window.addEventListener('keydown', (e) => {
   if((e.code==='KeyF'||bindMatches('pickup',e.code))&&consumeCancelKey(e))return;
   if(game.player.phase==='freefall'&&e.code==='KeyF'&&!game.player.gliderCut&&!bigMapOpen&&!invOpen){e.preventDefault();if(!e.repeat)input.jumpQueued=true;return;}
   if(game.player.phase==='glider'&&e.code==='KeyF'&&!bigMapOpen&&!invOpen){e.preventDefault();if(!e.repeat)input.cutGliderQueued=true;return;}
+  if(FleetControls.press(e,game.player))return;
   if(bindMatches('heal',e.code)||bindMatches('shield',e.code)){e.preventDefault();if(!e.repeat&&!bigMapOpen)useQuickHeal(bindMatches('heal',e.code)?'hp':'shield');return;}
   if(bindMatches('map',e.code)){e.preventDefault();if(!e.repeat)toggleBigMap();return;}
   if(bigMapOpen){if(e.code==='Escape'&&!e.repeat)toggleBigMap();return;}
@@ -250,7 +252,7 @@ document.addEventListener('mousemove', (e) => {
   game.camPitch = clamp(game.camPitch - e.movementY * 0.0026 * vertical, -1.15, 1.3);
 });
 document.addEventListener('pointerlockchange', () => {
-  if(document.pointerLockElement!==canvas){releaseSniper();BattleEvents.aim(false);input.mouseDown=false;input.keys={};input.punchQueued=false;}
+  if(document.pointerLockElement!==canvas){releaseSniper();BattleEvents.aim(false);input.mouseDown=false;input.keys={};input.vehicleAction=null;input.boostOn=false;input.punchQueued=false;}
   syncGameMouse();
 });
 
@@ -303,28 +305,7 @@ function disposeBattleScene(g){g.world?.dispose?.();for(const pk of g.pickups||[
 
 // ---------- ônibus de batalha ----------
 function makeBus(scene,modelOnly=false) {
-  const group = new THREE.Group();
-  // Original low-poly transport airplane; flight state and route are unchanged.
-  const paint=new THREE.MeshLambertMaterial({color:0x4a535e});
-  const dark=new THREE.MeshLambertMaterial({color:0x242d35});
-  const gold=new THREE.MeshLambertMaterial({color:0xe7b63d});
-  const glass=new THREE.MeshLambertMaterial({color:0x304e60});
-  const part=(geometry,material,x,y,z,rx=0,rz=0)=>{const mesh=new THREE.Mesh(geometry,material);mesh.position.set(x,y,z);mesh.rotation.set(rx,0,rz);group.add(mesh);return mesh;};
-  part(new THREE.CylinderGeometry(2.05,2.05,16,12),paint,0,0,0,Math.PI/2);
-  part(new THREE.ConeGeometry(2.05,4.5,12),paint,0,0,10.25,Math.PI/2);
-  part(new THREE.ConeGeometry(2.05,5,12),paint,0,0,-10.5,-Math.PI/2);
-  part(new THREE.BoxGeometry(2.65,.9,1.6),glass,0,1.12,7.5);
-  part(new THREE.BoxGeometry(26,.48,4.4),paint,0,.5,0);
-  part(new THREE.BoxGeometry(10,.32,2.4),paint,0,.6,-8.5);
-  part(new THREE.BoxGeometry(.4,4.2,3.8),paint,0,2.1,-8.6);
-  for(const side of [-1,1]){
-    for(const x of [4.6,9.2]){
-      part(new THREE.CylinderGeometry(.95,.85,3.5,12),dark,side*x,-.35,1,Math.PI/2);
-      part(new THREE.CylinderGeometry(.73,.73,.15,12),gold,side*x,-.35,2.82,Math.PI/2);
-      part(new THREE.BoxGeometry(.13,2.8,.12),dark,side*x,-.35,2.98);
-    }
-    part(new THREE.BoxGeometry(.06,.3,12),gold,side*2,0,-.2);
-  }
+  const group=FleetArt.plane();
   scene.add(group);
 
   if(modelOnly)return group;
@@ -608,6 +589,8 @@ function updateProjectiles(dt) {
 
       for (const a of nearbyColliders(game.worldColliders,px,pz,.15)) {
         if (py <= a.top && (!(a.coastRock||a.mineRoof)||py<=a.surfaceY(px,pz)) && (!Number.isFinite(a.bottom)||py>=a.bottom) && circleRectOverlapXZ(px, pz, 0.15, a)) {
+          if(Number.isInteger(a.vehicleId))BattleVehicles.hit(game.vehicles[a.vehicleId],p.damage,px,py,pz);
+          else if(a.pump)AudioSys.fleet('metal',{x:px,y:py,z:pz});
           spawnParticles(px, py, pz, a.tree?0x92704b:0x999999, 4, 4);
           dead = true;
           break;
@@ -786,6 +769,10 @@ function updateInteraction() {
     return;
   }
 
+  if(input.vehicleAction){
+    const a=input.vehicleAction;input.vehicleAction=null;
+    BattleVehicles.command(p,a);input.pickupQueued=input.interactQueued=false;return;
+  }
   if(BattleVehicles.current(p)||(!input.pickupQueued&&BattleVehicles.nearby(p))){
     if(input.interactQueued)BattleVehicles.interact(p);input.pickupQueued=input.interactQueued=false;return;
   }
@@ -836,7 +823,7 @@ function toggleInventory(recapture=true) {
   invOpen = !invOpen;if(!invOpen)closeMatchOptions();if(invOpen)bagFilter.value='';invPointer=null;clearInventoryDrag();document.getElementById('invItemMenu').hidden=true;
   el.inventory.classList.toggle('hidden', !invOpen);
   if (invOpen) {
-    releaseSniper();input.mouseDown = false;input.keys={};input.punchQueued=false;
+    releaseSniper();input.mouseDown = false;input.keys={};input.vehicleAction=null;input.boostOn=false;input.punchQueued=false;
     document.exitPointerLock();
     renderInventory();
   } else {
@@ -1143,7 +1130,7 @@ function updateCamera() {
   if(sniperAiming()||standardAiming()){if(localView)p.mesh.visible=false;camera.position.copy(target);camera.lookAt(target.clone().addScaledVector(f,10));return;}
   if(p.phase==='playing'&&(vehicle?p.vehicleFirstPerson:p.firstPerson)){
     if(localView)p.mesh.visible=false;
-    if(vehicle?.watercraft)target.copy(vehicle.model.localToWorld(new THREE.Vector3(p.vehicleSeat===0?-.42:.42,1.24,-.43)));
+    if(vehicle?.layout)target.copy(vehicle.model.localToWorld(new THREE.Vector3(...vehicle.layout[p.vehicleSeat]).add(new THREE.Vector3(0,.684,.11))));
     else if(vehicle)target.copy(vehicle.group.localToWorld(new THREE.Vector3(0,vehicle.height*.88,vehicle.length*.54)));
     camera.position.copy(target);camera.lookAt(target.clone().addScaledVector(f,10));return;
   }
@@ -1202,13 +1189,13 @@ function resolveRivalWinner(){
 
 let positionalStepAt=0;
 function positionalAmbience(p){
- const own=BattleVehicles.current(p);let vehicle=own?own.speed:null,vehicleGain=own?1:0;
- if(!own)for(const v of game.vehicles||[]){if(v.destroyed||Math.abs(v.speed)<.2)continue;const a=AudioSys.spatial('vehicle',v.group.position);if(a&&a.gain>vehicleGain){vehicle=v.speed;vehicleGain=a.gain;}}
+ const own=BattleVehicles.current(p);let audible=own,vehicle=own?own.speed:null,vehicleGain=own?1:0;
+ if(!own)for(const v of game.vehicles||[]){if(v.destroyed||Math.abs(v.speed)<.2)continue;const a=AudioSys.spatial('vehicle',v.group.position);if(a&&a.gain>vehicleGain){audible=v;vehicle=v.speed;vehicleGain=a.gain;}}
  const now=performance.now();if(now-positionalStepAt>350){
   positionalStepAt=now;
   if(!own&&p.alive&&p.phase==='playing'&&p.walking&&p.onGround&&game.world?.stepSound)AudioSys.play(game.world.stepSound(p.pos),p.pos);
   for(const other of [...game.bots,...(friendBattle?.humans||[])])if(other!==p&&other.alive&&other.phase==='playing'&&other.walking&&other.pos.distanceToSquared(p.pos)<1225)AudioSys.play(game.world?.stepSound?.(other.pos)||'steps',other.pos);}
- return {vehicle,vehicleGain};
+ return {vehicle,vehicleGain:vehicleGain*(own&&p.vehicleFirstPerson?.71:1),hz:audible?.hz,boost:audible?.boost};
 }
 // ---------- atualização ----------
 function update(dt, t) {
@@ -1493,10 +1480,11 @@ function updateHUD() {
   }
 
   const vehicle=p.phase==='playing'&&p.alive?BattleVehicles.current(p):null,driverPanel=document.getElementById('driverPanel');driverPanel.hidden=!vehicle||invOpen||bigMapOpen||game.matchEnded||game.victory;
-  if(!driverPanel.hidden){const speed=Math.round(Math.abs(vehicle.speed)*3.6),fuel=Math.ceil(vehicle.fuel);const put=(id,value)=>{const node=document.getElementById(id);if(node.textContent!==String(value))node.textContent=value;};put('driverName',vehicle.name);put('driverSpeed',speed);put('driverFuelText',fuel+'%');document.getElementById('driverFuelBar').value=fuel;driverPanel.style.setProperty('--speed-angle',Math.min(360,speed/(vehicle.heavy?76:115)*360)+'deg');const kind=/tractor/.test(vehicle.id)?'tractor':/ambulance/.test(vehicle.id)?'ambulance':/truck|delivery|van/.test(vehicle.id)?'truck':'car';driverPanel.dataset.vehicle=kind;put('driverStatus',BattleVehicles.fuelStation(vehicle)?(Math.abs(vehicle.speed)<.25?'Posto de combustível':'Pare para abastecer'):fuel===0?'Sem combustível':'');}
+  if(!driverPanel.hidden){const speed=Math.round(Math.abs(vehicle.speed)*3.6),fuel=Math.ceil(vehicle.fuel);const put=(id,value)=>{const node=document.getElementById(id);if(node.textContent!==String(value))node.textContent=value;};put('driverName',vehicle.name+' · '+(p.vehicleSeat===0?'Motorista':'Passageiro '+(p.vehicleSeat+1)));put('driverSpeed',speed);put('driverFuelText',fuel+'%');document.getElementById('driverFuelBar').value=fuel;driverPanel.style.setProperty('--speed-angle',Math.min(360,speed/(vehicle.heavy?76:115)*360)+'deg');const kind=/tractor/.test(vehicle.id)?'tractor':/ambulance/.test(vehicle.id)?'ambulance':/truck|delivery|van/.test(vehicle.id)?'truck':'car';driverPanel.dataset.vehicle=kind;put('driverStatus',vehicle.boost?'BOOST':vehicle.filling?'Abastecendo':vehicle.tyres?'Pneu furado':fuel===0?'Sem combustível':vehicle.occupants.filter(Boolean).length+'/'+vehicle.seats+' lugares');}
   const vehiclePrompt=p.phase==='playing'&&p.alive?BattleVehicles.prompt(p):null;
+  el.interactPrompt.classList.toggle('fleetPrompt',!!vehiclePrompt&&!vehicle);
   if(visibleCast(p)){el.interactPrompt.classList.add('hidden');}
-  else if(vehiclePrompt){el.interactPrompt.classList.remove('hidden');el.interactPrompt.textContent=vehiclePrompt.replace(/\[E\]/g,'['+keyName(binds.interact)+']');}
+  else if(vehiclePrompt){el.interactPrompt.classList.remove('hidden');FleetControls.prompt(el.interactPrompt,vehiclePrompt,!!vehicle);}
   else if (game.interactTarget && p.phase === 'playing') {
     const t = game.interactTarget;
     el.interactPrompt.classList.remove('hidden');
@@ -1631,6 +1619,7 @@ function updateBattleLOD(){
  if(!game?.botLOD)return;const matrix=botLODMatrix,p=game.events?.spectator&&game.events.target?.alive?game.events.target.pos:game.player.pos;
  const t=game.events?.time||0;
  game.world?.update?.(p,t,game.training,camera);
+ BattleVehicles.animate(t,p);
  if(game.mapId==='costa'){
   for(const chest of game.chests)if(chest.coastal&&chest.eventKind!=='drop')chest.group.visible=(p.x-chest.x)**2+(p.z-chest.z)**2<130*130;
   const swell=game.training?0:BattleEvents.weatherAt(t).rain;

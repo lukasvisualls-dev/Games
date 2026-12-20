@@ -798,3 +798,15 @@ html.fortzone-mouse-locked,html.fortzone-mouse-locked #game,html.fortzone-mouse-
 #crosshair .ch,#crosshair.gun .dot{background:var(--fz-cross-color,#fff)}
 #crosshair .dot{background:var(--fz-cross-color,#aef77c)}
 #crosshair .circ{border-color:var(--fz-cross-color,#fff)}
+
+#hud #interactPrompt.fleetPrompt{white-space:pre-line;line-height:1.65;bottom:auto;top:54%;text-align:left;background:linear-gradient(100deg,#10181de0,#10181dbd);padding:9px 17px;color:#fff;border:1px solid #ffffff38;border-left:3px solid #73e3ed;border-radius:5px;font-size:15px;animation:enterFleet .15s ease-out}
+#hud #interactPrompt.fleetPrompt::first-line{font-size:12px;color:#b7edf2;font-weight:700}
+@keyframes enterFleet{from{opacity:0;margin-top:5px}to{opacity:1;margin-top:0}}
+.fleetKeysTitle{display:block;grid-column:1/-1;margin:12px 0 6px;color:#70e7ef}
+#hud .fleetChoice{display:flex;align-items:center;gap:10px;margin:4px 0;font-weight:600}
+#hud .fleetChoice kbd{font:bold 14px system-ui;background:#edf1ef;color:#132029;border-radius:3px;min-width:24px;text-align:center;padding:2px 3px;box-shadow:0 2px #868f93}
+#hud .fleetChoice i{display:inline-block;width:20px;height:20px;position:relative;box-sizing:border-box}
+#hud .steeringIcon{border-radius:50%;border:2px solid currentColor;background:radial-gradient(currentColor 24%,transparent 26%),linear-gradient(transparent 40%,currentColor 42% 54%,transparent 56%)}
+#hud .steeringIcon:after{content:'';position:absolute;background:currentColor;bottom:0;left:44%;height:50%;width:2px}
+#hud .seatIcon:before{content:'';position:absolute;bottom:3px;left:2px;height:13px;width:13px;border-left:5px solid;border-bottom:4px solid;border-radius:4px;transform:skewX(11deg)}
+#hud .seatIcon:after{content:'';position:absolute;left:1px;top:-2px;width:5px;height:5px;border-radius:2px;background:currentColor}

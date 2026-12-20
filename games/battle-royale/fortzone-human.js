@@ -959,6 +959,53 @@ const FortzoneHuman=(()=>{
   return {setWeather,solePoints,helmetMount,vestMount,packMount,gearFit:{helmet:[hs*1.04*scale,hs*scale,hs*1.30*scale],vest:[scale*(sex==='female'?.89:1.06),scale,scale*1.06],backpack:[scale*(sex==='female'?.89:1.06),scale,scale*1.04]},setCosmetics,setHelmet,setHandPose,setBodyPose,auxiliaryBones:aux,deformationBones:bones,fingerBones:fingers,anatomical:true};
  }
  const viewCache={};
+ // Nail beds are painted in the bind frame of each distal phalanx. The
+ // interpolated coordinates follow the very same surface and skin weights.
+ function nails(geometry,mat,frames,mirrored=false){
+  if(!geometry.attributes.nailFrame){
+   const pos=geometry.attributes.position,coords=new Float32Array(pos.count*3);
+   const axes=frames.map(({base,tip,out},i)=>{
+    const length=base.distanceTo(tip),forward=tip.clone().sub(base).normalize();
+    const normal=out.clone().projectOnPlane(forward).normalize();
+    const across=normal.clone().cross(forward);
+    return {base,normal,forward,across,length,width:length*(i===0?.31:.285)};
+   });
+   const p=V(),delta=V();
+   for(let i=0;i<pos.count;i++){
+    p.fromBufferAttribute(pos,i);
+    if(mirrored)p.x=Math.abs(p.x);
+    let best=Infinity;
+    for(const a of axes){
+     delta.copy(p).sub(a.base);
+     const x=delta.dot(a.across)/a.width;
+     const y=(delta.dot(a.forward)/a.length-.595)/.32;
+     const z=delta.dot(a.normal)/a.width;
+     const cost=x*x+y*y+z*z;
+     if(cost>=best)continue;
+     best=cost;coords[3*i]=x;coords[3*i+1]=y;coords[3*i+2]=z;
+    }
+   }
+   geometry.setAttribute('nailFrame',new THREE.BufferAttribute(coords,3));
+  }
+  const prepare=mat.onBeforeCompile;
+  mat.customProgramCacheKey=()=>mirrored?'operator-hand-65':'legacy-hand-65';
+  mat.onBeforeCompile=(s,r)=>{
+   prepare.call(mat,s,r);
+   s.vertexShader='attribute vec3 nailFrame; varying vec3 nailCoord;\n'+
+    s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nnailCoord=nailFrame;');
+   s.fragmentShader='varying vec3 nailCoord;\n'+s.fragmentShader.replace('#include <color_fragment>',
+    `#include <color_fragment>
+    if(${mirrored?'hand && !glove && ':''}nailCoord.z>.34 && abs(nailCoord.y)<1.18){
+     vec2 a=abs(nailCoord.xy);
+     float r=pow(dot(a*a,a),.33333);
+     float mask=(1.-smoothstep(.89,1.06,r))*smoothstep(.34,.73,nailCoord.z);
+     vec3 bed=mix(diffuseColor.rgb,vec3(.86,.53,.445),.31);
+     bed*=1.-.27*smoothstep(.8,1.,r);
+     bed+=vec3(.17,.18,.16)*smoothstep(.61,.8,nailCoord.y);
+     diffuseColor.rgb=mix(diffuseColor.rgb,bed,mask);
+    }`);
+  };
+ }
  function createViewHand(side,sex,worn,color,shirt=false,shirtColor=color,appearance){
   const d=modelData[sex];if(!d)throw Error('Malha da mão não carregada');
   const src=Object.fromEntries(Object.entries(d.joints).map(([k,p])=>[k,V().fromArray(p)]));
@@ -1060,6 +1107,11 @@ const FortzoneHuman=(()=>{
   group.updateMatrixWorld(true);const skeleton=new THREE.Skeleton(bones);
   for(const [kind,geometry] of Object.entries(geometries)){
    const mat=new THREE.MeshStandardMaterial({color:kind==='skin'?0xffffff:kind==='shirt'?shirtColor:color,vertexColors:true,...details(kind==='skin'?'skin':kind),...(kind==='shirt'?{map:sleeveMap,bumpMap:sleeveMap,bumpScale:.0012}:kind==='gloves'?{map:viewGloveMap,bumpMap:viewGloveMap,bumpScale:.0011,roughness:.96,roughnessMap:null}:{})});
+   if(kind==='skin'&&!worn)nails(geometry,mat,[1,2,3,4,5].map(i=>({
+    base:toLocal(finger(i,3)),tip:toLocal(finger(i,4)),out:i===1?V(-1,0,-.36):V(0,0,-1)
+   })));
+   if(kind==='gloves'){mat.color.convertSRGBToLinear();mat.roughness=.63;}
+   if(kind==='shirt')mat.color.convertSRGBToLinear().multiplyScalar(.76);
    const mesh=new THREE.SkinnedMesh(geometry,mat);mesh.name='FZ_view_'+kind;if(kind==='skin')mat.color.setRGB(...fortzoneTone(profile.tone));mesh.userData.sharedBattleGeometry=!personalized;mesh.frustumCulled=false;group.add(mesh);mesh.bind(skeleton);
   }
   group.setForearm=target=>{
@@ -1078,6 +1130,6 @@ const FortzoneHuman=(()=>{
   group.setGrip=(value,dt=0,spread=false)=>{const alpha=Number.isFinite(dt)&&dt>0?1-Math.exp(-Math.min(dt,.1)*24):1;for(let i=0;i<5;i++){const v=Array.isArray(value)?value[i]:value;curl[i]+=(gripValue(v)-curl[i])*alpha;chains[i].forEach(({bone,axis},n)=>{bone.quaternion.setFromAxisAngle(axis,curl[i]*fingerBend[i][n]);if(spread&&n===0&&i>0)bone.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(V(0,0,1),[0,.15,.045,-.06,-.16][i]*(1-curl[i])));});}};
   return group;
  }
- return {load,create,createViewHand,details};
+ return {load,create,createViewHand,details,nails};
 })();
 

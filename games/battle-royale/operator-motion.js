@@ -23,18 +23,8 @@ const OperatorMotion=(()=>{
    setWorld(b,Q().setFromUnitVectors(dir,toward));
   }
   // Two-bone analytic solve. Constrain the reach and choose an outward elbow pole.
-  function reach(side,sign,target,low,anchor){
+  function reach(side,sign,target,low){
    const r=rig[side],shoulder=pos(r.upper),l=r.fore.position.length(),m=r.hand.position.length();
-   if(anchor){
-    // View arms have no torso. Move the hidden shoulder, preserving anatomical
-    // segment lengths, so even the shorter rig can reach the prop socket.
-    const delta=target.clone().sub(shoulder),gap=delta.length()-(l+m-.012);
-    if(gap>0){
-     delta.setLength(gap);
-     shoulder.add(delta);
-     r.upper.position.add(delta.applyQuaternion(orientation(r.clavicle).invert()));
-    }
-   }
    const dir=target.clone().sub(shoulder),d=limit(dir.length(),Math.abs(l-m)+.001,l+m-.0002);dir.normalize();
    const v=V((.28+1.09*low)*sign,-.87,-.92+.91*low).projectOnPlane(dir);
    if(v.lengthSq()<.00001)v.set(sign,0,0).projectOnPlane(dir);
@@ -62,7 +52,7 @@ const OperatorMotion=(()=>{
   }
   // Align both segments using the same roll. Pointing only the hand at a
   // world direction would twist the wrist when the elbow changes angle.
-  function alignWrist(side,axis,normal,aim=axis){
+  function alignWrist(side,axis,normal,aim=axis,direct=false){
    const {palm,inward,forearm}=a.palms[side],r=rig[side];
    const direction=aim.normalize();
    const desired=normal.projectOnPlane(direction);
@@ -71,8 +61,9 @@ const OperatorMotion=(()=>{
    const from=inward.clone().applyQuaternion(swing);
    const roll=Math.atan2(direction.dot(from.clone().cross(desired)),from.dot(desired));
    const q=swing.premultiply(Q().setFromAxisAngle(direction,roll));
-   setWorld(r.fore,Q().setFromUnitVectors(direction,axis).multiply(q).multiply(Q().setFromUnitVectors(forearm,palm)));
-   setWorld(r.hand,q);
+   const fore=Q().setFromUnitVectors(direction,axis).multiply(q).multiply(Q().setFromUnitVectors(forearm,palm));
+   if(direct){r.fore.quaternion.copy(fore);r.hand.quaternion.copy(fore.invert().multiply(q));}
+   else{setWorld(r.fore,fore);setWorld(r.hand,q);}
   }
   function digits(side,value,dt,lock){
    const factor=dt&&!lock?1-Math.exp(-dt*29):1;
@@ -112,6 +103,14 @@ const OperatorMotion=(()=>{
    if(!detail||helmet){sway=vel=lift=up=0;}
    a.hair.rotation.set(lift*.55,sway*.6,sway*.32);
    a.tail.rotation.set(lift+up*.041,sway,sway+.021*vel);
+  }
+  function updateTwists(){
+   for(const t of twists){
+    const q=t.end.quaternion,axis=t.axis,dot=q.x*axis.x+q.y*axis.y+q.z*axis.z;
+    // q and -q must yield the same twist when passing between poses.
+    const angle=2*Math.atan2(q.w<0?-dot:dot,Math.abs(q.w));
+    t.roll.quaternion.setFromAxisAngle(axis,limit(angle,-1.14,1.14)*.45);
+   }
   }
   function animate(opt={}){
    const {moving=false,running=false,grounded=true,phase='playing',crouch=false,prone=false,swimming=false,seated=false,weapon=false,heldKind=null,guard=false,emote=null,detail=true}=opt;
@@ -171,7 +170,7 @@ const OperatorMotion=(()=>{
      const rest=points[side+' UpperArm'];
      r.upper.position.copy(rest).sub(points[side+' Clavicle']);
      r.upper.position.x+=sign*.034;
-     r.upper.position.y-=opt.contacts?.[side] ? .21 : .069*guardBlend;
+     r.upper.position.y-=.069*guardBlend;
      r.upper.position.z-=.052*guardBlend;
     }
     r.clavicle.rotation.set(.012*breathe,view?0:-sign*(.15*guardBlend+.17*Math.max(0,-sign*swivel)),sign*(.019*breathe+.072*guardBlend+.055*run*step));
@@ -257,12 +256,12 @@ const OperatorMotion=(()=>{
       V(sign*(.145-.093*k),y+.185+.039*lead-.04*k+.008*breathe,z+.205+.054*lead+.518*k);
      grip=1;
     }else if(heal){target=V(sign*.098,y-.015+.025*Math.sin(6*time),z+.356);grip=.59;}
-    else if(grenade&&right){target=V(-.305,y+.085,z+.321);grip=.82;}
+    else if(grenade&&right){target=V(-.305,y+.085,z+.321);grip=[.66,.51,.55,.59,.62];}
     else if(weapon){
      const aim=view?0:pitch;
      target=opt.lobbyPose?V(right?-.176:.224,y-(right?.068:.191),z+.269):
       V(right?-.156:.038+.105*reload,y+.068+aim*(right?.226:.346)-(right?.034:.021+reload*.265)-run*.098,z+(right?.356:.596-reload*.218)-.078*run);
-     if(view&&!opt.contacts)target=right?V(-.267,1.254,.489):V(-.169,1.231-reload*.14,.696-.156*reload);
+     if(view)target=right?V(-.267,1.254,.489):V(-.169,1.231-reload*.14,.696-.156*reload);
      grip=right?[.78,.36,.93,.95,.95]:[.63,.77,.78,.8,.82].map(v=>v*(1-.86*reload));
      dir=right?V(.095,.96,.15):V(-.38,.28,1);
     }else if(low>.2){
@@ -270,40 +269,26 @@ const OperatorMotion=(()=>{
       V(sign*.224,.059+.061*Math.max(0,step),z+.386+.102*step);
      grip=.022;
     }else if(air){target.x+=sign*.143*air;target.y+=.175*air;grip=.11;}
-    const socket=view&&opt.contacts?.[side];
-    if(socket){
-     target=socket.wrist.clone();
-     grip=socket.curl;
-     if(!right&&weapon){
-      target.y-=.124*reload;target.z-=.137*reload;
-      grip=grip.map(v=>v*(1-.86*reload));
-     }
-    }
     if(!state[side])state[side]=target.clone();
     state[side].lerp(target,dt?1-Math.exp(-dt*(strike?39:21)):1);
-    const axis=reach(side,sign,state[side],low,socket);
-    if(socket){
-     alignWrist(side,axis,socket.normal.clone(),socket.facing.clone());
-    }else if(guard){
+    const axis=reach(side,sign,state[side],low);
+    if(guard){
      const k=opt.punchSide===(right?1:2)?strike:0;
      alignWrist(side,axis,V(-sign*(.72-.57*k),-1,-.05*(1-k)));
-    }else if(dir)pointPalm(side,dir);
+    }else if(grenade&&right)alignWrist(side,axis,V(1,.1,0),V(.05,.54,1));
+    else if(dir)pointPalm(side,dir);
     else if(!gesture&&!swimming&&!seated&&!dive&&!heal&&!grenade){
      if(low>.2&&!view)alignWrist(side,axis,V(0,-1,0),V(-sign*.19,.071,1));
      else alignWrist(side,axis,V(-sign,view?-.75:-.24,view?-.08:.19));
     }
-    digits(side,grip,dt,(guard&&strike>0)||(socket&&right));
+    digits(side,grip,dt,guard&&strike>0);
    }
-   for(const t of twists){
-    const q=t.end.quaternion,axis=t.axis,dot=q.x*axis.x+q.y*axis.y+q.z*axis.z;
-    // q and -q must yield the same twist when passing between poses.
-    const angle=2*Math.atan2(q.w<0?-dot:dot,Math.abs(q.w));
-    t.roll.quaternion.setFromAxisAngle(axis,limit(angle,-1.14,1.14)*.45);
-   }
+   updateTwists();
    if(!view){
     face(dt,run,wave,air+Number(dive),landing,detail);
     const palm=s=>pos(rig[s].hand).lerp(pos(fingers[s][2][0].bone),.62);
     const center=palm('R');if(heal)center.lerp(palm('L'),.5);
+    if(grenade)center.addScaledVector(a.palms.R.inward.clone().applyQuaternion(orientation(rig.R.hand)),.034);
     gunMount.position.copy(center.multiplyScalar(scale));
     gunMount.quaternion.setFromUnitVectors(V(0,0,1),opt.lobbyPose?V(.87,-.4,.31).normalize():V(0,Math.sin(pitch),Math.cos(pitch)));
     const prop=gunMount.children[0];
@@ -315,10 +300,40 @@ const OperatorMotion=(()=>{
       else{const b=new T.Box3().setFromObject(prop);state.anchor=b.isEmpty()?V():prop.worldToLocal(b.getCenter(V()));}
      }
      prop.updateMatrix();gunMount.position.sub(state.anchor.clone().applyMatrix4(prop.matrix).applyQuaternion(gunMount.quaternion));
+     const socket=prop.userData.heldMotion?.socket;
+     if(weapon&&socket&&opt.reload>0&&!seated&&!swimming&&!flown&&!gesture){
+      const p=limit(1-opt.reload/1.3,0,1),smooth=T.MathUtils.smoothstep;
+      const weight=smooth(p,.02,.20)*(1-smooth(p,.8,.99));
+      const goal=socket.clone().applyMatrix4(prop.matrix).applyQuaternion(gunMount.quaternion)
+       .add(gunMount.position).divideScalar(scale).add(V(.046,-.046,-.067));
+      const axis=reach('L',1,pos(rig.L.hand).lerp(goal,weight),low);
+      alignWrist('L',axis,V(-1,.15,.18),V(-.29,.48,1));
+      digits('L',[.7,.63,.68,.74,.77].map(v=>v*weight+(1-weight)*.64),dt,true);
+      updateTwists();
+     }
     }
    }
    group.updateMatrixWorld(true);
    result.animationState=swimming?'swim':seated?'seated':flown?phase:guard?(strike?'punch':'guard'):gesture?motion:prone?(moving?'prone-crawl':'prone'):!grounded?(opt.vy>0?'jump':'fall'):crouch?(moving?'crouch-walk':'crouch'):moving?(running?'run':'walk'):weapon?'aim':'idle';
+  }
+  // First person is posed in metres in the camera frame. Position the hidden
+  // elbow from the wrist and a constant bind length. No animated scaling.
+  function viewPose(sockets,dt){
+   for(const [side,sign] of sides){
+    const r=rig[side],socket=sockets[side];
+    const turn=v=>V(-v.x,v.y,-v.z);
+    const axis=turn(socket.axis).normalize(),foreLen=r.hand.position.length();
+    const elbow=turn(socket.wrist).add(V(0,1.54,0)).addScaledVector(axis,-foreLen);
+    r.fore.position.copy(elbow).sub(points[side+' UpperArm']);
+    alignWrist(side,axis,turn(socket.normal),turn(socket.facing),true);
+    digits(side,socket.curl,dt,socket.lock);
+    if(socket.spread)for(let i=1;i<=4;i++){
+     const b=fingers[side][i][0].bone;
+     b.quaternion.premultiply(Q().setFromAxisAngle(a.palms[side].inward,
+       sign*[0,.119,.034,-.037,-.137][i]*socket.spread));
+    }
+   }
+   updateTwists();
   }
   const result={group,model,gunMount,rig,characterId:id,anatomical:true,bakedArmor:false,bones,deformationBones:bones,fingerBones:fingers,nativeClips:[],mats:a.mats,
    source:data.name,surfaces:meshes,...gear,setHelmet,setCosmetics,animate,
@@ -327,40 +342,10 @@ const OperatorMotion=(()=>{
     a.uniforms.wetness.value=limit(rain||0,0,1);
     a.uniforms.effort.value=limit(effort||0,0,1);
    }};
-  setCosmetics(OperatorKit.defaults(id));animate();return result;
+  setCosmetics(OperatorKit.defaults(id));
+  if(view)result.viewPose=viewPose;
+  else animate();
+  return result;
  }
- // Capture prop sockets once in the camera group before the camera moves.
- function contactsFor(group,held,item){
-  if(!item||!held)return null;
-  group.updateWorldMatrix(true,true);
-  const bounds=new T.Box3().setFromObject(held);
-  if(bounds.isEmpty())return null;
-  const center=group.worldToLocal(bounds.getCenter(V())),size=bounds.getSize(V());
-  const local=v=>V(-v.x,1.54+v.y,-v.z);
-  const right=(at,r,curl)=>({wrist:at.clone().add(V(-r,-.006,-.071)),normal:V(1,.04,.02),facing:V(.18,.025,1),curl});
-  if(item.kind==='weapon'){
-   const socket=held.getObjectByName('FZ_grip');
-   const cls=typeof weaponClass==='function'?weaponClass(item):item.typeId;
-   const short=cls==='pistola'||cls==='revolver';
-   const grip=local(socket?group.worldToLocal(socket.getWorldPosition(V())):
-    center.clone().add(V(0,-.20*size.y,size.z*(short?.28:.20))));
-   const support=grip.clone().add(short?V(.062,-.035,-.046):V(.045,-.022,limit(size.z*.27,.095,.192)));
-   return {R:right(grip,.043,[.68,.26,.79,.81,.84]),
-    L:{wrist:support,normal:short?V(-1,.36,0):V(-.46,1,0),facing:V(-.28,.11,1),curl:[.65,.48,.55,.62,.68]}};
-  }
-  if(item.kind==='grenade')return {R:right(local(center),size.x*.5+.012,[.57,.39,.44,.47,.51])};
-  if(item.kind==='heal'){
-   const at=local(center),r=size.x*.5+.014;
-   return {R:right(at,r,.32),L:{wrist:at.clone().add(V(r,-.036,-.055)),normal:V(-1,.21,0),facing:V(-.16,.18,1),curl:.34}};
-  }
-  return null;
- }
- function viewHands(group,held,item,prefs,id){
-  const actor=create(id,true);
-  actor.setCosmetics(prefs);actor.group.position.set(0,-1.54,0);actor.group.rotation.y=Math.PI;
-  actor.surfaces.body.renderOrder=1000;group.add(actor.group);
-  const contacts=contactsFor(group,held,item);
-  return {actor,animate(o){actor.animate({...o,contacts,weapon:item?.kind==='weapon',heldKind:item?.kind});}};
- }
- return {create,viewHands,gestures};
+ return {create,gestures};
 })();

@@ -1067,19 +1067,43 @@ document.getElementById('invClose').addEventListener('click',()=>{if(invOpen)tog
 function battleViewPose(state,opt={}){
  const dt=Math.max(0,Math.min(.1,opt.dt??.016)),smooth=(v,target,speed)=>v+(target-v)*(1-Math.exp(-dt*speed));
  state.ads=smooth(state.ads??0,opt.aim?1:0,22);state.raise=smooth(state.raise??1,0,13);state.step=(state.step??0)+dt*(opt.running?12:7);state.move=smooth(state.move??0,opt.moving?1:0,9);
- const reload=opt.reload>0?Math.sin(Math.PI*clamp(1-opt.reload/1.3,0,1)):0,move=state.move*(1-state.ads*.92),bob=Math.sin(state.step)*move;
- return {x:-.26*state.ads+bob*.012,y:.17*state.ads+(opt.weapon?.055*(1-state.ads):0)+Math.cos(state.step*2)*move*.009-.16*reload-.19*state.raise,z:.07*reload,roll:bob*.014+.20*reload,pitch:-.22*reload-.14*state.raise};
+ const progress=opt.reload>0?clamp(1-opt.reload/1.3,0,1):0;
+ const turn=THREE.MathUtils.smoothstep(progress,0,.2)*(1-THREE.MathUtils.smoothstep(progress,.82,1));
+ const move=state.move*(1-state.ads*.92),bob=Math.sin(state.step)*move;
+ const lift=Math.cos(state.step*2)*move*.006-.105*state.raise;
+ return {ads:state.ads,bob:bob*.009,lift,tilt:bob*.014,turn};
+}
+// Express the lens change in the camera frame, not in any bone or gameplay
+// transform. The camera's current FOV includes the animated ADS transition.
+function applyViewFrame(group,hands,pose,o,cam,it){
+ const fov=THREE.MathUtils.clamp(Number(o.fov)||75,55,105);
+ const wide=THREE.MathUtils.smoothstep(fov,75,105);
+ const narrow=THREE.MathUtils.smoothstep(75-fov,0,20);
+ const ads=pose.ads*(it?.kind==='weapon'?1:0);
+ const turn=pose.turn;
+ hands.animate({...o,pose});
+ const base=.51-.155*ads*(1-turn);
+ // Frame both wrists at the reference lens. Centre aim remains fixed. The
+ // cuff lies behind the wrist along the forearm, with a finite outer radius.
+ let limit=base;
+ for(const {wrist,axis} of [hands.contacts.L,hands.contacts.R]){
+  const depth=-wrist.z+hands.cuff*axis.z;
+  if(depth>.05)limit=Math.min(limit,(-wrist.y+hands.cuff*axis.y-.032)/depth);
+ }
+ const tangent=(Math.max(base*.75,limit)+.178*wide)*(1-.15*narrow);
+ const zoom=Math.tan(THREE.MathUtils.degToRad(cam.fov)*.5)/tangent;
+ group.scale.set(zoom,zoom,1);
 }
 function updateFirstPersonView(dt=.016){
  const p=game.player,visible=p.alive&&!(game.mapId==='costa'&&p.pos.y<-.87)&&p.phase==='playing'&&(p.firstPerson||standardAiming())&&!sniperAiming()&&!BattleVehicles.current(p);
  if(!visible){if(game.fpView)game.fpView.group.visible=false;return;}
- const it=p.visualItem(),key=it?it.kind+':'+(it.typeId||it.id||it.name)+':'+(it.attachments||0)+':'+(it.rarity?.idx??'')+':'+(p.cosmetics?.weaponSkin||'original'):'unarmed';
+ const it=p.visualItem(),key=it?it.kind+':'+(it.typeId??it.id??it.name)+':'+(it.attachments||0)+':'+(it.rarity?.idx??'')+':'+(p.cosmetics?.weaponSkin||'original'):'unarmed';
  const appearance=JSON.stringify([p.characterId,p.cosmetics?.clothesMask,p.cosmetics?.shirtSkin,p.cosmetics?.glovesSkin,p.cosmetics?.appearance]);
  const viewKey=key+appearance;
  if(!game.fpView||game.fpView.key!==viewKey){
   if(game.fpView){game.scene.remove(game.fpView.group);disposeScene(game.fpView.group);}
   const group=new THREE.Group(),held=it?(it.kind==='weapon'?buildGunMesh(it,p.cosmetics?.weaponSkin):buildItemMesh(it)):new THREE.Group();
-  held.rotation.y=Math.PI;held.scale.setScalar(.65);held.position.set(.26,-.29,-.58);group.add(held);
+  group.add(held);
   // Anatomical finger and forearm surfaces are positioned at the held visual model.
   // Own the viewmodel materials; imported weapon templates also serve world pickups.
   held.traverse(o=>{if(!o.isMesh)return;const shared=o.userData.sharedBattleMaterial;
@@ -1090,11 +1114,11 @@ function updateFirstPersonView(dt=.016){
   const hands=FortzoneModels.viewHands(group,held,it,battleCosmetics(p.cosmetics),p.characterId);
   game.scene.add(group);game.fpView={group,hands,key:viewKey,motion:{ads:standardAiming()?1:0,raise:1}};
  }
- game.fpView.hands?.animate({dt,moving:p.walking,running:p.running,guard:p.fistGuard&&p.canGuard(),punch:p.punchT,punchSide:p.punchSide,reload:it?.kind==='weapon'?p.weapon?.reload||0:0});
- const g=game.fpView.group;g.visible=true;g.position.copy(camera.position);g.quaternion.copy(camera.quaternion);
- const pose=battleViewPose(game.fpView.motion,{dt,aim:standardAiming(),moving:p.walking,running:p.running,weapon:it?.kind==='weapon',reload:p.weapon?.reload||0});
- g.position.add(new THREE.Vector3(pose.x,pose.y,pose.z).applyQuaternion(camera.quaternion));g.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(pose.pitch,0,pose.roll)));
-
+ const {group,hands,motion}=game.fpView;
+ group.visible=true;group.position.copy(camera.position);group.quaternion.copy(camera.quaternion);
+ const opt={dt,aim:standardAiming(),moving:p.walking,running:p.running,guard:p.fistGuard&&p.canGuard(),
+  punch:p.punchT,punchSide:p.punchSide,weapon:it?.kind==='weapon',reload:it?.kind==='weapon'?it.reload:0,fov:FortzoneSettings.get('fpp')};
+ applyViewFrame(group,hands,battleViewPose(motion,opt),opt,camera,it);
 }
 // Orbit the aircraft independently of flight and parachute controls.
 function flightCameraOffset(heading,view){

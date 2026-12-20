@@ -31,6 +31,13 @@ function importedWeaponClass(name){
  if(/machine gun|machinegun|lmg/.test(n))return 'lmg';
  return 'fuzil';
 }
+// Grips measured on the normalized game models (X right, Y up, Z muzzle).
+// Keep the loader's normalization below the transform used for equipping.
+const IMPORTED_GRIPS=[
+ [.028,-.113,.062],[.024,-.065,.064],[.017,-.042,.091],[-.005,-.105,.18],
+ [-.003,-.042,.355],[-.003,-.022,.199],[-.002,-.013,.204],[-.003,-.019,.25],
+ [.011,-.067,.205],[0,.021,.2],[-.004,.013,.223],[-.002,-.046,.188]
+];
 async function registerImportedWeapons(){
  if(WEAPON_TYPES.some(w=>w.assetId))return;
  const rows=IMPORTED_WEAPON_IDS.map(id=>BattleAssets.weaponPreviews.find(a=>a.id===id));
@@ -47,7 +54,10 @@ async function registerImportedWeapons(){
   const box=new THREE.Box3().setFromObject(oriented),center=box.getCenter(new THREE.Vector3()),span=box.getSize(new THREE.Vector3());
   pivot.add(oriented);oriented.position.copy(center).multiplyScalar(-1);pivot.scale.setScalar(base.len/Math.max(.001,span.z));pivot.position.z=base.len*.42;
   pivot.traverse(o=>{if(o.isMesh){o.userData.sharedBattleGeometry=true;o.userData.sharedBattleMaterial=true;}});
-  return {type:{...base,id:'imported-'+entry.id,baseId,assetId:entry.id,name:entry.name},model:pivot};
+  const model=new THREE.Group(),grip=new THREE.Object3D();
+  grip.name='FZ_grip';grip.position.fromArray(IMPORTED_GRIPS[IMPORTED_WEAPON_IDS.indexOf(entry.id)]);
+  model.add(pivot,grip);
+  return {type:{...base,id:'imported-'+entry.id,baseId,assetId:entry.id,name:entry.name},model};
  }));
  for(const {type,model}of loaded){BattleAssets.playableWeapons.set(type.assetId,model);WEAPON_TYPES.push(type);}
 }
@@ -190,7 +200,8 @@ function buildGunMesh(weapon,skin='original',detailed=true) {
     case 'pistola':
       box(0.09, 0.11, L, metal, 0, 0, L / 2);
       box(0.07, 0.05, L * 0.9, metal2, 0, 0.07, L / 2); // ferrolho
-      box(0.07, 0.16, 0.09, metal, 0, -0.12, 0.1).name='FZ_grip';box(.064,.055,.078,metal2,0,-.20,.1).name='FZ_magazine';
+      box(0.07, 0.16, 0.09, metal, 0, -0.12, 0.1).name='FZ_grip';const mag=box(.058,.16,.071,metal2,0,-.141,.1);mag.name='FZ_magazine';
+      const base=box(.071,.021,.087,metal2,0,-.215,.1);mag.attach(base);
       break;
     case 'revolver':
       tube(0.028, L, metal2, 0, 0.03, L / 2 + 0.1);  // cano fino e longo
@@ -214,6 +225,7 @@ function buildGunMesh(weapon,skin='original',detailed=true) {
       box(0.09, 0.12, L * 0.6, wood, 0, 0, L * 0.3);    // corpo de madeira
       box(0.08, 0.12, 0.24, wood, 0, -0.02, -0.14);     // coronha
       tube(0.035, 0.22, metal2, 0, 0.12, L * 0.4);      // luneta em cima
+      box(.056,.132,.089,metal2,0,-.105,L*.24).name='FZ_magazine';
       break;
     case 'escopeta':
       tube(0.045, L * 0.8, metal, 0, 0.03, L * 0.6);    // cano grosso
@@ -235,7 +247,8 @@ function buildGunMesh(weapon,skin='original',detailed=true) {
     box(0.06, 0.14, 0.08, metal, 0, -0.12, 0.06).name='FZ_grip'; // gatilho/cabo comum
   }
   if(weapon.attachments&1)box(.085,.075,.15,metal2,0,.15,L*.4);
-  if(weapon.attachments&2){const old=g.getObjectByName('FZ_magazine');if(old){old.visible=false;old.name='FZ_magazine_base';}box(.07,.27,.10,metal2,0,-.20,L*.33).name='FZ_magazine';}
+  if(weapon.attachments&2){const old=g.getObjectByName('FZ_magazine');if(old){old.visible=false;old.name='FZ_magazine_base';}if(type==='pistola')box(.061,.21,.076,metal2,0,-.166,.10).name='FZ_magazine';
+    else if(old)box(.07,.27,.10,metal2,0,-.19,old.position.z).name='FZ_magazine';}
   if(weapon.attachments&4)box(.06,.13,.07,metal2,0,-.11,L*.7);
   // detalhe brilhante na cor da raridade
   box(0.1, 0.045, 0.16, accent, 0, 0.085, L * 0.5);
@@ -284,7 +297,19 @@ function buildHealMesh(heal) {
 }
 
 function buildItemMesh(item) {
-  if(item.kind==='grenade'){const g=new THREE.Group(),body=new THREE.Mesh(item.id===3?new THREE.SphereGeometry(.11,10,8):new THREE.CylinderGeometry(.075,.075,.24,10),new THREE.MeshLambertMaterial({color:item.colorHex}));body.position.y=.06;g.add(body);const cap=new THREE.Mesh(new THREE.BoxGeometry(.10,.05,.10),new THREE.MeshLambertMaterial({color:0x555b60}));cap.position.y=.21;g.add(cap);return g;}
+  if(item.kind==='grenade'){
+    const g=new THREE.Group(),round=item.id===3,R=round?.096:.072;
+    const body=new THREE.Mesh(round?new THREE.SphereGeometry(R,22,16):new THREE.CylinderGeometry(R,R,.228,24),new THREE.MeshStandardMaterial({color:item.colorHex,roughness:.71}));
+    const metal=new THREE.MeshStandardMaterial({color:0x414749,roughness:.56,metalness:.24});
+    const cap=new THREE.Mesh(new THREE.CylinderGeometry(.046,.058,.048,16),metal);
+    const lever=new THREE.Mesh(FortzoneModels.roundedBox(.043,.021,.117,.005),metal);
+    body.name='FZ_grip';body.position.y=.06;cap.position.y=round?.169:.19;
+    lever.position.set(0,cap.position.y+.026,-.017);g.add(body,cap,lever);
+    if(!round)for(const y of [-.036,.155]){
+     const band=new THREE.Mesh(new THREE.CylinderGeometry(.074,.074,.01,24),metal);band.position.y=y;g.add(band);
+    }
+    return g;
+  }
   if(item.kind==='attachment'){const g=new THREE.Group(),m=new THREE.MeshLambertMaterial({color:item.colorHex});const part=new THREE.Mesh(new THREE.BoxGeometry(.18,.12,.26),m);g.add(part);return g;}
   return ['helmet','vest'].includes(item.kind)?buildArmorMesh(item):item.kind==='backpack'?buildBackpackMesh(item.level):item.kind === 'weapon' ? buildGunMesh(item) : buildHealMesh(item);
 }

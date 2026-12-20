@@ -110,9 +110,28 @@ const OperatorSurface=(()=>{
  vec3 base=raw*skinTint;
  if(p.y<ankle&&shoe<1.5){
   base=fabric(raw,boots,trim.w,vec3(accentR.w,accentG.w,accentB.w),coord);
+  if(trim.w>=0.&&shoe<.5){
+   float toe=smoothstep(.118,.128,p.z);
+   float rim=1.-smoothstep(.001,.004,abs(p.y-.036));
+   base*=1.-.35*toe-.61*rim;
+   if(p.z>.027&&p.z<.119&&p.y>.067&&p.y<.154){
+    float dx=abs(x-.108);
+    float lace=abs(fract((p.y-.44*p.z+.48*dx)*58.)-.5);
+    base=mix(base,vec3(.127),.86*(1.-smoothstep(.048,.14,lace))*(1.-smoothstep(.026,.032,dx)));
+   }
+  }
   if(trim.w>=0.&&p.y<.03)base=shoe==1.?vec3(.67):vec3(.018);
  }else if(low>.5&&x<.33){
   base=fabric(raw,pants,trim.y,vec3(accentR.y,accentG.y,accentB.y),coord);
+  if(trim.y>=0.){
+   float pleat=sin(p.y*145.+p.z*38.+x*26.);
+   base*=1.+.084*pleat*(1.-smoothstep(.025,.119,abs(p.y-.51)));
+   if(x>.137&&p.y>.668&&p.y<.861){
+    float flap=abs(p.y-.815+.12*abs(p.z));
+    base*=.98-.38*(1.-smoothstep(.001,.005,flap));
+    if(abs(abs(p.z)-.055)<.002)base*=.71;
+   }
+  }
   if(summer>0.&&p.y<summer+.014)base*=.52;
   if(trim.y>=0.){
    float knee=boxMask(vec2(x-.103,p.y-.506),vec2(.06,.09))*step(.024,p.z);
@@ -138,10 +157,25 @@ const OperatorSurface=(()=>{
    seam=stitch+.55*panel*outer*smoothstep(.01,.025,w)*(1.-smoothstep(.058,.07,w));
    base=fabric(raw,gloves,trim.z,accent,vec2(across,w)*1.5);
    base=mix(base,gloves*(.63+.32*outer),strap*.9);
-   float ridge=smoothstep(.3,.75,pad)*(1.-smoothstep(.75,1.,pad));
-   base*=1.-.28*edge-.28*pad-.29*(1.-outer)+.24*ridge;
-   base+=.018*ridge;
-   base=mix(base,accent,.48*seam);
+   // Stitch lines are laid out in hand space so the seam stays at the
+   // edge of the reinforcement as the finger bones articulate.
+   float zone=smoothstep(-.014,.0,w)*(1.-smoothstep(.083,.107,w));
+   float bound=abs(across)-.023-.008*smoothstep(.012,.067,w);
+   float piping=min(abs(bound+.0015*sin(85.*w)),abs(w-.057-.22*abs(across)));
+   float welt=(1.-smoothstep(.0008,.0023,piping))*outer*zone;
+   float thread=(1.-smoothstep(.00036,.001,abs(piping-.0027)))*outer*zone;
+   thread*=smoothstep(-.22,.08,cos(1310.*(w+across)));
+   float segments=abs(fract((w-.107+.17*abs(across))*36.)-.5);
+   float flexion=smoothstep(.395,.5,segments)*smoothstep(.1,.11,w);
+   float reinforcement=(1.-smoothstep(-.001,.001,bound))*zone*outer;
+   float ridge=smoothstep(.23,.75,pad)*(1.-smoothstep(.75,1.,pad));
+   float tint=dot(base,vec3(.32,.55,.13));
+   base=mix(base,vec3(tint),.24)*.82;
+   base=mix(base,mix(gloves*.52,vec3(tint),.42),reinforcement*.86);
+   base*=1.-.32*edge-.32*pad-.23*(1.-outer)-.45*welt-.21*flexion+.26*ridge;
+   base+=vec3(.027*ridge+.006*reinforcement+.004*outer);
+   base=mix(base,mix(accent,vec3(.29),.28),min(.47,.41*seam+.38*thread));
+   seam+=welt+flexion;
   }
  }else{
   float sleeve=step(x,mix(.309,.189,female));
@@ -154,12 +188,21 @@ const OperatorSurface=(()=>{
      if(p.y<1.29&&p.y>1.284)base*=.33;
     }
     if(p.y<1.37&&p.y>1.213&&x>.179&&x<.277)base*=.69;
-    if(x>.305&&w<-.088&&w>-.124)base*=.77;
+    if(x>.305&&w<-.054){
+     float fold=sin(w*173.+back*49.+across*65.);
+     float binding=1.-smoothstep(.002,.012,abs(w+.079));
+     base*=.78+.105*fold-.24*binding;
+     if(abs(w+.062)<.0013||abs(w+.097)<.0013)base*=.49;
+    }
+    if(x<.14&&p.y>1.34){
+     float collar=length(vec2(x,p.z-.004))+.26*(p.y-1.425);
+     base*=1.-.45*(1.-smoothstep(.004,.016,abs(collar-.082)));
+    }
    }
   }else skin=true;
  }
  vec3 micro=skin?pores:(leather?grain:twill);
- float materialRoughness=skin?.61-.08*effort:(leather?.57-.16*pad+.1*seam:.83);
+ float materialRoughness=skin?.61-.08*effort:(leather?.55-.15*pad+.13*seam:.83);
  materialRoughness+=.19*micro.z-.25*wetness;
  vec2 fineNormal=micro.xy*(skin?.38:leather?.82:.66);
  diffuseColor.rgb=base*(1.+(skin?.15:leather?.54:.37)*micro.z)*(1.-(skin?.03:.16)*wetness);
@@ -170,7 +213,7 @@ const OperatorSurface=(()=>{
  diffuseColor.rgb=vec3(.615,.347,.226)*skinTint*(.9+.11*smoothstep(.03,.1,y));
  `;
  function finish(mat,part,uniforms){
-  mat.customProgramCacheKey=()=>'rb63-'+part;
+  mat.customProgramCacheKey=()=>'rb65-'+part;
   mat.onBeforeCompile=s=>{
    Object.assign(s.uniforms,uniforms);
    s.vertexShader='varying vec3 vRest;varying vec2 vOriginal;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvRest=position; vOriginal=uv;');

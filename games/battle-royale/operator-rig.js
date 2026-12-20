@@ -67,7 +67,7 @@ const OperatorRig=(()=>{
   const {mats,apply,u}=OperatorSurface.materials(data,view),meshes={};
   const raw=Object.entries(data.parts);
   const sleeveAxis=palms.L.forearm;
-  const wrist=points['L Hand'],armStart=points['L UpperArm'];
+  const wrist=points['L Hand'];
   const wristDistance=(x,y,z)=>(Math.abs(x)-wrist.x)*sleeveAxis.x+(y-wrist.y)*sleeveAxis.y+(z-wrist.z)*sleeveAxis.z;
   for(const [part,[rows,index]] of raw){
    if(view&&part!=='body')continue;
@@ -81,6 +81,23 @@ const OperatorRig=(()=>{
      const fraction=tw?T.MathUtils.smoothstep(p.clone().sub(points[key]).dot(tw.axis)/tw.len,.32,.94)*.54:0;
      if(fraction)list.push([tw.idx,weight*fraction]);
      list.push([indices[key],weight*(1-fraction)]);
+    }
+    if(part==='body'&&Math.abs(x)>.305&&y>.815){
+     // A smooth transition around the wrist plane keeps the cuff attached.
+     // Preserve the artist's distal weights, including the thumb base.
+     const w=wristDistance(x,y,z);
+     if(w>-.18&&w<.038){
+      const side=x<0?'R ':'L ',blend=1-T.MathUtils.smoothstep(w,.012,.038);
+      const distal=T.MathUtils.smoothstep(w,-.029,.018);
+      const mix=(k,f)=>{
+       const i=indices[side+k],pair=list.find(([j])=>i===j);
+       if(pair)pair[1]+=blend*f;
+       else if(f>0)list.push([i,blend*f]);
+      };
+      for(const a of list)a[1]*=1-blend;
+      const twist=.55*T.MathUtils.smoothstep(w,-.164,-.025);
+      mix('Forearm',(1-distal)*(1-twist));mix('ForearmRoll',(1-distal)*twist);mix('Hand',distal);
+     }
     }
     if((part==='opacity'||part==='head')&&z<eye.z-.127&&y>eye.y-.32){
      const loose=clamp((eye.z-z-.127)*12,0,.98),tip=clamp((eye.y-y+.01)*6,0,1);
@@ -98,9 +115,23 @@ const OperatorRig=(()=>{
    if(part==='head'||part==='opacity'){g.morphTargetsRelative=true;g.morphAttributes.position=[new T.Float32BufferAttribute(morph,3)];}
    if(view){
     const ix=[];for(let j=0;j<index.length;j+=3){const tri=index.slice(j,j+3);
-     if(tri.every(i=>Math.abs(rows[i][0])>armStart.x+.067&&rows[i][1]>.82))ix.push(...tri);}
+     if(tri.every(i=>Math.abs(rows[i][0])>.305&&rows[i][1]>.815&&wristDistance(...rows[i])>-.178))ix.push(...tri);}
     g.setIndex(ix);
    }else g.setIndex(index);
+   if(view&&typeof FortzoneHuman!=='undefined'){
+    const {inward,radial}=palms.L;
+    FortzoneHuman.nails(g,mats.body,[0,1,2,3,4].map(i=>{
+     const key='L Finger'+i,base=points[key+'2'];
+     const ray=base.clone().sub(points[key+'1']).normalize();
+     let extent=.012;
+     for(const row of rows){
+      const v=V(row[0],row[1],row[2]).sub(base);
+      const d=v.dot(ray);
+      if(d>extent&&d<.035&&v.lengthSq()-d*d<.012**2)extent=d;
+     }
+     return {base,tip:base.clone().addScaledVector(ray,extent),out:i?inward.clone().negate():radial};
+    }),true);
+   }
    const mesh=new T.SkinnedMesh(g,mats[part]);mesh.frustumCulled=false;mesh.name='RB_'+part;
    model.add(mesh);mesh.bind(skeleton);meshes[part]=mesh;
   }
@@ -131,8 +162,8 @@ const OperatorRig=(()=>{
       // knuckle padding aligned with the surface material at all slider values.
       const w=side?wristDistance(x,y,z):-1;
       const glove=side&&cut.gloved?T.MathUtils.smoothstep(w,-.057,-.051)*
-       (.00135+.0019*bell(w+.036,.011)+.0016*bell(w-.092,.017)):0;
-      const gain=.000072*radius+glove*.01;
+       (.0012+.0021*bell(w+.036,.011)+.0019*bell(w-.092,.017)):0;
+      const gain=.000072*radius+glove;
       x+=rows[i][3]*100*gain;y+=rows[i][4]*100*gain;z+=rows[i][5]*100*gain;
      }
      attr.setXYZ(i,x,y,z);

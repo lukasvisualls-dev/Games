@@ -102,11 +102,6 @@ function buildPack(g,level,[m,accent,trim],id){
  if(level===3){line(g,trim,[V(-w*.39,y+h*.35,rear+.020),V(0,y+h*.40,rear+.004),V(w*.39,y+h*.35,rear+.020)],.013);softShell(g,accent,0,y+h*.12,rear-.017,w*.74,.062,.052,.07,.6)}
  if(id!=='original'){for(const s of [-1,1])line(g,accent,[V(s*w*.32,y+h*.27,rear-.013),V(s*w*.22,y+h*.1,rear-.019),V(s*w*.18,y+h*.05,rear-.020)],.008);box(g,trim,0,y-h*.14,rear-.066,w*.27,.037,.009,.006);box(g,accent,0,y-h*.14,rear-.073,w*.19,.009,.008,.003)}
 }
-function hand(parent,position,basis,grip,scale,colors,side,characterId){
- const h=FortzoneHuman.createViewHand(side,characterId==='soldier-female'?'female':'male',colors.worn,colors.mainColor,colors.shirt,colors.shirtColor,colors.appearance);
- h.position.copy(position);h.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(...basis));h.scale.setScalar(scale);parent.add(h);h.setGrip(grip?.82:.14);return h;
-}
-
 const gearCache=new Map();
 function gear(kind,level,skin='original',center=true){
  if(![1,2,3].includes(level))throw Error('Nível inválido');
@@ -120,75 +115,168 @@ function gear(kind,level,skin='original',center=true){
  group.userData.equipmentSkin=entry.id;group.userData.equipmentKind=kind;group.userData.equipmentLevel=level;
  group.traverse(o=>{if(o.isMesh){o.userData.sharedBattleGeometry=true;o.userData.sharedBattleMaterial=true;}});gearCache.set(key,group);return group.clone(true);
 }
+// Some GLBs have two or three meshes below a joint named magazine.
+// Resolve the joint on the equipped clone and cache its rest transform once.
+function magazineTrack(held){
+ let node=held.getObjectByName('FZ_magazine');
+ if(!node)held.traverse(o=>{if(!node&&/^magazine(?:-compact)?$/i.test(o.name))node=o;});
+ if(!node)return null;
+ held.updateWorldMatrix(true,true);
+ const inverse=held.matrixWorld.clone().invert(),bounds=new T.Box3();
+ node.traverse(o=>{
+  if(!o.isMesh)return;
+  if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();
+  bounds.union(o.geometry.boundingBox.clone().applyMatrix4(new T.Matrix4().multiplyMatrices(inverse,o.matrixWorld)));
+ });
+ if(bounds.isEmpty())return null;
+ const rest=node.position.clone(),center=bounds.getCenter(V()),height=bounds.max.y-bounds.min.y;
+ const space=new T.Matrix4().copy(node.parent.matrixWorld).invert().multiply(held.matrixWorld);
+ const axis=new T.Matrix3().setFromMatrix4(space);
+ // During extraction the hand stays at the base. Move only once it has closed.
+ const socket=V(center.x,bounds.min.y+Math.min(.042,.22*height),center.z);
+ return {node,rest,socket,move(p,lowered){
+  const step=T.MathUtils.smoothstep;
+  const travel=step(p,.21,.44)*(1-step(p,.56,.79));
+  const sweep=step(p,.37,.49)*(1-step(p,.52,.65));
+  const offset=V((.062+height*.29)*sweep,-(height+.045)*travel-.018*sweep,-.031*sweep);
+  // Long and compact magazines clear the housing on the same beat, then
+  // arc through the support palm instead of disappearing off-screen.
+  if(lowered)offset.lerp(lowered.clone().sub(socket),step(p,.32,.46)*(1-step(p,.54,.68)));
+  node.position.copy(rest).add(offset.clone().applyMatrix3(axis));
+  return socket.clone().add(offset);
+ }};
+}
 function viewHands(group,held,item,prefs,characterId){
- if(typeof OperatorKit!=='undefined'&&Object.hasOwn(OperatorKit.roster,characterId))return OperatorMotion.viewHands(group,held,item,prefs,characterId);
- const worn=!!(prefs.clothesMask&4),pal=fortzoneSkin('gloves',prefs.glovesSkin).colors;
- const skinColor=characterId==='soldier-female'?0xc79c80:0xbe9378;
- const colors={appearance:prefs.appearance,worn,mainColor:worn?pal[0]:skinColor,shirt:!!(prefs.clothesMask&1),shirtColor:fortzoneSkin('shirt',prefs.shirtSkin).colors[0]};
- held.updateMatrixWorld(true);const b=new T.Box3().setFromObject(held),s=b.getSize(V()),c=b.getCenter(V());
  const h=new T.Group();h.userData.viewHands=true;group.add(h);
- const scale=item?1.40:1.85,openBasis=[V(1,0,0),V(0,.6,-.8),V(0,.8,.6)];
+ const operator=typeof OperatorKit!=='undefined'&&Object.hasOwn(OperatorKit.roster,characterId);
+ const worn=!!(prefs.clothesMask&4),hands={},actor=operator?OperatorMotion.create(characterId,true):null;
+ const smooth=T.MathUtils.smoothstep,mix=T.MathUtils.lerp;
+ if(actor){
+  actor.setCosmetics(prefs);actor.group.position.y=-1.54;actor.group.rotation.y=Math.PI;
+  h.add(actor.group);h.actor=actor;
+ }else{
+  for(const side of ['R','L']){
+   const sex=characterId==='soldier-female'?'female':'male';
+   const skin=sex==='female'?0xc79c80:0xbe9378;
+   const hand=FortzoneHuman.createViewHand(side,sex,worn,worn?fortzoneSkin('gloves',prefs.glovesSkin).colors[0]:skin,
+    !!(prefs.clothesMask&1),fortzoneSkin('shirt',prefs.shirtSkin).colors[0],prefs.appearance);
+   const scale=item?1.42:1.58;
+   hand.scale.set(scale*hand.userData.palmParity,scale,scale);
+   hands[side]=hand;h.add(hand);
+  }
+ }
  const weapon=item?.kind==='weapon',grenade=item?.kind==='grenade';
  const cls=weapon&&(typeof weaponClass==='function'?weaponClass(item):item.typeId);
- const pistol=cls==='pistola'||cls==='revolver',anchor=held.getObjectByName('FZ_grip');
- const rear=anchor?anchor.getWorldPosition(V()):V(c.x,b.min.y+s.y*.29,b.max.z-s.z*(pistol?.22:.30));
- const front=V(c.x,c.y-s.y*.22,b.min.z+s.z*.45);
- const grip=!item?V(.275,-.205,-.43):weapon?rear.clone().add(V(.040,-.020,.072)):V(b.max.x+.027,c.y-.035,c.z+.065);
- const support=!item?V(-.275,-.21,-.46):grenade?V(-.245,-.235,-.49):weapon?(pistol?rear.clone().add(V(-.090,-.035,.065)):front.clone().add(V(-.115,-.055,.030))):V(b.min.x-.095,c.y-.04,c.z+.065);
- const right=hand(h,grip,item?[V(0,1,0),V(0,0,-1),V(-1,0,0)]:openBasis,!!item,scale,colors,'R',characterId);
- const left=hand(h,support,item&&!grenade?(weapon?[V(0,0,1),V(1,0,0),V(0,1,0)]:[V(0,-1,0),V(0,0,-1),V(1,0,0)]):openBasis,!!item&&!grenade,scale,colors,'L',characterId);left.scale.x=-scale;
- // Anatomical bind frame: local Y points from wrist to fingers; local Z
- // points out of the palm. Convert the mirrored source using its parity.
- // For bare hands, palms point toward one another and down, never at camera.
- const unarmedQ=(i,guard,strike=0)=>{
-  const sign=i?1:-1;
-  const forward=V(sign*(guard?.42:.58),guard?.90:.80,-.27).normalize();
-  const palm=V(sign*.86,guard?-.26:-.40,-.96);
-  palm.addScaledVector(forward,-palm.dot(forward)).normalize();
-  const across=forward.clone().cross(palm).normalize();
-  return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(across,forward,palm));
- };
- if(!item){
-  for(const [i,hand] of [right,left].entries()){
-   hand.scale.x=scale*hand.userData.palmParity;
-   hand.quaternion.copy(unarmedQ(i,false));
+ const short=cls==='pistola'||cls==='revolver';
+ const imported=held.userData.importedWeapon;
+ // Work in model units until the complete assembly is placed in camera space.
+ held.position.set(0,0,0);held.quaternion.identity();held.scale.setScalar(1);
+ held.updateMatrixWorld(true);
+ const box=new T.Box3().setFromObject(held),size=box.getSize(V());
+ const grip=held.getObjectByName('FZ_grip')?.position.clone()||box.getCenter(V());
+ const track=weapon?magazineTrack(held):null;
+ const scale=grenade?(item.id===3?.415:.49):weapon?(short?(imported?T.MathUtils.clamp(.135/size.y,.34,.53):.48):.555):.48;
+ const gripRadius=grenade?(item.id===3?.040:.035):short?.019:.018;
+ const anchor=v=>v.clone().sub(grip).multiplyScalar(scale).applyQuaternion(held.quaternion).add(pivot);
+ const pivot=V();
+ h.cuff=actor ? .054 : .006;
+ h.magazine=track;
+ let time=0,guard=0;
+ function relaxed(sign,run,step){
+  const phase=time*1.74+sign*.38;
+  const close=Math.pow(.5+.5*Math.cos(time*1.28+sign*.41),7);
+  return [.025,.08,.105,.145,.19].map((v,i)=>v+run*.34+step*.035+
+   .026*Math.sin(phase+i*.49)+(.06+.024*i)*close);
+ }
+ function socket(wrist,facing,normal,curl,axis,lock=true,spread=0){
+  facing.normalize();normal.projectOnPlane(facing).normalize();
+  return {wrist,facing,normal,curl,axis:axis.normalize(),lock,spread};
+ }
+ function free(side,sign,o,blend){
+  const p=1-T.MathUtils.clamp((o.punch||0)/.32,0,1);
+  const strike=blend*(o.punchSide===(side==='R'?1:2)?smooth(p,0,.425)*(1-smooth(p,.5,1)):0);
+  const step=o.moving?Math.sin(time*(o.running?11:7))*sign:0;
+  const breath=.0016*Math.sin(1.92*time+.5*sign);
+  const wrist=V(sign*mix(.195,.146,blend)-sign*.075*strike,
+   mix(-.168,-.152,blend)+breath+.009*step+.018*strike,
+   mix(-.348,-.298,blend)-.21*strike-.012*step);
+  // Keep a forward strike in the lower half of the lens even at full reach.
+  wrist.y-=.132*strike;
+  const forward=V(-sign*(.57-.14*blend),.58+.19*blend+.28*strike,-.55-.54*strike);
+  const inward=V(-sign*.86,-.57,mix(-.48,.05,blend));
+  const curl=relaxed(sign,Number(!!o.running),step).map((v,i)=>mix(v,i===0?.93:1,blend));
+  return socket(wrist,forward,inward,curl,forward.clone(),strike>0,1-blend);
+ }
+ function equip(o,pose){
+  const p=weapon&&o.reload>0?T.MathUtils.clamp(1-o.reload/1.3,0,1):0;
+  const change=pose.turn??smooth(p,0,.2)*(1-smooth(p,.82,1));
+  const contact=track?smooth(p,.02,.20)*(1-smooth(p,.8,.99)):0;
+  const aim=weapon?(pose.ads||0)*(1-change):0;
+  const tap=smooth(p,.75,.79)*(1-smooth(p,.79,.85));
+  const origin=grenade?V(.141,-.132,-.345):weapon?V(short?.132:.146,short?-.145:-.153,short?-.362:-.42):V(0,-.151,-.393);
+  // Sight line and the visible backstrap share one reference point.
+  const top=Number.isFinite(box.max.y)?(box.max.y-grip.y)*scale:.087;
+  pivot.copy(origin).lerp(V(0,-top-.011,short?-.323:-.369),aim);
+  pivot.lerp(V(.085,short?-.083:-.085,-.367),change);
+  pivot.x+=pose.bob||0;pivot.y+=(pose.lift||0)+.005*tap;
+  const turn=new T.Quaternion().setFromEuler(new T.Euler(
+    (.067*(1-aim)+.21*change),(.061*(1-aim)+.93*change),-.77*change+(pose.tilt||0),'YXZ'));
+  held.quaternion.copy(turn).multiply(new T.Quaternion().setFromAxisAngle(V(0,1,0),Math.PI));
+  held.scale.setScalar(scale);held.position.copy(anchor(V()));
+  const lowered=V(-.045,-.126,-.378).sub(pivot).applyQuaternion(held.quaternion.clone().invert()).divideScalar(scale).add(grip);
+  const mag=track?anchor(track.move(p,lowered)):null;
+  // The hand and the housing turn about the same point. Camera-space X is right.
+  const offset=(x,y,z)=>V(x,y,z).applyQuaternion(turn);
+  const grasp=(sign,r,at,curl)=>{
+   const facing=offset(-sign*.03,.32,-1),normal=offset(-sign,.04,.03);
+   const wrist=at.clone().add(offset(sign*(r+.013),-.043,.078));
+   return socket(wrist,facing,normal,curl,V(-sign*.35,.64,-.73));
+  };
+  const R=grasp(1,gripRadius,pivot,weapon?[.74,.56,.81,.85,.87]:[.62,.46,.54,.57,.61]);
+  if(grenade){
+   R.wrist.copy(pivot).add(V(.085,-.034,.043));
+   R.facing.set(-.93,.4,.15).normalize();
+   R.normal.set(-.29,-.12,-1).projectOnPlane(R.facing).normalize();
+   R.axis.set(-.52,.69,-.5).normalize();
+   const L=free('L',-1,o,0);L.wrist.y-=.042;
+   return {R,L};
   }
- }else if(grenade){left.scale.x=scale*left.userData.palmParity;left.quaternion.copy(unarmedQ(1,false));}
- const palmAt=(h,target)=>h.position.copy(target.clone().sub(V().fromArray(h.userData.palmPoint).multiply(h.scale).applyQuaternion(h.quaternion)));
- if(weapon){
-  palmAt(right,rear.clone().add(V(.035,0,0)));
-  const contact=pistol?rear.clone().add(V(-.030,-.036,.005)):front.clone().add(V(-.012,-.034,0));
-  palmAt(left,contact);
- }else if(item){palmAt(right,V(b.max.x+.012,c.y,c.z));if(!grenade)palmAt(left,V(b.min.x-.012,c.y,c.z));}
-
- const arms=[right,left].map((hand,i)=>({hand,base:item?V(i?-.40:.43,-1.04,-.10):V(i?-.53:.53,-1.00,-.10),rest:hand.position.clone(),q:hand.quaternion.clone()}));
- const mag=held.getObjectByName('FZ_magazine')||(()=>{let found=null;held.traverse(o=>{if(!found&&o.isMesh&&/^(magazine|mag|clip)([_. -]|$)/i.test(o.name))found=o;});return found;})();
- const magRest=mag?.position.clone(),magRotation=mag?.quaternion.clone();
- // Imported models may have a fused magazine; never cut or deform their mesh.
- const compatible=['fuzil','smg','lmg','pistola','sniper'].includes(cls);
- const spare=!mag&&compatible?box(h,mat(0x303941,.5,.35),0,0,0,.040,.115,.055,.004):null;if(spare)spare.visible=false;
- let phase=0,blend=0,guardBlend=0;
- h.animate=(state={})=>{const dt=state.dt??0;phase+=dt*(state.running?11:7);const reloading=state.reload>0&&item?.kind==='weapon',t=reloading?Math.max(0,Math.min(1,1-state.reload/1.3)):0,reaching=reloading?Math.sin(Math.PI*t):0;
-  blend+=(reaching-blend)*(dt?1-Math.exp(-dt*19):1);
-  const leavingGuard=guardBlend>0&&(!state.guard||!!item);
-  guardBlend=!item?(dt>0?guardBlend+((state.guard?1:0)-guardBlend)*(1-Math.exp(-dt*24)):(state.guard?1:0)):0;
-  for(const [i,a]of arms.entries()){const move=state.moving&&!item?Math.sin(phase+i*Math.PI)*.032:0;a.hand.position.copy(a.rest);a.hand.position.y+=move;
-   if(i&&item?.kind==='weapon'){a.hand.position.y-=blend*.18;a.hand.position.z+=blend*.10;a.hand.position.x-=blend*.04;}
-   if(item?.kind==='heal'){a.hand.position.y+=Math.sin(phase*.5)*.012;a.hand.position.z+=.025;}
-   a.hand.quaternion.copy(a.q);a.hand.setGrip(!item||(grenade&&i)?(state.running?[.26,.40,.48,.52,.55]:[.08,.12,.20,.24,.29]):item.kind==='weapon'?(i?.72:[.68,.24,.77,.82,.86]):.68,leavingGuard?0:dt,!item);
-   if(guardBlend>.0001){const strike=state.guard&&state.punch>0&&state.punchSide===(i?2:1)?Math.pow(Math.sin(Math.PI*(1-Math.min(1,state.punch/.32))),1.35):0;
-    a.hand.position.lerp(V(i?-.235+strike*.07:.25-strike*.07,(i?-.10:-.155)+strike*.025,(i?-.43:-.41)-strike*.32),guardBlend);
-    a.hand.quaternion.slerp(unarmedQ(i,true,strike),guardBlend);
-    const relaxed=[.08,.12,.20,.24,.29],closed=[.88,.96,1,1,1];
-    a.hand.setGrip(relaxed.map((v,k)=>v+(closed[k]-v)*guardBlend),0,true);
-   }
-   const local=a.base.clone().sub(a.hand.position).applyQuaternion(a.hand.quaternion.clone().invert()).divide(a.hand.scale);a.hand.setForearm(local);
+  if(!weapon)return {R,L:grasp(-1,Math.min(.085,size.x*scale*.5),pivot,[.49,.38,.43,.49,.51])};
+  const front=T.MathUtils.clamp(size.z*scale*.23,.083,.129);
+  const support=short?pivot.clone().add(offset(-.014,-.02,.024)):pivot.clone().add(offset(0,.037,-front));
+  const wrist=support.clone().add(offset(-.058,short?-.036:-.118,.052));
+  const facing=short?offset(.34,.26,-1):offset(.44,.81,-.54);
+  const normal=short?offset(1,.25,.16):offset(.65,.74,.47);
+  const curl=[.6,.51,.56,.63,.67];
+  if(mag){
+   // Reach, wrap, extract, seat, release and return. The measured socket
+   // remains rigid relative to the fingers even at an irregular frame rate.
+   const pickup=mag.clone().add(V(-.048,-.047,.072));
+   wrist.lerp(pickup,contact);
+   facing.lerp(V(.20,.49,-.88),contact);
+   normal.lerp(V(.97,.24,.18),contact);
+   const close=smooth(p,.12,.21)*(1-smooth(p,.79,.88));
+   for(let i=0;i<5;i++)curl[i]=mix(curl[i],mix(.16,[.76,.69,.71,.75,.8][i],close),contact);
   }
-  if(mag){mag.position.copy(magRest);mag.position.y-=blend*.24;mag.quaternion.copy(magRotation).multiply(new T.Quaternion().setFromAxisAngle(V(1,0,0),blend*.22));}
-  if(spare){spare.visible=reloading&&t>.19&&t<.90;spare.position.copy(left.position).add(V(.018,.021,-.015));}
+  return {R,L:socket(wrist,facing,normal,curl,V(.53,.61,-.67))};
+ }
+ h.animate=(o={})=>{
+  const dt=T.MathUtils.clamp(o.dt??0,0,.1);time+=dt;
+  guard=mix(guard,Number(!item&&!!o.guard),dt?1-Math.exp(-27*dt):1);
+  const sockets=item?equip(o,o.pose||{}):{R:free('R',1,o,guard),L:free('L',-1,o,guard)};
+  h.contacts=sockets;
+  if(actor)actor.viewPose(sockets,dt);
+  else for(const side of ['R','L']){
+   const hand=hands[side],s=sockets[side],across=s.facing.clone().cross(s.normal).normalize();
+   hand.position.copy(s.wrist);
+   hand.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(across,s.facing,s.normal));
+   hand.setGrip(s.curl,s.lock?0:dt,s.spread>.01);
+   const target=V(side==='R'?.48:-.48,-1.06,-.10).sub(hand.position).applyQuaternion(hand.quaternion.clone().invert()).divide(hand.scale);
+   hand.setForearm(target);
+  }
  };
- h.animate({dt:0});
- h.traverse(o=>{if(o.isMesh)o.renderOrder=1000;});return h;
+ h.animate({dt:0});h.traverse(o=>{if(o.isMesh)o.renderOrder=1000;});
+ return h;
 }
-return {gear,viewHands,roundedBox};
+return {gear,viewHands,roundedBox,magazineTrack};
 })();

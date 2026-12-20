@@ -439,7 +439,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
    destroyHarvestable(tree);check(!game.worldColliders.includes(a),'colisão removida ao destruir árvore');
    p.phase='playing';game.frameColliders=game.worldColliders.slice();
    check(document.querySelector('#combatDock #hotbar')!==null&&document.querySelector('#combatDock #healthBar')!==null&&document.querySelector('#hudBag')!==null,'HUD central');
-   check(document.querySelector('.lobbyVersion').textContent.includes('1.5.64'),'versão lobby');
+   check(document.querySelector('.lobbyVersion').textContent.includes('1.5.65'),'versão lobby');
    input.pickupQueued=input.interactQueued=false;
    window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyF',key:'f',bubbles:true}));check(input.pickupQueued&&!input.interactQueued,'F coleta');input.pickupQueued=false;
    window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyE',key:'e',bubbles:true}));check(input.interactQueued&&!input.pickupQueued,'E interage');input.interactQueued=false;
@@ -690,8 +690,8 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
  const perf=await page.evaluate(()=>{const original=document.getElementById('battleResolution'),saved=original.value;original.value='0.75';original.dispatchEvent(new Event('change'));const pixelRatio=renderer.getPixelRatio();original.value=saved;original.dispatchEvent(new Event('change'));const toggle=document.getElementById('battlePerformanceToggle');toggle.checked=true;toggle.dispatchEvent(new Event('change'));BattlePerformance.sample(performance.now()+2000,16.667,true);const meter=document.getElementById('battlePerformance'),visible=!meter.hidden;const compact=/^\d+ FPS · \d+(?:\.\d+)? ms$/.test(meter.textContent),translucent=getComputedStyle(meter).backgroundColor==='rgba(5, 15, 23, 0.2)';toggle.checked=false;toggle.dispatchEvent(new Event('change'));return {pixelRatio,visible,compact,translucent,summary:BattlePerformance.summary(Array(60).fill(1000/60)),invalid:BattlePerformance.summary([0,NaN,Infinity]),restored:renderer.getPixelRatio()===BattlePerformance.ratio(saved,devicePixelRatio)};});
  assert(perf.pixelRatio===.75&&perf.visible&&perf.compact&&perf.translucent&&perf.summary.fps===60&&perf.summary.meanMs===16.7&&perf.invalid===null&&perf.restored,'FPS monitor and render-scale setting');
  console.log('PASS: performance diagnostics and render scale',perf);
- const viewMotion=await page.evaluate(()=>{const state={ads:0,raise:0};const samples=[];for(let i=0;i<90;i++)samples.push(battleViewPose(state,{dt:1/60,aim:true}));const aimed=samples.at(-1);const reload=battleViewPose(state,{dt:1/60,aim:true,reload:.65});let normal;for(let i=0;i<90;i++)normal=battleViewPose(state,{dt:1/60,aim:false});return {first:samples[0].x,aimed,reload,normal};});
- assert(viewMotion.first<0&&viewMotion.first>-.26&&Math.abs(viewMotion.aimed.x+.26)<.001,'smooth ADS');assert(viewMotion.reload.y<viewMotion.aimed.y-.1&&Math.abs(viewMotion.normal.x)<.001,'reload visual and ADS recovery');
+ const viewMotion=await page.evaluate(()=>{const state={ads:0,raise:0};const samples=[];for(let i=0;i<90;i++)samples.push(battleViewPose(state,{dt:1/60,aim:true}));const aimed=samples.at(-1);const reload=battleViewPose(state,{dt:1/60,aim:true,reload:.65});let normal;for(let i=0;i<90;i++)normal=battleViewPose(state,{dt:1/60,aim:false});return {first:samples[0].ads,aimed,reload,normal};});
+ assert(viewMotion.first>0&&viewMotion.first<1&&Math.abs(viewMotion.aimed.ads-1)<.001,'smooth ADS');assert(viewMotion.reload.turn===1&&viewMotion.normal.turn===0&&Math.abs(viewMotion.normal.ads)<.001,'reload visual and ADS recovery');
  const equipmentModels=await page.evaluate(()=>{
   const out=[];
   for(let level=1;level<=3;level++)for(const kind of ['helmet','vest','backpack']){
@@ -813,7 +813,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
  await dockPage.waitForFunction(()=>{const a=document.querySelector('[data-battle-coin-dock]')?.getBoundingClientRect(),b=document.querySelector('button[aria-label="Tela cheia"]').getBoundingClientRect();return a&&Math.abs(b.left-a.right-12)<1;});
  await dockPage.waitForFunction(()=>document.querySelector('header').offsetHeight===40);
  assert(await dockPage.evaluate(()=>Array.from(document.querySelector('header').children).every(e=>e.getBoundingClientRect().bottom<=40)));
- await dockPage.screenshot({timeout:120000,path:'battle-1.5.64-toolbar.png'});
+ await dockPage.screenshot({timeout:120000,path:'battle-1.5.65-toolbar.png'});
  await dockPage.evaluate(()=>document.querySelector('button[aria-label]').setAttribute('aria-label','Sair da tela cheia'));
  await dockPage.waitForFunction(()=>document.querySelector('header').offsetHeight===64);
  await dockPage.evaluate(()=>document.querySelector('button[aria-label]').setAttribute('aria-label','Tela cheia'));

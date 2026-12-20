@@ -370,7 +370,9 @@ class Player {
   // The original hand socket and gameplay state are not moved.
   updateHeldVisual(dt=.016){
     const mesh=this.char.gunMount.children[0],weapon=this.weapon;
-    if(!mesh||!weapon||this.visualItem()?.kind!=='weapon')return;
+    if(!mesh||!weapon||this.visualItem()?.kind!=='weapon'){
+      this.magazineOwner=null;this.magazineMotion=null;return;
+    }
     const state=mesh.userData.heldMotion??={base:mesh.quaternion.clone(),position:mesh.position.clone(),blend:0};
     const remaining=Number.isFinite(weapon.reload)?weapon.reload:0;
     const progress=remaining>0?Math.max(0,Math.min(1,1-remaining/1.3)):0;
@@ -379,7 +381,14 @@ class Player {
     if(Math.abs(state.blend)<.0001)state.blend=0;
     mesh.quaternion.copy(state.base).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-.18*state.blend,0,.22*state.blend)));
     mesh.position.copy(state.position);
-    const mag=mesh.getObjectByName('FZ_magazine');if(mag){const m=mag.userData.magRest??=mag.position.clone();mag.position.copy(m);mag.position.y-=state.blend*.24;}
+    if(this.magazineOwner!==mesh){
+      this.magazineOwner=mesh;
+      this.magazineMotion=FortzoneModels.magazineTrack(mesh);
+    }
+    if(this.magazineMotion&&(remaining>0||state.socket)){
+      const socket=this.magazineMotion.move(progress);
+      state.socket=remaining>0?socket:null;
+    }
   }
 
   selectSlot(i) {
@@ -786,9 +795,8 @@ class Player {
     const emote=this.phase==='playing'&&!walking&&!this.running&&this.onGround&&!this.crouching&&!this.prone&&(!input.mouseDown||this!==game.player)&&performance.now()<(this.emoteUntil||0)?this.cosmetics?.emote:null;
     if(!emote)this.emoteUntil=0;
     if(emote)this.char.gunMount.visible=false;
-    this.char.animate?.({swimming,moving:walking,running:this.running,grounded:this.onGround,vy:this.vy,dt,phase:this.phase,airBoost:this.airBoost,airMoving:this.airMoving,pitch:game.camPitch,crouch:this.crouching,swing:this.swingT,guard:this.fistGuard&&this.canGuard(),punch:this.punchT,punchSide:this.punchSide,weapon:!emote&&(this.visualItem()?.kind==='weapon'||BattleEvents.equipped(this)),heldKind:this.visualItem()?.kind,reload:this.weapon?.reload||0,prone:this.prone,emote});
-
     this.updateHeldVisual(dt);
+    this.char.animate?.({swimming,moving:walking,running:this.running,grounded:this.onGround,vy:this.vy,dt,phase:this.phase,airBoost:this.airBoost,airMoving:this.airMoving,pitch:game.camPitch,crouch:this.crouching,swing:this.swingT,guard:this.fistGuard&&this.canGuard(),punch:this.punchT,punchSide:this.punchSide,weapon:!emote&&(this.visualItem()?.kind==='weapon'||BattleEvents.equipped(this)),heldKind:this.visualItem()?.kind,reload:this.weapon?.reload||0,prone:this.prone,emote});
 
     const ground = this.phase === 'playing'
       ? groundAt(this.pos.x, this.pos.z, this.pos.y)

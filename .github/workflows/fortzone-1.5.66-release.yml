@@ -1,0 +1,201 @@
+name: FORTZONE 1.5.66 - publicar frota e postos no Jarvis Games
+on:
+  push:
+    branches: [fortzone-1.5.66-frota]
+    paths: ['.github/workflows/fortzone-1.5.66-release.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  publish:
+    if: github.repository == 'lukasvisualls-dev/Games' && github.ref == 'refs/heads/fortzone-1.5.66-frota'
+    permissions:
+      contents: write
+      actions: read
+    concurrency:
+      group: fortzone-official-release
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VALIDATED_SHA: "4538b3b214e2885e195bca3a1b9e691543fca45a"
+      RUN_ID: "50670283413"
+      ART_ID: "17383169945"
+      GAME_SHA256: "1f664231e4a993f6b13860bc531c6a570b60b49ea5d3a5558addd0293969b190"
+      GAME_BYTES: "382234077"
+    steps:
+      - name: Confirmar revisão, testes e origem do ZIP
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          gh api "repos/$repo/actions/runs/$RUN_ID" | jq -e --arg sha "$VALIDATED_SHA" '
+            .head_sha==$sha and .head_branch=="fortzone-1.5.66-frota" and
+            .status=="completed" and .conclusion=="success" and
+            .path==".github/workflows/fortzone-1.5.66-frota.yml" and .event=="push"'
+          gh api "repos/$repo/actions/runs/$RUN_ID/artifacts" | jq -e --arg sha "$VALIDATED_SHA" --arg run "$RUN_ID" --arg art "$ART_ID" '
+            .artifacts[] | select((.id|tostring)==$art) |
+            .workflow_run.head_sha==$sha and (.workflow_run.id|tostring)==$run and
+            .digest=="sha256:1f0fdc53f9698b81f3330d8653c9616d1cb5d2ff7e813b8bbfa75b01eaf4c70e" and .name=="FORTZONE-1.5.66-validado" and .expired==false'
+          gh api "repos/$repo/actions/runs/$RUN_ID/artifacts" | jq -e --arg sha "$VALIDATED_SHA" '
+            .artifacts[] | select((.id|tostring)=="17384506043") | .name=="FORTZONE-1.5.66-coast" and
+            .workflow_run.head_sha==$sha and .digest=="sha256:101307660d1c6e6d101aae5b714249e996f0932705bf3e9d22419faae39e49d3" and .expired==false'
+          gh api "repos/$repo/actions/runs/$RUN_ID/jobs" | jq -e '(.jobs|length)==8 and all(.jobs[]; .conclusion=="success")'
+          gh api "repos/$repo/commits/$GITHUB_SHA" | jq -e --arg sha "$VALIDATED_SHA" '
+            .parents[0].sha==$sha and (.parents|length)==1 and (.files|length)==1 and
+            all(.files[]; .status=="added") and
+            ([.files[].filename]|sort)==[".github/workflows/fortzone-1.5.66-release.yml"]'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.RUN_ID }}
+          name: FORTZONE-1.5.66-validado
+          path: candidate
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.RUN_ID }}
+          name: FORTZONE-1.5.66-coast
+          path: captures
+      - name: Publicar apenas o pacote aprovado nos testes
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "fortzone-1.5.65"
+          test "$(gh api "repos/$repo/git/ref/heads/fortzone-1.5.66-frota" --jq .object.sha)" = "$GITHUB_SHA"
+          test "$(stat -c %s candidate/battle-royale.zip)" = "$GAME_BYTES"
+          echo "$GAME_SHA256  candidate/battle-royale.zip" | sha256sum -c -
+          test "$(cat candidate/SHA256.txt)" = "$GAME_SHA256  battle-royale.zip"
+          (cd candidate && sha256sum -c SHA256.txt)
+          export BASE_SHA256=$(cat candidate/BASE_SHA256.txt)
+          test "$(gh api "repos/$repo/releases/tags/fortzone-1.5.65" --jq '.assets[]|select(.name=="battle-royale.zip")|.digest')" = "sha256:$BASE_SHA256"
+          test "$(gh api "repos/$repo/releases/tags/fortzone-1.5.65" --jq '.assets[]|select(.name=="battle-royale.zip")|.size')" = "379895393"
+          mkdir catalog-out
+          gh release download fortzone-1.5.65 --repo "$repo" --pattern 'catalog*.json' --dir catalog-out
+          gh api "repos/$repo/contents/catalog-v3.json?ref=main" > main-catalog.json
+          jq -r .sha main-catalog.json > main-catalog.sha
+          test "$(cat main-catalog.sha)" = "8be6fde9ef607fae344f8a6f39d8f24bd4a280b4"
+          echo "7f665b3179c8ce92b7a818339fa27881855cdfeb31be6f82d36aaea56f6a81ab  catalog-out/catalog-v2.json" | sha256sum -c -
+          echo "bf92fd34fd5a4898c2e6e4e61da018810cb9659fdc1af9f44b64852d8a5f7cc9  catalog-out/catalog.json" | sha256sum -c -
+          jq -r .content main-catalog.json | base64 -d | cmp - catalog-out/catalog-v3.json
+          jq -r .content main-catalog.json | base64 -d > catalog-out/catalog-v3.json
+          (cd candidate && sha256sum -c GLB_SHA256.txt)
+          echo "9c529f9cfab9dee7ae954b2dc472135476d981d1213da35b5fd9ee0e926b9af1  candidate/FORTZONE-1.5.66-frota.glb" | sha256sum -c -
+          cp candidate/battle-royale.zip candidate/SHA256.txt candidate/FORTZONE-1.5.66-frota.glb catalog-out/
+          python - <<'PY'
+          import pathlib,hashlib,json,os,zipfile
+          root=pathlib.Path('catalog-out');p=root/'battle-royale.zip';cp=root/'catalog-v3.json'
+          with p.open('rb') as f: sha=hashlib.file_digest(f,'sha256').hexdigest()
+          with zipfile.ZipFile(p) as package:
+              assert package.testzip() is None
+              assert len(set(package.namelist()))==len(package.infolist())==229
+              assert p.stat().st_size<=400_000_000 and sum(i.file_size for i in package.infolist())<=800_000_000
+              assert all(i.file_size<=200_000_000 for i in package.infolist())
+              assert 'fortzone-coast.js' in package.namelist() and 'fortzone-editor.js' in package.namelist()
+              assert 'deviceKeys' in package.read('jarvis-progress.js').decode()
+              files=package.namelist()
+              assert {'fleet-controls.js','fleet-models.js','assets/fleet/enamel.jpg','assets/fleet/relief.jpg','assets/fleet/abrasion.jpg'}<=set(files)
+              assert all(('assets/operators/'+name+'.png') in files for name in ['dermis','canvas','hide'])
+              assert all(('assets/operators/'+person+'.bin') in files for person in ['caio','lia','nara','ren'])
+              assert hashlib.sha256(package.read('assets/operators/LICENSE.txt')).hexdigest()=='17474e386e0b9e1a700cc3d06b2b0882a2c376d9c6b49c7f8274409b8f8d2352'
+              assert all(('operator-'+part+'.js') in files for part in ['motion','gear','kit','surface','rig'])
+              manifest=json.loads(package.read('assets/costa/credits.json'))
+              assert len(manifest)==33
+              for row in manifest:
+                  assert row['license']=='CC0-1.0' and row['author']
+                  assert hashlib.sha256(package.read('assets/costa/'+row['file'])).hexdigest()==row['sha256']
+              materials=json.loads(package.read('assets/costa/costa-materials.json'))
+              assert len(materials)==9 and {'costa-wild.js','costa-districts.js'}<=set(files)
+              for key,row in materials.items():
+                  assert row['license']=='CC0-1.0' and row['resolution'] in (2048,4096)
+                  assert hashlib.sha256(package.read('assets/costa/'+key)).hexdigest()==row['packagedSHA256']
+              config=json.loads(package.read('multiplayer.json'))
+              assert config['version']=='1.5.66' and config['game']=='battle-royale'
+              assert config['content']==19 and config['players']==2 and config['bots']==75 and config['authority']=='host'
+              assert 'FORTZONE · 1.5.66' in package.read('index.html').decode()
+          catalogue=json.loads(cp.read_text());item=catalogue['games']['battle-royale']
+          assert item['version']=='1.5.65' and item['sha256']==os.environ['BASE_SHA256']
+          item.update(version='1.5.66',url='https://github.com/lukasvisualls-dev/Games/releases/download/fortzone-1.5.66/battle-royale.zip',sha256=sha,size=p.stat().st_size)
+          before=json.loads(cp.read_text())
+          assert catalogue['version']==before['version']==3
+          assert {k:v for k,v in catalogue['games'].items() if k!='battle-royale'}=={k:v for k,v in before['games'].items() if k!='battle-royale'}
+          assert {k for k in item if item[k]!=before['games']['battle-royale'][k]}=={'version','url','size','sha256'}
+          print('Verified ZIP, manifest and catalog. Unchanged games',len(catalogue['games'])-1)
+          cp.write_text(json.dumps(catalogue,ensure_ascii=False,indent=2)+'\n')
+          PY
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          files=sorted(Path('captures').glob('coast-*.png'))
+          assert len(files)==30 and {'coast-aircraft.png','coast-station.png','coast-pump.png','coast-duna.png','coast-sedan.png','coast-boat.png','coast-asa.png','coast-fpp.png','coast-tpp.png'}<={f.name for f in files}
+          with ZipFile('catalog-out/FORTZONE-1.5.66-imagens.zip','w') as z:
+              for f in files:
+                  assert f.read_bytes().startswith(b'\x89PNG')
+                  z.write(f,f.name)
+          PY
+          cat > notes.md <<'NOTES'
+          ## Costa Boreal recebe novos veículos e postos
+
+          - A partida começa no quadrimotor Boreal C-4. O voo de abertura é automático.
+          - As 26 cidades recebem dois veículos cada. Mais 18 ficam em clareiras. Há dois planadores e 12 lanchas Maré 520. A frota da Costa Boreal soma 84 veículos em 16 modelos.
+          - A frota inclui Litoral 1300, Brasa GT, Trilha 469, Serra 4x4, Vigia, Pampa CD, Viga 4x4, Expresso 6, Buggy Duna, Quad Arisco, Cross 250, Brisa, Tucano, Blindado Arraia e Planador Albatroz, além da Maré 520.
+          - Cada cidade tem um posto com loja, duas bombas e abastecimento gradual. Há oito variações de acabamento.
+          - As carrocerias recebem materiais próprios. Os sons sintetizados acompanham partida, velocidade, potência extra, buzina, impactos e abastecimento.
+          - Rivais mantém dois jogadores humanos, com o anfitrião controlando a simulação e 75 bots. Os veículos têm de dois a seis assentos. A capacidade dos veículos não aumenta o limite de jogadores.
+
+          ### Comandos padrão
+
+          Aproxime-se e use **F** para dirigir ou **G** para ser passageiro. Com o veículo parado, **Ctrl + 1** assume a direção livre e **Ctrl + 2 a 6** troca para um lugar disponível. Use **F** para sair. A tecla **E** mantém a interação anterior.
+
+          Use **W + Shift** para potência extra, **Espaço** para frear, **K** para buzinar e **L** para os faróis. Perto da bomba, pare e pressione **R** para abastecer. Pressione **R** novamente para interromper. No planador, ganhe velocidade e use as setas para cima e para baixo. Os atalhos podem ser alterados nas configurações.
+
+          ### Instalação e arquivos
+
+          No JARVIS Games, abra **Seus jogos → FORTZONE → Atualizar** nos dois PCs. Esta atualização altera somente o pacote do FORTZONE. O arquivo GLB é opcional e contém a frota, o quadrimotor e os conjuntos de bombas e acabamentos para edição. A arquitetura das lojas é montada no jogo.
+
+          O ZIP de imagens traz 30 capturas do teste WebGL. A validação usa dois clientes WebRTC em ambiente de teste. O desempenho no PC do jogador e as condições da rede doméstica podem variar. Os modelos e o áudio novos são originais, sem recursos extraídos de outros jogos. Os créditos existentes foram preservados.
+          NOTES
+          printf '\n[Validação e capturas no GitHub Actions](https://github.com/%s/actions/runs/%s)\n' "$repo" "$RUN_ID" >> notes.md
+          gh release create fortzone-1.5.66 --repo "$repo" --target "$GITHUB_SHA" --draft --title "FORTZONE 1.5.66 — frota e postos da Costa Boreal" --notes-file notes.md catalog-out/battle-royale.zip catalog-out/SHA256.txt catalog-out/catalog-v3.json catalog-out/catalog-v2.json catalog-out/catalog.json catalog-out/FORTZONE-1.5.66-imagens.zip catalog-out/FORTZONE-1.5.66-frota.glb
+          id=$(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[] | select(.tag_name=="fortzone-1.5.66" and .draft) | .id')
+          test -n "$id"
+          gh api "repos/$repo/releases/$id" > uploaded.json
+          python - <<'PY'
+          import pathlib,hashlib,json
+          r=json.load(open('uploaded.json'))
+          assert r['draft'] and len(r['assets'])==7
+          assert {a['name'] for a in r['assets']}=={'battle-royale.zip','SHA256.txt','catalog-v3.json','catalog-v2.json','catalog.json','FORTZONE-1.5.66-imagens.zip','FORTZONE-1.5.66-frota.glb'}
+          for a in r['assets']:
+              p=pathlib.Path('catalog-out')/a['name']
+              with p.open('rb') as f: sha=hashlib.file_digest(f,'sha256').hexdigest()
+              assert a['size']==p.stat().st_size and a['digest']=='sha256:'+sha
+          PY
+          test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "fortzone-1.5.65"
+          test "$(gh api "repos/$repo/contents/catalog-v3.json?ref=main" --jq .sha)" = "$(cat main-catalog.sha)"
+          test "$(gh api "repos/$repo/git/ref/heads/fortzone-1.5.66-frota" --jq .object.sha)" = "$GITHUB_SHA"
+          gh api --method PATCH "repos/$repo/releases/$id" -F draft=false -F prerelease=false -f make_latest=true --jq .html_url
+          for delay in 1 2 4 8; do
+            if test "$(gh api "repos/$repo/git/ref/tags/fortzone-1.5.66" --jq .object.sha)" = "$GITHUB_SHA"; then break; fi
+            sleep "$delay"
+          done
+          test "$(gh api "repos/$repo/git/ref/tags/fortzone-1.5.66" --jq .object.sha)" = "$GITHUB_SHA"
+          gh api "repos/$repo/releases/$id" | jq -e '.draft==false and .prerelease==false and .tag_name=="fortzone-1.5.66"'
+          gh api --method PUT "repos/$repo/contents/catalog-v3.json" -f branch=main -f sha="$(cat main-catalog.sha)" -f message="Sync validated FORTZONE 1.5.66 vehicle package in the game catalog" -f content="$(base64 -w0 catalog-out/catalog-v3.json)" --jq .commit.sha
+          gh api "repos/$repo/contents/catalog-v3.json?ref=main" --jq .content | base64 -d > verified-catalog.json
+          cmp verified-catalog.json catalog-out/catalog-v3.json
+          gh release view fortzone-1.5.66 --repo "$repo" --json isDraft,isPrerelease,tagName,assets --jq '.tagName' | grep -Fx fortzone-1.5.66
+          mkdir published
+          for delay in 2 4 8 16; do
+            if gh release download fortzone-1.5.66 --repo "$repo" --pattern battle-royale.zip --dir published --clobber; then break; fi
+            sleep "$delay"
+          done
+          (cd published && sha256sum -c ../candidate/SHA256.txt)
+          for delay in 1 2 4 8 16; do
+            if test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "fortzone-1.5.66"; then break; fi
+            sleep "$delay"
+          done
+          test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "fortzone-1.5.66"
+          gh release download fortzone-1.5.66 --repo "$repo" --pattern catalog-v3.json --dir published
+          cmp published/catalog-v3.json verified-catalog.json
+          sha256sum published/battle-royale.zip
+          jq -e --arg hash "$GAME_SHA256" --arg bytes "$GAME_BYTES" '.games["battle-royale"] | .version=="1.5.66" and .sha256==$hash and (.size|tostring)==$bytes and .url=="https://github.com/lukasvisualls-dev/Games/releases/download/fortzone-1.5.66/battle-royale.zip"' verified-catalog.json

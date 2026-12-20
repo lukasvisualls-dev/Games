@@ -1,6 +1,12 @@
 # FORTZONE 1.5.61 · Costa Boreal
 
-Esta é uma versão de desenvolvimento para testes. O jogo do catálogo continua separado. A base é o pacote `fortzone-1.5.60`, com quatro mapas e Rivais para dois participantes. A nova ilha tem geografia, localidades e edificações próprias. Os outros quatro mapas continuam disponíveis.
+A base é o pacote `fortzone-1.5.60`, com quatro mapas e Rivais para dois participantes. A nova ilha tem geografia, localidades e edificações próprias. Os outros quatro mapas continuam disponíveis.
+
+## Atualização no JARVIS
+
+Quando o catálogo oferecer a versão 1.5.61, abra **Jarvis Games → Seus jogos → FORTZONE → Atualizar**. Mantenha a instalação existente e atualize nos dois PCs para jogar Rivais. Confira a versão no lobby após o download. Se a oferta demorar, reabra a seção de jogos. O menu do mapa mantém os quatro cenários anteriores e inclui Costa Boreal.
+
+O aplicativo recebe os comandos personalizados, volume, estatísticas e perfil do jogo em disco. A câmera e a sensibilidade ficam no armazenamento do navegador local. O jogo recupera essas preferências de perfis anteriores. Se a rota de progresso ficar indisponível, a cópia local continua ativa. Em caso de resposta HTTP 404 as novas tentativas de gravar em disco aguardam um minuto.
 
 ## Como testar
 
@@ -39,7 +45,7 @@ FZ_MAP=costa node scripts/test-fortzone-p2p-60.mjs battle-package
 node scripts/test-fortzone-p2p-60.mjs battle-package
 ```
 
-O teste de expressões informa mediana e percentil 95 de 24 edições após aquecimento, com os dois modelos. Ele também verifica o reaproveitamento da geometria, os pesos, o descarte das malhas e as junções das botas. Os tempos medem o cálculo das malhas na CPU. O teste do mapa registra a geração, triângulos e chamadas de desenho por cena. Uma amostra curta em terceira pessoa mede 12 intervalos de quadro, memória aproximada do JavaScript quando disponível e recursos do renderizador por software. As capturas com câmera de inspeção, as câmeras da partida e os retratos estão nos artefatos da execução. Medir FPS, tempo de quadro, memória de vídeo e carregamento em computadores reais antes de definir a qualidade de entrega.
+O teste de Costa Boreal usa uma pasta temporária com os quatro campos aceitos pelo servidor de progresso do Desktop. Verifica perfil antigo, gravação, restauração de uma cópia mais recente, resposta HTTP 404 e recuperação da cópia local. O teste de expressões informa mediana e percentil 95 de 24 edições após aquecimento, com os dois modelos. Ele também verifica o reaproveitamento da geometria, os pesos, o descarte das malhas e as junções das botas. Os tempos medem o cálculo das malhas na CPU. O teste do mapa registra a geração, triângulos e chamadas de desenho por cena. Uma amostra curta em terceira pessoa mede 12 intervalos de quadro, memória aproximada do JavaScript quando disponível e recursos do renderizador por software. As capturas com câmera de inspeção, as câmeras da partida e os retratos estão nos artefatos da execução. Medir FPS, tempo de quadro, memória de vídeo e carregamento em computadores reais antes de definir a qualidade de entrega.
 
 ## Escopo ainda aberto
 

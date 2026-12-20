@@ -1,9 +1,12 @@
 /* Inspect the generated world and exercise the production gameplay cameras in Chromium. */
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),{chromium}=require('playwright');
 const root=path.resolve(process.argv[2]||'battle-package');
+const progress=require('./fortzone-progress-fixture.cjs')();
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.glb':'model/gltf-binary','.mp3':'audio/mpeg','.ogg':'audio/ogg','.wav':'audio/wav'};
 const server=http.createServer((req,res)=>{
  const u=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
+ if(progress.serve(u,req,res))return;
+ if(u==='/favicon.ico'){res.writeHead(204);return res.end();}
  const file=path.resolve(root,'.'+(u==='/'?'/index.html':u));
  if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);return res.end();}
  res.setHeader('Content-Type',mime[path.extname(file)]||'application/octet-stream');fs.createReadStream(file).pipe(res);
@@ -13,7 +16,9 @@ const server=http.createServer((req,res)=>{
  try{
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
   browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  await progress.verify(browser,'http://127.0.0.1:'+server.address().port);
   const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
+  page.on('response',r=>{if(r.status()>=400)errors.push(r.status()+' '+new URL(r.url()).pathname);});
   page.on('pageerror', e=>{console.error(e.stack);errors.push(e.message)});
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.waitForFunction(()=>window.__jarvisGameReady===true,null,{timeout:180000});
@@ -34,6 +39,16 @@ const server=http.createServer((req,res)=>{
   await page.locator('[data-map-id=costa]').evaluate(b=>b.click());
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('br3d_setup')||'{}').mapId==='costa',null,{timeout:90000});
   const loadMs=Date.now()-begin;
+  await page.evaluate(async()=>{
+   const camera=document.getElementById('lobbyCamera'),sense=document.getElementById('lobbySensitivity');
+   camera.value='third';camera.dispatchEvent(new Event('change'));
+   sense.value='113';sense.dispatchEvent(new Event('input'));
+   await JarvisGameProgress.flush();
+  });
+  const saved=JSON.parse(progress.read().entries.br3d_setup);
+  assert.equal(saved.mapId,'costa');
+  assert.equal(await page.evaluate(value=>fortzoneProfile(value).cheeks,saved.appearance),64);
+  console.log('PASS: wardrobe appearance and Costa Boreal written to disk under the Desktop schema');
   const results=await page.evaluate(()=>{
    const startBuild=performance.now();
    const check=(v,label)=>{if(!v)throw Error(label);};
@@ -195,5 +210,5 @@ const server=http.createServer((req,res)=>{
   });
   console.log('PASS Costa Boreal FPP and TPP (software renderer)',JSON.stringify(timings));
   assert.deepEqual(errors,[]);
- }finally{await browser?.close();server.close();}
+ }finally{await browser?.close();server.close();progress.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

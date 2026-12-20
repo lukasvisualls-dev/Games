@@ -1,0 +1,42 @@
+FORTZONE 1.5.62   /   MODELOS PARA EDIÇÃO
+
+Importe um GLB no Blender pelo menu Arquivo → Importar → glTF 2.0.
+Selecione a armadura do personagem e abra o Editor de animação não linear
+para ver as 18 ações em camadas. Ative uma trilha de cada vez e use 24 fps.
+As malhas incluem pesos de deformação, texturas e a forma "Piscar".
+Faça uma cópia antes de editar os pesos ou a pose de repouso.
+
+Cada arquivo usa os materiais-base da pessoa. Os trajes, a maquiagem, os
+acessórios, os ajustes de pele e a física em tempo real ficam no código do
+vestiário. As ações do GLB são amostras dos movimentos em posição fixa.
+As armas, a locomoção no mapa e as regras da partida ficam no jogo.
+Editar o GLB no Blender não substitui o personagem automaticamente.
+
+Para recriar os GLBs em outro computador, extraia o battle-royale.zip da
+versão 1.5.62 e rode o comando abaixo com Node.js 22 ou posterior na pasta
+que contém exportar.cjs. Use o caminho da pasta que inclui index.html.
+
+node exportar.cjs "C:\Jogos\battle-royale" "C:\Jogos\Modelos"
+
+Para modificar o jogo, consulte os seguintes arquivos na revisão 1.5.62.
+
+scripts/import-operators.py   • Conversor dos FBX para malhas do jogo
+scripts/rocketbox-lock.json   • Revisão e hashes dos modelos usados
+games/battle-royale/operator-rig.js   • Hierarquia, pesos e ajustes
+games/battle-royale/operator-motion.js   • Movimento, dedos e cabelo
+games/battle-royale/operator-surface.js   • Materiais, pele e tecido
+games/battle-royale/operator-gear.js   • Acessórios 3D
+games/battle-royale/operator-kit.js   • Catálogo gratuito e conjuntos
+
+https://github.com/lukasvisualls-dev/Games/tree/fortzone-1.5.62
+https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults
+
+Caio — Male_Adult_09
+Ren — Male_Adult_11
+Lia — Female_Adult_08
+Nara — Female_Adult_17
+
+Malhas, texturas, referências anatômicas e pesos de origem da coleção
+Microsoft Rocketbox. Copyright © 2020 Microsoft. Mantenha LICENSE.txt
+junto às cópias distribuídas. Os quatro esqueletos de execução e os
+movimentos foram construídos para o FORTZONE 1.5.62.

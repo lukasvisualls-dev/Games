@@ -113,7 +113,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [operators, rivals, gameplay, coast, equipment]
+        suite: [operators, rivals, gameplay, coast, fleet, equipment]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -140,7 +140,8 @@ jobs:
               node scripts/test-fortzone-operators-62.cjs battle-package
               node scripts/test-fortzone-portraits-61.cjs battle-package ;;
             coast)
-              node scripts/test-fortzone-coast-61.cjs battle-package
+              node scripts/test-fortzone-coast-61.cjs battle-package ;;
+            fleet)
               FZ_MAP=costa node scripts/test-fortzone-p2p-60.mjs battle-package ;;
             rivals)
               node scripts/test-fortzone-p2p-60.mjs battle-package ;;

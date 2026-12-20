@@ -32,7 +32,7 @@ const server=http.createServer((req,res)=>{
    e.dispatchEvent(new Event('input'));e.dispatchEvent(new Event('change'));
   });
   await page.waitForTimeout(360);
-  await page.screenshot({path:'coast-editor.png'});
+  await page.screenshot({timeout:180000,path:'coast-editor.png'});
   await page.locator('#fzEditor [data-save-shape]').evaluate(b=>b.click());
   assert.equal(await page.evaluate(()=>fortzoneProfile(battlePreferences().appearance).cheeks),64);
   const begin=Date.now();
@@ -188,10 +188,10 @@ const server=http.createServer((req,res)=>{
   for(const [id,data] of Object.entries(results.frames))fs.writeFileSync('coast-'+id+'.png',Buffer.from(data,'base64'));
   console.log('Costa Boreal',results.stats,'map selection ms',loadMs);
   await page.waitForFunction(()=>game.fpView?.group.visible===true,null,{timeout:60000});
-  await page.screenshot({path:'coast-fpp.png'});
+  await page.screenshot({timeout:180000,path:'coast-fpp.png'});
   await page.evaluate(()=>{input.keys.Mouse2=false;game.player.fistGuard=false;game.player.firstPerson=false;game.camPitch=-.12;});
   await page.waitForFunction(()=>!game.fpView.group.visible&&game.player.mesh.visible,null,{timeout:60000});
-  await page.screenshot({path:'coast-tpp.png'});
+  await page.screenshot({timeout:180000,path:'coast-tpp.png'});
   // Report unfiltered elapsed times. Software WebGL on CI must not be
   // compared directly to a player's hardware or used as a release FPS target.
   const timings=await page.evaluate(async()=>{

@@ -79,6 +79,11 @@ try {
   for(const x of data){assert.equal(x.phase,'play');assert(x.early);assert.equal(x.map,process.env.FZ_MAP||'classic');assert.equal(x.bots,75);assert.deepEqual(x.errors,[]);}
   assert.deepEqual(data[0].chars,['soldier-male','soldier-female']);assert.deepEqual(data[1].chars,data[0].chars.slice().reverse());
   if(process.env.FZ_MAP==='costa'){
+   const fleet=await both(()=>game.vehicles.filter(v=>v.watercraft).map(v=>[v.index,v.home.x,v.home.z,v.seats]));
+   assert.equal(fleet[0].length,12);assert.deepEqual(fleet[0],fleet[1]);
+   await a.evaluate(()=>{game.vehicles.find(v=>v.watercraft).fuel=64.375;});
+   await b.waitForFunction(()=>game.vehicles.find(v=>v.watercraft).fuel===64.375);
+   console.log('PASS: synchronized moorings, seats and boat fuel over WebRTC');
    const tones=await both(()=>friendBattle.humans.map(p=>fortzoneProfile(p.cosmetics.appearance).tone));
    assert.deepEqual(tones,[[14,-14],[14,-14]]);
    const signatures=await both(()=>game.world.doors.map(d=>[d.x,d.z]));

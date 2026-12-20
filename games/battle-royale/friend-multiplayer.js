@@ -233,6 +233,7 @@ window.JarvisFriendMultiplayer=(()=>{
   panel.append(title,message,exit);document.body.append(panel);
   function status(s){message.textContent=s;}
   status('Carregando o FORTZONE neste computador…');
+  const content=16;
   let phase='boot',settings,profile,engine,ownsScene=false,started=false;
   let world=null,worldAt=0,remoteReady=false,localReady=false,stalled=false;
   let lastSignal=0,lastFrame=0,lastFallback=0,lastWasFallback=false,worldCheck=0,frameBusy=false;
@@ -360,10 +361,13 @@ window.JarvisFriendMultiplayer=(()=>{
    if(!b||typeof b!=='object'||phase==='boot')return;
    if(b.control===2){
     if(host&&b.type==='join'&&phase==='join'&&validId(BATTLE_CHARACTERS,b.characterId)){
-     settings={content:15,mapId:profile.mapId,hostCharacter:profile.characterId,hostCosmetics:profile.cosmetics,
+     if(b.content!==content)return fail('Versões diferentes do mapa. Atualize o FORTZONE nos dois computadores.');
+     settings={content,mapId:profile.mapId,hostCharacter:profile.characterId,hostCosmetics:profile.cosmetics,
       guestCharacter:b.characterId,guestCosmetics:battleCosmetics(b.cosmetics)};
      phase='build';signal();void build().catch(failed);
-    }else if(!host&&b.type==='map'&&phase==='join'&&b.content===15&&validId(BATTLE_MAPS,b.mapId)&&
+    }else if(!host&&b.type==='map'&&phase==='join'&&b.content!==content){
+     return fail('Versões diferentes do mapa. Atualize o FORTZONE nos dois computadores.');
+    }else if(!host&&b.type==='map'&&phase==='join'&&b.content===content&&validId(BATTLE_MAPS,b.mapId)&&
       validId(BATTLE_CHARACTERS,b.hostCharacter)&&b.guestCharacter===profile.characterId){
      settings={mapId:b.mapId,hostCharacter:b.hostCharacter,guestCharacter:profile.characterId,
       hostCosmetics:battleCosmetics(b.hostCosmetics),guestCosmetics:profile.cosmetics};
@@ -404,7 +408,7 @@ window.JarvisFriendMultiplayer=(()=>{
     if(!boot)return fail('O FORTZONE não conseguiu carregar os arquivos locais. Confira a instalação do jogo e a atualização do JARVIS.');
     if(!battleBridgeCompatible())return fail('Atualize o JARVIS para jogar com amigos.');
     const pref=battlePreferences();
-    profile={mapId:pref.mapId,characterId:pref.characterId,cosmetics:battleCosmetics(pref)};
+    profile={content,mapId:pref.mapId,characterId:pref.characterId,cosmetics:battleCosmetics(pref)};
     phase='join';status('Aguardando o outro computador conectar…');signal();
    }
    if(world&&now-worldAt>3500&&!writing&&!queue.length){worldAt=now;reliable(world);}

@@ -10,9 +10,15 @@ Esta é uma versão de desenvolvimento para testes. O jogo do catálogo continua
 4. Em **Trocar personagem**, escolha um dos soldados e abra **Rosto e corpo**. Ajuste o perfil, gire a prévia e use **Salvar aparência**. Confira a persistência após recarregar. A configuração fica no dispositivo em `br3d_setup`. O botão **Restaurar** permite reverter a edição antes de salvar.
 5. Em **Alterar mapa**, selecione **Costa Boreal**. Experimente pousar em Ribeira, entrar pela porta com E, subir as escadas, recolher itens com F, abrir o inventário com Tab e trocar de câmera com V. Com a mira equipada na arma compatível, teste a roda do mouse durante a mira. A frota, o consumo de combustível e os postos seguem o sistema de veículos do jogo.
 
+## Navegação na Costa Boreal
+
+Há 52 veículos em terra e 12 lanchas Maré 520 com dois lugares. No mapa tático, habilite veículos e procure os marcadores azuis. Aproxime-se da lancha a nado. Use E para embarcar, W e S para acelerar ou dar ré, A e D para manobrar e Espaço para frear. Abaixo de 9 km/h, E permite desembarcar. Se o piloto sair, o passageiro assume o controle. A lancha abastece parada a até cinco metros de um ponto de fundeio inicial. Costões, baixios e tabuleiros de pontes impedem a passagem.
+
+A malha da Maré 520 foi criada para o FORTZONE. O casco, o comando e o motor usam malhas compartilhadas por partida. As ondulações são visuais, com verificação de calado em quinze pontos para o movimento. Não há simulação hidrodinâmica completa. As plantas da Poly Haven foram separadas em nove arbustos e seis tipos de capim. Os dois modelos de árvore do arquivo original agora são instanciados individualmente sobre os troncos de colisão.
+
 ## Partidas entre amigos
 
-O anfitrião executa a simulação no próprio computador. Os dois computadores precisam de versões compatíveis. O JARVIS faz a sinalização do convite. O jogo recebe os canais WebRTC e sincroniza o mapa do anfitrião, aparência dos jogadores, portas, itens, veículo e estado de partida. A versão de desenvolvimento usa o protocolo de conteúdo 15.
+O anfitrião executa a simulação no próprio computador. Os dois computadores precisam de versões compatíveis. O JARVIS faz a sinalização do convite. O jogo recebe os canais WebRTC e sincroniza o mapa do anfitrião, aparência dos jogadores, portas, itens, veículo e estado de partida. A versão de desenvolvimento usa o protocolo de conteúdo 16.
 
 A validação automatizada liga dois clientes Chromium locais, descarta pacotes e interrompe o tráfego temporariamente. Testar também em dois PCs físicos com redes diferentes, primeiro com A convidando B e depois com B convidando A. Confirmar o carregamento dos dois lados, o mesmo mapa, movimento, coleta, entrada no carro, reconexão, fim da partida e novo convite. Em caso de falha, anotar horário, versão do JARVIS e do jogo, fase e mensagem dos dois lados. Não publicar dados pessoais ou informações privadas de conexão nos relatórios.
 
@@ -37,7 +43,7 @@ O teste de expressões informa mediana e percentil 95 de 24 edições após aque
 
 ## Escopo ainda aberto
 
-- Ampliar diversidade de interiores e edifícios, vegetação, veículos, física, armas virtuais e acessórios. A frota atual ainda inclui modelos estilizados. Faltam motos e barcos.
+- Ampliar diversidade de interiores e edifícios, vegetação, veículos, física, armas virtuais e acessórios. A frota atual ainda inclui modelos estilizados. Ainda faltam motos e ajustes de física e acabamento dos veículos.
 - Refinar pele, cabelo, tecidos, roupas sobrepostas, interação corporal, sujeira e efeitos físicos. Os 30 controles atuais não representam um editor anatômico irrestrito.
 - Completar os materiais 2K e 4K seletivos, a biblioteca de gravações e a mixagem espacial. Os novos efeitos sintetizados de passos, portas e mar não representam a meta de 1.250 sons. A meta de 450 objetos distintos também segue pendente.
 - Validar convites e estabilidade no JARVIS Desktop, redes externas e hardware real. Manter o passe gratuito fora desta revisão até haver serviço autenticado e autorização para ativá-lo.

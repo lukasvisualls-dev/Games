@@ -39,7 +39,14 @@ const BattleTacticalMap=(()=>{
   circle(z.x,z.z,z.radius,'#b37bf9');if(z.state!=='done')circle(z.targetX,z.targetZ,z.targetRadius,'#effbf0',[7,5]);
   for(const c of CITIES){const v=screen(c.x,c.z);label(c.name||'Cidade',v.x,v.y-10,'#e8f0e8',zoom>1.4?12:10);}
   if(activeMapId==='serra'&&zoom>=1.5)for(const s of BattleAssets.scans){if(!s.decorative){const v=screen(s.x,s.z);label(s.id,v.x,v.y+10,'#d2ded8',10);}}
-  if(byId('tacVehicles').checked)for(const v of game.vehicles||[]){if(v.destroyed)continue;const p=dot(v.group.position.x,v.group.position.z,'#94e7ad',4);if(zoom>=1.75){ctx.strokeStyle='#0d3521';ctx.strokeRect(p.x-2,p.y-2,4,4);}}
+  if(byId('tacVehicles').checked)for(const v of game.vehicles||[]){if(v.destroyed)continue;
+   if(v.watercraft){
+    const p=dot(v.group.position.x,v.group.position.z,'#62e9ff',6);
+    ctx.save();ctx.translate(p.x,p.y);ctx.rotate(-v.yaw);
+    ctx.fillStyle='#00364f';ctx.beginPath();ctx.moveTo(0,4);ctx.lineTo(-2.6,-3);ctx.lineTo(2.6,-3);ctx.closePath();ctx.fill();ctx.restore();
+    if(zoom>=1.75)label('Lancha',p.x,p.y-10,'#b5faff',11);continue;
+   }
+   const p=dot(v.group.position.x,v.group.position.z,'#94e7ad',4);if(zoom>=1.75){ctx.strokeStyle='#0d3521';ctx.strokeRect(p.x-2,p.y-2,4,4);}}
   if(byId('tacCoins').checked)for(const c of game.nCoins||[]){if(c.taken)continue;const v=dot(c.x,c.z,'#e8be55',6);ctx.font='bold 9px system-ui';ctx.fillStyle='#342400';ctx.textAlign='center';ctx.fillText('N',v.x,v.y+3);}
   if(byId('tacChests').checked)for(const c of game.chests||[]){if(!c.opened&&!c.eventKind){const v=screen(c.x,c.z);ctx.fillStyle='#f6d78b';ctx.fillRect(v.x-2,v.y-2,4,4);}}
   // Rivais nao compartilham localizacao em tempo real.

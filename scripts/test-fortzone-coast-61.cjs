@@ -105,6 +105,26 @@ const server=http.createServer((req,res)=>{
    for(let i=0;i<28;i++)BattleVehicles.drive(p,1/60);
    input.keys.KeyW=false;check(car.group.position.distanceTo(start)>.01&&car.fuel<100,'dirigir e gastar combustível');
    car.speed=0;BattleVehicles.interact(p);check(!BattleVehicles.current(p),'desembarcar');
+   const vessels=game.vehicles.filter(v=>v.watercraft);
+   check(vessels.length===12&&game.vehicles.length===64,'frota náutica e terrestre');
+   check(new Set(w.houses.map(h=>h.porch)).size===3,'variações na entrada das casas');
+   for(const v of vessels){
+    const start=v.group.position.clone();
+    check(BattleVehicles.groundFit(v,start.x,start.z,v.yaw,0),'profundidade no fundeio');
+    check(!BattleVehicles.groundFit(v,h.x,h.z,v.yaw,0),'lancha em terra');
+    p.vehicleExitUntil=0;p.pos.set(start.x+3.6,-1.12,start.z);
+    check(BattleVehicles.interact(p)&&BattleVehicles.current(p)===v,'embarque');
+    input.keys.KeyW=true;
+    for(let i=0;i<110;i++)BattleVehicles.drive(p,1/60);
+    input.keys.KeyW=false;
+    check(start.distanceTo(v.group.position)>10&&v.fuel<100&&v.prop.rotation.z!==0,'motor e combustível');
+    check(!BattleVehicles.leave(p),'impedir saída em velocidade');
+    input.keys.Space=true;
+    for(let i=0;i<145;i++)BattleVehicles.drive(p,1/60);
+    input.keys.Space=false;
+    check(BattleVehicles.leave(p)&&!BattleVehicles.current(p)&&p.pos.y<-.87,'retorno à água');
+    check(!circleRectOverlapXZ(p.pos.x,p.pos.z,p.radius,v.collider),'saída livre do casco');
+   }
    p.pos.set(-3800,-1.12,-3800);p.vy=0;p.onGround=true;
    p.update(1/60);check(p.char.animationState==='swim'&&Math.abs(p.pos.y+1.12)<.001,'flutuação e animação');
    p.pos.set(h.x,h.y,h.z+3);
@@ -124,13 +144,20 @@ const server=http.createServer((req,res)=>{
    frames.street=take('street',[h.x+6,h.y+2,h.z+17],[h.x,h.y+2.92,h.z]);
    frames.room=take('room',[h.x+1,h.y+1.6,h.z+4.5],[h.x-3,h.y+1,h.z+.6]);
    frames.town=take('town',[CITIES[0].x,40,CITIES[0].z+78],[CITIES[0].x,9,CITIES[0].z]);
+   const vessel=vessels[0],mooring=vessel.group.position;
+   const visible=vessel.group.visible;
+   vessel.group.visible=true;
+   frames.boat=take('boat',[mooring.x-5.1,2.3,mooring.z+1.9],[mooring.x,.4,mooring.z]);
+   vessel.group.visible=visible;
+   const veranda=w.houses.find(h=>h.porch==='varanda');
+   frames.porch=take('porch',[veranda.x+5,veranda.y+1.73,veranda.z+16],[veranda.x,veranda.y+1.9,veranda.z+3]);
    frames.sea=take('sea',[-900,94,1730],[-960,0,2420]);
    renderer.setSize(innerWidth,innerHeight,false);
    document.getElementById('menu').classList.add('hidden');
    p.pos.set(h.x,7,h.z+14);p.onGround=true;p.vy=0;p.phase='playing';p.alive=true;
    p.selectUnarmed();p.firstPerson=true;game.camYaw=Math.PI;game.camPitch=.034;
    input.keys.Mouse2=true;p.fistGuard=true;
-   return {frames,stats:{buildMs,peakGrade,seaTris:tris(sea),draw:stats,...w.details,houses:w.houses.length,roads:w.roads.length,vehicles:game.vehicles.length,pickups:game.pickups.length}};
+   return {frames,stats:{buildMs,peakGrade,seaTris:tris(sea),draw:stats,...w.details,boats:vessels.length,houses:w.houses.length,roads:w.roads.length,vehicles:game.vehicles.length,pickups:game.pickups.length}};
   });
   for(const [id,data] of Object.entries(results.frames))fs.writeFileSync('coast-'+id+'.png',Buffer.from(data,'base64'));
   console.log('Costa Boreal',results.stats,'map selection ms',loadMs);

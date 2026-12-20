@@ -1117,7 +1117,8 @@ function updateCamera() {
   if(sniperAiming()||standardAiming()){if(localView)p.mesh.visible=false;camera.position.copy(target);camera.lookAt(target.clone().addScaledVector(f,10));return;}
   if(p.phase==='playing'&&(vehicle?p.vehicleFirstPerson:p.firstPerson)){
     if(localView)p.mesh.visible=false;
-    if(vehicle)target.copy(vehicle.group.localToWorld(new THREE.Vector3(0,vehicle.height*.88,vehicle.length*.54)));
+    if(vehicle?.watercraft)target.copy(vehicle.model.localToWorld(new THREE.Vector3(p.vehicleSeat===0?-.42:.42,1.24,-.43)));
+    else if(vehicle)target.copy(vehicle.group.localToWorld(new THREE.Vector3(0,vehicle.height*.88,vehicle.length*.54)));
     camera.position.copy(target);camera.lookAt(target.clone().addScaledVector(f,10));return;
   }
   p.mesh.visible=p.alive;
@@ -1606,7 +1607,11 @@ function updateBattleLOD(){
  game.world?.update?.(p,t,game.training,camera);
  if(game.mapId==='costa'){
   for(const chest of game.chests)if(chest.coastal&&chest.eventKind!=='drop')chest.group.visible=(p.x-chest.x)**2+(p.z-chest.z)**2<130*130;
-  for(const v of game.vehicles)if(!v.destroyed)v.group.visible=(p.x-v.group.position.x)**2+(p.z-v.group.position.z)**2<720*720;
+  const swell=game.training?0:BattleEvents.weatherAt(t).rain;
+  for(const v of game.vehicles)if(!v.destroyed){
+   v.group.visible=(p.x-v.group.position.x)**2+(p.z-v.group.position.z)**2<720*720;
+   if(v.group.visible&&v.watercraft)BattleVehicles.animateBoat(v,t,swell);
+  }
  }
  const rain=game.training?0:BattleEvents.weatherAt(t).rain;
  for(const a of friendBattle?.humans||[game.player])a.char?.setWeather?.(rain,a.running?1:0);

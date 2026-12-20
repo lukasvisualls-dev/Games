@@ -97,6 +97,48 @@ window.FortzoneCoast=(()=>{
  const surfaces=['grass_path_3','coast_sand_01','rocky_terrain','brick_wall_001','roof_tiles_14','wood_floor_worn','asphalt_02'];
  const models={},mats=[];
  let ready;
+ // The two source trees stand side by side. The shrub is a sheet of
+ // nine disconnected specimens. Normalise each root independently so
+ // geometry, contact with the ground and collision agree on every peer.
+ function specimen(id,o,geometry,box){
+  const c=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3());
+  if(!(size.y>0&&Number.isFinite(size.y)))throw Error('Vegetação inválida · '+id);
+  const transform=new THREE.Matrix4().makeTranslation(-c.x,-box.min.y,-c.z).multiply(o.matrixWorld);
+  models[id]={size,parts:[{geometry,material:o.material,transform,name:id}]};
+ }
+ const tuftNames=['large_b','mid_b','small_a','tall_a','tall_b','tall_c'];
+ function plants(id,root){
+  root.updateMatrixWorld(true);
+  const nodes=[];root.traverse(o=>{if(o.isMesh)nodes.push(o);});
+  if(id==='shrub_01'){
+   if(nodes.length!==1)throw Error('Conjunto de arbustos desconhecido');
+   const o=nodes[0],g=o.geometry,a=g.attributes.position,idx=g.index;
+   // Midpoints of empty gaps on the source X axis, in metres.
+   const cuts=[-2.19,-1.76,-1.44,-1.2,-1,-.74,-.44,-.146];
+   const groups=Array.from({length:9},()=>({indices:[],bounds:new THREE.Box3()}));
+   const part=new Uint8Array(a.count),v=new THREE.Vector3();
+   for(let i=0;i<a.count;i++){
+    const x=a.getX(i);let n=0;
+    while(n<cuts.length&&x>cuts[n])n++;
+    part[i]=n;groups[n].bounds.expandByPoint(v.fromBufferAttribute(a,i).applyMatrix4(o.matrixWorld));
+   }
+   for(let i=0;i<idx.count;i+=3){
+    const a=idx.getX(i),b=idx.getX(i+1),c=idx.getX(i+2);
+    if(part[a]!==part[b]||part[b]!==part[c])throw Error('Triângulo entre arbustos');
+    groups[part[a]].indices.push(a,b,c);
+   }
+   groups.forEach(({indices,bounds},i)=>{
+    const geo=new THREE.BufferGeometry();
+    for(const [name,attr] of Object.entries(g.attributes))geo.setAttribute(name,attr);
+    geo.setIndex(indices);specimen('bush'+i,o,geo,bounds);
+   });
+  }else{
+   const list=id==='tree'?nodes:tuftNames.map(n=>root.getObjectByName('grass_medium_01_'+n+'_LOD0'));
+   if(id==='tree'&&list.length!==2)throw Error('Variações de árvore incompatíveis');
+   list.forEach((o,i)=>specimen((id==='tree'?'tree':'tuft')+i,o,o.geometry,new THREE.Box3().setFromObject(o)));
+  }
+  models[id]={loaded:true};
+ }
  function load(){
   if(ready)return ready;
   const loader=new BattleGLTF.GLTFLoader(),images=new THREE.TextureLoader(),path='assets/costa/';
@@ -112,9 +154,7 @@ window.FortzoneCoast=(()=>{
   }),...files.map(id=>async()=>{
    if(models[id])return;
    let root=(await loader.loadAsync((id==='tree'?'assets/':path)+id+'.glb')).scene;
-   if(id==='grass_medium_01'){
-    const tuft=root.getObjectByName('grass_medium_01_large_b_LOD0');if(tuft)root=tuft.clone();
-   }
+   if(['tree','shrub_01','grass_medium_01'].includes(id))return plants(id,root);
    root.updateMatrixWorld(true);
    const box=new THREE.Box3().setFromObject(root),center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3());
    if(!(size.y>.0001))throw Error('Modelo sem altura em Costa Boreal · '+id);
@@ -175,15 +215,17 @@ window.FortzoneCoast=(()=>{
   mats[0].onBeforeCompile=shader=>{
    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
     vec2 macroUV=mat2(.8,.6,-.6,.8)*vUv*.158;
-    vec4 turf=texture2D(map,vUv);
-    float mixMask=.31+.11*sin(vUv.x*.39+sin(vUv.y*.7))+.09*cos(vUv.y*.94);
-    diffuseColor*=mix(turf,texture2D(map,macroUV),mixMask);
+    vec2 drift=vec2(sin(macroUV.y*.7+macroUV.x*.56),cos(macroUV.x*.91-macroUV.y*.39));
+    float mixMask=smoothstep(-.49,.55,sin(macroUV.y*1.3+drift.x)+.68*cos(macroUV.x*1.73+drift.y));
+    vec4 turf=mix(texture2D(map,vUv),texture2D(map,mat2(-.6,.8,-.8,-.6)*vUv*.7+drift*.2),mixMask);
+    diffuseColor*=mix(turf,texture2D(map,macroUV+drift*.25),.33);
    `);
   };
   const colors=new Float32Array(pos.count*3);
   for(let i=0;i<pos.count;i++){
    const x=pos.getX(i),z=pos.getZ(i),y=pos.getY(i);
-   const patch=.5+.26*Math.sin(x*.024+z*.013)+.22*Math.sin(z*.054);
+   const warp=1.66*Math.cos(.012*z)+.81*Math.sin(.025*x-.02*z);
+   const patch=.5+.23*Math.sin(x*.024+z*.013+warp)+.17*Math.sin(z*.041+.7*warp+x*.012)+.09*Math.cos(x*.068+z*.058);
    colors.set(y>4&&y<69?[.34+.46*patch,.64+.34*patch,.28+.28*patch]:[1,1,1],i*3);
   }
   ground.setAttribute('color',new THREE.BufferAttribute(colors,3));
@@ -444,7 +486,41 @@ window.FortzoneCoast=(()=>{
    }
    for(const s of [-1,1])piece(trim,x+s*.75,y+1.21,front,.12,2.5,.35);
    piece(trim,x,y+2.47,front,1.65,.12,.35);
-   piece(tile,x,y+2.7,front+.6,2.76,.15,1.56,.19);
+   // Half-width tiled porticoes and long timber verandas share the
+   // factory-cut joinery. Nothing crosses the approach to the hinged door.
+   house.porch=style===2?'varanda':style===1?'alpendre':'marquise';
+   if(style===0){
+    piece(tile,x,y+2.7,front+.6,2.76,.15,1.56,.19);
+   }else{
+    const wide=style===2,span=wide?5.23:2.12,out=wide?2.56:2.05,under=y+2.48;
+    const beam=wide?shutters[0]:shutters[2],pitch=.195;
+    const roofLength=out+.67,fall=roofLength*Math.tan(pitch);
+    piece(tile,x,under+.24+fall*.5,front+roofLength*.5,span*2+.88,.115,roofLength/Math.cos(pitch),pitch);
+    const canopy=solid(x,under+.09,front+roofLength*.5,span*2+.88,fall+.24,roofLength,{supportOnly:true});
+    canopy.surfaceY=(_,Z)=>under+.30+Math.max(0,front+roofLength-Z)*Math.tan(pitch);
+    piece(beam,x,under+.156,front+out,span*2+.46,.19,.21);
+    piece(slate,x,under+.185,front+roofLength,span*2+.94,.159,.1);
+    for(const side of [-1,1]){
+     const X=x+side*span;
+     piece(beam,X,y+1.19,front+out,.171,2.73,.171);
+     piece(wall,X,y+.21,front+out,.41,.81,.41);
+     piece(trim,X,y+.64,front+out,.471,.095,.471);
+     piece(beam,X-side*.34,y+2.23,front+out,.11,.98,.12,0,0,-side*.78);
+     piece(beam,X,y+2.25,front+out-.35,.12,1.03,.12,-.78);
+     solid(X,7,front+out,.39,2.76,.39);
+     if(wide){
+      const middle=x+side*(span+1.48)*.5;
+      piece(wall,middle,y+.11,front+out,span-1.5,.56,.226);
+      piece(beam,middle,y+.65,front+out,span-1.52,.097,.23);
+      for(let j=0;j<10;j++)piece(beam,x+side*(1.52+j*.39),y+.51,front+out,.051,.29,.059);
+      solid(middle,7,front+out,span-1.5,.91,.217);
+     }
+    }
+    for(let j=-4;j<=4;j++){
+     piece(beam,x+j*span/4,under+.168+fall*.5,front+roofLength*.5,.097,.125,roofLength/Math.cos(pitch),pitch);
+    }
+   }
+
    const leaf=piece(oak,x,y+1.2,front,1.39,2.4,.11);
    const knob=piece(0xbfa468,x+.54,y+1.1,front+.09,.19,.078,.09);
    const gate=solid(x,y,front,1.4,2.4,.14);
@@ -489,7 +565,7 @@ window.FortzoneCoast=(()=>{
   function tree(x,z){
    const y=arenaMeshHeight(x,z),h=5.8+random()*7.3;
    if(y<4||roadDistance(x,z)<8)return;
-   const spot=prop('tree',x,y-.23,z,h,random()*6.28,false);
+   const spot=prop('tree'+(details.trees%2),x,y-.16,z,h,random()*6.28,false);
    details.trees++;
    const trunk=solid(x,y-.26,z,.6,h*.64,.6,{tree:true});
    if(harvestables.length<1800)harvestables.push({kind:'tree',x,z,r:1.18,collider:trunk,meshes:[],hp:150,material:'wood',yield:10,cy:y+2.5,onDestroy(){spot.gone=true;if(spot.cell)spot.cell.changed=true;dirty=true;}});
@@ -505,10 +581,12 @@ window.FortzoneCoast=(()=>{
      cottage(x,z,lots.length%2===1,(c.id+lots.length)%3);
      tree(x-9.5,z+4);
      for(let k=0;k<3;k++){
-      prop('shrub_01',x+8+k*1.2,7,z-4,.78+random()*.54,k,false);details.shrubs++;
+      prop('bush'+(details.shrubs%9),x+8+k*1.02,6.98,z-4+.36*Math.sin(k*3+c.id),.78+random()*.54,k,false);details.shrubs++;
      }
      for(let k=0;k<15;k++){
-      prop('grass_medium_01',x+random()*15-7.5,7,z+6.9+random()*2,.19+random()*.33,k,false);details.grass++;
+      const dx=random()*15-7.5;
+      const offset=Math.abs(dx)<1.35?(dx<0?-1:1)*(1.44+Math.abs(dx)):dx;
+      prop('tuft'+(k%5),x+offset,6.988,z+6.9+random()*2,.19+random()*.33,k,false);details.grass++;
      }
      if(lots.length===(c.type==='town'?7:4))break;
     }
@@ -526,7 +604,7 @@ window.FortzoneCoast=(()=>{
      for(let row=0;row<22;row++){
       piece(row%2?0x806039:0x725231,x,7.025,z+row*.85-9,26,.05,.85);
       for(let t=0;t<38;t++){
-       prop('grass_medium_01',x-12.6+t*.67,7.01,z+row*.85-9,.42+random()*.14,row*.36,false);details.grass++;
+       prop('tuft'+(3+(row+t)%3),x-12.6+t*.67,7.01,z+row*.85-9,.42+random()*.14,row*.36,false);details.grass++;
       }
      }
     }
@@ -545,8 +623,8 @@ window.FortzoneCoast=(()=>{
    stream(geo,mat,spots,small?115:850,spots.length);
   }
   for(const [id,spots] of assets){
-   const [range,limit]=id==='tree'?[540,1600]:id==='shrub_01'?[22,6]:id==='grass_medium_01'?[26,96]:[59,16];
-   if(id==='tree'){
+   const [range,limit]=id.startsWith('bush')?[36,3]:id.startsWith('tuft')?[32,52]:[59,16];
+   if(id.startsWith('tree')){
     // One immutable batch per 160 m cell. Update visibility at sector
     // boundaries, rebuilding only a cell whose trunk has been harvested.
     const cells=new Map();
@@ -560,7 +638,7 @@ window.FortzoneCoast=(()=>{
     for(const cell of cells.values()){
      cell.bounds=new THREE.Box3();
      for(const s of cell.spots)cell.bounds.union(s.bounds.getBoundingBox(new THREE.Box3()));
-     for(const part of models.tree.parts){
+     for(const part of models[id].parts){
       const mesh=shared(new THREE.InstancedMesh(part.geometry,part.material,cell.spots.length));
       mesh.name='Costa · bosque';mesh.userData.sharedBattleGeometry=true;
       mesh.visible=false;mesh.receiveShadow=true;mesh.frustumCulled=false;

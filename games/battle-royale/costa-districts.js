@@ -119,7 +119,17 @@ function buildCoastDistricts(env){
     add(.31*k,.86,.13,.25,.053,.065,slate);
     add(0,H/2+k*.88,.06,span-.07,.09,.04,material);
    }
-  }else add(handle,1.07,.091,.19,.065,.11,0xa39879);
+  }else{
+   add(handle,1.07,.091,.19,.065,.11,0xa39879);
+   if(H>3){
+    for(const k of S){
+     add(k*(span/2-.081),H/2,.067,.115,H,.051,trim);
+     add(0,H/2+k*(H/2-.092),.073,span-.12,.12,.061,trim);
+     add(side*(span/2-.17),H/2+k*.98,.109,.28,.094,.046,slate);
+    }
+    add(0,H/2,.073,span-.13,.117,.062,trim);
+   }
+  }
   const d={x,y,z,open:false,angle:0,cargo,set(value){
    if(value===this.open)return;
    if(typeof AudioSys!=='undefined')AudioSys.play(value?'doorOpen':'doorShut',this);
@@ -290,10 +300,21 @@ function buildCoastDistricts(env){
    }else for(let j=0;j<9;j++)draw(rock,3.85+random(),.18,random()*5,.65,.36,.76,random(),.23);
   }
   if(hall){
+   draw(frame,0,entry+.19,d+.04,opening+.69,.18,.51);
    for(const side of S){
+    draw(frame,side*(w-.32),H/2,d+.16,.22,H,.21);
+    draw(slate,0,H-.09,side*(d+.37),2*w+.93,.138,.19);
+    if(barn){
+     draw(trim,side*(w-.24),H/2,-d-.16,.2,H,.14);
+     draw(trim,side*w,.31,0,.34,.22,d*2+.1);
+     for(let k=-3;k<=3;k++)draw(frame,side*w,H/2,k*2,.34,H,.16);
+    }
     for(let k=-3;k<=3;k++){
      draw(slate,side*(w-.26),H/2,k*2,.19,H,.21);
-     draw(slate,side*(w*.5),H+.65,k*2,w,.17,.18,0,-side*.18);
+     // The roof pitches across Z. Keep horizontal ties below the
+     // underside of both slopes even at the last row near the eaves.
+     const underside=H+(d+.39-Math.abs(k*2))*Math.tan(.21)-.31;
+     draw(slate,side*(w*.5),underside,k*2,w,.17,.18);
     }
     for(let j=0;j<3;j++)prop(j===0?'Barrel_02':'wooden_crate_01',x+side*(w-1.85),y,z+f*(2.9-j*3.75),1.2);
    }

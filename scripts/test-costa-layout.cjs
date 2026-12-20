@@ -60,4 +60,30 @@ for(const t of w.wild.mines.filter(m=>m.kind!=='cave')){
  for(let j=0;j<t.half*4+4;j++){q.walk(0,.5);q.p.y=ctx.groundAt(q.p.x,q.p.z,q.p.y);}
  assert(q.p.z>t.z+t.half,'passagem '+JSON.stringify(t));
 }
+const same=(a,b,tol=.15)=>Math.abs(a-b)<=tol;
+function onFloor(x,y,z,tag){
+ const h=ctx.groundAt(x,z,y);
+ assert(same(h,y,.26),tag+' floor '+[h,x,y,z]);
+}
+for(const c of w.urban.containers){
+ const found=w.lootSpots.filter(pt=>same(pt.x,c.x)&&same(pt.z,c.z,1));
+ assert(found.some(p=>same(p.y,c.y))&&found.some(p=>same(p.y,c.y+2.7)));
+ for(const p of found)onFloor(p.x,p.y,p.z,'cargo');
+}
+for(const b of w.urban.buildings.filter(b=>b.roofAccess)){
+ const inside=w.lootSpots.filter(p=>same(p.x,b.x,6)&&same(p.z,b.z,5));
+ for(let i=0;i<=b.storeys;i++){
+  const drop=inside.find(p=>same(p.y,b.y+3.2*i));
+  assert(drop);onFloor(drop.x,drop.y,drop.z,'tower');
+ }
+}
+for(const s of w.urban.stations.filter(s=>s.store)){
+ const d=s.door;const q=probe(d.x,d.y,d.z+1.64*s.f);
+ q.walk(0,-2.6*s.f);assert((q.p.z-d.z)*s.f>0);
+ d.set(true);q.walk(0,-2.6*s.f);assert((q.p.z-d.z)*s.f<0);d.set(false);
+}
+const perTown=w.urban.stations.map((s,i)=>w.houses.filter(h=>h.city===i&&h.kind==='house'));
+assert(perTown.length===26&&perTown.every(h=>h.length>=20&&new Set(h.map(z=>z.f)).size===2));
+assert.equal(new Set(w.houses.filter(h=>h.kind==='house'&&!h.classic).map(h=>h.model)).size,24);
+console.log('PASS • loot nos dois níveis de 300 contêineres, andares e terraços de prédios e portas de lojas dos postos');
 console.log('PASS • entradas, andares, terraços, contêineres e passagens');

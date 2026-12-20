@@ -175,6 +175,7 @@ const server=http.createServer((req,res)=>{
    for(let i=0;i<6;i++)w.update(cargo,27+i*.06);
    frames.cargo=take('cargo',[cargo.x+1.8,cargo.y+2,cargo.z+8*cargo.f],[cargo.x,cargo.y+1,cargo.z]);
    frames.tower=take('tower',[apt.x+8,apt.y+14,apt.z+apt.f*19],[apt.x,apt.y+6,apt.z]);
+   frames.roof=take('roof',[apt.x-4,apt.y+15,apt.z+apt.f*5.62],[apt.x+4.5,apt.y+12.8,apt.z]);
    const rock=w.wild.coast[0];
    frames.rocks=take('rocks',[rock.x+5,3,rock.z+6],[rock.x,.5,rock.z]);
    const grove=w.wild.boulders.find(b=>b.top-b.bottom>7&&w.wild.mines.every(m=>Math.abs(m.x-b.cx)>35||Math.abs(m.z-b.cz)>60));
@@ -182,9 +183,15 @@ const server=http.createServer((req,res)=>{
    frames.street=take('street',[h.x+2,h.y+2,h.z+12],[h.x,h.y+2.92,h.z]);
    frames.room=take('room',[h.x+1,h.y+1.6,h.z+4.5],[h.x-3,h.y+1,h.z+.6]);
    const church=w.urban.buildings.find(b=>b.kind==='church');
-   frames.church=take('church',[church.x+7,church.y+5,church.z+church.f*17],[church.x,church.y+5,church.z]);
+   const ruin=w.urban.buildings.find(b=>b.kind==='ruin');
+   frames.ruin=take('ruin',[ruin.x+5.47,ruin.y+9.5,ruin.z+ruin.f*12.27],[ruin.x,ruin.y+2.4,ruin.z+ruin.f*2]);
+   frames.church=take('church',[church.x+2.75,church.y+5.9,church.z+church.f*13],[church.x,church.y+5.32,church.z+church.f*4]);
    const barn=w.urban.buildings.find(b=>b.kind==='barn');
-   barn.door.set(true);
+   const barnGates=w.urban.doorsAt(barn.x,barn.door.z).filter(d=>Math.abs(d.x-barn.x)<1.1&&Math.abs(d.z-barn.door.z)<.05);
+   check(barnGates.length===2,'portas do celeiro');
+   barnGates.forEach(leaf=>leaf.set(true));
+   for(let i=0;i<6;i++)w.update(barn,32+i*.06);
+   check(barnGates.every(d=>d.angle===1),'rotação das folhas do celeiro');
    frames.barn=take('barn',[barn.x+13,barn.y+4,barn.z+barn.f*18],[barn.x,barn.y+2,barn.z]);
    frames.town=take('town',[CITIES[0].x,40,CITIES[0].z+78],[CITIES[0].x,9,CITIES[0].z]);
    const vessel=vessels[0],mooring=vessel.group.position;

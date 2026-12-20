@@ -60,7 +60,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -q
-          sudo apt-get install --no-install-recommends -y blender python3-pil
+          sudo apt-get install --no-install-recommends -y blender python3-pil python3-numpy
           /usr/bin/python3 scripts/import-operators.py > blender.log || { tail -n 80 blender.log; exit 1; }
           grep Rocketbox blender.log
           test "$(find battle-package/assets/operators -type f | wc -l)" = 24

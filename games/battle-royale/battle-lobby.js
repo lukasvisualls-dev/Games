@@ -74,7 +74,7 @@
  action(bar,'Passe',()=>setTab('profile'));
  action(bar,'Carreira',()=>setTab('profile'));
  action(bar,'Coleção',()=>view('character'));
- action(bar,'Garagem',()=>view('sedan'));
+ action(bar,'Garagem',()=>view('litoral'));
  const friends=document.createElement('section');friends.className='lobbyContent';friends.dataset.lobbyPanel='friends';friends.hidden=true;
  friends.innerHTML='<h2>AMIGOS · RIVAIS</h2><article class="lobbyCard"><h3>Jogar com amigo</h3><p>Escolha um amigo na lista do JARVIS Games. A partida começa quando ele aceitar o convite.</p><p role="status"></p></article>';
  menu.append(friends);
@@ -109,8 +109,8 @@
  cameraSelect.addEventListener('change',()=>{[...perspectives.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===(cameraSelect.value==='first'?1:0))));});
  const shortcuts=document.createElement('div');shortcuts.className='fzShortcuts';
  document.querySelector('.wardrobeOptions').prepend(shortcuts);
- for(const [id,label] of [['character','Trajes'],['weapon','Armas'],['glider','Paraquedas'],['sedan','Carro'],['truck','Caminhão']]){
-  action(shortcuts,label,()=>{cosmeticPreview.value=id;cosmeticPreview.onchange();if(['sedan','truck'].includes(id))document.getElementById('vehicleSkin').scrollIntoView({block:'nearest'});});
+ for(const [id,label] of [['character','Trajes'],['weapon','Armas'],['glider','Paraquedas'],['litoral','Carro'],['viga','Caminhão']]){
+  action(shortcuts,label,()=>{cosmeticPreview.value=id;cosmeticPreview.onchange();if(['litoral','viga'].includes(id))document.getElementById('vehicleSkin').scrollIntoView({block:'nearest'});});
  }
  const modes=document.createElement('div');modes.className='fzShortcuts';
  document.getElementById('mapChoices').before(modes);
@@ -136,7 +136,7 @@
   const art=document.createElement('div');art.className='mapArt map-'+id;art.style.setProperty('--map-color',map.color);art.innerHTML=mapThumbnail(art.className.split('map-').pop());
   const title=document.createElement('strong');title.textContent=map.name;const detail=document.createElement('span');detail.textContent=map.description;b.append(art,title,detail);document.getElementById('mapChoices').append(b);
   b.addEventListener('click',async()=>{if(busy)return;busy=true;refreshPlay();status.textContent=id==='serra'?'Carregando os cenários e a vegetação locais…':'Preparando mapa…';
-   try{if(tab!=='home'&&id==='costa')await FortzoneCoast.load();if(tab!=='home'&&id==='serra')await BattleAssets.prepareScenery();pref.mapId=id;save();selected();status.textContent=BattleAssets.error||map.name+' · 75 bots · seleção salva';}
+   try{if(tab!=='home'&&id==='costa')await FortzoneCoast.load();pref.mapId=id;save();selected();status.textContent=BattleAssets.error||map.name+' · 75 bots · seleção salva';}
    catch(e){status.textContent='Falha ao carregar os cenários. Tente novamente ou selecione outro mapa.';console.warn(e);}finally{busy=false;refreshPlay();}
   });
  }
@@ -178,7 +178,7 @@
  }
  window.BattleMenu={home(){setTab('home');},refreshPlay,invite(){friends.querySelector('article button').click();},ready(){
   if(!battleBridgeCompatible()){play.disabled=true;status.textContent='Atualize o JARVIS para 2.1.276 para jogar com a nova carteira de moedas.';return;}
-  for(const b of document.querySelectorAll('[data-character-id^="soldier-"]'))b.disabled=!BattleAssets.realism[b.dataset.characterId];if(pref.characterId.startsWith('soldier-')&&!BattleAssets.realism[pref.characterId]){pref.characterId=Object.keys(BATTLE_CHARACTERS).find(id=>BattleAssets.realism[id])||'soldier-male';save();}loaded=!!BattleAssets.realism[pref.characterId];menu.dataset.ready=String(loaded);wardrobe.setActive(tab==='characters'&&loaded);refreshPlay();if(!loaded){status.textContent='Modelos realistas indisponíveis. Reinstale somente o jogo pelo catálogo.';return;}status.textContent=BattleAssets.error||'Pronto · 75 bots em cada partida · escolhas salvas neste aparelho';selected();
+  for(const b of document.querySelectorAll('[data-character-id^="soldier-"]'))b.disabled=!BattleAssets.realism[b.dataset.characterId];if(pref.characterId.startsWith('soldier-')&&!BattleAssets.realism[pref.characterId]){pref.characterId=Object.keys(BATTLE_CHARACTERS).find(id=>BattleAssets.realism[id])||'soldier-caio';save();}loaded=!!BattleAssets.realism[pref.characterId];menu.dataset.ready=String(loaded);wardrobe.setActive(tab==='characters'&&loaded);refreshPlay();if(!loaded){status.textContent='Modelos realistas indisponíveis. Reinstale somente o jogo pelo catálogo.';return;}status.textContent=BattleAssets.error||'Pronto · 75 bots em cada partida · escolhas salvas neste aparelho';selected();
   if(preview)return;for(const entry of WEAPON_TYPES)document.getElementById('weaponPreviewOptions').append(new Option(entry.name,'preview:'+entry.id));const cv=document.getElementById('characterPreview'),r=new THREE.WebGLRenderer({canvas:cv,alpha:true,antialias:true});r.outputEncoding=THREE.sRGBEncoding;r.setPixelRatio(Math.min(devicePixelRatio,1.5));r.setSize(260,290,false);
   const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,260/290,.1,30);cam.position.set(2.6,1.65,4.9);cam.lookAt(0,1.09,0);const fill=new THREE.HemisphereLight(0xffecd4,0x756450,.53),light=new THREE.DirectionalLight(0xffd2a7,1.03),edge=new THREE.DirectionalLight(0xffb553,1.82);light.position.set(4,4,2.8);edge.position.set(-4,3,-3);scene.add(fill,light,edge);preview={scene,cam,renderer:r,character:null};showCharacter();
   let orbit=.12,drag=null;cv.addEventListener('pointerdown',e=>{if(tab!=='characters')return;drag={x:e.clientX,id:e.pointerId};cv.setPointerCapture(e.pointerId);});cv.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;orbit+=(e.clientX-drag.x)*.012;drag.x=e.clientX;});for(const event of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(event,()=>{drag=null;});

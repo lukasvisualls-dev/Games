@@ -19,10 +19,11 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>window.__jarvisGameReady===true,null,{timeout:180000});
   const state=await page.evaluate(async()=>{
    await window.startMatchResponsive({training:true,mapId:'costa',characterId:'soldier-lia'},()=>{});
-   const report=[],scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(22,4, .01,10);
+   for(const name of ["litoral","viga"])await BattleVehicles.previewVehicle(name,"original");
+   const report=[],scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(10,4, .01,10);
    const renderer=new THREE.WebGLRenderer({antialias:true});
    renderer.setSize(1024,256);renderer.outputEncoding=THREE.sRGBEncoding;
-   scene.background=new THREE.Color(0x4f5a65);camera.position.set(0,1.45,2.25);camera.lookAt(0,1.45,0);
+   scene.background=new THREE.Color(0x4f5a65);camera.position.set(0,1.45,4.95);camera.lookAt(0,1.45,0);
    const light=new THREE.DirectionalLight(0xffeeee,1.3);light.position.set(2,4,3);
    scene.add(light,new THREE.HemisphereLight(0xffffff,0xaaaaff,.9));
    let worst=0;
@@ -47,7 +48,7 @@ const server=http.createServer((req,res)=>{
       worst=Math.max(d,worst);
      }
     }
-    c.animate({cross:true,lobbyPose:true,dt:0});c.group.position.x=(report.length-1.5)*.81;scene.add(c.group);
+    c.animate({cross:true,lobbyPose:true,dt:0});c.group.rotation.y=.10;c.group.position.x=(report.length-1.5)*.81;scene.add(c.group);
     report.push([id,c.bones.length,c.surfaces.body.geometry.attributes.position.count]);
    }
    renderer.render(scene,camera);

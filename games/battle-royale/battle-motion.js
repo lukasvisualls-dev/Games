@@ -169,13 +169,13 @@ const BattleMotion=(()=>{
     // Use the opposite shoulder as a moving anchor, with room for the sleeve.
     const other=pos(rig[key==='L'?'R':'L'].upper);
     const width=Math.abs(pos(r.upper).x-other.x);
-    ready.lerp(V(other.x+sign*width*.26,other.y-.185+sign*.067,
-      chest.z+.21-sign*.024),cross);
+    ready.lerp(V(other.x+sign*width*(sign<0?.36:.285),other.y-.184+sign*.059,
+      chest.z+(sign<0?.19:.193)),cross);
     ready.z+=Math.sin(Math.PI*cross)*.167+.19*plant;ready.y-=.25*plant;
     const crawl=V(sign*(.255+.045*arm),.075+.087*push,chest.z+.405+arm*.147).lerp(V(sign*.166,chest.y-.215,chest.z+.126),turned);
     const elbow=V(sign*(.42+.52*cross),-.87+cross*(.23+sign*.12),-.75+1.29*cross).lerp(V(sign*(.74-.4*lateral),-.63+.88*supine,-.25),flat);
     solve(r.upper,r.fore,r.hand,ready.lerp(crawl,flat),elbow);
-    const palm=pos(r.hand).sub(pos(r.fore)).normalize().lerp(V(-sign,.23,-.38),cross).lerp(V(-sign*.22,.055,1),flat);
+    const palm=pos(r.hand).sub(pos(r.fore)).normalize().lerp(V(-sign,sign<0?.39:.23,sign<0?-.68:-.42),cross).lerp(V(-sign*.22,.055,1),flat);
     const digits=actor.fingerBones[key],origin=pos(r.hand);
     point(r.hand,digits[2][0].bone,origin.clone().add(palm));
     if(cross>0){

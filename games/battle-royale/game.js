@@ -428,7 +428,6 @@ function* buildMatchSteps(options={}) {
     if(i>0&&i%8===0)yield `Preparando adversários ${i}/${BATTLE_BOTS}`;
     game.bots.push(new Bot(scene, i, 0.10 + i/BATTLE_BOTS*.78 + Math.random()*.01,landingSites[i],outfitSeed));
   }
-  for(let i=0;i<game.bots.length;i++){game.bots[i].ensureAppearance();game.bots[i].mesh.visible=false;if(i%2===1)yield `Preparando modelos originais ${i+1}/${game.bots.length}`;}
   game.botLOD=new THREE.InstancedMesh(new THREE.CapsuleGeometry(.35,1.4,3,5),new THREE.MeshLambertMaterial({color:0xffffff}),BATTLE_BOTS);game.botLOD.frustumCulled=false;
   const empty=new THREE.Matrix4().makeScale(0,0,0);game.bots.forEach((b,i)=>{game.botLOD.setColorAt(i,new THREE.Color(b.colorHex));game.botLOD.setMatrixAt(i,empty);});game.botLOD.count=game.bots.length;scene.add(game.botLOD);
 

@@ -275,7 +275,7 @@ const OperatorMotion=(()=>{
       V(sign*.224,.059+.061*Math.max(0,step),z+.386+.102*step);
      grip=.022;
     }else if(air){target.x+=sign*.143*air;target.y+=.175*air;grip=.11;}
-    if(opt.cross)grip=[.15,.085,.105,.13,.16];
+    if(opt.cross)grip=right?[.18,.16,.19,.21,.24]:[.15,.10,.12,.15,.19];
     if(opt.ledge)grip=.32*opt.ledge.weight;
     if(!state[side])state[side]=target.clone();
     state[side].lerp(target,dt?1-Math.exp(-dt*(strike?39:21)):1);

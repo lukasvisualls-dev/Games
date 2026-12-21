@@ -2,21 +2,21 @@
 // id, display name, type, width, length, height, paint, speed, acceleration, engine fundamental
 const FleetArt=(()=>{
  const specs=[
- ['litoral','Litoral 1300','sedan',1.83,4.48,1.55,0x497791,31,10,49],
- ['trilha','Trilha 469','jeep',1.98,4.34,2.04,0x646647,27,9,41],
- ['brasa','Brasa GT','coupe',1.99,4.92,1.44,0xc07736,39,14,35],
- ['pampa','Pampa CD','pickup',2.06,5.36,1.94,0x7d3730,30,9,39],
- ['viga','Viga 4x4','flatbed',1.95,4.87,1.87,0x2f685e,29,10,46],
- ['expresso','Expresso 6','van',2.06,5.23,2.31,0x977951,25,7,36],
- ['vigia','Vigia','patrol',1.97,4.92,1.65,0x253343,36,13,42],
- ['serra','Serra 4x4','compact',1.88,4.01,1.79,0xb6c1bc,29,11,58],
- ['duna','Buggy Duna','buggy',1.97,3.65,1.78,0xd48a26,33,14,69],
- ['arisco','Quad Arisco','quad',1.23,2.28,1.38,0x96612d,25,12,67],
- ['cross','Cross 250','moto',.86,2.14,1.39,0xa62a21,38,17,85],
- ['vespa66','Brisa','scooter',.82,1.89,1.25,0x74a99d,23,8,94],
- ['triciclo','Tucano','trike',1.53,2.96,1.92,0xba852a,21,7,74],
- ['anfibio','Blindado Arraia','armor',2.58,5.78,2.56,0x535c47,23,6.4,29],
- ['asa','Planador Albatroz','glider',8.6,4.4,2.97,0xd49b38,32,9,79]
+ ['litoral','Litoral 1300','sedan',1.83,4.48,1.55,0x397cac,31,10,49],
+ ['trilha','Trilha 469','jeep',1.98,4.34,2.04,0x697645,27,9,41],
+ ['brasa','Brasa GT','coupe',1.99,4.92,1.44,0xb74a2b,39,14,35],
+ ['pampa','Pampa CD','pickup',2.06,5.36,1.94,0x842d39,30,9,39],
+ ['viga','Viga 4x4','flatbed',1.95,4.87,1.87,0x27756e,29,10,46],
+ ['expresso','Expresso 6','van',2.06,5.23,2.31,0xd2be93,25,7,36],
+ ['vigia','Vigia','patrol',1.97,4.92,1.65,0x273c60,36,13,42],
+ ['serra','Serra 4x4','compact',1.88,4.01,1.79,0xc4c9c6,29,11,58],
+ ['duna','Buggy Duna','buggy',1.97,3.65,1.78,0xe6a135,33,14,69],
+ ['arisco','Quad Arisco','quad',1.23,2.28,1.38,0x91613b,25,12,67],
+ ['cross','Cross 250','moto',.86,2.14,1.39,0xc8332c,38,17,85],
+ ['vespa66','Brisa','scooter',.82,1.89,1.25,0x74ae9d,23,8,94],
+ ['triciclo','Tucano','trike',1.53,2.96,1.92,0xcca24f,21,7,74],
+ ['anfibio','Blindado Arraia','armor',2.58,5.78,2.56,0x4f5c48,23,6.4,29],
+ ['asa','Planador Albatroz','glider',8.6,4.4,2.97,0xc87b31,32,9,79]
  ];
  const T=THREE,V=T.Vector3,pi=Math.PI,tau=pi*2,side=[-1,1];
  const black=0x181a1c,rubber=0x29282a,steel=0x8d908f,chrome=0xc1c3bc,seat=0x343536,white=0xf2ece0,red=0xac251b,amber=0xff9922;
@@ -24,7 +24,7 @@ const FleetArt=(()=>{
  function mat(key){
   if(!mats[key]){
    const opt={vertexColors:true,side:T.DoubleSide,roughness:.87,metalness:.08};
-   if(key==='paint'||key==='steel')Object.assign(opt,textures,{metalness:key==='paint'?.37:.69,roughness:.66,normalScale:new T.Vector2(.44,.44)});
+   if(key==='paint'||key==='steel')Object.assign(opt,textures,{metalness:key==='paint'?.24:.69,roughness:key==='paint'?.44:.66,normalScale:new T.Vector2(.44,.44)});
    if(key==='glass')Object.assign(opt,{transparent:true,opacity:.26,depthWrite:false,roughness:.12});
    if(key==='light')Object.assign(opt,{emissive:0xffefa5,emissiveIntensity:1.1});
    mats[key]=new T.MeshStandardMaterial(opt);mats[key].name=key;
@@ -316,7 +316,7 @@ const FleetArt=(()=>{
   return {id,name,type,width,length:L,height:H,model:b.finish(),layout:seats,seats:seats.length,open,heavy,max,accel,hz,glider,amphibious:armor};
  }
  function transport(){
-  const b=kit('Boreal C-4'),{loft,pipe,child,box,quad,oval}=b,paint=0x68756d,dark=0x3d4947;
+  const b=kit('Boreal C-4'),{loft,pipe,child,box,quad,oval}=b,paint=0x647582,dark=0x3d4947;
   const rings=[[-13,.21,2.05],[-11,.65,1.83],[-8,1.24,1.25],[-5,1.93,.07],[-3,2.03,0],[7.4,2.03,0],[9.22,1.84,-.09],[10.32,1.45,-.24],[11.29,.93,-.456],[11.76,.4,-.53],[11.83,.09,-.53]];
   loft(rings.map(([z,r,y])=>Array.from({length:32},(_,i)=>[r*Math.cos(tau*i/32),y+1.047*r*Math.sin(tau*i/32),z])),paint);
   for(const s of side){

@@ -10,7 +10,7 @@ const CostaBoats=(()=>{
  function craft(){
   const V=THREE.Vector3;
   const boat=new THREE.Group(),positions=[],colors=[],normals=[];
-  const navy=0x142d36,orange=0xdc6329,leather=0x293239,metal=0x95a9a7,deck=0xc1c0a6,black=0x10181a;
+  const navy=0x16405a,orange=0xdc6329,leather=0x293239,metal=0x95a9a7,deck=0xc1c0a6,black=0x10181a;
   // Bake fixed parts into one colour mesh. Keep separate normals at the chines.
   function add(g,c,x=0,y=0,z=0,rx=0,ry=0,rz=0){
    g.rotateX(rx);g.rotateY(ry);g.rotateZ(rz);g.translate(x,y,z);
@@ -204,16 +204,20 @@ const BattleVehicles=(()=>{
     if(!(size.x>0&&size.y>0&&size.z>0))throw Error('Modelo inválido: '+id);
     const open=/^(kart|race)/.test(id),scale=Math.max(length/size.z,(open?1.45:1.95)/size.x,(open?.9:1.85)/size.y);
     const model=new THREE.Group();scene.scale.multiplyScalar(scale);scene.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);model.add(scene);model.updateMatrixWorld(true);
-    const materials=new Map(),bodyColors=[0x316fa8,0xc54636,0x36856c,0xe3ae37,0x596778,0x8a4936];
-    const body=/firetruck/.test(id)?0xc42d29:/taxi|tractor/.test(id)?0xe4b531:/police/.test(id)?0x24466e:/ambulance/.test(id)?0xe8e7df:bodyColors[roster.findIndex(v=>v[0]===id)%bodyColors.length];
+    const materials=new Map();
+    const bodyColors=[0x426886,0x527451,0x9c4434,0x792f34,0x24466e,0x565963,0xe2dac2,0x376a70,
+      0xf4efe5,0xbc3027,0xb59a76,0xe3ae37,0x608338,0xc88b39,0x456487,0x745444,0x69909a,
+      0x48765e,0x9d242a,0x627aa1,0xbb563c,0x526fa6,0x6a914c,0xb18c32,0x794e69];
+    const body=bodyColors[roster.findIndex(v=>v[0]===id)];
     model.traverse(o=>{if(!o.isMesh)return;
       const uv=!!o.geometry.attributes.uv,vertex=!!o.geometry.attributes.color;
       const recolor=m=>{
        const name=(o.name+' '+m.name).toLowerCase(),wheel=/wheel|tire|tyre/.test(name),glass=/glass|window|windshield/.test(name);
-       const key=m.uuid+':'+uv+':'+vertex+':'+wheel+':'+glass;
+       const key=m.uuid+':'+name+':'+uv+':'+vertex+':'+wheel+':'+glass;
        if(materials.has(key))return materials.get(key);
        const map=m.map||(uv&&!vertex?palette:null);
-       const color=map||vertex?0xffffff:wheel?0x25282b:glass?0x486879:body;
+       const trim=wheel||glass||/metal|chrome|seat|light|lamp|rubber|rim|engine|exhaust/.test(name);
+       const color=map||vertex?trim?0xffffff:new THREE.Color(body).lerp(new THREE.Color(0xffffff),.34):wheel?0x25282b:glass?0x486879:body;
        const props={name:m.name,color,map,vertexColors:vertex,side:m.side,transparent:m.transparent,opacity:m.opacity,alphaTest:m.alphaTest};
        const out=/^kart/.test(id)?new THREE.MeshStandardMaterial({...props,roughness:wheel?.92:glass?.25:.48,metalness:wheel?0:.18}):new THREE.MeshLambertMaterial(props);
        materials.set(key,out);return out;

@@ -170,8 +170,26 @@ const AudioSys = (() => {
   }
 
   // tiro com "personalidade" por tipo de arma
-  function shot(typeId,origin=null) {
-    if (!ctx) return;const space=spatial(typeId,origin);if(space)space.gain*=channel('shots');if(!space||space.gain<.0005)return;const b=(...args)=>burst(...args,space),t=(...args)=>tone(...args,space);
+  function reloadSound(id,beat){
+    if(!ctx)return;
+    const t=ARMORY.get(id);if(!t||!t.cap)return;
+    const space={gain:channel('shots'),pan:0},k=1+(t.voice%11)*.041;
+    const f=beat===1.3?670:beat===.96?410:beat===.38?915:1350;
+    burst(.092,'bandpass',f*k,.145,.07,space);
+    tone(t.baseId==='bow'?'sine':'triangle',f*k,f*.37,.087,.069,space);
+  }
+  function shot(id,origin=null,muted=false) {
+    const tDef=typeof ARMORY==='undefined'?null:ARMORY.get(id),typeId=tDef?.baseId||id;
+    if (!ctx) return;const space=spatial(typeId,origin);if(space)space.gain*=channel('shots')*(muted?.36:1);if(!space||space.gain<.0005)return;const b=(...args)=>burst(...args,space),t=(...args)=>tone(...args,space);
+    const v=tDef?.voice||0,k=.85+((v*19)%43)*.008;
+    if(typeId==='melee'){b(.16,'highpass',880*k,.13,.13);t('sine',360*k,75,.11,.05);return;}
+    if(typeId==='bow'){b(.13,'bandpass',810,.15,.12);t('triangle',560,80,.25,.12);return;}
+    if(id==='flare'){b(.29,'lowpass',680,.23,.2);t('sine',420,1070,.54,.12);return;}
+    if(origin===null&&!['drum','pair','short','wood','lever'].includes(tDef?.profile))
+      setTimeout(()=>{t('triangle',3200*k,1930*k,.12,.037);b(.049,'highpass',3090,.048,.04);},330+v*5);
+    if(muted){b(.11,'lowpass',437*k,.35,.09);t('triangle',395*k,85,.127,.26);return;}
+    t('triangle',360*k,59*k,.11+(v%5)*.016,.11);
+    b(.083,'bandpass',1970*k,.124,.067);
     if (typeId === 'sniper') {
       b(0.35, 'lowpass', 900, 0.5, 0.3);
       t('square', 110, 40, 0.25, 0.25);
@@ -204,6 +222,7 @@ const AudioSys = (() => {
       case 'grenadeSmoke': b(.25,'highpass',700,.07,.2);break;
       case 'swing':    b(0.12, 'highpass', 1200, 0.06, 0.1); break;
       case 'hit':      b(0.08, 'lowpass', 700, 0.25, 0.08); t('sine', 150, 90, 0.08, 0.15); break;
+      case 'hitHead': t('triangle',1270,630,.13,.19);b(.1,'bandpass',1150,.25,.08);break;
       case 'hitFlesh': t('sine', 300, 150, 0.08, 0.15); break;
       case 'build':    t('triangle', 220, 160, 0.09, 0.2); b(0.06, 'lowpass', 900, 0.12, 0.06); break;
       case 'break':    b(0.35, 'lowpass', 500, 0.35, 0.3); break;
@@ -323,7 +342,7 @@ const AudioSys = (() => {
   }
 
   return {
-    init, play, shot, spatial, fleet, setAmbience, setVolume,
+    init, play, reloadSound, shot, spatial, fleet, setAmbience, setVolume,
     startLobbyMusic, stopLobbyMusic,
     get volume() { return volume; },
   };

@@ -138,7 +138,8 @@ function magazineTrack(held){
   const step=T.MathUtils.smoothstep;
   const travel=step(p,.21,.44)*(1-step(p,.56,.79));
   const sweep=step(p,.37,.49)*(1-step(p,.52,.65));
-  const offset=V((.062+height*.29)*sweep,-(height+.045)*travel-.018*sweep,-.031*sweep);
+  const overhead=center.y>0;
+  const offset=V((.062+height*.29)*sweep,(overhead?1:-1)*(height+.045)*travel-.018*sweep,-.031*sweep);
   // Long and compact magazines clear the housing on the same beat, then
   // arc through the support palm instead of disappearing off-screen.
   if(lowered)offset.lerp(lowered.clone().sub(socket),step(p,.32,.46)*(1-step(p,.54,.68)));
@@ -209,6 +210,7 @@ function viewHands(group,held,item,prefs,characterId){
  }
  function equip(o,pose){
   const p=weapon&&o.reload>0?T.MathUtils.clamp(1-o.reload/1.3,0,1):0;
+  const swing=cls==='melee'?Math.sin(Math.PI*T.MathUtils.clamp((o.swing||0)/.36,0,1)):0;
   const change=pose.turn??smooth(p,0,.2)*(1-smooth(p,.82,1));
   const contact=track?smooth(p,.02,.20)*(1-smooth(p,.8,.99)):0;
   const aim=weapon?(pose.ads||0)*(1-change):0;
@@ -219,8 +221,9 @@ function viewHands(group,held,item,prefs,characterId){
   pivot.copy(origin).lerp(V(0,-top-.011,short?-.323:-.369),aim);
   pivot.lerp(V(.085,short?-.083:-.085,-.367),change);
   pivot.x+=pose.bob||0;pivot.y+=(pose.lift||0)+.005*tap;
+  if(swing){pivot.x-=.166*swing;pivot.z-=.138*swing;pivot.y+=.054*swing;}
   const turn=new T.Quaternion().setFromEuler(new T.Euler(
-    (.067*(1-aim)+.21*change),(.061*(1-aim)+.93*change),-.77*change+(pose.tilt||0),'YXZ'));
+    (.067-.53*swing*(1-aim)+.21*change),(.061*(1-aim)+.93*change+.84*swing),-.77*change-.65*swing+(pose.tilt||0),'YXZ'));
   held.quaternion.copy(turn).multiply(new T.Quaternion().setFromAxisAngle(V(0,1,0),Math.PI));
   held.scale.setScalar(scale);held.position.copy(anchor(V()));
   const lowered=V(-.045,-.126,-.378).sub(pivot).applyQuaternion(held.quaternion.clone().invert()).divideScalar(scale).add(grip);
@@ -241,9 +244,11 @@ function viewHands(group,held,item,prefs,characterId){
    const L=free('L',-1,o,0);L.wrist.y-=.042;
    return {R,L};
   }
+  if(cls==='melee')return {R,L:free('L',-1,o,0)};
   if(!weapon)return {R,L:grasp(-1,Math.min(.085,size.x*scale*.5),pivot,[.49,.38,.43,.49,.51])};
   const front=T.MathUtils.clamp(size.z*scale*.23,.083,.129);
-  const support=short?pivot.clone().add(offset(-.014,-.02,.024)):pivot.clone().add(offset(0,.037,-front));
+  const mount=held.getObjectByName('FZ_support');
+  const support=short?pivot.clone().add(offset(-.014,-.02,.024)):mount?anchor(mount.position):pivot.clone().add(offset(0,.037,-front));
   const wrist=support.clone().add(offset(-.058,short?-.036:-.118,.052));
   const facing=short?offset(.34,.26,-1):offset(.44,.81,-.54);
   const normal=short?offset(1,.25,.16):offset(.65,.74,.47);
@@ -257,6 +262,10 @@ function viewHands(group,held,item,prefs,characterId){
    normal.lerp(V(.97,.24,.18),contact);
    const close=smooth(p,.12,.21)*(1-smooth(p,.79,.88));
    for(let i=0;i<5;i++)curl[i]=mix(curl[i],mix(.16,[.76,.69,.71,.75,.8][i],close),contact);
+  }
+  if(!mag&&change>0){
+   wrist.lerp(anchor(V(-.05,.015,cls==='bow'?.193:.074)),change*.87);
+   facing.lerp(V(.24,.76,-.69),change);
   }
   return {R,L:socket(wrist,facing,normal,curl,V(.53,.61,-.67))};
  }

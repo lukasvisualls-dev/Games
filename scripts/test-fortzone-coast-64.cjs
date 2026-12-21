@@ -98,7 +98,7 @@ const server=http.createServer((req,res)=>{
    check(game.fuelStations.length===26,'postos preservados');
    console.log('PASS: physical traversal • 1000 houses and stairs');
    const imported=WEAPON_TYPES.filter(w=>w.assetId);
-   check(imported.length===12&&imported.every(w=>game.pickups.some(pk=>pk.item.typeId===w.id)),'arsenal');
+   check(imported.length===43&&imported.every(w=>game.pickups.some(pk=>pk.item.typeId===w.id)),'arsenal');
    for(const id of ['optic','magazine','grip','bandagem','medkit','escudo'])check(game.pickups.some(pk=>pk.item.id===id),'equipamento garantido · '+id);
    check(w.stepSound({x:h.x,y:h.y,z:h.z})==='stepWood'&&w.stepSound({x:0,y:-1,z:0})==='stepWater','áudio por superfície');
    p.pos.set(d.x,d.y,d.z+1.38);p.phase='playing';p.alive=true;p.onGround=true;

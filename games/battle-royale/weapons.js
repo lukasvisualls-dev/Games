@@ -8,7 +8,7 @@ const RARITIES = [
   { idx: 4, name: 'Lendário', color: '#ffa321', colorHex: 0xffa321, mult: 1.75, weight: 5 },
 ];
 
-const WEAPON_TYPES = [
+const WEAPON_CLASSES = [
   { id: 'pistola',  name: 'Pistola',      icon: '🔫', damage: 16, fireRate: 0.3,  speed: 90,  spread: 0.02,  len: 0.45 },
   { id: 'smg',      name: 'SMG',          icon: '⚡', damage: 9,  fireRate: 0.09, speed: 90,  spread: 0.05,  len: 0.55 },
   { id: 'fuzil',    name: 'Fuzil',        icon: '🎯', damage: 22, fireRate: 0.18, speed: 110, spread: 0.02,  len: 0.8 },
@@ -18,49 +18,73 @@ const WEAPON_TYPES = [
   { id: 'lmg',      name: 'Metralhadora', icon: '🔥', damage: 14, fireRate: 0.11, speed: 100, spread: 0.055, len: 0.95 },
 ];
 
-// The licensed imported props use the existing fictional gameplay classes.
-const IMPORTED_WEAPON_IDS=Array.from({length:12},(_,i)=>String(28497+i));
-function weaponClass(w){return WEAPON_TYPES.find(t=>t.id===w?.typeId)?.baseId||w?.typeId;}
-function importedWeaponClass(name){
- const n=name.toLowerCase();
- if(/sniper|precision|marksman|dmr/.test(n))return 'sniper';
- if(/shotgun|escopeta/.test(n))return 'escopeta';
- if(/revolver/.test(n))return 'revolver';
- if(/pistol|handgun/.test(n))return 'pistola';
- if(/submachine|smg|pdw/.test(n))return 'smg';
- if(/machine gun|machinegun|lmg/.test(n))return 'lmg';
- return 'fuzil';
-}
-// Grips measured on the normalized game models (X right, Y up, Z muzzle).
-// Keep the loader's normalization below the transform used for equipping.
-const IMPORTED_GRIPS=[
- [.028,-.113,.062],[.024,-.065,.064],[.017,-.042,.091],[-.005,-.105,.18],
- [-.003,-.042,.355],[-.003,-.022,.199],[-.002,-.013,.204],[-.003,-.019,.25],
- [.011,-.067,.205],[0,.021,.2],[-.004,.013,.223],[-.002,-.046,.188]
+// FORTZONE. IDs de classe já gravados continuam válidos. Os valores são de jogo.
+// id, nome, família, capacidade, dano base, intervalo, escala, acabamento, perfil
+const ARMORY_ROWS=[
+ ['akm','AKM','fuzil',30,26,.2,1.04,0x995632,'curve'],
+ ['scar','SCAR-L','fuzil',30,21,.165,1.02,0xbb9c65,'rail'],
+ ['fuzil','M4','fuzil',30,22,.18,1,0x363e45,'rail'],
+ ['aug','AUG','fuzil',30,20,.146,.87,0x656543,'bull'],
+ ['m762','M762','fuzil',30,25,.189,1.024,0x634d41,'curve'],
+ ['g36','G36C','fuzil',30,21,.158,.89,0x373e40,'bridge'],
+ ['famas','FAMAS','fuzil',25,17,.121,.91,0x454e42,'bull'],
+ ['ace','ACE32','fuzil',30,24,.176,.979,0x566055,'curve'],
+ ['kar98','Kar98k','sniper',5,66,1.21,1.28,0x864628,'wood'],
+ ['m24','M24','sniper',5,68,1.25,1.24,0x545b4b,'bolt'],
+ ['sniper','AWM','sniper',5,70,1.3,1.34,0x72734a,'bolt'],
+ ['win94','Win94','sniper',8,52,.79,1.1,0xad6134,'lever'],
+ ['mosin','Mosin','sniper',5,67,1.28,1.355,0x6b3520,'wood'],
+ ['sks','SKS','sniper',10,42,.47,1.15,0x834829,'curve'],
+ ['vss','VSS','sniper',10,31,.32,.97,0x7b3f23,'quiet'],
+ ['mini14','Mini 14','sniper',20,33,.34,1.13,0x65614b,'slim'],
+ ['mk14','Mk14','sniper',10,46,.52,1.16,0x706e63,'rail'],
+ ['slr','SLR','sniper',10,44,.48,1.196,0x373e42,'slim'],
+ ['qbu','QBU','sniper',10,39,.41,1.056,0x494c3d,'bull'],
+ ['smg','UMP45','smg',25,9,.09,.79,0x313639,'fold'],
+ ['vector','Vector','smg',19,8,.066,.68,0xccac77,'drop'],
+ ['bizon','Bizon','smg',53,8,.114,.82,0x404b55,'helix'],
+ ['mp5','MP5','smg',30,9,.084,.745,0x34383d,'curve'],
+ ['p90','P90','smg',50,8,.081,.62,0x525c4b,'top'],
+ ['s686','S686','escopeta',2,13,.38,1.18,0x8e4726,'pair'],
+ ['s1897','S1897','escopeta',5,11,.93,1.135,0x6e4028,'pump'],
+ ['escopeta','S12K','escopeta',6,9,.8,1.01,0x404343,'curve'],
+ ['dbs','DBS','escopeta',14,8,.66,.977,0x414446,'bull'],
+ ['lmg','M249','lmg',50,14,.11,1.18,0x676344,'box'],
+ ['dp28','DP-28','lmg',47,18,.15,1.285,0x925330,'disk'],
+ ['mg3','MG3','lmg',75,12,.091,1.29,0x4d5349,'belt'],
+ ['pistola','P92','pistola',12,16,.3,.368,0x454749,'slide'],
+ ['p1911','P1911','pistola',7,23,.34,.383,0x85472c,'slide'],
+ ['revolver','R1895','revolver',6,40,.65,.5,0x934d2a,'drum'],
+ ['p18','P18C','pistola',17,12,.17,.35,0x414948,'slide'],
+ ['r45','R45','revolver',6,36,.55,.409,0x343337,'drum'],
+ ['sawed','Serrada','escopeta',2,10,.62,.49,0x7e4022,'short'],
+ ['flare','Sinalizadora','pistola',1,0,2,.37,0xd84119,'signal'],
+ ['deagle','Desert Eagle','pistola',7,33,.45,.463,0xaeb1b5,'slide'],
+ ['pan','Frigideira','melee',0,42,.78,.58,0x363739,'pan'],
+ ['knife','Faca tática','melee',0,30,.51,.38,0x4f5643,'knife'],
+ ['karambit','Karambit','melee',0,26,.42,.34,0x303539,'hook'],
+ ['besta','Besta','bow',1,76,1.5,.898,0x646742,'bow']
 ];
+const WEAPON_TYPES=ARMORY_ROWS.map(([id,name,baseId,cap,damage,fireRate,len,finish,profile],voice)=>{
+ const base=WEAPON_CLASSES.find(t=>t.id===baseId)||{icon:baseId==='bow'?'➶':'⚔',speed:baseId==='bow'?71:0,spread:.006};
+ return {...base,id,assetId:id,baseId,name,cap,damage,fireRate,len,finish,profile,voice};
+});
+const ARMORY=new Map(WEAPON_TYPES.map(t=>[t.id,t]));
+function weaponClass(w){return ARMORY.get(w?.typeId)?.baseId||w?.typeId;}
+const armorTextures={},armoryMeshes=new Map();
 async function registerImportedWeapons(){
- if(WEAPON_TYPES.some(w=>w.assetId))return;
- const rows=IMPORTED_WEAPON_IDS.map(id=>BattleAssets.weaponPreviews.find(a=>a.id===id));
- if(rows.some(a=>!a))throw Error('Catálogo incompleto das 12 armas importadas');
- const loaded=await Promise.all(rows.map(async entry=>{
-  const asset=await BattleAssets.createWeaponPreview(entry.id);
-  const baseId=importedWeaponClass(entry.name),base=WEAPON_TYPES.find(w=>w.id===baseId);
-  const root=asset.group;root.updateMatrixWorld(true);
-  const b=new THREE.Box3().setFromObject(root),size=b.getSize(new THREE.Vector3());
-  if(!Number.isFinite(size.x+size.y+size.z)||Math.max(size.x,size.z)<.0001)throw Error('Modelo inválido '+entry.id);
-  const pivot=new THREE.Group(),oriented=new THREE.Group();oriented.add(root);
-  if(size.x>size.z)oriented.rotation.y=Math.PI/2;
-  oriented.updateMatrixWorld(true);
-  const box=new THREE.Box3().setFromObject(oriented),center=box.getCenter(new THREE.Vector3()),span=box.getSize(new THREE.Vector3());
-  pivot.add(oriented);oriented.position.copy(center).multiplyScalar(-1);pivot.scale.setScalar(base.len/Math.max(.001,span.z));pivot.position.z=base.len*.42;
-  pivot.traverse(o=>{if(o.isMesh){o.userData.sharedBattleGeometry=true;o.userData.sharedBattleMaterial=true;}});
-  const model=new THREE.Group(),grip=new THREE.Object3D();
-  grip.name='FZ_grip';grip.position.fromArray(IMPORTED_GRIPS[IMPORTED_WEAPON_IDS.indexOf(entry.id)]);
-  model.add(pivot,grip);
-  return {type:{...base,id:'imported-'+entry.id,baseId,assetId:entry.id,name:entry.name},model};
- }));
- for(const {type,model}of loaded){BattleAssets.playableWeapons.set(type.assetId,model);WEAPON_TYPES.push(type);}
+ if(typeof document!=='undefined'&&THREE.TextureLoader&&!armorTextures.enamel){
+  const loader=new THREE.TextureLoader();
+  await Promise.all(['enamel','relief','abrasion'].map(async key=>{
+   const t=await loader.loadAsync('assets/fleet/'+key+'.jpg');
+   if(key==='enamel')t.encoding=THREE.sRGBEncoding;
+   t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;armorTextures[key]=t;
+  }));
+  armoryMeshes.clear();
+ }
+ for(const t of WEAPON_TYPES)BattleAssets.playableWeapons.set(t.id,armoryTemplate(t,0,true));
 }
+
 // curas (verde) e escudos (azul): escudo tem barra própria de 0 a 100
 const HEAL_TYPES = [
   { id: 'bandagem', name: 'Bandagem',      icon: '🩹', heal: 15,  cap: 75,  castTime: 2.5, uses: 3, stat: 'hp',     color: '#6cd06c', colorHex: 0x6cd06c },
@@ -87,14 +111,27 @@ function rollRarity(luck = 0) {
   return r;
 }
 
-const BATTLE_MAGAZINES=Object.freeze({pistola:12,revolver:6,smg:25,fuzil:30,sniper:5,escopeta:6,lmg:50});
-function magazineSize(w){const n=BATTLE_MAGAZINES[weaponClass(w)]||12;return w.attachments&2?Math.ceil(n*1.5):n;}
-function makeAttachment(id){if(!['optic','magazine','grip'].includes(id))throw Error('invalid attachment');return {kind:'attachment',id,name:{optic:'Mira de precisão',magazine:'Carregador ampliado',grip:'Empunhadura estável'}[id],icon:'⚙',color:'#69cbe0',colorHex:0x69cbe0,usesLeft:1};}
-function attachmentBit(id){return {optic:1,magazine:2,grip:4}[id]||0;}
+function magazineSize(w){const n=ARMORY.get(w.typeId)?.cap??0;return w.attachments&2?Math.ceil(n*1.5):n;}
+const ARMORY_PARTS=Object.freeze({optic:'Mira variável',magazine:'Carregador ampliado',grip:'Empunhadura',suppressor:'Supressor',stock:'Coronha',dot:'Ponto vermelho',holo:'Holográfica'});
+const partIDs=Object.keys(ARMORY_PARTS);
+function makeAttachment(id){if(!attachmentBit(id))throw Error('invalid attachment');return {kind:'attachment',id,name:ARMORY_PARTS[id],icon:'⚙',color:'#69cbe0',colorHex:0x69cbe0,usesLeft:1};}
+function attachmentBit(id){const i=partIDs.indexOf(id);return i<0?0:1<<i;}
+function validParts(w,bits){
+ const t=ARMORY.get(w.typeId);
+ if(!t||!Number.isInteger(bits)||bits<0||bits>=128)return false;
+ if(!bits)return true;
+ const sights=bits&97;
+ if(sights&(sights-1)||t.baseId==='melee'||t.profile==='signal')return false;
+ if(t.baseId==='bow')return !(bits&~97);
+ if(bits&2&&(t.baseId==='revolver'||t.baseId==='escopeta'||['wood','lever'].includes(t.profile)))return false;
+ if(bits&20&&['pistola','revolver'].includes(t.baseId)||bits&20&&t.profile==='short')return false;
+ if(bits&16&&['bull','top'].includes(t.profile))return false;
+ return !(bits&8&&['quiet','short','pair'].includes(t.profile));
+}
 function makeWeapon(typeId, rarity) {
   const t = WEAPON_TYPES.find((w) => w.id === typeId);
   return {
-    kind: 'weapon',attachments:0,ammo:BATTLE_MAGAZINES[t.baseId||t.id],reload:0,
+    kind: 'weapon',attachments:0,ammo:t.cap,reload:0,
     typeId: t.id,
     name: t.name,
     icon: t.icon,
@@ -160,7 +197,7 @@ function attachCharacterEquipment(char,kind,level,prefs={}){
 function makeGrenade(id){return {kind:'grenade',id,name:['Smoke','Flashbang','Distração','Explosiva'][id],colorHex:[0x809c8a,0xd6c28b,0xc58e56,0x526846][id]};}
 function randomLootItem(luck = 0) {
   if(Math.random()<.22)return makeGrenade(Math.floor(Math.random()*4));
-  if(Math.random()<.055)return makeAttachment(['optic','magazine','grip'][Math.floor(Math.random()*3)]);
+  if(Math.random()<.055)return makeAttachment(partIDs[Math.floor(Math.random()*partIDs.length)]);
   if(Math.random()<.18){const r=Math.random();return makeArmor(Math.random()<.5?'helmet':'vest',r<.12?3:r<.45?2:1);}
   if(Math.random()<.09)return makeBackpack(Math.random()<.12?3:Math.random()<.35?2:1);
   if (Math.random() < 0.45) return randomConsumable();
@@ -168,91 +205,217 @@ function randomLootItem(luck = 0) {
 }
 
 // ---------- modelos 3D dos itens (cada arma tem silhueta própria) ----------
-function buildGunMesh(weapon,skin='original',detailed=true) {
-  const definition=WEAPON_TYPES.find(w=>w.id===weapon.typeId),template=definition?.assetId&&BattleAssets.playableWeapons.get(definition.assetId);
-  if(detailed&&template){const model=template.clone(true),id=battleCosmeticId(skin);model.userData.importedWeapon=definition.assetId;if(id!=='original'){const pal=BATTLE_COSMETIC_PALETTES[id];model.traverse(o=>{if(!o.isMesh)return;const tint=m=>{const copy=m.clone();copy.color?.lerp(new THREE.Color(pal.body),.7);return copy;};o.material=Array.isArray(o.material)?o.material.map(tint):tint(o.material);o.userData.sharedBattleMaterial=false;});}return model;}
-  const type=weaponClass(weapon);
-  const g = new THREE.Group(),palette=BATTLE_COSMETIC_PALETTES[battleCosmeticId(skin)];
-  const metal = new THREE.MeshLambertMaterial({ color: palette.body });
-  const metal2 = new THREE.MeshLambertMaterial({ color: palette.detail });
-  const wood = new THREE.MeshLambertMaterial({ color: palette.cloth });
-  const accent = new THREE.MeshLambertMaterial({
-    color: weapon.colorHex,
-    emissive: weapon.colorHex,
-    emissiveIntensity: 0.35,
+// Peças originais do jogo, em coordenadas locais do personagem (+Z adiante).
+// O mesmo construtor alimenta o inventário, os jogadores, os bots e o GLB.
+function armoryTemplate(t,bits,detail){
+ const key=[t.id,bits,detail].join('/');
+ if(armoryMeshes.has(key))return armoryMeshes.get(key);
+ const T=THREE,root=new T.Group(),parts=new Map(),{id,profile:p,baseId:c}=t;
+ const compact=c==='pistola'||c==='revolver'||p==='short',bull=p==='bull'||p==='top';
+ const paint=t.finish,black=0x202328,steel=0x434c54,light=0x899298,bronze=0xb4894e;
+ root.name=t.name;root.userData.importedWeapon=detail?t.id:null;
+ const mag=new T.Group();mag.name='FZ_magazine';
+ function socket(name,y,z){const a=new T.Object3D();a.name=name;a.position.set(0,y,z);root.add(a);}
+ function add(label,color,g,x,y,z,rx=0,ry=0,rz=0){
+  const k=label+'/'+color;
+  if(!parts.has(k))parts.set(k,{label,color,pos:[],uv:[],nor:[],idx:[]});
+  const a=parts.get(k),n=a.pos.length/3;
+  g.rotateX(rx).rotateY(ry).rotateZ(rz).translate(x,y,z);
+  for(const [name,to] of [['position',a.pos],['normal',a.nor],['uv',a.uv]])for(const f of g.attributes[name].array)to.push(f);
+  if(g.index)for(const i of g.index.array)a.idx.push(i+n);
+  else for(let i=0;i<g.attributes.position.count;i++)a.idx.push(n+i);
+  g.dispose();
+ }
+ const box=(l,k,w,h,d,y,z,x=0,r=0)=>add(l,k,new T.BoxGeometry(w,h,d),x,y,z,r);
+ const tube=(l,k,r,d,y,z,x=0,a=Math.PI/2,end=r)=>add(l,k,new T.CylinderGeometry(end,r,d,detail?18:7),x,y,z,a);
+ const ring=(l,k,r,w,y,z)=>add(l,k,new T.TorusGeometry(r,w,detail?8:4,detail?28:10),0,y,z,0,Math.PI/2);
+ function wall(l,k,width,points,bevel=.004,x=0){
+  const s=new T.Shape(points.map(([z,y])=>new T.Vector2(-z,y)));s.closePath();
+  const b=detail?bevel:0;
+  const g=new T.ExtrudeGeometry(s,{depth:width-2*b,steps:1,bevelEnabled:!!b,bevelThickness:b,bevelSize:b,bevelSegments:2});
+  g.translate(0,0,b-width*.5);g.rotateY(Math.PI/2);
+  add(l,k,g,x,0,0);
+ }
+ const pin=(y,z,w=.084)=>add('Fixadores',light,new T.CylinderGeometry(.005,.005,w,10),0,y,z,0,0,Math.PI/2);
+ const melee=c==='melee',rear=bull?-.312:compact?-.045:p==='wood'?-.36:-.288;
+ const front=t.len+rear,optic=bits&1||c==='sniper',suppressed=bits&8||p==='quiet';
+ const extended=!!(bits&2),shortMag=c==='sniper'&&!['sks','vss','mini14','mk14','slr','qbu'].includes(id);
+ socket('FZ_grip',-.105,0);
+ socket('FZ_support',bits&4?-.106:-.04,Math.min(front*.68,.231));
+ if(melee){
+  tube('Cabo',paint,.029,.212,-.106,0,0,0,.024);
+  if(p==='pan'){
+   tube('Chapa',paint,.178,.027,.219,0);
+   add('Borda',steel,new T.TorusGeometry(.177,.013,8,44),0,.219,.014);
+   box('Haste',steel,.045,.11,.024,.025,0);
+   if(detail)for(const x of [-.012,.012])tube('Rebites',light,.006,.041,.068,0,x);
+  }else{
+   const curve=p==='hook';
+   if(curve)ring('Anel',steel,.037,.009,-.235,.008);
+   box('Guarda',steel,.056,.022,curve?.094:.118,.003,0);
+   const edge=curve?[[0,-.026],[.05,-.042],[.118,-.083],[.153,-.152],[.14,-.064],[.094,-.009],[.029,.032],[0,.028]]:
+    [[0,-.032],[.15,-.031],[.254,.025],[.132,.038],[0,.033]];
+   // Curva transversal da lâmina no plano do polegar.
+   const outline=edge.map(([y,z])=>[z,y]);
+   wall('Lâmina',steel,.017,outline,.002);
+   wall('Fio',0xd6dce0,.019,curve?[[.017,0],[.032,.023],[-.009,.094],[-.064,.14],[-.151,.153],[-.066,.13],[-.02,.085]]:[[-.032,0],[-.031,.15],[.025,.254],[-.02,.146],[-.02,0]],.0008);
+  }
+  if(detail)for(let i=0;i<10;i++)tube('Borracha',black,.03,.007,-.026-i*.018,0,0,0);
+ }else{
+  const dark=c==='revolver'||id==='p1911'?paint:black;
+  wall('Empunhadura',dark,.056,[[-.039,-.016],[.038,-.022],[.018,-.115],[.01,-.184],[-.06,-.182],[-.042,-.102]]);
+  if(detail){
+   ring('Guarda',steel,.035,.005,-.049,.063);
+   box('Gatilho',light,.01,.036,.009,-.048,.053,0,-.28);
+   for(let j=0;j<8;j++)box('Ranhuras',steel,.059,.004,.047,-.073-j*.012,-.003-j*.002);
+   pin(-.158,-.023,.06);
+  }
+  if(compact){
+   const silver=id==='deagle'||id==='r45';
+   wall('Corpo',silver?light:steel,.07,[[-.052,-.029],[-.057,.035],[-.026,.064],[front-.03,.064],[front-.02,.003],[.124,-.024]]);
+   if(p==='drum'){
+    tube('Tambor',black,.068,.123,.013,.097);
+    if(detail)for(let j=0;j<6;j++)tube('Câmaras',steel,.017,.101,.013+.057*Math.sin(j*Math.PI/3),.095,.056*Math.cos(j*Math.PI/3));
+    tube('Cano',silver?light:steel,.028,front-.14,.039,(front+.14)/2);
+   }else if(p==='short'||p==='signal'){
+    for(const x of p==='short'?[-.029,.029]:[0])tube('Cano',p==='signal'?paint:steel,.032,front,.048,front/2,x);
+    box('Báscula',paint,.086,.07,.135,.016,.045);
+   }else{
+    wall('Ferrolho',id==='p1911'?steel:paint,.074,[[-.058,.018],[-.057,.064],[-.03,.077],[front-.022,.077],[front,.061],[front,.018]],.003);
+    tube('Cano',black,.019,.036,.044,front-.013);
+    box('Pente',steel,.05,.149+(extended?.054:0),.058,-.124-(extended?.027:0),-.015,0,-.17);
+    box('Pente',black,.065,.017,.079,extended?-.252:-.198,-.03);
+    if(detail)for(let i=0;i<7;i++)box('Serrilhas',black,.076,.038,.004,.044,-.043+i*.009,0,-.19);
+   }
+   box('Massa',black,.011,.015,.025,.084,front-.045);
+   for(const x of [-.022,.022])box('Alça',black,.013,.022,.033,.084,-.02,x);
+  }else{
+   const wide=c==='lmg',wood=['wood','lever','pump','pair','slim'].includes(p),hand=front*(wood?.61:p==='bow'?.91:.75);
+   const start=bull?rear:-.071;
+   wall('Corpo',p==='curve'||wood?steel:paint,wide?.102:.078,[[start,-.023],[start,.051],[start+.016,.066],[hand-.025,.066],[hand,.042],[hand,-.009],[.175,-.042],[.012,-.04]]);
+   if(!bull){
+    const end=bits&16?rear-.048:rear;
+    if(['fold','quiet','bolt'].includes(p)){
+     box('Coronha',paint,.048,.037,-end,.034,end*.5);
+     box('Coronha',paint,.036,.021,-end,-.037,end*.5,0,-.255);
+    }else wall('Coronha',paint,.071,[[end,-.096],[end,.043],[end+.128,.051],[-.039,.035],[-.031,-.014],[end+.092,-.039]],.006);
+    box('Soleira',black,.079,.152,.026,-.022,end);
+    if(detail)for(let i=0;i<6;i++)box('Textura',steel,.081,.004,.017,-.073+i*.022,end);
+   }else box('Soleira',black,.084,.139,.027,.004,rear);
+   tube('Cano',steel,wide?.026:.018,front-hand+.073,.021,(front+hand-.073)/2);
+   if(p==='pair'||p==='pump'||p==='lever'||id==='dbs')tube('Inferior',black,.019,front-.15,-.021,(front+.15)/2);
+   if(wood||p==='curve'||p==='pump')wall('Fuste',paint,.082,[[.145,-.043],[.16,.012],[hand+.046,.014],[hand+.032,-.031],[.23,-.051]]);
+   if(p==='pump')tube('Telha',paint,.038,.158,-.02,hand-.025);
+   if(p==='lever')ring('Alavanca',black,.052,.007,-.076,.065);
+   if(p==='bridge'||id==='famas'||id==='aug'||wide){
+    const k=id==='famas'?.144:.115;
+    box('Ponte',black,.043,.023,.305,k,.056);
+    for(const z of [-.07,.175])box('Ponte',black,.044,k-.054,.027,.057+(k-.054)*.5,z,0,-.26);
+   }
+   if(p==='bow'){
+    for(const side of [-1,1]){
+     for(const [x,z,ang] of [[.115,front-.071,.25],[.294,front-.159,.79]])boxWing(side,x,z,ang);
+     const tip=new T.Vector3(side*.354,.041,front-.22),tail=new T.Vector3(0,.041,-.042),v=tip.clone().sub(tail);
+     const wire=new T.CylinderGeometry(.003,.003,v.length(),6);
+     wire.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),v.normalize()));
+     add('Corda',black,wire,side*.177,.041,(front-.262)/2);
+    }
+    function boxWing(s,x,z,r){add('Lâminas',paint,new T.BoxGeometry(x<.2?.231:.205,.06,.021),s*x,.04,z,0,s*r);}
+    tube('Virote',light,.006,front,.075,front/2);
+    tube('Ponta',steel,.022,.074,.075,front+.034,0,Math.PI/2,.001);
+   }else{
+    tube('Bocal',black,suppressed?.036:.024,suppressed?.205:.048,.021,front+(suppressed?.063:0));
+    if(detail)for(let j=0;j<4;j++)tube('Colar',steel,suppressed?.037:.025,.004,.021,front-.02+j*.01);
+   }
+   if(detail){
+    if(!wood)for(let j=0;j<(hand-.15)*35;j++){
+     box('Ventilação',black,wide?.104:.081,.019,.014,.031,.145+j*.027);
+     box('Trilho',steel,.048,.009,.016,.072,.132+j*.027);
+    }
+    box('Janela',black,wide?.104:.08,.026,.099,.027,.028);
+    box('Cursor',light,wide?.108:.084,.013,.063,.029,.011);
+    for(const z of [-.048,.022,.107])pin(-.012,z,wide?.105:.083);
+    if(!wood&&p!=='bow'){
+     box('Massa',black,.013,.056,.021,.072,hand-.023);
+     for(const x of [-.019,.019])box('Alça',black,.012,.028,.029,.079,-.04,x);
+    }
+    if(wide||id==='qbu')for(const s of [-1,1])add('Bipé',steel,new T.CylinderGeometry(.009,.008,.285,10),s*.063,-.083,hand-.053,.46,0,s*.43);
+    if(p==='bolt'||p==='wood'){add('Manípulo',steel,new T.CylinderGeometry(.007,.007,.081,9),.064,.027,-.019,0,0,1.15);add('Botão',black,new T.SphereGeometry(.015,10,8),.098,.013,-.019);}
+   }
+   const h=extended?.244:shortMag?.095:wide?.191:.18,at=bull?-.137:p==='drop'?.073:.141;
+   if(p==='disk')tube('Pente',steel,extended?.192:.16,.061,.098,.143,0,0);
+   else if(p==='helix')tube('Pente',black,extended?.052:.042,.261,-.056,.211);
+   else if(p==='top')box('Pente',bronze,.066,.048,extended?.331:.254,.089,-.044);
+   else if(p==='box'||p==='belt'){
+    box('Pente',paint,.156,h,.143,-h/2-.024,at);
+    if(detail)for(let i=0;i<7;i++)tube('Pente',bronze,.011,.076,-.125+i*.022,at,-.082);
+   }else if(!['pump','pair','wood','lever','bow'].includes(p)){
+    const curve=p==='curve'?.064:p==='drop'?-.061:.009;
+    wall('Pente',steel,.057,[[at-.046,-.027],[at+.04,-.027],[at+.04+curve*.19,-h*.6],[at+.042+curve,-h-.025],[at-.048+curve,-h-.027],[at-.048+curve*.19,-h*.6]]);
+    if(detail)for(let i=0;i<3;i++){
+     const z=at-.03+i*.02;
+     wall('Pente',black,.061,[[z,-.047],[z+.006,-.047],[z+.006+curve*.19,-h*.6],[z+.006+curve,-h-.016],[z+curve,-h-.016],[z+curve*.19,-h*.6]],.0006);
+    }
+   }
+   if(bits&4)wall('Punho',black,.05,[[.205,-.02],[.258,-.02],[.233,-.171],[.192,-.17]]);
+  }
+  if(compact&&bits&8)tube('Bocal',black,.029,.148,.045,front+.065);
+  if(optic||bits&96){
+   const y=(id==='famas'?.215:p==='disk'?.21:bull||c==='lmg'||p==='bridge'?.18:.139);
+   const scope=!(bits&96)&&(c==='sniper'||bits&1),l=compact?.109:scope?.264:.087;
+   box('Base óptica',steel,.048,y-.067,.091,(y+.058)/2,.012);
+   if(scope){
+    tube('Mira',black,.027,l,y,.013);
+    for(const s of [-1,1]){
+     tube('Mira',steel,.038,l*.28,y,.013+s*l*.43);
+     tube('Vidro',0x387180,.033,.006,y,.013+s*l*.57);
+     if(detail)for(let n=0;n<4;n++)tube('Mira',black,.039,.004,y,.013+s*(l*.35+.006*n));
+    }
+    tube('Ajuste',steel,.019,.027,y+.032,.01,0,0);
+   }else{
+    if(bits&32)add('Mira',black,new T.TorusGeometry(.036,.006,6,22),0,y,0);
+    else{box('Mira',black,.084,.01,.05,y+.038,0);for(const x of [-.038,.038])box('Mira',black,.01,.078,.05,y,0,x);}
+    tube('Ponto',0xff3434,.004,.005,y,0);
+   }
+  }
+ }
+ for(const {label,color,pos,uv,nor,idx} of parts.values()){
+  const g=new T.BufferGeometry();
+  for(const [k,v,n]of [['position',pos,3],['uv',uv,2],['normal',nor,3]])g.setAttribute(k,new T.Float32BufferAttribute(v,n));
+  g.setIndex(idx);
+  const rubber=['Borracha','Empunhadura','Soleira','Cabo','Coronha','Fuste'].includes(label);
+  const m=new T.MeshStandardMaterial({color,roughness:rubber?.89:.7,metalness:rubber?.07:.54});
+  m.name=label;
+  if(detail&&armorTextures.enamel&&label!=='Vidro'){
+   m.map=armorTextures.enamel;m.normalMap=armorTextures.relief;m.normalScale.set(.32,.32);m.roughnessMap=armorTextures.abrasion;
+  }
+  const obj=new T.Mesh(g,m);obj.name=label;obj.userData.sharedBattleGeometry=true;obj.userData.sharedBattleMaterial=true;
+  (label==='Pente'?mag:root).add(obj);
+ }
+ if(mag.children.length){
+  const center=new T.Box3().setFromObject(mag).getCenter(new T.Vector3());
+  for(const child of mag.children)child.position.sub(center);
+  mag.position.copy(center);root.add(mag);
+ }
+ root.children.sort((a,b)=>Number(!!b.isMesh)-Number(!!a.isMesh));
+ if(!bits)armoryMeshes.set(key,root);
+ // Combinations stay owned by their callers to avoid growing a permanent cache.
+ else root.traverse(o=>{if(o.isMesh){o.userData.sharedBattleGeometry=false;o.userData.sharedBattleMaterial=false;}});
+ return root;
+}
+function buildGunMesh(weapon,skin='original',detailed=true){
+ const t=ARMORY.get(weapon.typeId),bits=weapon.attachments||0;
+ const root=armoryTemplate(t,bits,detailed),model=bits?root:root.clone(true);
+ if(skin!=='original'){
+  const palette=BATTLE_COSMETIC_PALETTES[battleCosmeticId(skin)];
+  model.traverse(o=>{
+   if(!o.isMesh||['Vidro','Ponto','Fio'].includes(o.name))return;
+   if(o.userData.sharedBattleMaterial)o.material=o.material.clone();
+   o.userData.sharedBattleMaterial=false;
+   o.material.color.setHex(o.name==='Pente'?palette.detail:palette.body);
   });
-  const box = (w, h, d, m, x, y, z) => {
-    const mesh = new THREE.Mesh(detailed?FortzoneModels.roundedBox(w,h,d,Math.min(w,h,d)*.14):new THREE.BoxGeometry(w,h,d), m);
-    mesh.position.set(x, y, z);
-    g.add(mesh);
-    return mesh;
-  };
-  const tube = (r, len, m, x, y, z) => {
-    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 8), m);
-    mesh.rotation.x = Math.PI / 2;
-    mesh.position.set(x, y, z);
-    g.add(mesh);
-    return mesh;
-  };
-
-  const L = weapon.len;
-  switch (type) {
-    case 'pistola':
-      box(0.09, 0.11, L, metal, 0, 0, L / 2);
-      box(0.07, 0.05, L * 0.9, metal2, 0, 0.07, L / 2); // ferrolho
-      box(0.07, 0.16, 0.09, metal, 0, -0.12, 0.1).name='FZ_grip';const mag=box(.058,.16,.071,metal2,0,-.141,.1);mag.name='FZ_magazine';
-      const base=box(.071,.021,.087,metal2,0,-.215,.1);mag.attach(base);
-      break;
-    case 'revolver':
-      tube(0.028, L, metal2, 0, 0.03, L / 2 + 0.1);  // cano fino e longo
-      tube(0.06, 0.14, metal, 0, 0, 0.16);           // tambor giratório
-      box(0.07, 0.15, 0.09, wood, 0, -0.12, 0.05).name='FZ_grip';   // cabo de madeira
-      break;
-    case 'smg':
-      box(0.09, 0.12, L, metal, 0, 0, L / 2);
-      box(0.06, 0.18, 0.07, metal, 0, -0.14, L * 0.55); // empunhadura frontal
-      box(0.06, 0.2, 0.08, metal2, 0, -0.15, 0.18).name='FZ_magazine';     // pente
-      tube(0.03, 0.16, metal2, 0, 0.01, L + 0.08);
-      break;
-    case 'fuzil':
-      box(0.09, 0.12, L, metal, 0, 0, L / 2);
-      box(0.08, 0.12, 0.22, wood, 0, -0.01, -0.13);     // coronha
-      box(0.06, 0.22, 0.09, metal2, 0, -0.16, L * 0.4).name='FZ_magazine'; // pente
-      tube(0.028, 0.3, metal, 0, 0.02, L + 0.14);
-      break;
-    case 'sniper':
-      tube(0.03, L * 0.7, metal, 0, 0.02, L * 0.85);    // canão longo
-      box(0.09, 0.12, L * 0.6, wood, 0, 0, L * 0.3);    // corpo de madeira
-      box(0.08, 0.12, 0.24, wood, 0, -0.02, -0.14);     // coronha
-      tube(0.035, 0.22, metal2, 0, 0.12, L * 0.4);      // luneta em cima
-      box(.056,.132,.089,metal2,0,-.105,L*.24).name='FZ_magazine';
-      break;
-    case 'escopeta':
-      tube(0.045, L * 0.8, metal, 0, 0.03, L * 0.6);    // cano grosso
-      tube(0.04, L * 0.5, metal2, 0, -0.04, L * 0.55);  // tubo de munição
-      box(0.08, 0.1, 0.24, wood, 0, -0.01, -0.12);      // coronha
-      box(0.075, 0.09, 0.16, wood, 0, -0.06, L * 0.45); // bomba (pump)
-      break;
-    case 'lmg':
-      box(0.11, 0.15, L, metal, 0, 0, L / 2);
-      box(0.1, 0.24, 0.16, metal2, 0, -0.18, L * 0.35).name='FZ_magazine'; // caixa de munição
-      tube(0.032, 0.3, metal, 0, 0.02, L + 0.14);
-      box(0.02, 0.18, 0.02, metal2, -0.05, -0.15, L * 0.85); // bipé
-      box(0.02, 0.18, 0.02, metal2, 0.05, -0.15, L * 0.85);
-      break;
-    default:
-      box(0.09, 0.12, L, metal, 0, 0, L / 2);
-  }
-  if (type !== 'pistola' && type !== 'revolver') {
-    box(0.06, 0.14, 0.08, metal, 0, -0.12, 0.06).name='FZ_grip'; // gatilho/cabo comum
-  }
-  if(weapon.attachments&1)box(.085,.075,.15,metal2,0,.15,L*.4);
-  if(weapon.attachments&2){const old=g.getObjectByName('FZ_magazine');if(old){old.visible=false;old.name='FZ_magazine_base';}if(type==='pistola')box(.061,.21,.076,metal2,0,-.166,.10).name='FZ_magazine';
-    else if(old)box(.07,.27,.10,metal2,0,-.19,old.position.z).name='FZ_magazine';}
-  if(weapon.attachments&4)box(.06,.13,.07,metal2,0,-.11,L*.7);
-  // detalhe brilhante na cor da raridade
-  box(0.1, 0.045, 0.16, accent, 0, 0.085, L * 0.5);
-  return g;
+ }
+ return model;
 }
 
 function buildHealMesh(heal) {

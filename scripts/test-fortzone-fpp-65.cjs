@@ -83,12 +83,13 @@ const server=http.createServer((req,res)=>{
     if(tag==='rifle'){m.frame('ads',75,{aim:true});m.frame('wide',105);}
     m.close();
    }
-   for(const id of ['pistola','fuzil',...IMPORTED_WEAPON_IDS.map(s=>'imported-'+s)]){
+   for(const id of WEAPON_TYPES.map(t=>t.id)){
     const {frame,h,held,close}=mount('caio',id),track=h.magazine;
-    if(!track){check(id==='imported-28505','missing magazine '+id);close();continue;}
+    frame('arsenal-'+id,75,{});
+    if(!track){check(['kar98','mosin','win94','s686','s1897','revolver','r45','sawed','flare','knife','karambit','pan','besta'].includes(id),'missing magazine '+id);close();continue;}
     let start;
     for(const p of [0,.21,.35,.5,.65,.79,1]){
-     frame(id==='imported-28497'?'pistol-'+Math.round(p*100):id==='fuzil'&&p===.5?'rifle-extract':'',75,{reload:1.3*(1-p)});
+     frame(id==='pistola'?'pistol-'+Math.round(p*100):id==='fuzil'&&p===.5?'rifle-extract':'',75,{reload:1.3*(1-p)});
      const offset=track.node.position.clone().sub(track.rest);
      if(p===0||p===1)check(offset.length()<1e-5,'magazine seated '+id);
      if(p===.5)check(offset.length()>1e-6,'magazine extracted '+id);

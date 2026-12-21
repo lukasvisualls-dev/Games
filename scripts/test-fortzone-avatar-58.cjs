@@ -61,11 +61,7 @@ for(const [sex,fn] of [['male','soldier-rigged.glb'],['female','female-soldier-r
 
  console.log('PASS real GLB operator, 16 poses and sole samples',sex);
 }
-ctx.rows=JSON.parse(fs.readFileSync(path.join(root,'assets/weapon-previews/catalog.json'),'utf8'));
-ctx.props={};
-for(const row of ctx.rows){ctx.buf=strippedGlb(path.join(root,'assets/weapon-previews',row.file));ctx.props[row.id]=(await vm.runInContext('new BattleGLTF.GLTFLoader().parseAsync(buf,"")',ctx)).scene;}
-await vm.runInContext('BattleAssets.weaponPreviews=rows;BattleAssets.createWeaponPreview=async id=>({group:props[id]});registerImportedWeapons()',ctx);
-const modes=['free','fuzil','pistola','heal','grenade',...ctx.rows.map(r=>'imported-'+r.id)];
+const modes=['free','heal','grenade',...vm.runInContext("WEAPON_TYPES.map(t=>t.id)",ctx)];
 for(const sex of ['male','female'])for(const worn of [0,15])for(const mode of modes){
  ctx.mode=mode;ctx.sex=sex;ctx.worn=worn;
  const obj=vm.runInContext(`(()=>{const g=new THREE.Group(),it=mode==='free'?null:mode==='heal'?{kind:'heal',stat:'health',colorHex:0xeeeeee,name:'Kit Médico'}:mode==='grenade'?makeGrenade(3):makeWeapon(mode,RARITIES[0]);const held=it?buildItemMesh(it):new THREE.Group();held.rotation.y=Math.PI;held.scale.setScalar(.65);held.position.set(.26,-.29,-.58);g.add(held);const h=FortzoneModels.viewHands(g,held,it,fortzoneCosmetics({clothesMask:worn}),'soldier-'+sex);return {g,h,it}})()`,ctx);
@@ -114,6 +110,6 @@ const rock=vm.runInContext('rockSurfaceCollider(new THREE.DodecahedronGeometry(1
 assert(Number.isFinite(rock.surfaceY(0,0)));assert(rock.surfaceY(rock.maxX+.1,0)===-Infinity);assert(rock.surfaceY(0,0)<=rock.top+1e-6);
 assert(rock.surfaceY(rock.maxX*.85,0)<rock.surfaceY(0,0),'rock surface slopes instead of flat floating floor');
 console.log('PASS rock geometry upper triangles, no support outside');
-console.log('PASS '+modes.length*4+' actual first-person combinations: two operators, original + imported props, bare skin and gloves, reload');
+console.log('PASS '+modes.length*4+' actual first-person combinations: two operators, arsenal, bare skin and gloves, reload');
 })().catch(e=>{console.error(e);process.exitCode=1;});
 

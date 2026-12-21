@@ -1,5 +1,5 @@
 // Bundled licensed models only. Downloads and checksums are resolved at build time.
-const BattleAssets={scans:[],error:null,realism:{},normalizations:{},weaponPreviews:[],weaponPreviewCache:new Map(),playableWeapons:new Map()};
+const BattleAssets={scans:[],error:null,realism:{},normalizations:{},playableWeapons:new Map()};
 window.BattleAssets=BattleAssets;
 BattleAssets.ready=(async()=>{
  await Promise.all([FortzoneHuman.load(),OperatorSurface.load().then(entries=>Object.assign(BattleAssets.realism,entries)).catch(e=>{
@@ -10,17 +10,8 @@ BattleAssets.ready=(async()=>{
   try{const gltf=await loader.loadAsync('assets/realism/'+file);gltf.scene.updateMatrixWorld(true);if(id.startsWith('soldier-')&&(!gltf.animations.some(c=>c.name==='walk')||!gltf.animations.some(c=>c.name==='run')))throw Error('Clipes ausentes');BattleAssets.realism[id]=gltf;}
   catch(e){console.warn('Modelo realista indisponível:',id,e);}
  }
- try{const r=await fetch('assets/weapon-previews/catalog.json');if(r.ok){const rows=await r.json();if(Array.isArray(rows))BattleAssets.weaponPreviews=rows.filter(a=>/^28[0-9]{3}$/.test(a.id)&&a.file===a.id+'.glb'&&a.previewOnly===true&&a.license==='CC0-1.0');}}catch(e){console.warn('Prévia alternativa indisponível',e);}
  // Scenery is deliberately loaded on demand when its map is selected.
 })();
-BattleAssets.createWeaponPreview=async id=>{
- const entry=BattleAssets.weaponPreviews.find(a=>a.id===id);if(!entry)throw Error('Prévia não encontrada');
- let task=BattleAssets.weaponPreviewCache.get(id);if(!task){task=new BattleGLTF.GLTFLoader().loadAsync('assets/weapon-previews/'+entry.file);BattleAssets.weaponPreviewCache.set(id,task);}
- let gltf;try{gltf=await task;}catch(e){BattleAssets.weaponPreviewCache.delete(id);throw e;}
- const group=gltf.scene.clone(true);
- group.traverse(o=>{if(o.isMesh){o.userData.sharedBattleGeometry=true;o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();}});
- return {group,mixer:new THREE.AnimationMixer(group),clips:gltf.animations.slice(),entry};
-};
 BattleAssets.prepareScenery=async()=>{
  if(BattleAssets.sceneryReady)return BattleAssets.sceneryReady;
  BattleAssets.sceneryReady=fetch('scenery-manifest.json').then(r=>{if(!r.ok)throw Error('Lista de cenários indisponível');return r.json();}).then(async manifest=>{const scans=[];for(const {id,file,decorative=false}of manifest){

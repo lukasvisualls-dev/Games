@@ -291,12 +291,12 @@ try {
    const saved=game.frameColliders;game.frameColliders=[wall];check(!botLineClear({x:x-1,y,z},{x:x+1,y,z}),'bot cannot see through wall');game.frameColliders=saved;
    const clear=make(x-1);check(!recoverLandingOverlap(clear,[wall])&&clear.pos.x===x-1,'no relocation for clear landing');
    const imported=WEAPON_TYPES.filter(w=>w.assetId);
-   check(WEAPON_TYPES.length===19&&imported.length===12&&BattleAssets.playableWeapons.size===12,'19 playable types and 12 imported models');
+   check(WEAPON_TYPES.length===43&&imported.length===43&&BattleAssets.playableWeapons.size===43,'43 playable models');
    for(const type of imported){
     const drops=game.pickups.filter(pk=>pk.item.typeId===type.id);
     check(drops.length>=2&&drops.every(pk=>Number.isFinite(pk.baseY)&&pk.detail?.userData.importedWeapon===type.assetId),'multiple actual imported drops '+type.id);
     const w=makeWeapon(type.id,RARITIES[0]),model=buildGunMesh(w);
-    check(w.ammo===magazineSize(w)&&w.ammo>0&&model.userData.importedWeapon===type.assetId,'actual playable weapon '+type.id);
+    check(w.ammo===magazineSize(w)&&(w.ammo>0||type.baseId==="melee")&&model.userData.importedWeapon===type.assetId,'actual playable weapon '+type.id);
     check(itemArt(w).includes('<svg'),'inventory icon '+type.id);
     disposeScene(model);
    }
@@ -444,7 +444,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
    destroyHarvestable(tree);check(!game.worldColliders.includes(a),'colisão removida ao destruir árvore');
    p.phase='playing';game.frameColliders=game.worldColliders.slice();
    check(document.querySelector('#combatDock #hotbar')!==null&&document.querySelector('#combatDock #healthBar')!==null&&document.querySelector('#hudBag')!==null,'HUD central');
-   check(document.querySelector('.lobbyVersion').textContent.includes('1.5.66'),'versão lobby');
+   check(document.querySelector('.lobbyVersion').textContent.includes('1.5.67'),'versão lobby');
    input.pickupQueued=input.interactQueued=false;
    window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyF',key:'f',bubbles:true}));check(input.pickupQueued&&!input.interactQueued,'F coleta');input.pickupQueued=false;
    window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyE',key:'e',bubbles:true}));check(input.interactQueued&&!input.pickupQueued,'E interage');input.interactQueued=false;
@@ -708,14 +708,16 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
  });
  assert(equipmentModels.length===9&&equipmentModels.every(x=>x.id===x.kind&&x.skin==='original'&&x.meshCount>3&&x.finite),'nine original equipment level variants use valid meshes');
  console.log('PASS: realistic equipment level variants',equipmentModels);
- const previewAssetAudit=await page.evaluate(async()=>{
-  const rows=[];
-  for(const a of BattleAssets.weaponPreviews){const first=await BattleAssets.createWeaponPreview(a.id),second=await BattleAssets.createWeaponPreview(a.id),geos=x=>{const v=[];x.group.traverse(o=>{if(o.isMesh)v.push(o.geometry);});return v;},g1=geos(first),g2=geos(second);
-   const clip=first.clips[0],action=first.mixer.clipAction(clip);action.play();first.mixer.update(Math.min(.1,clip.duration*.5));const shared=g1.length>0&&g1.every((g,i)=>g===g2[i]);const valid=clip.tracks.length>0&&action.time>0;first.mixer.stopAllAction();first.mixer.uncacheRoot(first.group);disposeScene(first.group);disposeScene(second.group);rows.push({id:a.id,shared,valid,clips:first.clips.length});
-  }return rows;
+ const previewAssetAudit=await page.evaluate(()=>{
+  const ids=Array.from(document.querySelectorAll('#weaponPreviewOptions option'),o=>o.value.slice(8));
+  return ids.map(id=>{
+   const item=makeWeapon(id,RARITIES[0]),a=buildGunMesh(item),b=buildGunMesh(item,'neon');
+   const g=a.children.find(o=>o.isMesh),other=b.children.find(o=>o.isMesh);
+   const valid=!!a.getObjectByName('FZ_grip')&&g.geometry===other.geometry&&g.material!==other.material&&!!g.material.normalMap;
+   disposeScene(a);disposeScene(b);return {id,valid};
+  });
  });
- assert(previewAssetAudit.length===12&&previewAssetAudit.every(a=>a.shared&&a.valid&&a.clips>0),'12 alternate licensed models and native preview clips');
- console.log('PASS: 12 alternative 3D weapon previews with shared geometry',previewAssetAudit);
+ assert(new Set(previewAssetAudit.map(a=>a.id)).size===43&&previewAssetAudit.every(a=>a.valid),'43 textured and independently paintable props');
  const importedUse=await page.evaluate(()=>{
   const p=game.player,old=p.slots.slice(),active=p.activeSlot,phase=p.phase;
   p.phase='playing';const ids=WEAPON_TYPES.filter(w=>w.assetId).map(w=>w.id);
@@ -723,7 +725,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
    p.slots.fill(null);const w=makeWeapon(id,RARITIES[0]);
    if(!p.pickupItem(w))throw Error('pickup '+id);
    p.activeSlot=0;p.refreshHeld();
-   if(p.char.gunMount.children[0]?.userData.importedWeapon!==id.slice(9))throw Error('held imported '+id);
+   if(p.char.gunMount.children[0]?.userData.importedWeapon!==id)throw Error('held imported '+id);
    w.ammo=0;w.reload=.001;input.mouseDown=false;p.update(.016);
    if(w.ammo!==magazineSize(w))throw Error('reload '+id);
    // Exercise the actual player firing path, not just the item definition.
@@ -732,14 +734,14 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
    try{
     invOpen=false;p.healing=null;p.fireCooldown=0;input.mouseDown=true;
     p.update(.016);
-    if(w.ammo!==beforeAmmo-1||game.projectiles.length<=beforeProjectiles||!game.projectiles.slice(beforeProjectiles).some(q=>q.weaponId===id))throw Error('fire '+id);
+    if(weaponClass(w)==='melee'){if(!p.swingT||game.projectiles.length!==beforeProjectiles)throw Error('swing '+id);}else if(w.ammo!==beforeAmmo-1||game.projectiles.length<=beforeProjectiles||!game.projectiles.slice(beforeProjectiles).some(q=>q.weaponId===id))throw Error('fire '+id);
    }finally{input.mouseDown=oldMouse;invOpen=oldInv;p.healing=oldHealing;p.fireCooldown=oldCooldown;}
 
    if(!p.inventoryAction({kind:'drop',from:0})||!game.pickups.some(pk=>pk.item.typeId===id))throw Error('drop '+id);
   }
   p.slots=old;p.activeSlot=active;p.phase=phase;p.refreshHeld();return ids.length;
  });
- assert.equal(importedUse,12,'all imported weapons collectible, held, fired, reloadable and droppable');
+ assert.equal(importedUse,43,'all imported weapons collectible, held, fired, reloadable and droppable');
  const thirdMotion=await page.evaluate(()=>{
   const p=new Player(game.scene,0,0,0,'soldier-male');p.slots[0]=makeWeapon('fuzil',RARITIES[0]);p.activeSlot=0;p.refreshHeld();
   const mesh=p.char.gunMount.children[0],base=mesh.quaternion.clone(),pos=mesh.position.clone();
@@ -818,7 +820,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
  await dockPage.waitForFunction(()=>{const a=document.querySelector('[data-battle-coin-dock]')?.getBoundingClientRect(),b=document.querySelector('button[aria-label="Tela cheia"]').getBoundingClientRect();return a&&Math.abs(b.left-a.right-12)<1;});
  await dockPage.waitForFunction(()=>document.querySelector('header').offsetHeight===40);
  assert(await dockPage.evaluate(()=>Array.from(document.querySelector('header').children).every(e=>e.getBoundingClientRect().bottom<=40)));
- await dockPage.screenshot({timeout:120000,path:'battle-1.5.66-toolbar.png'});
+ await dockPage.screenshot({timeout:120000,path:'battle-1.5.67-toolbar.png'});
  await dockPage.evaluate(()=>document.querySelector('button[aria-label]').setAttribute('aria-label','Sair da tela cheia'));
  await dockPage.waitForFunction(()=>document.querySelector('header').offsetHeight===64);
  await dockPage.evaluate(()=>document.querySelector('button[aria-label]').setAttribute('aria-label','Tela cheia'));

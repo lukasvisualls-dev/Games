@@ -14,10 +14,10 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
   if(i===null)return null;
   if(!Array.isArray(i)||![3,6].includes(i.length))return null;
   if(i[0]==='g'&&Number.isInteger(i[1])&&i[1]>=0&&i[1]<4)return makeGrenade(i[1]);
-  if(i[0]==='a'&&i.length===3&&['optic','magazine','grip'].includes(i[1]))return makeAttachment(i[1]);
+  if(i[0]==='a'&&i.length===3&&partIDs.includes(i[1]))return makeAttachment(i[1]);
   if(['helmet','vest'].includes(i[0])&&[1,2,3].includes(i[1])&&Number.isFinite(i[2])&&i[2]>=0&&i[2]<=100)return makeArmor(i[0],i[1],i[2]);
   if(i[0]==='b'&&Number.isInteger(i[1])&&i[1]>=1&&i[1]<=3)return makeBackpack(i[1]);
-  if(i[0]==='w'&&i.length===6&&WEAPON_TYPES.some(w=>w.id===i[1])&&Number.isInteger(i[2])&&RARITIES[i[2]]&&Number.isInteger(i[3])&&i[3]>=0&&i[3]<=7&&Number.isInteger(i[4])&&Number.isFinite(i[5])&&i[5]>=0&&i[5]<=1.3){const w=makeWeapon(i[1],RARITIES[i[2]]);w.attachments=i[3];if(i[4]<0||i[4]>magazineSize(w))return null;w.ammo=i[4];w.reload=i[5];return w;}
+  if(i[0]==='w'&&i.length===6&&WEAPON_TYPES.some(w=>w.id===i[1])&&Number.isInteger(i[2])&&RARITIES[i[2]]&&Number.isInteger(i[3])&&i[3]>=0&&i[3]<=127&&Number.isInteger(i[4])&&Number.isFinite(i[5])&&i[5]>=0&&i[5]<=1.3){const w=makeWeapon(i[1],RARITIES[i[2]]);if(!validParts(w,i[3]))return null;w.attachments=i[3];if(i[4]<0||i[4]>magazineSize(w))return null;w.ammo=i[4];w.reload=i[5];return w;}
   if(i[0]==='h'&&HEAL_TYPES.some(h=>h.id===i[1])&&Number.isInteger(i[2])&&i[2]>=0&&i[2]<=3)return {...makeHeal(i[1]),usesLeft:i[2]};
   return null;
  };
@@ -168,7 +168,7 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
    if(body.type==='world'){if(Number.isSafeInteger(body.revision)&&body.revision>guestRevision)worldIn(body);return;}
    if(game.matchEnded||body.type!=='frame'||typeof body.matchEnded!=='boolean'||!Array.isArray(body.bots)||body.bots.length!==game.bots.length||!finite(body.bus,4)||!body.zone||!finite(body.materials,3)||!Array.isArray(body.shots)||body.shots.length>512||!body.shots.every(v=>Array.isArray(v)&&v.length===4&&finite(v.slice(0,3),3)&&Number.isInteger(v[3])&&v[3]>=0&&v[3]<=0xffffff))return;
    if(!BattleEvents.receive(body.events))return;
-   if(Array.isArray(body.audioShots)&&body.audioShots.length<=48){for(const a of body.audioShots){if(!Number.isSafeInteger(a?.id)||a.id<1||!['pistola','revolver','smg','fuzil','lmg','escopeta','sniper'].includes(a.type)||![a.x,a.y,a.z].every(n=>Number.isFinite(n)&&Math.abs(n)<10000)||a.id<=(net.lastAudioShot||0))continue;net.lastAudioShot=a.id;if(Number.isFinite(a.time)&&Math.abs(body.events.time-a.time)<.65)AudioSys.shot(a.type,a);}}
+   if(Array.isArray(body.audioShots)&&body.audioShots.length<=48){for(const a of body.audioShots){if(!Number.isSafeInteger(a?.id)||a.id<1||!ARMORY.has(a.type)||![a.x,a.y,a.z].every(n=>Number.isFinite(n)&&Math.abs(n)<10000)||a.id<=(net.lastAudioShot||0))continue;net.lastAudioShot=a.id;if(Number.isFinite(a.time)&&Math.abs(body.events.time-a.time)<.65)AudioSys.shot(a.type,a,a.muted===true);}}
 
    const predicted=local.pos.clone(),phase=local.phase,vehicle=local.vehicleId;
    if(!BattleVehicles.receiveState(body.vehicles)||!BattleCoins.applyMask(body.coinMask)||!entityIn(local,body.own)||!entityIn(remote,body.other))return;
@@ -234,7 +234,7 @@ window.JarvisFriendMultiplayer=(()=>{
   panel.append(title,message,exit);document.body.append(panel);
   function status(s){message.textContent=s;}
   status('Carregando o FORTZONE neste computador…');
-  const content=19;
+  const content=20;
   let phase='boot',settings,profile,engine,ownsScene=false,started=false;
   let world=null,worldAt=0,remoteReady=false,localReady=false,stalled=false;
   let lastSignal=0,lastFrame=0,lastFallback=0,lastWasFallback=false,worldCheck=0,frameBusy=false;

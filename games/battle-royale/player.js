@@ -379,7 +379,7 @@ class Player {
     const target=remaining>0?Math.sin(Math.PI*progress):0;
     state.blend+=(target-state.blend)*(1-Math.exp(-Math.max(0,Math.min(.1,dt))*20));
     if(Math.abs(state.blend)<.0001)state.blend=0;
-    mesh.quaternion.copy(state.base).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-.18*state.blend,0,.22*state.blend)));
+    mesh.quaternion.copy(state.base).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-.18*state.blend,weaponClass(weapon)==='melee'?1.05*Math.sin(Math.PI*Math.max(0,this.swingT)/.36):0,.22*state.blend)));
     mesh.position.copy(state.position);
     if(this.magazineOwner!==mesh){
       this.magazineOwner=mesh;
@@ -487,7 +487,7 @@ class Player {
     }else if(action.kind==='attach'){
       const part=this.slots[from],to=action.to,w=this.slots[to],bit=attachmentBit(part?.id);
       if(part?.kind!=='attachment'||!Number.isInteger(to)||to<0||to>1||w?.kind!=='weapon'||!bit||w.attachments&bit)return false;
-      if(bit===2&&['revolver','escopeta'].includes(weaponClass(w)))return false;
+      if(!validParts(w,w.attachments|bit))return false;
       w.attachments|=bit;this.slots[from]=null;this.refreshHeld();return true;
     }else if(action.kind==='equipArmor'){
       const item=this.slots[from];if(from<2||!item||!['helmet','vest'].includes(item.kind)||![1,2,3].includes(item.level)||!(item.durability>0))return false;
@@ -553,7 +553,10 @@ class Player {
     this.punchSide=this.punchSide===1?2:1;this.punchT=.32;this.punchCooldown=.46;
     if(predictionOnly)return;
     // Only the host resolves gameplay; no client-provided target or damage.
-    let nearest=null,best=1.85;
+    this.contactHit(12,'fist',1.85);
+  }
+  contactHit(damage,id,range){
+    let nearest=null,best=range;
     const fx=Math.sin(game.camYaw),fz=Math.cos(game.camYaw);
     for(const target of livingEntities()){
       if(target===this||target.phase!=='playing'||target.vehicleId>=0)continue;
@@ -561,7 +564,7 @@ class Player {
       if(d>=best||d<.001||Math.abs(target.pos.y-this.pos.y)>.8||(dx*fx+dz*fz)/d<.64||!botLineClear(this.pos,target.pos))continue;
       nearest=target;best=d;
     }
-    if(nearest)damageEntity(nearest,12,this,true,'fist',false,this.pos);
+    if(nearest)damageEntity(nearest,damage,this,true,id,false,this.pos);
   }
   tickHealing(dt){
     // One authoritative timer, including both vehicle seats.
@@ -737,12 +740,22 @@ class Player {
 
     // ---------- clique esquerdo: atirar / curar ----------
     this.fireCooldown -= dt;
-    for(const w of this.slots)if(w?.kind==='weapon'&&w.reload>0){w.reload=Math.max(0,w.reload-dt);if(w.reload===0)w.ammo=magazineSize(w);}
+    for(const w of this.slots)if(w?.kind==='weapon'&&w.reload>0){const was=w.reload;w.reload=Math.max(0,was-dt);
+      if(w.reload===0)w.ammo=magazineSize(w);
+      if(this===game.player&&this.weapon===w&&typeof AudioSys!=='undefined'){
+        for(const beat of [1.3,.96,.38,.11])if(was>=beat&&w.reload<beat)AudioSys.reloadSound?.(w.typeId,beat);
+      }}
     if (this.swingT > 0) this.swingT -= dt;
 
     if (input.mouseDown && !invOpen && !this.healing&&!BattleEvents.equipped(this)) {
       const it = this.item;
       if (it?.kind === 'weapon') {
+        if(weaponClass(it)==='melee'){
+          if(this.fireCooldown<=0){
+            this.swingT=.36;this.fireCooldown=it.fireRate;
+            if(!predictionOnly){this.contactHit(it.damage,it.typeId,it.typeId==='pan'?2.04:1.92);AudioSys.shot(it.typeId,this===game.player?null:this.pos);}
+          }
+        }else{
         if(it.ammo<=0&&!it.reload)it.reload=1.3;
         if (this.fireCooldown <= 0 && it.ammo>0 && !it.reload) {
           it.ammo--;this.fireCooldown = it.fireRate;
@@ -751,6 +764,7 @@ class Player {
           const dir = aimPoint.sub(muzzle).normalize();
           fireWeapon(this, muzzle, dir, it, 0.35); // jogador atira BEM mais preciso que os bots
           
+        }
         }
       } else if (it?.kind === 'heal' && !this.healing) {
         const cur = it.stat === 'shield' ? this.shield : this.hp;

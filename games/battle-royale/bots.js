@@ -91,7 +91,7 @@ class Bot {
   armorDamage(damage,head){const k=head?'helmet':'vest',a=this.armor[k];if(!a||a.durability<=0)return damage;const absorbed=Math.min(a.durability,damage*[0,.2,.35,.5][a.level]);a.durability-=absorbed;if(a.durability<=0)this.refreshArmor();return damage-absorbed;}
   wants(it,airdrop=false){
    if(!it)return false;
-   if(it.kind==='weapon')return !this.weapon||airdrop&&it.rarity?.idx>(this.lootWeapon?.rarity?.idx??-1);
+   if(it.kind==='weapon')return weaponClass(it)!=='melee'&&it.typeId!=='flare'&&(!this.weapon||airdrop&&it.rarity?.idx>(this.lootWeapon?.rarity?.idx??-1));
    if(it.kind==='backpack')return airdrop&&it.level>(this.backpackLevel||0);
    if(it.kind==='heal'){
     if(it.usesLeft<=0)return false;

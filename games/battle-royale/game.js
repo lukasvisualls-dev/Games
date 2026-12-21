@@ -136,9 +136,9 @@ document.getElementById('lockHint').addEventListener('click',e=>{e.preventDefaul
 document.addEventListener('pointerlockerror',syncGameMouse);
 
 let scopeHeld=false,scopeItem=null,scopeZoom=4;
-function sniperEligible(p=game?.player){return !!(p?.alive&&!(game.mapId==='costa'&&p.pos.y<-.87)&&p.phase==='playing'&&weaponClass(p.weapon)==='sniper'&&!game.victory&&!invOpen&&(p.friendRemote||!bigMapOpen)&&!BattleVehicles.current(p));}
+function sniperEligible(p=game?.player){return !!(p?.alive&&!(game.mapId==='costa'&&p.pos.y<-.87)&&p.phase==='playing'&&(weaponClass(p.weapon)==='sniper'&&!(p.weapon.attachments&96)||p.weapon?.attachments&1)&&!game.victory&&!invOpen&&(p.friendRemote||!bigMapOpen)&&!BattleVehicles.current(p));}
 function sniperAiming(){const p=game?.player;return sniperEligible(p)&&(p.friendRemote?!!input.remoteScope:scopeHeld&&p.weapon===scopeItem);}
-function standardAimEligible(p=game?.player){return !!(p?.alive&&!(game.mapId==='costa'&&p.pos.y<-.87)&&p.phase==='playing'&&p.weapon?.kind==='weapon'&&weaponClass(p.weapon)!=='sniper'&&!game.victory&&!invOpen&&(p.friendRemote||!bigMapOpen)&&!BattleVehicles.current(p));}
+function standardAimEligible(p=game?.player){return !!(p?.alive&&!(game.mapId==='costa'&&p.pos.y<-.87)&&p.phase==='playing'&&p.weapon?.kind==='weapon'&&weaponClass(p.weapon)!=='melee'&&!sniperEligible(p)&&!game.victory&&!invOpen&&(p.friendRemote||!bigMapOpen)&&!BattleVehicles.current(p));}
 function standardAiming(){const p=game?.player;return standardAimEligible(p)&&(p.friendRemote?!!input.remoteScope:scopeHeld&&p.weapon===scopeItem);}
 function releaseSniper(){scopeHeld=false;scopeItem=null;scopeZoom=4;}
 canvas.addEventListener('wheel',e=>{if(!sniperAiming()||!e.deltaY)return;const values=(game.player.weapon.attachments&1)?[2,3,4,6,8,15]:[2,4,8];scopeZoom=values[Math.max(0,Math.min(values.length-1,values.indexOf(scopeZoom)+(e.deltaY<0?1:-1)))];e.preventDefault();},{passive:false});
@@ -440,12 +440,12 @@ function* buildMatchSteps(options={}) {
     for(let k=0;k<8;k++){const a=(i+k)*Math.PI/4,xx=s.x+Math.cos(a)*1.8,zz=s.z+Math.sin(a)*1.8;if(Math.abs(xx)>=HALF_WORLD-1||Math.abs(zz)>=HALF_WORLD-1)continue;const yy=groundAt(xx,zz,base+.35);if(Math.abs(yy-base)>.45||BattleAssets.solidAt(xx,zz,yy+.7,.2)||nearbyColliders(game.worldColliders,xx,zz,.2).some(c=>!c.supportOnly&&xx>=c.minX-.2&&xx<=c.maxX+.2&&zz>=c.minZ-.2&&zz<=c.maxZ+.2&&yy+.7<c.top&&yy+.7>=(c.bottom??-Infinity)))continue;x=xx;z=zz;y=yy;break;}
     spawnPickup(game,x,z,makeGrenade(grenadeIndex++%4),y);if(++count%24===0)yield 'Distribuindo granadas';
   }}
-  // Additional imported loot: cycle through all twelve instead of leaving availability to chance.
+  // Distribuir o catálogo inteiro, mesmo em mapas menores.
   const imported=WEAPON_TYPES.filter(w=>w.assetId);
-  if(imported.length!==12)throw Error('Armas importadas não inicializadas');
+  if(imported.length!==43)throw Error('Arsenal incompleto');
   const sites=[...world.lootSpots,...world.chestSpots].filter(s=>Number.isFinite(s.x)&&Number.isFinite(s.z));
   if(sites.length<12)throw Error('Pontos insuficientes para distribuir armas');
-  const copies=Math.min(4,Math.max(2,Math.floor(sites.length/12)));
+  const copies=2;
   for(let i=0;i<imported.length*copies;i++){
     const site=sites[Math.floor(i*sites.length/(imported.length*copies))],base=Number.isFinite(site.y)?site.y:terrainHeight(site.x,site.z);
     let x=site.x,z=site.z,y=base;
@@ -456,7 +456,7 @@ function* buildMatchSteps(options={}) {
       if(Math.abs(yy-base)>.45||BattleAssets.solidAt(xx,zz,yy+.7,.2)||nearbyColliders(game.worldColliders,xx,zz,.2).some(c=>!c.supportOnly&&circleRectOverlapXZ(xx,zz,.2,c)&&yy+.7<c.top&&yy+.7>=(c.bottom??-Infinity)))continue;
       x=xx;z=zz;y=yy;break;
     }
-    spawnPickup(game,x,z,makeWeapon(imported[i%12].id,rollRarity()),y);
+    spawnPickup(game,x,z,makeWeapon(imported[i%imported.length].id,rollRarity()),y);
     if(++count%24===0)yield 'Distribuindo armas importadas';
   }
   options.rivalStage?.(6);
@@ -544,14 +544,16 @@ function spawnProjectile(owner, muzzle, dir, weapon) {
 // dispara uma arma: escopeta solta vários balins, as outras 1 projétil.
 // spreadMult < 1 deixa o tiro mais preciso (usado pelo jogador)
 function fireWeapon(owner, muzzle, baseDir, weapon, spreadMult = 1) {
-  AudioSys.shot(weaponClass(weapon),owner===(friendBattle?.role==='host'?friendBattle.humans[0]:game.player)?null:muzzle);const audible=game.audioShots??=[];audible.push({id:game.audioShotSerial=(game.audioShotSerial||0)+1,type:weaponClass(weapon),time:game.events?.time??0,x:muzzle.x,y:muzzle.y,z:muzzle.z});if(audible.length>48)audible.shift();
+  if(weaponClass(weapon)==='melee')return;
+  const muted=!!(weapon.attachments&8)||weapon.typeId==='vss';
+  AudioSys.shot(weapon.typeId,owner===(friendBattle?.role==='host'?friendBattle.humans[0]:game.player)?null:muzzle,muted);const audible=game.audioShots??=[];audible.push({id:game.audioShotSerial=(game.audioShotSerial||0)+1,type:weapon.typeId,muted,time:game.events?.time??0,x:muzzle.x,y:muzzle.y,z:muzzle.z});if(audible.length>48)audible.shift();
   const sounds=game.botSounds??=[];sounds.push({owner,x:owner.pos.x,z:owner.pos.z,until:performance.now()+1500});if(sounds.length>48)sounds.shift();
   const pellets = weapon.pellets || 1;
   BattleResults.shot(owner,pellets);
   const mult = pellets > 1 ? Math.max(spreadMult, 0.8) : spreadMult;
   for (let i = 0; i < pellets; i++) {
     const dir = baseDir.clone();
-    applySpread(dir, weapon.spread * mult*((weapon.attachments&1) ? .82 : 1)*((weapon.attachments&4) ? .85 : 1));
+    applySpread(dir, weapon.spread * mult*((weapon.attachments&97) ? .82 : 1)*(weapon.attachments&16?.91:1)*((weapon.attachments&4) ? .85 : 1));
     spawnProjectile(owner, muzzle, dir, weapon);
   }
 }
@@ -559,6 +561,10 @@ function fireWeapon(owner, muzzle, baseDir, weapon, spreadMult = 1) {
 function updateProjectiles(dt) {
   for (let i = game.projectiles.length - 1; i >= 0; i--) {
     const p = game.projectiles[i];
+    if(p.weaponId==='flare'){
+      p.vel.y-=dt*8;
+      spawnParticles(p.mesh.position.x,p.mesh.position.y,p.mesh.position.z,0xff5524,2,1.4);
+    }
     p.life -= dt;
     let dead = p.life <= 0;
 
@@ -661,6 +667,7 @@ function damageEntity(ent, dmg, source, fx = true, weaponId='other', head=false,
   }
   ent.hp -= dmg;
   if(source&&source.pos&&ent instanceof Bot)ent.reactToHit(source);
+  if(fx&&source===game.player)AudioSys.play(head?'hitHead':'hitFlesh');
   BattleResults.impact(ent,source,Math.max(0,before-Math.max(0,ent.hp)-Math.max(0,ent.shield||0)),weaponId,head,ent.hp<=0,origin);
   if (fx) {
     ent.flash = 0.12;
@@ -717,6 +724,10 @@ function updateParticles(dt) {
     const p = game.particles[i];
     p.vel.y -= 18 * dt;
     p.mesh.position.addScaledVector(p.vel, dt);
+    if(p.weaponId==='flare'){
+      p.vel.y-=dt*8;
+      spawnParticles(p.mesh.position.x,p.mesh.position.y,p.mesh.position.z,0xff5524,2,1.4);
+    }
     p.life -= dt;
     const frac = Math.max(0, p.life / p.maxLife);
     p.mesh.material.opacity = frac;
@@ -878,6 +889,7 @@ const ammo=document.createElement('div');ammo.className='slotAmmo';
         ammo.querySelector('kbd').textContent=keyName(binds.reload);return ammo;
 }
 function syncWeaponAmmo(ammo,w){
+    ammo.hidden=weaponClass(w)==='melee';if(ammo.hidden)return;
     const capacity=magazineSize(w),count=Number.isFinite(w.ammo)?w.ammo:capacity,reloading=w.reload>0;
     const countLabel=count+'/'+capacity,countNode=ammo.querySelector('[data-ammo-count]'),status=ammo.querySelector('[data-reload-label]');
     if(countNode.textContent!==countLabel)countNode.textContent=countLabel;
@@ -992,7 +1004,7 @@ function renderInventory(){
   const tag=document.createElement('span');tag.textContent=i<2?'Arma '+(i+1):'Mochila '+(i-1);cell.append(tag);
   const icon=document.createElement('span');icon.className='invIcon';icon.innerHTML=itemArt(it);cell.append(icon);
   const label=document.createElement('b');label.textContent=it?.name||'Vazio';cell.append(label);
-  if(it){cell.style.borderColor=it.color;cell.title=it.name+(it.kind==='heal'?' ×'+it.usesLeft:'');if(it.kind==='weapon'&&it.attachments){const a=document.createElement('small');a.textContent=[it.attachments&1?'Mira':'',it.attachments&2?'Pente+':'',it.attachments&4?'Empunhadura':''].filter(Boolean).join(' · ');cell.append(a);}}
+  if(it){cell.style.borderColor=it.color;cell.title=it.name+(it.kind==='heal'?' ×'+it.usesLeft:'');if(it.kind==='weapon'&&it.attachments){const a=document.createElement('small');a.textContent=partIDs.filter(i=>it.attachments&attachmentBit(i)).map(i=>ARMORY_PARTS[i]).join(' · ');cell.append(a);}}
   if(i<2&&it?.kind==='weapon'){
     cell.classList.add('invWeaponCard');
     const identity=document.createElement('div');identity.className='invWeaponIdentity';
@@ -1000,9 +1012,12 @@ function renderInventory(){
     const rarity=document.createElement('small');rarity.className='invWeaponRarity';rarity.textContent=it.rarity.name;rarity.style.color=it.color;identity.append(rarity);
     const ammo=createWeaponAmmo();syncWeaponAmmo(ammo,it);cell.append(identity,ammo);
     const sockets=document.createElement('div');sockets.className='invAttachmentSlots';
-    for(const [bit,name] of [[1,'Mira'],[2,'Carregador'],[4,'Empunhadura']]){
+    for(const id of partIDs){
+      const bit=attachmentBit(id),name=ARMORY_PARTS[id];
+      if(bit>4&&!(it.attachments&bit))continue;
+      if(bit>4)sockets.style.flexWrap='wrap';
       const socket=document.createElement('span');socket.className='invAttachmentSlot';socket.dataset.filled=String(!!(it.attachments&bit));socket.title=name+(it.attachments&bit?' · instalado':' · vazio');socket.innerHTML=attachmentArt(bit);socket.setAttribute('aria-label',socket.title);
-      const id={1:'optic',2:'magazine',4:'grip'}[bit];
+      if(bit>4)socket.firstChild?.remove();if(bit>4)socket.textContent=({8:'SUP',16:'COR',32:'RD',64:'HOL'})[bit];
       if(it.attachments&bit){
         socket.draggable=true;socket.tabIndex=0;socket.setAttribute('role','button');
         const remove=document.createElement('button');remove.type='button';remove.className='attachmentRemove';remove.textContent='Remover';remove.draggable=false;
@@ -1104,7 +1119,7 @@ function updateFirstPersonView(dt=.016){
  const {group,hands,motion}=game.fpView;
  group.visible=true;group.position.copy(camera.position);group.quaternion.copy(camera.quaternion);
  const opt={dt,aim:standardAiming(),moving:p.walking,running:p.running,guard:p.fistGuard&&p.canGuard(),
-  punch:p.punchT,punchSide:p.punchSide,weapon:it?.kind==='weapon',reload:it?.kind==='weapon'?it.reload:0,fov:FortzoneSettings.get('fpp')};
+  swing:p.swingT,punch:p.punchT,punchSide:p.punchSide,weapon:it?.kind==='weapon',reload:it?.kind==='weapon'?it.reload:0,fov:FortzoneSettings.get('fpp')};
  applyViewFrame(group,hands,battleViewPose(motion,opt),opt,camera,it);
 }
 // Orbit the aircraft independently of flight and parachute controls.

@@ -194,10 +194,15 @@ const server=http.createServer((req,res)=>{
    p.pos.set(-3800,-1.12,-3800);p.vy=0;p.onGround=true;
    p.update(1/60);check(p.char.animationState==='swim'&&Math.abs(p.pos.y+1.12)<.001,'flutuação e animação');
    p.pos.set(h.x,h.y,h.z+3);
-   const scoped=makeWeapon('sniper',RARITIES[0]);scoped.attachments=1;
-   p.slots[0]=scoped;p.activeSlot=0;scopeItem=scoped;scopeHeld=true;scopeZoom=2;
-   for(const zoom of [3,4,6,8,15]){canvas.dispatchEvent(new WheelEvent('wheel',{deltaY:-1}));check(scopeZoom===zoom,'mira '+zoom);}
+   const scoped=makeWeapon('sniper',RARITIES[0]);scoped.attachments=attachmentBit('x15');
+   p.slots[0]=scoped;p.activeSlot=0;scopeItem=scoped;scopeHeld=true;scopeZoom=8;
+   for(const zoom of [10,12,15]){canvas.dispatchEvent(new WheelEvent('wheel',{deltaY:-1}));check(scopeZoom===zoom,'mira '+zoom);}
    releaseSniper();
+   const ak=makeWeapon('akm',RARITIES[0]);ak.attachments=attachmentBit('optic');p.slots[0]=ak;
+   scopeItem=ak;scopeHeld=true;scopeZoom=4;
+   for(let j=0;j<8;j++)canvas.dispatchEvent(new WheelEvent('wheel',{deltaY:-1}));
+   check(scopeZoom===4&&sniperAiming(),'AKM permanece na 4×');
+   releaseSniper();p.slots[0]=scoped;
    const stats={};
    const take=(id,eye,target)=>{
     const cam=new THREE.PerspectiveCamera(63,1.6,.05,4000);cam.position.set(...eye);cam.lookAt(...target);

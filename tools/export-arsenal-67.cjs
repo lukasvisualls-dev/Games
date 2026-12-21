@@ -7,14 +7,15 @@ const c=vm.createContext({THREE});
 vm.runInContext(read('weapons.js')+`
 this.items=WEAPON_TYPES.map(t=>armoryTemplate(t,0,true));
 for(const id of partIDs){
- const model=armoryTemplate(ARMORY.get('fuzil'),attachmentBit(id),true);
- model.name='M4 · '+ARMORY_PARTS[id];items.push(model);
+ const model=accessoryProp(id);
+ model.name='Acessório · '+ARMORY_PARTS[id];items.push(model);
 }`,c);
 const items=c.items;
-assert.equal(items.length,50);
+assert.equal(items.length,55);
+for(const item of items)assert(!new THREE.Box3().setFromObject(item).isEmpty());
 for(const [i,item] of items.entries()){
  item.position.set(1.3*(i%5),0,1.65*Math.floor(i/5));
- assert(item.getObjectByName('FZ_grip')&&item.getObjectByName('FZ_support'));
+ if(i<43)assert(item.getObjectByName('FZ_grip')&&item.getObjectByName('FZ_support'));
 }
 const gltf={asset:{version:'2.0',generator:'FORTZONE 1.5.67'},scene:0,scenes:[{name:'Arsenal',nodes:[]}],nodes:[],meshes:[],materials:[],images:[],textures:[],accessors:[],bufferViews:[],buffers:[]};
 const bin=[],materials=new Map();let len=0;
@@ -42,6 +43,7 @@ function accessor(attr,name){
  const data=attr.array.slice(),size=attr.itemSize;
  assert(data.every(Number.isFinite),name);
  if(name==='uv')for(let i=1;i<data.length;i+=2)data[i]=1-data[i];
+ if(name==='color')for(let i=0;i<data.length;i++)data[i]=Math.min(1,Math.max(0,data[i]));
  if(name==='normal')for(let i=0;i<data.length;i+=3){
   const d=Math.hypot(data[i],data[i+1],data[i+2]);
   if(d<1e-6)data[i+1]=1;else for(let k=0;k<3;k++)data[i+k]/=d;

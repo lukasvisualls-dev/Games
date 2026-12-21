@@ -225,6 +225,7 @@ function viewHands(group,held,item,prefs,characterId){
   const turn=new T.Quaternion().setFromEuler(new T.Euler(
     (.067-.53*swing*(1-aim)+.21*change),(.061*(1-aim)+.93*change+.84*swing),-.77*change-.65*swing+(pose.tilt||0),'YXZ'));
   held.quaternion.copy(turn).multiply(new T.Quaternion().setFromAxisAngle(V(0,1,0),Math.PI));
+  if(cls==='melee'&&item.typeId!=='pan')held.rotateY(item.typeId==='karambit'?-1.17:-.78);
   held.scale.setScalar(scale);held.position.copy(anchor(V()));
   const lowered=V(-.045,-.126,-.378).sub(pivot).applyQuaternion(held.quaternion.clone().invert()).divideScalar(scale).add(grip);
   const mag=track?anchor(track.move(p,lowered)):null;

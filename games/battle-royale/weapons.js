@@ -80,7 +80,7 @@ async function registerImportedWeapons(){
    if(key==='enamel')t.encoding=THREE.sRGBEncoding;
    t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;armorTextures[key]=t;
   }));
-  armoryMeshes.clear();
+  armoryMeshes.clear();armoryPartsCache.clear();
  }
  for(const t of WEAPON_TYPES)BattleAssets.playableWeapons.set(t.id,armoryTemplate(t,0,true));
 }
@@ -112,22 +112,66 @@ function rollRarity(luck = 0) {
 }
 
 function magazineSize(w){const n=ARMORY.get(w.typeId)?.cap??0;return w.attachments&2?Math.ceil(n*1.5):n;}
-const ARMORY_PARTS=Object.freeze({optic:'Mira variável',magazine:'Carregador ampliado',grip:'Empunhadura',suppressor:'Supressor',stock:'Coronha',dot:'Ponto vermelho',holo:'Holográfica'});
+// Regras do FORTZONE. IDs de rede estáveis, uma única mira por arma.
+const ARMORY_PARTS=Object.freeze({optic:'Mira 4×',magazine:'Carregador ampliado',grip:'Empunhadura',suppressor:'Supressor',stock:'Coronha',dot:'Red Dot',holo:'Holográfica',x2:'Mira 2×',x3:'Mira 3×',x6:'Mira 6×',x8:'Mira 8×',x15:'Mira 15×'});
+const opticPowers=Object.freeze({dot:1,holo:1,x2:2,x3:3,optic:4,x6:6,x8:8,x15:15});
 const partIDs=Object.keys(ARMORY_PARTS);
+const opticIDs=Object.keys(opticPowers);
+const opticMask=opticIDs.reduce((n,id)=>n|attachmentBit(id),0);
+const opticLimit=Object.freeze({
+ akm:6,scar:6,fuzil:6,aug:6,m762:6,g36:6,famas:6,ace:6,
+ kar98:15,m24:15,sniper:15,win94:0,mosin:15,
+ sks:15,vss:0,mini14:15,mk14:15,slr:15,qbu:15,
+ smg:6,vector:6,bizon:6,mp5:6,p90:0,
+ s686:0,s1897:0,escopeta:4,dbs:6,lmg:6,dp28:6,mg3:6,
+ pistola:1,p1911:1,revolver:0,p18:1,r45:1,sawed:0,flare:0,deagle:1,
+ pan:0,knife:0,karambit:0,besta:6
+});
+const integralSight=Object.freeze({vss:4,win94:2.7,p90:2});
+function opticID(bits){return opticIDs.find(id=>bits&attachmentBit(id));}
+function sightPower(w){
+ if(!w)return 0;
+ const id=opticID(w.attachments);
+ return id?opticPowers[id]:integralSight[w.typeId]||(weaponClass(w)==='sniper'?4:0);
+}
+const zoomStops=Object.freeze({2:[2],2.7:[2.7],3:[3],4:[4],6:[3,4,6],8:[4,6,8],15:[8,10,12,15]});
+function opticSteps(w){return zoomStops[sightPower(w)]||[1];}
 function makeAttachment(id){if(!attachmentBit(id))throw Error('invalid attachment');return {kind:'attachment',id,name:ARMORY_PARTS[id],icon:'⚙',color:'#69cbe0',colorHex:0x69cbe0,usesLeft:1};}
 function attachmentBit(id){const i=partIDs.indexOf(id);return i<0?0:1<<i;}
 function validParts(w,bits){
  const t=ARMORY.get(w.typeId);
- if(!t||!Number.isInteger(bits)||bits<0||bits>=128)return false;
+ if(!t||!Number.isInteger(bits)||bits<0||bits>=1<<partIDs.length)return false;
  if(!bits)return true;
- const sights=bits&97;
+ const sights=bits&opticMask;
  if(sights&(sights-1)||t.baseId==='melee'||t.profile==='signal')return false;
- if(t.baseId==='bow')return !(bits&~97);
+ if(sights){
+  const id=opticID(bits);
+  if(opticPowers[id]>opticLimit[t.id]||opticLimit[t.id]===1&&id!=='dot')return false;
+ }
+ if(t.baseId==='bow')return !(bits&~opticMask);
  if(bits&2&&(t.baseId==='revolver'||t.baseId==='escopeta'||['wood','lever'].includes(t.profile)))return false;
- if(bits&20&&['pistola','revolver'].includes(t.baseId)||bits&20&&t.profile==='short')return false;
+ if((bits&20)&&(['pistola','revolver'].includes(t.baseId)||t.profile==='short'))return false;
  if(bits&16&&['bull','top'].includes(t.profile))return false;
  return !(bits&8&&['quiet','short','pair'].includes(t.profile));
 }
+const opticLabels=new Set(['Base óptica','Mira','Ajuste','Vidro','Ponto','Borracha da mira','Travas','Entalhes','Anel de zoom','Parafusos','Marcações']);
+const armoryPartsCache=new Map();
+function accessoryProp(id){
+ if(armoryPartsCache.has(id))return armoryPartsCache.get(id).clone(true);
+ const host=id==='x8'||id==='x15'?'sniper':'fuzil',bit=attachmentBit(id);
+ const source=armoryTemplate(ARMORY.get(host),bit,true),group=new THREE.Group();
+ const labels={magazine:['FZ_magazine'],grip:['Punho'],suppressor:['Bocal','Colar'],stock:['Coronha','Soleira','Textura']};
+ for(const o of [...source.children]){
+  if(labels[id]?labels[id].includes(o.name):opticLabels.has(o.name))group.add(o);
+  else o.traverse(q=>{if(q.isMesh){q.geometry.dispose();q.material.dispose();}});
+ }
+ const center=new THREE.Box3().setFromObject(group).getCenter(new THREE.Vector3());
+ for(const o of group.children)o.position.sub(center);
+ group.name=ARMORY_PARTS[id];
+ group.traverse(q=>{if(q.isMesh){q.userData.sharedBattleGeometry=true;q.userData.sharedBattleMaterial=true;}});
+ armoryPartsCache.set(id,group);return group.clone(true);
+}
+
 function makeWeapon(typeId, rarity) {
   const t = WEAPON_TYPES.find((w) => w.id === typeId);
   return {
@@ -214,6 +258,7 @@ function armoryTemplate(t,bits,detail){
  const compact=c==='pistola'||c==='revolver'||p==='short',bull=p==='bull'||p==='top';
  const paint=t.finish,black=0x202328,steel=0x434c54,light=0x899298,bronze=0xb4894e;
  root.name=t.name;root.userData.importedWeapon=detail?t.id:null;
+ root.userData.melee=c==='melee';
  const mag=new T.Group();mag.name='FZ_magazine';
  function socket(name,y,z){const a=new T.Object3D();a.name=name;a.position.set(0,y,z);root.add(a);}
  function add(label,color,g,x,y,z,rx=0,ry=0,rz=0){
@@ -238,7 +283,7 @@ function armoryTemplate(t,bits,detail){
  }
  const pin=(y,z,w=.084)=>add('Fixadores',light,new T.CylinderGeometry(.005,.005,w,10),0,y,z,0,0,Math.PI/2);
  const melee=c==='melee',rear=bull?-.312:compact?-.045:p==='wood'?-.36:-.288;
- const front=t.len+rear,optic=bits&1||c==='sniper',suppressed=bits&8||p==='quiet';
+ const front=t.len+rear,optic=sightPower({typeId:id,attachments:bits}),suppressed=bits&8||p==='quiet';
  const extended=!!(bits&2),shortMag=c==='sniper'&&!['sks','vss','mini14','mk14','slr','qbu'].includes(id);
  socket('FZ_grip',-.105,0);
  socket('FZ_support',bits&4?-.106:-.04,Math.min(front*.68,.231));
@@ -299,7 +344,23 @@ function armoryTemplate(t,bits,detail){
      box('Coronha',paint,.048,.037,-end,.034,end*.5);
      box('Coronha',paint,.036,.021,-end,-.037,end*.5,0,-.255);
     }else wall('Coronha',paint,.071,[[end,-.096],[end,.043],[end+.128,.051],[-.039,.035],[-.031,-.014],[end+.092,-.039]],.006);
-    box('Soleira',black,.079,.152,.026,-.022,end);
+    wall('Soleira',black,.072,[[end-.013,-.091],[end-.019,.029],[end-.012,.048],[end+.009,.042],[end+.012,-.092],[end,-.099]],.005);
+    if(detail){
+     const woodStock=['akm','sks','mosin','kar98','win94','s1897','s686','dp28'].includes(id);
+     if(!woodStock){
+      tube('Tubo traseiro',steel,.023,-end-.033,.028,end*.5);
+      wall('Apoio',black,.077,[[end+.019,.007],[end+.024,.044],[end+.058,.058],[end+.14,.055],[end+.15,.035],[end+.13,.022]],.005);
+      for(const x of [-.037,.037]){
+       wall('Rebaixo',steel,.005,[[end+.02,-.062],[end+.031,-.013],[end+.127,-.009],[end+.113,-.025]],.001,x);
+       for(let j=0;j<5;j++)box('Ranhuras',black,.004,.014,.005,-.028,end+.038+j*.01,x,-.21);
+      }
+      pin(-.012,end+.023,.08);
+     }else{
+      for(let j=0;j<3;j++)box('Anilhas',steel,.084,.058,.007,-.017,hand-.051+j*.016);
+      pin(-.012,end+.057,.079);
+     }
+     for(const y of [-.064,.015])tube('Insertos',steel,.009,.009,y,end-.019);
+    }
     if(detail)for(let i=0;i<6;i++)box('Textura',steel,.081,.004,.017,-.073+i*.022,end);
    }else box('Soleira',black,.084,.139,.027,.004,rear);
    tube('Cano',steel,wide?.026:.018,front-hand+.073,.021,(front+hand-.073)/2);
@@ -328,9 +389,21 @@ function armoryTemplate(t,bits,detail){
     if(detail)for(let j=0;j<4;j++)tube('Colar',steel,suppressed?.037:.025,.004,.021,front-.02+j*.01);
    }
    if(detail){
+    if(!wood){
+     tube('Tampa superior',p==='curve'?steel:black,.031,hand*.69,.049,hand*.236);
+     if(p!=='curve'&&p!=='helix')for(let j=0;j<7;j++)box('Trilho',steel,.047,.008,.013,.081,-.029+j*.023);
+     if(id==='fuzil'||p==='curve'||p==='fold'){
+      tube('Retém',black,.013,.061,.096,-.027);
+      add('Visor',steel,new T.TorusGeometry(.016,.005,6,18),0,.103,-.033);
+     }
+    }
     if(!wood)for(let j=0;j<(hand-.15)*35;j++){
      box('Ventilação',black,wide?.104:.081,.019,.014,.031,.145+j*.027);
      box('Trilho',steel,.048,.009,.016,.072,.132+j*.027);
+    }
+    if(!wood&&p!=='bow'&&p!=='disk'){
+     for(let j=0;j<4;j++)box('Rebaixo',steel,wide?.103:.081,.022,.009,-.011,-.062+j*.012,0,-.24);
+     for(const x of [-.043,.043])box('Comando',black,.01,.015,.067,-.005,.032,x,-.38);
     }
     box('Janela',black,wide?.104:.08,.026,.099,.027,.028);
     box('Cursor',light,wide?.108:.084,.013,.063,.029,.011);
@@ -360,25 +433,46 @@ function armoryTemplate(t,bits,detail){
    if(bits&4)wall('Punho',black,.05,[[.205,-.02],[.258,-.02],[.233,-.171],[.192,-.17]]);
   }
   if(compact&&bits&8)tube('Bocal',black,.029,.148,.045,front+.065);
-  if(optic||bits&96){
+  if(optic){
    const y=(id==='famas'?.215:p==='disk'?.21:bull||c==='lmg'||p==='bridge'?.18:.139);
-   const scope=!(bits&96)&&(c==='sniper'||bits&1),l=compact?.109:scope?.264:.087;
+   const scope=optic>1,l=.102+optic*.019,r=.021+.00125*optic;
    box('Base óptica',steel,.048,y-.067,.091,(y+.058)/2,.012);
+   box('Travas',black,.062,.018,.108,.084,.012);
    if(scope){
-    tube('Mira',black,.027,l,y,.013);
+    tube('Mira',black,.024,l,y,.013);
     for(const s of [-1,1]){
-     tube('Mira',steel,.038,l*.28,y,.013+s*l*.43);
-     tube('Vidro',0x387180,.033,.006,y,.013+s*l*.57);
-     if(detail)for(let n=0;n<4;n++)tube('Mira',black,.039,.004,y,.013+s*(l*.35+.006*n));
+     const bell=s===1?r+.008:.034;
+     tube('Mira',steel,.024,l*.18,y,.013+s*l*.31,0,s*Math.PI/2,bell);
+     tube('Mira',black,bell,l*.19,y,.013+s*l*.495);
+     tube('Vidro',0x3f789f,bell*.89,.003,y,.013+s*l*.593);
+     tube('Borracha da mira',steel,bell*1.025,.008,y,.013+s*l*.568);
+     tube('Travas',steel,.027,.016,y,.013+s*l*.159);
+     if(detail)for(let n=0;n<4;n++)tube('Entalhes',steel,bell+.0006,.002,y,.013+s*l*(.428+.028*n));
     }
-    tube('Ajuste',steel,.019,.027,y+.032,.01,0,0);
+    tube('Anel de zoom',optic>=8?bronze:steel,.029,.019,y,.013-l*.262);
+    tube('Ajuste',steel,.017,.033,y+.034,.01,0,0);
+    add('Ajuste',steel,new T.CylinderGeometry(.016,.016,.031,16),.028,y,.01,0,0,Math.PI/2);
+    if(detail)for(let j=0;j<18;j++){
+     const a=j*Math.PI/9;
+     box('Entalhes',black,.003,.017,.003,y+.04,.01+Math.cos(a)*.016,Math.sin(a)*.016);
+     box('Marcações',light,.002,j%3?.004:.009,.002,y+.022*Math.cos(a),.013-l*.27,.021*Math.sin(a));
+    }
    }else{
-    if(bits&32)add('Mira',black,new T.TorusGeometry(.036,.006,6,22),0,y,0);
-    else{box('Mira',black,.084,.01,.05,y+.038,0);for(const x of [-.038,.038])box('Mira',black,.01,.078,.05,y,0,x);}
-    tube('Ponto',0xff3434,.004,.005,y,0);
+    if(bits&32){
+     for(const z of [-.012,.012])add('Mira',black,new T.TorusGeometry(.031,.005,9,30),0,y,z);
+     tube('Vidro',0x508a92,.028,.002,y,0);
+     tube('Ajuste',steel,.012,.015,y+.038,0,0,0);
+    }else{
+     box('Mira',black,.084,.01,.05,y+.038,0);for(const x of [-.038,.038])box('Mira',black,.01,.078,.05,y,0,x);
+     box('Vidro',0x4e7078,.068,.062,.003,y,0);
+     add('Ponto',0xf44a27,new T.TorusGeometry(.014,.0015,5,24),0,y,-.003);
+    }
+    tube('Ponto',0xff3434,.0035,.007,y,-.004);
    }
+   for(const z of [-.023,.043])add('Parafusos',light,new T.CylinderGeometry(.005,.005,.066,6),0,.085,z,0,0,Math.PI/2);
   }
  }
+
  for(const {label,color,pos,uv,nor,idx} of parts.values()){
   const g=new T.BufferGeometry();
   for(const [k,v,n]of [['position',pos,3],['uv',uv,2],['normal',nor,3]])g.setAttribute(k,new T.Float32BufferAttribute(v,n));
@@ -386,8 +480,21 @@ function armoryTemplate(t,bits,detail){
   const rubber=['Borracha','Empunhadura','Soleira','Cabo','Coronha','Fuste'].includes(label);
   const m=new T.MeshStandardMaterial({color,roughness:rubber?.89:.7,metalness:rubber?.07:.54});
   m.name=label;
+  if(label==='Vidro'){m.transparent=true;m.opacity=optic===1?.19:.61;m.depthWrite=false;m.roughness=.16;}
+  if(label==='Ponto')m.emissive.setHex(0xc9260d);
   if(detail&&armorTextures.enamel&&label!=='Vidro'){
    m.map=armorTextures.enamel;m.normalMap=armorTextures.relief;m.normalScale.set(.32,.32);m.roughnessMap=armorTextures.abrasion;
+  }
+  if(detail&&['Corpo','Fuste','Coronha','Pente','Empunhadura','Mira','Lâmina','Soleira'].includes(label)){
+   const colors=[],v=g.attributes.position;
+   for(let i=0;i<v.count;i++){
+    const x=v.getX(i),y=v.getY(i),z=v.getZ(i);
+    const grain=label==='Coronha'||label==='Fuste'?Math.sin(570*y+Math.sin(z*33)*1.8+Math.cos(y*178+z*47))*.07:0;
+    const wear=Math.abs(g.attributes.normal.getY(i))>.98?.09:0;
+    const l=.94+grain+wear+.08*Math.sin(127*z+417*x+305*y);
+    colors.push(l,l,l);
+   }
+   g.setAttribute('color',new T.Float32BufferAttribute(colors,3));m.vertexColors=true;
   }
   const obj=new T.Mesh(g,m);obj.name=label;obj.userData.sharedBattleGeometry=true;obj.userData.sharedBattleMaterial=true;
   (label==='Pente'?mag:root).add(obj);
@@ -403,16 +510,19 @@ function armoryTemplate(t,bits,detail){
  else root.traverse(o=>{if(o.isMesh){o.userData.sharedBattleGeometry=false;o.userData.sharedBattleMaterial=false;}});
  return root;
 }
-function buildGunMesh(weapon,skin='original',detailed=true){
+function buildGunMesh(weapon,skin='original',detailed=true,paint=''){
  const t=ARMORY.get(weapon.typeId),bits=weapon.attachments||0;
  const root=armoryTemplate(t,bits,detailed),model=bits?root:root.clone(true);
- if(skin!=='original'){
+ if(skin!=='original'||paint){
   const palette=BATTLE_COSMETIC_PALETTES[battleCosmeticId(skin)];
   model.traverse(o=>{
    if(!o.isMesh||['Vidro','Ponto','Fio'].includes(o.name))return;
    if(o.userData.sharedBattleMaterial)o.material=o.material.clone();
    o.userData.sharedBattleMaterial=false;
-   o.material.color.setHex(o.name==='Pente'?palette.detail:palette.body);
+   const i=opticLabels.has(o.name)?12:o.name==='Pente'?6:0;
+   const color=paint?parseInt(paint.slice(i,i+6),16):i===6?palette.detail:palette.body;
+   if(o.name==='Fixadores'||o.name==='Parafusos'||o.name==='Marcações')return;
+   o.material.color.lerp(new THREE.Color(color),['Corpo','Pente','Mira','Coronha','Fuste','Lâmina','Chapa'].includes(o.name)?1:.69);
   });
  }
  return model;
@@ -473,7 +583,7 @@ function buildItemMesh(item) {
     }
     return g;
   }
-  if(item.kind==='attachment'){const g=new THREE.Group(),m=new THREE.MeshLambertMaterial({color:item.colorHex});const part=new THREE.Mesh(new THREE.BoxGeometry(.18,.12,.26),m);g.add(part);return g;}
+  if(item.kind==='attachment')return accessoryProp(item.id);
   return ['helmet','vest'].includes(item.kind)?buildArmorMesh(item):item.kind==='backpack'?buildBackpackMesh(item.level):item.kind === 'weapon' ? buildGunMesh(item) : buildHealMesh(item);
 }
 

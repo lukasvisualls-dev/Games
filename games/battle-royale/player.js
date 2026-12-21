@@ -350,20 +350,20 @@ class Player {
     this.refreshHeld();
   }
 
-  setCosmetics(value){const next=battleCosmetics(value),old=this.cosmetics||{};if(Object.keys(next).every(k=>next[k]===old[k]))return false;this.cosmetics=next;this.char.setCosmetics?.(next);this.refreshArmor();if(old.weaponSkin!==next.weaponSkin)this.refreshHeld();if(this.glider&&old.gliderSkin!==next.gliderSkin){this.mesh.remove(this.glider);disposeScene(this.glider);this.glider=makeGlider(0x3fa7ff,next.gliderSkin);this.mesh.add(this.glider);}return true;}
+  setCosmetics(value){const next=battleCosmetics(value),old=this.cosmetics||{};if(Object.keys(next).every(k=>next[k]===old[k]))return false;this.cosmetics=next;this.char.setCosmetics?.(next);this.refreshArmor();if(old.weaponSkin!==next.weaponSkin||old.weaponPaint!==next.weaponPaint)this.refreshHeld();if(this.glider&&old.gliderSkin!==next.gliderSkin){this.mesh.remove(this.glider);disposeScene(this.glider);this.glider=makeGlider(0x3fa7ff,next.gliderSkin);this.mesh.add(this.glider);}return true;}
   playEmote(){if(!this.alive||this.phase!=='playing'||!this.onGround||this.crouching||this.walking||this.running||this.vehicleId>=0||!this.characterId.startsWith('soldier-'))return false;this.emoteUntil=performance.now()+4000;return true;}
   visualItem(){
     const cast=this.healing||(!this.cancelCastPending&&this.remoteCast);
     if(cast?.item)return cast.item.kind?cast.item:{...cast.item,kind:'heal'};
     return BattleEvents.heldItem(this)||this.item;
   }
-  visualHeldKey(){const it=this.visualItem();return it?JSON.stringify([it.kind,it.id,it.typeId,it.attachments,it.rarity?.idx,this.cosmetics?.weaponSkin]):'empty';}
+  visualHeldKey(){const it=this.visualItem();return it?JSON.stringify([it.kind,it.id,it.typeId,it.attachments,it.rarity?.idx,this.cosmetics?.weaponSkin,this.cosmetics?.weaponPaint]):'empty';}
   refreshHeld() {
     while (this.char.gunMount.children.length) {
       const old=this.char.gunMount.children[0];this.char.gunMount.remove(old);disposeScene(old);
     }
     const it = this.visualItem();this.heldVisualKey=this.visualHeldKey();
-    if (it) this.char.gunMount.add(it.kind==='weapon'?buildGunMesh(it,this.cosmetics?.weaponSkin):buildItemMesh(it));
+    if (it) this.char.gunMount.add(it.kind==='weapon'?buildGunMesh(it,this.cosmetics?.weaponSkin,true,this.cosmetics?.weaponPaint):buildItemMesh(it));
   }
 
   // Cosmetic third-person animation follows the authoritative reload timer.

@@ -27,8 +27,9 @@ const server=http.createServer((req,res)=>{
    scene.add(sun,new T.HemisphereLight(0xbfe3ff,0x4a7d3a,.85));scene.background=new T.Color(0xb8d6e1);
    const images={},report=[],check=(v,key)=>{if(!v)throw Error(key);};
    check(FortzoneSettings.get('fpp')===75,'default FPP');
-   function mount(id,item,bare=false){
+   function mount(id,item,bare=false,bits=0){
     const name='soldier-'+id,group=new T.Group(),it=Number.isInteger(item)?makeGrenade(item):item?makeWeapon(item,RARITIES[2]):null;
+    if(it?.kind==='weapon'&&typeof bits==='number')it.attachments=bits;
     const held=it?buildItemMesh(it):new T.Group();group.add(held);scene.add(group);
     const prefs=battleCosmetics({...OperatorKit.defaults(name),glovesSkin:'gloves1',shirtSkin:'shirt6',clothesMask:bare?11:15});
     const h=FortzoneModels.viewHands(group,held,it,prefs,name);
@@ -102,6 +103,13 @@ const server=http.createServer((req,res)=>{
       check(delta.distanceTo(start)<1e-5&&delta.length()<.106,'support hand lost magazine '+id);
      }
     }
+    close();
+   }
+   for(const optic of opticIDs){
+    const id=opticPowers[optic]>6?'sniper':'akm';
+    const {frame,held,close}=mount('caio',id,false,attachmentBit(optic));
+    check(held.getObjectByName('Vidro'),'lente '+optic);
+    frame('mira-'+optic,75,{});
     close();
    }
    r.dispose();return {images,report,bounds};

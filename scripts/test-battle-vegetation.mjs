@@ -49,6 +49,16 @@ try {
  await page.locator('#profileBackground').selectOption('auto');await page.locator('#profileSave').click();await page.locator('[data-lobby-panel="profile"] [data-lobby-tab="home"]').click();
  await page.locator('.lobbyCharacter [data-lobby-tab="characters"]').click();await page.locator('.fz-tactical-outfit').click();
  assert(await page.evaluate(()=>{const p=battlePreferences();return p.clothesMask===15&&FORTZONE_CLOTHES.every(k=>p[k+'Skin']==='tactical');}),'tactical outfit selection and persistence');
+ await page.locator('#cosmeticPreview').selectOption('preview:akm');
+ assert.deepEqual(await page.locator('#previewClip option').evaluateAll(o=>o.map(x=>x.value)),['','dot','holo','x2','x3','optic','x6']);
+ await page.locator('#previewClip').selectOption('optic');
+ await page.locator('#arsenalPaint input').last().evaluate(e=>{e.value='#b52d61';e.dispatchEvent(new Event('change'));});
+ assert(await page.evaluate(()=>battlePreferences().weaponPaint.endsWith('b52d61')));
+ await page.locator('#cosmeticPreview').selectOption('preview:sniper');
+ await page.locator('#previewClip').selectOption('x15');
+ await page.locator('#arsenalPaint button').click();
+ assert(await page.evaluate(()=>battlePreferences().weaponPaint===''));
+ await page.locator('#cosmeticPreview').selectOption('character');
  await page.locator('#weaponSkin').selectOption('neon');await page.locator('#gliderSkin').selectOption('sand');await page.locator('#vehicleSkin').selectOption('urban');await page.locator('#emoteChoice').selectOption('dance');
  assert(await page.evaluate(()=>{const p=battlePreferences();return p.weaponSkin==='neon'&&p.gliderSkin==='sand'&&p.vehicleSkin==='urban'&&p.emote==='dance';}),'wardrobe saves all four choices');
  assert(await page.evaluate(()=>{const g=new THREE.Group(),m=new THREE.MeshLambertMaterial({color:0xffffff}),a=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),m),b=new THREE.Mesh(a.geometry,m);a.name='body';b.name='wheel';a.userData.sharedBattleMaterial=b.userData.sharedBattleMaterial=true;g.add(a,b);const changes=BattleVehicles.paintModel(g,'neon');const ok=changes.length===1&&a.material!==m&&a.material.color.getHex()!==m.color.getHex()&&b.material===m;BattleVehicles.clearPaint(changes);const restored=a.material===m&&a.userData.sharedBattleMaterial===true;disposeScene(g);m.dispose();return ok&&restored;}),'vehicle paint is isolated from shared materials and wheels');
@@ -800,7 +810,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
   game.victory=true;updateHUD();return {rank:document.getElementById('resultRank').textContent,summary:document.getElementById('resultContent').textContent};
  });
  assert(report.rank.startsWith('#1'));assert(report.summary.includes('60'));assert(report.summary.includes('67%'));
- await page.waitForFunction(()=>!document.pointerLockElement);await page.locator('[data-result-tab="combat"]').evaluate(b=>b.click());assert((await page.locator('#resultContent').textContent()).includes('Fuzil'));
+ await page.waitForFunction(()=>!document.pointerLockElement);await page.locator('[data-result-tab="combat"]').evaluate(b=>b.click());assert((await page.locator('#resultContent').textContent()).includes('M4'));
  await page.locator('[data-result-tab="rewards"]').evaluate(b=>b.click());assert((await page.locator('#resultContent').textContent()).includes('10/10'));
  await page.screenshot({timeout:120000,path:'battle-1.5.59-result.png'});
  // Same-origin iframe and the JARVIS toolbar structure from GameViewport.

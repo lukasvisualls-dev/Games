@@ -48,13 +48,14 @@ jobs:
           src=pathlib.Path('games/battle-royale')
           for path in subprocess.check_output(['git','diff','--name-only','fortzone-1.5.66','HEAD','--',str(src)],text=True).splitlines():
               f=pathlib.Path(path)
-              assert f.parent==src and f.name in ["audio.js", "battle-assets.js", "battle-lobby.js", "bots.js", "fortzone-models.js", "friend-multiplayer.js", "game.js", "index.html", "multiplayer.json", "player.js", "weapons.js"],path
+              assert f.parent==src and f.name in ["arena-content.js", "audio.js", "battle-assets.js", "battle-events.js", "battle-lobby.js", "bots.js", "fortzone-models.js", "friend-multiplayer.js", "game.js", "index.html", "multiplayer.json", "operator-motion.js", "player.js", "weapons.js"],path
               dest=root/f.name
               if dest.exists(): assert dest.read_bytes()==subprocess.check_output(['git','show','fortzone-1.5.66:'+path]),path
               shutil.copyfile(f,dest)
           assert json.loads((root/'multiplayer.json').read_text())['version']=='1.5.67'
           assert 'FORTZONE · 1.5.67' in (root/'index.html').read_text()
           PY
+          node scripts/test-arsenal-67.cjs battle-package
           node scripts/test-costa-layout.cjs battle-package
       - name: Sintaxe, inventário, malhas originais e testes de regressão
         env:

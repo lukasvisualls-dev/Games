@@ -13,8 +13,11 @@
  },save);
  const cosmeticPreview=document.getElementById('cosmeticPreview'),previewClip=document.getElementById('previewClip'),previewClipLabel=document.getElementById('previewClipLabel');
  for(const [kind,name] of [['helmet','Capacete'],['vest','Colete'],['backpack','Mochila']])for(let level=1;level<=3;level++)document.getElementById('equipmentPreviewOptions').append(new Option(name+' '+level,'gear:'+kind+':'+level));
- previewClip.onchange=()=>{if(!preview?.native)return;const {mixer,clips}=preview.native;mixer.stopAllAction();const clip=clips.find(c=>c.name===previewClip.value);if(clip)mixer.clipAction(clip).reset().play();};
- for(const key of ['weaponSkin','gliderSkin','vehicleSkin']){const sel=document.getElementById(key);for(const [id,p] of Object.entries(BATTLE_COSMETIC_PALETTES))sel.add(new Option(p.name,id));sel.value=pref[key];sel.onchange=()=>{pref[key]=battleCosmeticId(sel.value);save();showCharacter();};}
+ const paint=document.getElementById('arsenalPaint'),swatches=[...paint.querySelectorAll('input')];
+ previewClip.onchange=()=>showCharacter();
+ for(const input of swatches)input.onchange=()=>{pref.weaponPaint=swatches.map(el=>el.value.slice(1)).join('');save();showCharacter();};
+ paint.querySelector('button').onclick=()=>{pref.weaponPaint='';save();showCharacter();};
+ for(const key of ['weaponSkin','gliderSkin','vehicleSkin']){const sel=document.getElementById(key);for(const [id,p] of Object.entries(BATTLE_COSMETIC_PALETTES))sel.add(new Option(p.name,id));sel.value=pref[key];sel.onchange=()=>{pref[key]=battleCosmeticId(sel.value);if(key==='weaponSkin')pref.weaponPaint='';save();showCharacter();};}
  const kitSync=OperatorKit.mount(pref,()=>{cosmeticPreview.value='character';save();kitSync();wardrobe.sync();showCharacter();});
  const emoteChoice=document.getElementById('emoteChoice'),motionChoice=document.getElementById('previewMotion');
  for(const [key,label] of [['signal','Apontar'],['halt','Alto'],['rally','Venha'],['flex','Abrir e fechar as mãos']]){
@@ -129,16 +132,26 @@
  let previewRevision=0;
  async function showCharacter(){
   if(!preview)return;const rev=++previewRevision;preview.dirty=true;
-  previewClipLabel.hidden=true;previewClip.replaceChildren();if(preview.native){preview.native.mixer.stopAllAction();preview.native.mixer.uncacheRoot(preview.native.group);preview.native=null;}if(preview.asset){preview.scene.remove(preview.asset);disposeScene(preview.asset);preview.asset=null;}if(preview.character){const old=preview.character;preview.scene.remove(old.group);disposeScene(old.group);preview.character=null;}
+  const selectedSight=previewClip.value;paint.hidden=previewClipLabel.hidden=true;previewClip.replaceChildren();if(preview.asset){preview.scene.remove(preview.asset);disposeScene(preview.asset);preview.asset=null;}if(preview.character){const old=preview.character;preview.scene.remove(old.group);disposeScene(old.group);preview.character=null;}
   if(tab!=='home'&&tab!=='characters')return;
   const choice=tab==='characters'?cosmeticPreview.value:'character';
-  if(choice!=='character'){let asset,native=null;try{
+  if(choice!=='character'){let asset;try{
    if(choice.startsWith('gear:')){const [,kind,level]=choice.split(':');asset=kind==='backpack'?buildBackpackMesh(Number(level),fortzoneGearSkin(pref,kind,Number(level))):buildArmorMesh(makeArmor(kind,Number(level)),fortzoneGearSkin(pref,kind,Number(level)));}
-   else if(choice.startsWith('preview:')){asset=buildGunMesh(makeWeapon(choice.slice(8),RARITIES[0]),pref.weaponSkin);asset.rotation.y=Math.PI/2;}
-   else asset=choice==='weapon'?buildGunMesh(makeWeapon('fuzil',RARITIES[0]),pref.weaponSkin):choice==='glider'?makeGlider(0x3fa7ff,pref.gliderSkin):await BattleVehicles.previewVehicle(choice,pref.vehicleSkin);
+   else if(choice.startsWith('preview:')||choice==='weapon'){
+    const w=makeWeapon(choice==='weapon'?'fuzil':choice.slice(8),RARITIES[0]);
+    const choices=opticIDs.filter(id=>validParts(w,attachmentBit(id)));
+    previewClip.add(new Option(integralSight[w.typeId]?'Integrada · '+integralSight[w.typeId]+'×':'Padrão',''));
+    for(const id of choices)previewClip.add(new Option(ARMORY_PARTS[id],id));
+    previewClip.value=choices.includes(selectedSight)?selectedSight:'';
+    previewClipLabel.hidden=!choices.length&&!integralSight[w.typeId];
+    w.attachments=attachmentBit(previewClip.value);paint.hidden=false;
+    swatches.forEach((e,i)=>{e.value=pref.weaponPaint?'#'+pref.weaponPaint.slice(i*6,i*6+6):e.defaultValue;});
+    asset=buildGunMesh(w,pref.weaponSkin,true,pref.weaponPaint);asset.rotation.y=Math.PI/2;
+   }
+   else asset=choice==='glider'?makeGlider(0x3fa7ff,pref.gliderSkin):await BattleVehicles.previewVehicle(choice,pref.vehicleSkin);
   }catch(e){console.warn(e);status.textContent='Não foi possível carregar a prévia 3D.';return;}if(rev!==previewRevision){disposeScene(asset);return;}
   const b=new THREE.Box3().setFromObject(asset),center=b.getCenter(new THREE.Vector3()),size=b.getSize(new THREE.Vector3()),wrapper=new THREE.Group(),pivot=new THREE.Group();pivot.position.copy(center).multiplyScalar(-1);pivot.add(asset);wrapper.add(pivot);wrapper.scale.setScalar(2.15/Math.max(.1,size.x,size.y,size.z));wrapper.position.y=1.05;preview.scene.add(wrapper);preview.asset=wrapper;
-  if(native){preview.native=native;for(const clip of native.clips)previewClip.append(new Option(clip.name,clip.name));previewClipLabel.hidden=false;previewClip.onchange();status.textContent='Modelo fictício · CC0 · disponível para coleta nas partidas.';}return;}
+  return;}
   const c=buildImportedCharacter(pref.characterId)||buildCharacter({shirt:0x3fa7ff,pants:0x2b3a52});preview.character=c;c.setCosmetics?.(tab==='characters'?{...pref,appearance:editor.profile()}:pref);if(tab==='characters')for(const k of FORTZONE_GEAR_KINDS)attachCharacterEquipment(c,k,wardrobe.previewLevels[k],pref);c.group.rotation.y=-.28;c.gunMount.add(buildGunMesh(makeWeapon('fuzil',RARITIES[0]),pref.weaponSkin));preview.scene.add(c.group);
  }
  window.BattleMenu={ready(){
@@ -147,7 +160,7 @@
   if(preview)return;for(const entry of WEAPON_TYPES)document.getElementById('weaponPreviewOptions').append(new Option(entry.name,'preview:'+entry.id));const cv=document.getElementById('characterPreview'),r=new THREE.WebGLRenderer({canvas:cv,alpha:true,antialias:true});r.outputEncoding=THREE.sRGBEncoding;r.setPixelRatio(Math.min(devicePixelRatio,1.5));r.setSize(260,290,false);
   const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,260/290,.1,30);cam.position.set(2.6,1.65,4.9);cam.lookAt(0,1.09,0);scene.add(new THREE.HemisphereLight(0xe4f6ff,0x55634c,1.3));const light=new THREE.DirectionalLight(0xffffff,1);light.position.set(3,5,4);scene.add(light);preview={scene,cam,renderer:r,character:null};showCharacter();
   let orbit=.12,drag=null;cv.addEventListener('pointerdown',e=>{if(tab!=='characters')return;drag={x:e.clientX,id:e.pointerId};cv.setPointerCapture(e.pointerId);});cv.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;orbit+=(e.clientX-drag.x)*.012;drag.x=e.clientX;});for(const event of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(event,()=>{drag=null;});
-  let previous=0;function frame(t){requestAnimationFrame(frame);if(document.hidden||menu.classList.contains('hidden')||!['home','characters'].includes(tab)||t-previous<66)return;const rect=cv.getBoundingClientRect();if(rect.width<=0||rect.height<=0)return;const w=Math.round(rect.width),h=Math.round(rect.height),sizeChanged=preview.width!==w||preview.height!==h;if(tab==='home'&&!preview.dirty&&!sizeChanged&&t-previous<100)return;const dt=Math.min(.1,(t-previous)/1000);previous=t;const action=tab==='characters'?document.getElementById('previewMotion').value:'idle';if(preview.asset){preview.asset.rotation.y=orbit;if(!drag)orbit+=dt*.6;}preview.native?.mixer.update(dt);if(preview.character){preview.character.group.rotation.y=orbit;preview.character.group.position.y=action==='jump'?Math.abs(Math.sin(t/440))*.65:0;preview.character.gunMount.visible=['idle','aim'].includes(action);}preview.character?.animate?.({moving:['walk','run','crouch-walk'].includes(action),running:action==='run',crouch:action.startsWith('crouch'),grounded:action!=='jump',vy:action==='jump'?3*Math.cos((t/440)%Math.PI):0,dt,lobbyPose:action==='idle',weapon:action==='aim'||action==='idle',emote:OperatorMotion.gestures.includes(action)?action:null});const zoom=tab==='characters'&&editor.face()&&preview.character;
+  let previous=0;function frame(t){requestAnimationFrame(frame);if(document.hidden||menu.classList.contains('hidden')||!['home','characters'].includes(tab)||t-previous<66)return;const rect=cv.getBoundingClientRect();if(rect.width<=0||rect.height<=0)return;const w=Math.round(rect.width),h=Math.round(rect.height),sizeChanged=preview.width!==w||preview.height!==h;if(tab==='home'&&!preview.dirty&&!sizeChanged&&t-previous<100)return;const dt=Math.min(.1,(t-previous)/1000);previous=t;const action=tab==='characters'?document.getElementById('previewMotion').value:'idle';if(preview.asset){preview.asset.rotation.y=orbit;if(!drag)orbit+=dt*.6;}if(preview.character){preview.character.group.rotation.y=orbit;preview.character.group.position.y=action==='jump'?Math.abs(Math.sin(t/440))*.65:0;preview.character.gunMount.visible=['idle','aim'].includes(action);}preview.character?.animate?.({moving:['walk','run','crouch-walk'].includes(action),running:action==='run',crouch:action.startsWith('crouch'),grounded:action!=='jump',vy:action==='jump'?3*Math.cos((t/440)%Math.PI):0,dt,lobbyPose:action==='idle',weapon:action==='aim'||action==='idle',emote:OperatorMotion.gestures.includes(action)?action:null});const zoom=tab==='characters'&&editor.face()&&preview.character;
   if(zoom){
    const c=preview.character;c.group.updateMatrixWorld(true);
    const center=c.rig.head.getWorldPosition(new THREE.Vector3());center.y+=c.source?.093:.055;

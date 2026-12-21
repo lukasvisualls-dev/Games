@@ -173,7 +173,7 @@ const AudioSys = (() => {
   function reloadSound(id,beat){
     if(!ctx)return;
     const t=ARMORY.get(id);if(!t||!t.cap)return;
-    const space={gain:channel('shots'),pan:0},k=1+(t.voice%11)*.041;
+    const space={gain:channel('shots'),pan:0,lowpass:16000},k=1+(t.voice%11)*.041;
     const f=beat===1.3?670:beat===.96?410:beat===.38?915:1350;
     burst(.092,'bandpass',f*k,.145,.07,space);
     tone(t.baseId==='bow'?'sine':'triangle',f*k,f*.37,.087,.069,space);

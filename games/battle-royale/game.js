@@ -136,13 +136,15 @@ document.getElementById('lockHint').addEventListener('click',e=>{e.preventDefaul
 document.addEventListener('pointerlockerror',syncGameMouse);
 
 let scopeHeld=false,scopeItem=null,scopeZoom=4;
-function sniperEligible(p=game?.player){return !!(p?.alive&&!(game.mapId==='costa'&&p.pos.y<-.87)&&p.phase==='playing'&&(weaponClass(p.weapon)==='sniper'&&!(p.weapon.attachments&96)||p.weapon?.attachments&1)&&!game.victory&&!invOpen&&(p.friendRemote||!bigMapOpen)&&!BattleVehicles.current(p));}
+function sniperEligible(p=game?.player){return !!(p?.alive&&!(game.mapId==='costa'&&p.pos.y<-.87)&&p.phase==='playing'&&sightPower(p.weapon)>1&&!game.victory&&!invOpen&&(p.friendRemote||!bigMapOpen)&&!BattleVehicles.current(p));}
 function sniperAiming(){const p=game?.player;return sniperEligible(p)&&(p.friendRemote?!!input.remoteScope:scopeHeld&&p.weapon===scopeItem);}
 function standardAimEligible(p=game?.player){return !!(p?.alive&&!(game.mapId==='costa'&&p.pos.y<-.87)&&p.phase==='playing'&&p.weapon?.kind==='weapon'&&weaponClass(p.weapon)!=='melee'&&!sniperEligible(p)&&!game.victory&&!invOpen&&(p.friendRemote||!bigMapOpen)&&!BattleVehicles.current(p));}
 function standardAiming(){const p=game?.player;return standardAimEligible(p)&&(p.friendRemote?!!input.remoteScope:scopeHeld&&p.weapon===scopeItem);}
 function releaseSniper(){scopeHeld=false;scopeItem=null;scopeZoom=4;}
-canvas.addEventListener('wheel',e=>{if(!sniperAiming()||!e.deltaY)return;const values=(game.player.weapon.attachments&1)?[2,3,4,6,8,15]:[2,4,8];scopeZoom=values[Math.max(0,Math.min(values.length-1,values.indexOf(scopeZoom)+(e.deltaY<0?1:-1)))];e.preventDefault();},{passive:false});
-function renderSniper(dt){if((!sniperEligible()&&!standardAimEligible())||game.player.weapon!==scopeItem)releaseSniper();const active=sniperAiming();const base=FortzoneSettings.get(game.player.firstPerson?'fpp':'tpp'),fov=active?THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(base)/2)/scopeZoom)):standardAiming()?base*(weaponClass(game.player.weapon)==='pistola'?60:49)/75:base;if(camera.fov!==fov){camera.fov+=(fov-camera.fov)*(1-Math.exp(-dt*22));if(Math.abs(fov-camera.fov)<.05)camera.fov=fov;camera.updateProjectionMatrix();}document.getElementById('sniperScope').classList.toggle('hidden',!active);if(active)document.querySelector('.sniperCaption').textContent='MIRA TELESCÓPICA · '+scopeZoom+'x · RODA DO MOUSE';document.getElementById('hud').classList.toggle('sniperAiming',active);}
+canvas.addEventListener('wheel',e=>{if(!sniperAiming()||!e.deltaY)return;const values=opticSteps(game.player.weapon);scopeZoom=values[Math.max(0,Math.min(values.length-1,values.indexOf(scopeZoom)+(e.deltaY<0?1:-1)))];e.preventDefault();},{passive:false});
+function renderSniper(dt){if((!sniperEligible()&&!standardAimEligible())||game.player.weapon!==scopeItem)releaseSniper();const active=sniperAiming();
+ if(active&&!opticSteps(game.player.weapon).includes(scopeZoom))scopeZoom=sightPower(game.player.weapon);
+ const base=FortzoneSettings.get(game.player.firstPerson?'fpp':'tpp'),fov=active?THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(base)/2)/scopeZoom)):standardAiming()?base*(weaponClass(game.player.weapon)==='pistola'?60:49)/75:base;if(camera.fov!==fov){camera.fov+=(fov-camera.fov)*(1-Math.exp(-dt*22));if(Math.abs(fov-camera.fov)<.05)camera.fov=fov;camera.updateProjectionMatrix();}document.getElementById('sniperScope').classList.toggle('hidden',!active);if(active)document.querySelector('.sniperCaption').textContent='MIRA TELESCÓPICA · '+scopeZoom+'×'+(opticSteps(game.player.weapon).length>1?' · RODA DO MOUSE':'');document.getElementById('hud').classList.toggle('sniperAiming',active);}
 
 function heldBind(action){const code=binds[action];return !!(input.keys[code]||(code==='ShiftLeft'&&input.keys.ShiftRight)||(code==='ControlLeft'&&input.keys.ControlRight));}
 function handleBindPress(code) {
@@ -218,7 +220,7 @@ canvas.addEventListener('mousedown', (e) => {
   if (!game || invOpen || bigMapOpen || game.victory || !game.player.alive) return;
   if (document.pointerLockElement !== canvas) captureGameMouse();
   if(BattleEvents.equipped(game.player)&&[0,2].includes(e.button)){e.preventDefault();input.mouseDown=false;if(e.button===2)BattleEvents.aim(true);else BattleEvents.request({kind:'grenade'});return;}
-  if(e.button===2&&(sniperEligible()||standardAimEligible())){e.preventDefault();scopeHeld=true;scopeItem=game.player.weapon;updateCamera();return;}
+  if(e.button===2&&(sniperEligible()||standardAimEligible())){e.preventDefault();scopeHeld=true;scopeItem=game.player.weapon;scopeZoom=sightPower(scopeItem)||1;updateCamera();return;}
   if(e.button===2&&game.player.canGuard()){e.preventDefault();input.keys.Mouse2=true;return;}
   if (e.button === 0){input.mouseDown=true;if(game.player.canGuard()&&input.keys.Mouse2)input.punchQueued=true;}
   else {
@@ -427,10 +429,10 @@ function* buildMatchSteps(options={}) {
 
   if(activeMapId==='costa'){
     // Outfitting supplies use existing inventory IDs and the host's item codec.
-    const kit=['optic','magazine','grip','bandagem','medkit','escudo'];
+    const kit=[...partIDs,'bandagem','medkit','escudo'];let kitIndex=0;
     for(const [i,h] of world.houses.entries()){
       if(!h.classic&&i%4)continue;
-      const id=kit[i%kit.length],item=i%kit.length<3?makeAttachment(id):makeHeal(id);
+      const id=kit[kitIndex++%kit.length],item=partIDs.includes(id)?makeAttachment(id):makeHeal(id);
       spawnPickup(game,h.x+2.84,h.z+1.2,item,h.y+.03);
     }
   }
@@ -445,6 +447,10 @@ function* buildMatchSteps(options={}) {
   if(imported.length!==43)throw Error('Arsenal incompleto');
   const sites=[...world.lootSpots,...world.chestSpots].filter(s=>Number.isFinite(s.x)&&Number.isFinite(s.z));
   if(sites.length<12)throw Error('Pontos insuficientes para distribuir armas');
+  for(const [i,id] of partIDs.entries()){
+    const s=sites[Math.floor((i+.5)*sites.length/partIDs.length)];
+    spawnPickup(game,s.x,s.z,makeAttachment(id),s.y);
+  }
   const copies=2;
   for(let i=0;i<imported.length*copies;i++){
     const site=sites[Math.floor(i*sites.length/(imported.length*copies))],base=Number.isFinite(site.y)?site.y:terrainHeight(site.x,site.z);
@@ -553,7 +559,7 @@ function fireWeapon(owner, muzzle, baseDir, weapon, spreadMult = 1) {
   const mult = pellets > 1 ? Math.max(spreadMult, 0.8) : spreadMult;
   for (let i = 0; i < pellets; i++) {
     const dir = baseDir.clone();
-    applySpread(dir, weapon.spread * mult*((weapon.attachments&97) ? .82 : 1)*(weapon.attachments&16?.91:1)*((weapon.attachments&4) ? .85 : 1));
+    applySpread(dir, weapon.spread * mult*((weapon.attachments&opticMask) ? .82 : 1)*(weapon.attachments&16?.91:1)*((weapon.attachments&4) ? .85 : 1));
     spawnProjectile(owner, muzzle, dir, weapon);
   }
 }
@@ -856,11 +862,25 @@ document.addEventListener('drop',e=>{
 });
 function inventorySignature(p){return JSON.stringify([p.backpackLevel,p.activeSlot,p.armor,p.slots.map(i=>i?[i.kind,i.name,i.usesLeft,i.durability,i.attachments]:null)]);}
 function applyInventoryAction(action){
+ if(action.kind==='attach'){
+  const p=game.player,w=p.slots[action.to],part=p.slots[action.from];
+  if(part?.kind==='attachment'&&w?.kind==='weapon'&&!validParts(w,w.attachments|attachmentBit(part.id))){
+   const msg=document.getElementById('partNotice');
+   msg.textContent=(opticID(w.attachments)&&opticIDs.includes(part.id))?'Remova a mira atual antes de trocar.':part.name+' incompatível com '+w.name+'.';
+   msg.hidden=false;clearTimeout(msg.timer);msg.timer=setTimeout(()=>msg.hidden=true,2800);
+   return;
+  }
+ }
  if(friendBattle?.role==='guest'){friendBattle.sendInventory(action);return;}
  if(game.player.inventoryAction(action))renderInventory();
 }
 function useQuickHeal(stat){const p=game?.player;if(!p?.alive||p.phase!=='playing')return;const i=p.slots.findIndex(w=>w?.kind==='heal'&&w.stat===stat&&w.usesLeft>0&&(stat==='hp'?p.hp:p.shield)<w.cap);if(i>=0)applyInventoryAction({kind:'useHeal',from:i});}
-function attachmentArt(bit){return '<svg viewBox="0 0 48 48" aria-hidden="true" fill="currentColor" fill-opacity=".18" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">'+({1:'<path d="M5 17h10l4 5h10l5-7h8v20h-8l-5-7H19l-4 5H5z"/><ellipse cx="6" cy="25" rx="3" ry="8"/><path d="M20 28v9h12v-9M19 17v-4h9v7"/>',2:'<path d="M13 6h20v6H13zM15 12h16c-2 13 1 21 9 28l-13 5C17 35 13 25 15 12z"/><path d="M20 14c-1 12 3 21 10 28M25 14c-1 11 3 19 10 26"/>',4:'<path d="M9 7h30v9H9zM17 16h14v24q0 5-7 5t-7-5z"/><path d="M18 22h12M18 28h12M18 34h12M18 40h12"/>'}[bit])+'</svg>';}
+function attachmentArt(bit){
+ if(bit>4){
+  const label=({8:'SUP',16:'COR',32:'RD',64:'HOLO',128:'2×',256:'3×',512:'6×',1024:'8×',2048:'15×'})[bit]||'';
+  return '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="3" y="9" width="42" height="30" rx="6" fill="none" stroke="currentColor"/><text x="24" y="28" text-anchor="middle" font-size="13" font-weight="bold" fill="currentColor">'+label+'</text></svg>';
+ }
+ return '<svg viewBox="0 0 48 48" aria-hidden="true" fill="currentColor" fill-opacity=".18" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">'+({1:'<path d="M5 17h10l4 5h10l5-7h8v20h-8l-5-7H19l-4 5H5z"/><ellipse cx="6" cy="25" rx="3" ry="8"/><path d="M20 28v9h12v-9M19 17v-4h9v7"/>',2:'<path d="M13 6h20v6H13zM15 12h16c-2 13 1 21 9 28l-13 5C17 35 13 25 15 12z"/><path d="M20 14c-1 12 3 21 10 28M25 14c-1 11 3 19 10 26"/>',4:'<path d="M9 7h30v9H9zM17 16h14v24q0 5-7 5t-7-5z"/><path d="M18 22h12M18 28h12M18 34h12M18 40h12"/>'}[bit])+'</svg>';}
 function itemArt(it){
  if(!it)return '—';
  if(it.kind==='attachment')return attachmentArt(attachmentBit(it.id));
@@ -1012,12 +1032,12 @@ function renderInventory(){
     const rarity=document.createElement('small');rarity.className='invWeaponRarity';rarity.textContent=it.rarity.name;rarity.style.color=it.color;identity.append(rarity);
     const ammo=createWeaponAmmo();syncWeaponAmmo(ammo,it);cell.append(identity,ammo);
     const sockets=document.createElement('div');sockets.className='invAttachmentSlots';
-    for(const id of partIDs){
+    const sight=opticID(it.attachments)||'optic';
+    for(const id of [sight,'magazine','grip','suppressor','stock']){
       const bit=attachmentBit(id),name=ARMORY_PARTS[id];
-      if(bit>4&&!(it.attachments&bit))continue;
+      if(id!==sight&&bit>4&&!(it.attachments&bit))continue;
       if(bit>4)sockets.style.flexWrap='wrap';
       const socket=document.createElement('span');socket.className='invAttachmentSlot';socket.dataset.filled=String(!!(it.attachments&bit));socket.title=name+(it.attachments&bit?' · instalado':' · vazio');socket.innerHTML=attachmentArt(bit);socket.setAttribute('aria-label',socket.title);
-      if(bit>4)socket.firstChild?.remove();if(bit>4)socket.textContent=({8:'SUP',16:'COR',32:'RD',64:'HOL'})[bit];
       if(it.attachments&bit){
         socket.draggable=true;socket.tabIndex=0;socket.setAttribute('role','button');
         const remove=document.createElement('button');remove.type='button';remove.className='attachmentRemove';remove.textContent='Remover';remove.draggable=false;
@@ -1099,12 +1119,12 @@ function applyViewFrame(group,hands,pose,o,cam,it){
 function updateFirstPersonView(dt=.016){
  const p=game.player,visible=p.alive&&!(game.mapId==='costa'&&p.pos.y<-.87)&&p.phase==='playing'&&(p.firstPerson||standardAiming())&&!sniperAiming()&&!BattleVehicles.current(p);
  if(!visible){if(game.fpView)game.fpView.group.visible=false;return;}
- const it=p.visualItem(),key=it?it.kind+':'+(it.typeId??it.id??it.name)+':'+(it.attachments||0)+':'+(it.rarity?.idx??'')+':'+(p.cosmetics?.weaponSkin||'original'):'unarmed';
+ const it=p.visualItem(),key=it?it.kind+':'+(it.typeId??it.id??it.name)+':'+(it.attachments||0)+':'+(it.rarity?.idx??'')+':'+((p.cosmetics?.weaponSkin||'original')+(p.cosmetics?.weaponPaint||'')):'unarmed';
  const appearance=JSON.stringify([p.characterId,p.cosmetics?.clothesMask,p.cosmetics?.shirtSkin,p.cosmetics?.glovesSkin,p.cosmetics?.appearance]);
  const viewKey=key+appearance;
  if(!game.fpView||game.fpView.key!==viewKey){
   if(game.fpView){game.scene.remove(game.fpView.group);disposeScene(game.fpView.group);}
-  const group=new THREE.Group(),held=it?(it.kind==='weapon'?buildGunMesh(it,p.cosmetics?.weaponSkin):buildItemMesh(it)):new THREE.Group();
+  const group=new THREE.Group(),held=it?(it.kind==='weapon'?buildGunMesh(it,p.cosmetics?.weaponSkin,true,p.cosmetics?.weaponPaint):buildItemMesh(it)):new THREE.Group();
   group.add(held);
   // Anatomical finger and forearm surfaces are positioned at the held visual model.
   // Own the viewmodel materials; imported weapon templates also serve world pickups.
@@ -1444,7 +1464,7 @@ function updateHUD() {
 
   // mira: formato muda conforme o TIPO de arma; só um ponto com mãos livres/cura
   const wpn = p.phase === 'playing' && p.alive ? p.weapon : null;
-  el.crosshair.className = wpn ? `gun ch-${weaponClass(wpn)}` : '';
+  el.crosshair.className = wpn ? 'gun ch-'+weaponClass(wpn)+(standardAiming()&&wpn.attachments&96?' sight-'+opticID(wpn.attachments):'') : '';
 
   combatDisplay(p,wpn);
   // avisos das fases aéreas

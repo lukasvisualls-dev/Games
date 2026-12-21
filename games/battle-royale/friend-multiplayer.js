@@ -17,11 +17,11 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
   if(i[0]==='a'&&i.length===3&&partIDs.includes(i[1]))return makeAttachment(i[1]);
   if(['helmet','vest'].includes(i[0])&&[1,2,3].includes(i[1])&&Number.isFinite(i[2])&&i[2]>=0&&i[2]<=100)return makeArmor(i[0],i[1],i[2]);
   if(i[0]==='b'&&Number.isInteger(i[1])&&i[1]>=1&&i[1]<=3)return makeBackpack(i[1]);
-  if(i[0]==='w'&&i.length===6&&WEAPON_TYPES.some(w=>w.id===i[1])&&Number.isInteger(i[2])&&RARITIES[i[2]]&&Number.isInteger(i[3])&&i[3]>=0&&i[3]<=127&&Number.isInteger(i[4])&&Number.isFinite(i[5])&&i[5]>=0&&i[5]<=1.3){const w=makeWeapon(i[1],RARITIES[i[2]]);if(!validParts(w,i[3]))return null;w.attachments=i[3];if(i[4]<0||i[4]>magazineSize(w))return null;w.ammo=i[4];w.reload=i[5];return w;}
+  if(i[0]==='w'&&i.length===6&&WEAPON_TYPES.some(w=>w.id===i[1])&&Number.isInteger(i[2])&&RARITIES[i[2]]&&Number.isInteger(i[3])&&i[3]>=0&&i[3]<(1<<partIDs.length)&&Number.isInteger(i[4])&&Number.isFinite(i[5])&&i[5]>=0&&i[5]<=1.3){const w=makeWeapon(i[1],RARITIES[i[2]]);if(!validParts(w,i[3]))return null;w.attachments=i[3];if(i[4]<0||i[4]>magazineSize(w))return null;w.ammo=i[4];w.reload=i[5];return w;}
   if(i[0]==='h'&&HEAL_TYPES.some(h=>h.id===i[1])&&Number.isInteger(i[2])&&i[2]>=0&&i[2]<=3)return {...makeHeal(i[1]),usesLeft:i[2]};
   return null;
  };
- const entityOut=(p,yaw,pitch=0)=>({p:p.pos.toArray(),pitch:clamp(Number.isFinite(pitch)?pitch:0,-1.15,1.3),vy:p.vy||0,airMoving:!!p.airMoving,airBoost:!!p.airBoost,airTilt:p.airTilt||0,onGround:p.onGround===true,yaw,hp:p.hp,shield:p.shield,alive:p.alive,phase:p.phase,gliderCut:p.gliderCut===true,crouching:p.crouching,prone:!!p.prone,running:!!p.running,walking:!!p.walking,matchStats:BattleResults.wire(p),feedback:BattleResults.feedbackWire(p),guard:!!p.fistGuard,punch:Math.max(0,p.punchT||0),punchSide:p.punchSide||0,cast:p.healing?[p.healing.item.id,p.healing.left]:null,events:BattleEvents.wirePlayer(p),coins:p.nCoinCollected,vehicle:p.vehicleId,seat:p.vehicleSeat,bag:p.backpackLevel,armor:[itemOut(p.armor?.helmet),itemOut(p.armor?.vest)],slots:p.slots?.map(itemOut),slot:p.activeSlot??-1,cosmetics:battleCosmetics(p.cosmetics),emoteMs:Math.max(0,Math.min(4000,Math.round((p.emoteUntil||0)-performance.now())))});
+ const entityOut=(p,yaw,pitch=0)=>({p:p.pos.toArray(),pitch:clamp(Number.isFinite(pitch)?pitch:0,-1.15,1.3),vy:p.vy||0,airMoving:!!p.airMoving,airBoost:!!p.airBoost,airTilt:p.airTilt||0,onGround:p.onGround===true,yaw,hp:p.hp,shield:p.shield,alive:p.alive,phase:p.phase,gliderCut:p.gliderCut===true,crouching:p.crouching,prone:!!p.prone,running:!!p.running,walking:!!p.walking,matchStats:BattleResults.wire(p),feedback:BattleResults.feedbackWire(p),guard:!!p.fistGuard,punch:Math.max(0,p.punchT||0),swing:p.swingT||0,punchSide:p.punchSide||0,cast:p.healing?[p.healing.item.id,p.healing.left]:null,events:BattleEvents.wirePlayer(p),coins:p.nCoinCollected,vehicle:p.vehicleId,seat:p.vehicleSeat,bag:p.backpackLevel,armor:[itemOut(p.armor?.helmet),itemOut(p.armor?.vest)],slots:p.slots?.map(itemOut),slot:p.activeSlot??-1,cosmetics:battleCosmetics(p.cosmetics),emoteMs:Math.max(0,Math.min(4000,Math.round((p.emoteUntil||0)-performance.now())))});
  const round=(v,n=100)=>Math.round(v*n)/n;
  const botOut=b=>[round(b.pos.x),round(b.pos.y),round(b.pos.z),round(b.yaw,1000),round(b.hp,10),round(b.shield,10),b.alive?1:0,['bus','air','playing'].indexOf(b.phase)];
  const entityIn=(p,v)=>{
@@ -34,6 +34,7 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
    if(!item||!Number.isFinite(left)||left<0||left>item.castTime)return false;
    cast={item,left,total:item.castTime};
   }
+  if(Number.isFinite(v.swing))p.swingT=clamp(v.swing,0,.4);
   if(p!==local){p.fistGuard=v.guard===true;p.punchT=Number.isFinite(v.punch)?clamp(v.punch,0,.32):0;p.punchSide=v.punchSide===2?2:1;}
   p.remoteCast=cast;if(!cast)p.cancelCastPending=false;
   const heldBefore=JSON.stringify([p.events?.equipped,p.events?.grenade]),throwBefore=p.events?.throwSeq??0;

@@ -261,6 +261,10 @@ const OperatorMotion=(()=>{
      const aim=view?0:pitch;
      target=opt.lobbyPose?V(right?-.176:.224,y-(right?.068:.191),z+.269):
       V(right?-.156:.038+.105*reload,y+.068+aim*(right?.226:.346)-(right?.034:.021+reload*.265)-run*.098,z+(right?.356:.596-reload*.218)-.078*run);
+     if(gunMount.children[0]?.userData.melee&&!view&&!opt.lobbyPose){
+      const phase=Math.sin(Math.PI*limit((opt.swing||0)/.36,0,1));
+      target=right?V(-.239+.26*phase,y+.015+.074*phase,z+.316+.31*phase):V(.22,y-.059,z+.249);
+     }
      if(view)target=right?V(-.267,1.254,.489):V(-.169,1.231-reload*.14,.696-.156*reload);
      grip=right?[.78,.36,.93,.95,.95]:[.63,.77,.78,.8,.82].map(v=>v*(1-.86*reload));
      dir=right?V(.095,.96,.15):V(-.38,.28,1);
@@ -301,6 +305,14 @@ const OperatorMotion=(()=>{
      }
      prop.updateMatrix();gunMount.position.sub(state.anchor.clone().applyMatrix4(prop.matrix).applyQuaternion(gunMount.quaternion));
      const socket=prop.userData.heldMotion?.socket;
+     const front=prop.getObjectByName('FZ_support');
+     if(weapon&&front&&!prop.userData.melee&&!opt.reload&&!opt.lobbyPose&&!seated&&!swimming&&!flown&&!gesture){
+      const goal=front.position.clone().applyMatrix4(prop.matrix).applyQuaternion(gunMount.quaternion)
+       .add(gunMount.position).divideScalar(scale).add(V(.039,-.064,-.066));
+      const axis=reach('L',1,goal,low);
+      alignWrist('L',axis,V(-1,.27,.22),V(-.34,.54,1));
+      updateTwists();
+     }
      if(weapon&&socket&&opt.reload>0&&!seated&&!swimming&&!flown&&!gesture){
       const p=limit(1-opt.reload/1.3,0,1),smooth=T.MathUtils.smoothstep;
       const weight=smooth(p,.02,.20)*(1-smooth(p,.8,.99));

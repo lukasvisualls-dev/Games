@@ -814,7 +814,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
    const c=buildImportedCharacter(id)||buildCharacter({shirt:0x3fa7ff,pants:0x2b3a52});
    if(id.startsWith('soldier-')){
     if(OperatorKit.roster[id]){
-     if(!c.source||c.bones.length!==90||!c.surfaces.head||c.nativeClips.length||c.bakedArmor)throw Error('external rig '+id);
+     if(!c.source||c.bones.length!==92||!c.surfaces.head||c.nativeClips.length||c.bakedArmor)throw Error('external rig '+id);
     }else{
     if(c.bakedArmor||c.bones.length!==24||c.nativeClips.length!==2||!c.packMount||!c.helmetMount||!c.vestMount||!c.mats.some(m=>m.map))throw Error('modular soldier not loaded '+id);
     let originals=0,visibleOriginals=0;c.model.traverse(o=>{if(o.isSkinnedMesh){originals++;if(o.visible)visibleOriginals++;}});

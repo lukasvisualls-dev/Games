@@ -855,7 +855,7 @@ function updateInteraction() {
     const a=input.vehicleAction;input.vehicleAction=null;
     BattleVehicles.command(p,a);input.pickupQueued=input.interactQueued=false;return;
   }
-  if(BattleVehicles.current(p)||(!input.pickupQueued&&BattleVehicles.nearby(p))){
+  if(BattleVehicles.current(p)||(!input.pickupQueued&&BattleVehicles.nearby(p,true))){
     if(input.interactQueued&&BattleVehicles.interact(p))p.usedInteract=true;input.pickupQueued=input.interactQueued=false;return;
   }
   let bestD = 3;
@@ -1615,7 +1615,6 @@ function updateHUD() {
   else if(vehiclePrompt){el.interactPrompt.classList.remove('hidden');FleetControls.prompt(el.interactPrompt,vehiclePrompt,!!vehicle);}
   else if (game.interactTarget && p.phase === 'playing') {
     const t = game.interactTarget;
-    if(input.interactQueued)p.usedInteract=true;
     el.interactPrompt.classList.remove('hidden');
     el.interactPrompt.textContent =
       t.kind==='door'?'['+keyName(binds.interact)+'] '+(t.obj.open?'Fechar porta':'Abrir porta'):

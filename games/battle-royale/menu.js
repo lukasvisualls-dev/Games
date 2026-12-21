@@ -177,7 +177,9 @@
   }
   function cancel(){
     const job=current;if(!job)return;
-    job.stop();end(job);AudioSys.startLobbyMusic();
+    job.stop();end(job);
+    if(matchPreparing)playBtn.disabled=true;
+    AudioSys.startLobbyMusic();
   }
   document.getElementById('smallCancel').onclick=cancel;
   window.MatchLoad={
@@ -248,7 +250,7 @@
       menuEl.classList.add('hidden');end(job);finishGameMouseCapture();
     }catch(error){
       if(game)window.quitToMenu();
-      end(job);AudioSys.startLobbyMusic();
+      end(job);window.BattleMenu?.refreshPlay();AudioSys.startLobbyMusic();
       if(!signal.aborted){console.error(error);document.getElementById('lobbyStatusSlot').classList.add('error');document.getElementById('assetStatus').textContent='Falha ao iniciar partida. '+error.message;}
     }
   }

@@ -50,7 +50,7 @@ const server=http.createServer((req,res)=>{
     for(const m of Object.values(c.surfaces)){
      const {skinIndex,skinWeight}=m.geometry.attributes;
      for(let i=0;i<skinWeight.count;i++){
-      let sum=0;for(let j=0;j<4;j++){const k=i*4+j;check(skinIndex.array[k]<90,'bone index');sum+=skinWeight.array[k];}
+      let sum=0;for(let j=0;j<4;j++){const k=i*4+j;check(skinIndex.array[k]<92,'bone index');sum+=skinWeight.array[k];}
       check(Math.abs(sum-1)<.00001,'weights');
      }
     }
@@ -126,7 +126,7 @@ const server=http.createServer((req,res)=>{
   for(const [key,data] of Object.entries(report.images)){
    const png=Buffer.from(data,'base64');assert(png.length>18000,key);fs.writeFileSync('op63-'+key+'.png',png);
   }
-  console.log('PASS',report.cast,'112 cosmetics, 20 outfits, 90 bones, gestures, fingers, hair, eyes, gear and FPP');
+  console.log('PASS',report.cast,'112 cosmetics, 20 outfits, 92 bones, gestures, fingers, hair, eyes, gear and FPP');
   const open=async()=>page.locator('.lobbyCharacter [data-lobby-tab="characters"]').click();
   await open();
   const select=id=>page.locator('[data-character-id="soldier-'+id+'"]').click();

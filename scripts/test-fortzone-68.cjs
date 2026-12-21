@@ -36,16 +36,46 @@ const server=http.createServer((req,res)=>{
   const name=await map();await click('#prevMap');assert.notEqual(await map(),name);
   await click('#nextMap');assert.equal(await map(),name);
   await page.screenshot({path:'fz68-lobby.png'});
+  const strip=await page.evaluate(()=>{
+   const canvas=document.createElement('canvas'),w=400,h=278;
+   canvas.width=3*w;canvas.height=2*h;
+   const ctx=canvas.getContext('2d'),scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,w/h,.01,20);
+   scene.background=new THREE.Color(0x262528);
+   const sun=new THREE.DirectionalLight(0xffd9b2,1.2),rim=new THREE.DirectionalLight(0xffad50,2.1);
+   sun.position.set(3,5,4);rim.position.set(-4,4,-4);scene.add(sun,rim,new THREE.HemisphereLight(0xf8f6ff,0x94825b,.67));
+   const grid=new THREE.GridHelper(10,32,0x6b6054,0x373436);scene.add(grid);
+   const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(w,h);r.outputEncoding=THREE.sRGBEncoding;
+   const c=buildImportedCharacter('soldier-male');c.setCosmetics(battlePreferences());scene.add(c.group);
+   for(const [i,[label,o,x,y,z,t]] of [
+    ['CORRIDA',{moving:true,running:true},3.45,1.2,1.76,1.04],
+    ['INCLINAÇÃO',{lean:1,lookYaw:.73},.08,1.27,3.78,1.0],
+    ['AGACHADO',{crouch:true},2.35,1.2,2.18,.88],
+    ['RASTEJO',{moving:true,prone:true},2.57,1.16,1.07,.33],
+    ['DE LADO',{prone:true,lean:-1},2.42,1.25,1.0,.32],
+    ['CHUTE',{prone:true,kickSide:1,kickT:.48},2.5,1.26,-.5,.39]
+   ].entries()){
+    for(let j=0;j<24;j++)c.animate({...o,dt:1/26});
+    cam.position.set(x,y,z);cam.lookAt(0,t,0);r.render(scene,cam);
+    const dx=i%3*w,dy=Math.floor(i/3)*h;
+    ctx.drawImage(r.domElement,dx,dy);ctx.fillStyle='#ffcf23';ctx.font='bold 15px sans-serif';ctx.fillText(label,dx+15,dy+25);
+   }
+   disposeScene(c.group);grid.geometry.dispose();grid.material.dispose();r.dispose();r.forceContextLoss();
+   return canvas.toDataURL().split(',')[1];
+  });
+  fs.writeFileSync('fz68-movimento.png',Buffer.from(strip,'base64'));
   await click('[data-lobby-mode=duo]');await click('#playBtn');
   await page.waitForFunction(()=>document.querySelector('#loadingMatch time').textContent!=='00:00');
   assert.equal(await page.locator('#playBtn').innerText(),'CANCELAR');
   await page.screenshot({path:'fz68-rivais.png'});
   await click('#smallCancel');assert(await page.locator('#loadingMatch').isHidden());
+  await click('#playBtn');await click('#playBtn');assert(await page.locator('#loadingMatch').isHidden());
   await click('[data-lobby-mode=solo]');
   for(const id of ['playBtn','smallCancel']){
    assert(await page.evaluate(id=>{
     document.getElementById('playBtn').click();
     if(!MatchLoad.busy||document.getElementById('loadingMatch').hidden)return false;
+    const cancel=document.getElementById(id),b=cancel.getBoundingClientRect();
+    if(!cancel.contains(document.elementFromPoint(b.left+b.width/2,b.top+b.height/2)))return false;
     document.getElementById(id).click();return !MatchLoad.busy;
    },id));
    await page.waitForFunction(()=>!matchPreparing&&!game);await ready();
@@ -88,9 +118,19 @@ const server=http.createServer((req,res)=>{
    check(!p.kickT&&p.prone&&b.hp===hit,'single kick and recovery');
    p.prone=false;for(let i=0;i<15;i++)step(.07);
    check(ch.deformationBones.every(bone=>bone.matrixWorld.elements.every(Number.isFinite)),'finite matrices');
-   return {bones:ch.deformationBones.length,damage:100-hit};
+   const firstFoot=()=>ch.group.worldToLocal(ch.rig.L.foot.getWorldPosition(new THREE.Vector3())).y;
+   ch.animate({dt:0});const level=firstFoot();ch.animate({dt:0,floor:x=>x>0?.105:0});
+   check(Math.abs(firstFoot()-level-.105)<.018,'IK foot on step');
+   const car=game.vehicles.find(v=>!v.destroyed&&v.occupants.includes(null));
+   check(car,'training vehicle');
+   if(car){
+    input.keys={};p.pos.copy(car.group.position);p.vehicleExitUntil=0;
+    key('KeyE');tick(30);check(Math.abs(p.lean)<.05,'vehicle priority');
+    updateInteraction();check(BattleVehicles.current(p)===car,'E enter vehicle');key('KeyE',false);
+   }
+   return {bones:ch.deformationBones.length,damage:100-hit,vehicle:!!car};
   });
   console.log('PASS TPP/FPP, idle, walk, sprint, look, lean, side, roll, kick, recovery',result);
-  assert.deepEqual(errors,[]);
+  assert.deepEqual(errors,[]);console.log('PASS terrain IK, E vehicle priority and WebGL captures');
  }finally{await browser?.close();server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

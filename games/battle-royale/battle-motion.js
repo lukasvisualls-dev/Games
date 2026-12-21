@@ -121,11 +121,11 @@ const BattleMotion=(()=>{
    back.forEach((b,i)=>{
     turn(b,Y,(twist*.65+yaw*(.26-.13*flat))*[.25,.34,.41][i]-.026*phase*(1-flat));
     turn(b,Z,-lean*(1-flat)*[.155,.165,.115][i]);
-    turn(b,X,plant*.115+.005*Math.sin(elapsed*1.74)+flat*((operator?.215:.164)*supine-.037*(1-supine)));
+    turn(b,X,(1-flat)*(.075*duck+.039*run)+plant*.115+.005*Math.sin(elapsed*1.74)+flat*((operator?.215:.164)*supine-.037*(1-supine)));
    });
    turn(neck,Y,.20*yaw);turn(rig.head,Y,.39*yaw);
-   turn(neck,X,-.26*pitch+flat*((operator?-.175:-.33)*(1-supine)+.19*supine));
-   turn(rig.head,X,-.46*pitch+flat*((operator?-.19:-.51)*(1-supine)+(operator?.92:.54)*supine));
+   turn(neck,X,-.26*pitch-(1-flat)*(.094*duck+.048*run)+flat*((operator?-.175:-.33)*(1-supine)+.19*supine));
+   turn(rig.head,X,-.46*pitch-(1-flat)*(.083*duck+.031*run)+flat*((operator?-.19:-.51)*(1-supine)+(operator?.92:.54)*supine));
    const legs=[];let sink=0;
    if(grounded)for(const [key,sign] of sides){
     const r=rig[key],step=sign*phase,lift=Math.max(0,sign*Math.cos(cycle))*walk;
@@ -150,7 +150,7 @@ const BattleMotion=(()=>{
    }
    if(!o.weapon&&!o.heldKind&&!o.guard&&!o.punch&&!o.swing&&grounded)for(const [key,sign] of sides){
     const r=rig[key],chest=pos(back.at(-1)),arm=-sign*phase*forward,push=Math.max(0,arm);
-    const ready=V(chest.x+sign*(.31+.025*run),chest.y-.56+.20*run+.098*push+.085*duck,chest.z+.058+(.222+.14*run)*arm+.14*run+.165*duck);
+    const ready=V(chest.x+sign*(.31+.025*run-.035*duck),chest.y-.56+.20*run+.098*push+.176*duck,chest.z+.058+(.222+.14*run)*arm+.14*run+.252*duck);
     ready.lerp(V(-sign*.107,chest.y-.188+sign*.052,chest.z+.288-sign*.037),cross);
     ready.z+=Math.sin(Math.PI*cross)*.167+.19*plant;ready.y-=.25*plant;
     const crawl=V(sign*(.255+.045*arm),.075+.087*push,chest.z+.405+arm*.147).lerp(V(sign*.166,chest.y-.215,chest.z+.126),turned);

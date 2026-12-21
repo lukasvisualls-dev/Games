@@ -1,0 +1,74 @@
+name: FORTZONE 1.5.70 - publicar Costa
+on:
+  push:
+    branches: [fortzone-1.5.70-costa]
+    paths: ['.github/workflows/fortzone-1.5.70-release.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency: fortzone-official-release
+jobs:
+  publicar:
+    if: github.repository == 'lukasvisualls-dev/Games'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN_ID: '50878847555'
+      COMMIT: 'f041399a3e7ad9e3a05a7a627de73c8d92177fe9'
+      DIGEST: 'dea63ea5fe95e35d73800d5a4b0c6f317f6a0e8bf40621ca57bece129ad25d86'
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: FORTZONE-1.5.70-candidato
+          github-token: ${{ github.token }}
+          run-id: ${{ env.RUN_ID }}
+          path: out
+      - uses: actions/download-artifact@v4
+        with:
+          name: lobby
+          github-token: ${{ github.token }}
+          run-id: ${{ env.RUN_ID }}
+          path: out
+      - name: Conferir pacote e catálogo
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/actions/runs/$RUN_ID" | jq -e '.head_sha==env.COMMIT and .conclusion=="success" and .head_branch=="fortzone-1.5.70-costa"'
+          cd out
+          echo "$DIGEST  battle-royale.zip" | sha256sum -c -
+          test "$(cat SHA256.txt)" = "$DIGEST  battle-royale.zip"
+          unzip -tq battle-royale.zip
+          unzip -p battle-royale.zip multiplayer.json | jq -e '.version=="1.5.70" and .bots==75'
+          test "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" = fortzone-1.5.69
+          gh release download fortzone-1.5.69 -R "$REPO" -p 'catalog*.json'
+          gh api "repos/$REPO/contents/catalog-v3.json?ref=main" > ../base.json
+          jq -r .content ../base.json | base64 -d | cmp - catalog-v3.json
+          python - <<'PY'
+          import json,os,pathlib
+          p=pathlib.Path('catalog-v3.json')
+          data=json.loads(p.read_text())
+          item=data['games']['battle-royale']
+          assert item['version']=='1.5.69' and item['sha256']=='dde87f3d4697c00daf1b32f4dca872f2f798bd06360a69c16f76b906a339ff48'
+          item.update(version='1.5.70',url='https://github.com/lukasvisualls-dev/Games/releases/download/fortzone-1.5.70/battle-royale.zip',size=os.stat('battle-royale.zip').st_size,sha256=os.environ['DIGEST'])
+          p.write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n')
+          PY
+      - name: Publicar e baixar novamente antes de sincronizar o JARVIS
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$REPO/git/ref/heads/fortzone-1.5.70-costa" --jq .object.sha)" = "$GITHUB_SHA"
+          gh release create fortzone-1.5.70 -R "$REPO" --draft --target "$COMMIT" --title 'FORTZONE 1.5.70 · Costa Boreal' --notes 'Costa Boreal em todos os modos. Treino com 44 armas, veículos e alvos móveis. Nara, Lia, Ren e Caio com nova pose no lobby, inclinação pela cintura, apoio em obstáculos e câmera ajustada. Atualize os dois computadores para jogar Rivais.' out/*
+          id=$(gh api "repos/$REPO/releases?per_page=30" --jq '.[]|select(.draft and .tag_name=="fortzone-1.5.70")|.id')
+          gh api "repos/$REPO/releases/$id" | python -c 'import sys,json,hashlib,pathlib
+          files={f.name:"sha256:"+hashlib.sha256(f.read_bytes()).hexdigest() for f in pathlib.Path("out").iterdir()}
+          assert {a["name"]:a["digest"] for a in json.load(sys.stdin)["assets"]}==files'
+          test "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" = fortzone-1.5.69
+          gh api -X PATCH "repos/$REPO/releases/$id" -F draft=false -F prerelease=false -f make_latest=true --jq .html_url
+          for t in 2 4 8 16; do
+            sleep "$t"
+            gh release download fortzone-1.5.70 -R "$REPO" -D verify --clobber -p battle-royale.zip -p catalog-v3.json && break
+          done
+          (cd verify && sha256sum -c ../out/SHA256.txt)
+          cmp verify/catalog-v3.json out/catalog-v3.json
+          gh api -X PUT "repos/$REPO/contents/catalog-v3.json" -f branch=main -f sha="$(jq -r .sha base.json)" -f message="Atualizar FORTZONE para 1.5.70 no JARVIS Games" -f content="$(base64 -w0 out/catalog-v3.json)" --jq .commit.sha
+          gh api "repos/$REPO/contents/catalog-v3.json?ref=main" --jq .content | base64 -d | cmp - out/catalog-v3.json

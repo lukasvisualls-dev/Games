@@ -16,7 +16,11 @@
  const paint=document.getElementById('arsenalPaint'),swatches=[...paint.querySelectorAll('input')];
  previewClip.onchange=()=>showCharacter();
  for(const input of swatches)input.onchange=()=>{pref.weaponPaint=swatches.map(el=>el.value.slice(1)).join('');save();showCharacter();};
- paint.querySelector('button').onclick=()=>{pref.weaponPaint='';save();showCharacter();};
+ paint.querySelector('button').onclick=()=>{
+  pref.weaponPaint='';pref.weaponSkin='original';
+  document.getElementById('weaponSkin').value='original';
+  save();showCharacter();
+ };
  for(const key of ['weaponSkin','gliderSkin','vehicleSkin']){const sel=document.getElementById(key);for(const [id,p] of Object.entries(BATTLE_COSMETIC_PALETTES))sel.add(new Option(p.name,id));sel.value=pref[key];sel.onchange=()=>{pref[key]=battleCosmeticId(sel.value);if(key==='weaponSkin')pref.weaponPaint='';save();showCharacter();};}
  const kitSync=OperatorKit.mount(pref,()=>{cosmeticPreview.value='character';save();kitSync();wardrobe.sync();showCharacter();});
  const emoteChoice=document.getElementById('emoteChoice'),motionChoice=document.getElementById('previewMotion');
@@ -145,7 +149,9 @@
     previewClip.value=choices.includes(selectedSight)?selectedSight:'';
     previewClipLabel.hidden=!choices.length&&!integralSight[w.typeId];
     w.attachments=attachmentBit(previewClip.value);paint.hidden=false;
-    swatches.forEach((e,i)=>{e.value=pref.weaponPaint?'#'+pref.weaponPaint.slice(i*6,i*6+6):e.defaultValue;});
+    const palette=BATTLE_COSMETIC_PALETTES[battleCosmeticId(pref.weaponSkin)];
+    const body=pref.weaponSkin==='original'?ARMORY.get(w.typeId).finish:palette.body;
+    swatches.forEach((e,i)=>{e.value='#'+(pref.weaponPaint?pref.weaponPaint.slice(i*6,i*6+6):[body,palette.detail,palette.body][i].toString(16).padStart(6,'0'));});
     asset=buildGunMesh(w,pref.weaponSkin,true,pref.weaponPaint);asset.rotation.y=Math.PI/2;
    }
    else asset=choice==='glider'?makeGlider(0x3fa7ff,pref.gliderSkin):await BattleVehicles.previewVehicle(choice,pref.vehicleSkin);

@@ -13,6 +13,13 @@ for(const t of WEAPON_TYPES){
  const w=makeWeapon(t.id,RARITIES[0]);
  assert(Number.isFinite(opticLimit[t.id]),t.id);
  const prop=buildGunMesh(w);
+ for(const detail of [false,true]){
+  const gun=buildGunMesh(w,'original',detail);
+  const body=gun.getObjectByName('Corpo')||gun.getObjectByName('Cabo')||gun.getObjectByName('Lâminas');
+  assert.equal(body?.material.color.getHex(),t.finish,t.name);
+  buildGunMesh(w,'original',detail,'123456334455667788');
+  assert.equal(body.material.color.getHex(),t.finish,'paint isolation '+t.name);
+ }
  assert(prop.getObjectByName('FZ_grip'));
  assert.equal(w.ammo,magazineSize(w));
  const g={pickups:[]};

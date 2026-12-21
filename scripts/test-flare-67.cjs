@@ -64,6 +64,12 @@ guest(`
  assert(!BattleEvents.receive(bad));bad.signals.push(null);assert(!BattleEvents.receive(bad));
 `);
 host(`
+ // Fractional event times must agree on the exact landing frame.
+ for(let i=1;i<=400;i++){
+  d.eventAt=7+i*.05;e.time=d.eventAt+12;
+  BattleEvents.render(0);
+  assert(BattleEvents.active(d)&&!d.canopy.visible&&d.group.position.y===d.baseY,'landing '+d.eventAt);
+ }
  const children=game.scene.children.length;
  for(let i=0;i<60;i++){
   check(BattleEvents.requestSupply(p,from,sky),'reuse');

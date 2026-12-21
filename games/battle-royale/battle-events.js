@@ -326,7 +326,16 @@ const BattleEvents=(()=>{
   camera.updateMatrixWorld();smokeFrustum.setFromProjectionMatrix(smokeMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
   for(const f of e.flights||[])drawPlane(f.plane,f.route,e.time);
   for(const c of e.signals)if(c)drawSignal(c,e.time,dt);
-  for(const c of allDrops(e)){const t=e.time-c.eventAt,show=!!c.site&&!c.skipped;c.group.visible=show&&t>=0;c.group.position.y=c.baseY+(t>=0?Math.max(0,1-t/12)*((c.route?.alt??e.flights?.[c.dropPhase]?.route?.alt??c.baseY+72)-c.baseY):0);if(c.canopy)c.canopy.visible=show&&t>=0&&t<12&&!c.opened;supplySmoke(c,show?t:-1);}
+  for(const c of allDrops(e)){
+   // Use a mesma transição para colisão, abertura, paraquedas e fumaça.
+   // Subtrair dois instantes fracionários pode dar 11.999999999999998 no pouso.
+   const released=visible(c),airborne=released&&!active(c);
+   c.group.visible=released;
+   const alt=c.route?.alt??e.flights?.[c.dropPhase]?.route?.alt??c.baseY+72;
+   c.group.position.y=airborne?c.baseY+Math.max(0,1-(e.time-c.eventAt)/12)*(alt-c.baseY):c.baseY;
+   if(c.canopy)c.canopy.visible=airborne&&!c.opened;
+   supplySmoke(c,released&&!airborne?12+Math.max(0,e.time-(c.eventAt+12)):-1);
+  }
 
   e.visuals??=new Map();for(const f of e.effects){let o=e.visuals.get(f.id);if(o&&o.userData.flight!==f.flight){game.scene.remove(o);disposeScene(o);e.visuals.delete(f.id);o=null;}if(!o){o=f.flight?buildItemMesh(makeGrenade(f.kind)):new THREE.Mesh(new THREE.SphereGeometry(f.kind===0?6:f.kind===3?4:1.1,10,6),new THREE.MeshBasicMaterial({color:[0xb5c5ca,0xfff4bd,0xffb04f,0xff7722][f.kind],transparent:true,opacity:.72,depthWrite:false}));o.userData.flight=f.flight;game.scene.add(o);e.visuals.set(f.id,o);if(!f.flight)AudioSys.play(f.kind===3?'grenadeBlast':f.kind===1?'grenadeBang':'grenadeSmoke',f);}
   if(f.flight){o.position.copy(arc(f,clamp(1-f.left,0,1)));o.rotation.x=e.time*8;}else{o.position.set(f.x,f.y+1,f.z);o.material.opacity=(f.kind===0?.52:.72)*Math.min(1,f.left/1.5);if(f.kind===2)o.scale.setScalar(1+.5*Math.sin(e.time*8));if(f.kind===3)o.scale.setScalar(1+(1-f.left)*.7);}}

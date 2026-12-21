@@ -777,7 +777,8 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
      e.time=c.eventAt+6;BattleEvents.render(0);
      assertFlare(c.group.position.y<c.route.alt&&c.group.position.y>c.baseY&&!BattleEvents.chest(p,c),'airborne');
      e.time=c.eventAt+12;BattleEvents.render(0);
-     assertFlare(!c.canopy.visible&&BattleEvents.active(c)&&BattleEvents.interactionChests().includes(c),'landed');
+     assertFlare(!c.canopy.visible&&c.group.position.y===c.baseY,'landed and chute retracted');
+     assertFlare(BattleEvents.active(c)&&BattleEvents.interactionChests().includes(c),'available for interaction');
      const first=game.pickups.length;
      p.pos.set(c.x,c.baseY,c.z);input.mouseDown=false;input.interactQueued=true;updateInteraction();
      assertFlare(c.opened&&!BattleEvents.chest(p,c),'single opening via interaction');
@@ -785,7 +786,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
      assertFlare(g&&g.item.ammo===0&&pack.some(x=>x.item.kind==='ammo'&&x.item.id===g.item.typeId&&x.item.usesLeft===60),'matching supplies');
      e.time=now;camera.position.copy(oldCam);p.pos.copy(pos);game.camPitch=oldPitch;
     }else{
-         p.update(.016);
+     p.update(.016);
      if(weaponClass(w)==='melee'){if(!p.swingT||game.projectiles.length!==beforeProjectiles)throw Error('swing '+id);}else if(w.ammo!==beforeAmmo-1||game.projectiles.length<=beforeProjectiles||!game.projectiles.slice(beforeProjectiles).some(q=>q.weaponId===id))throw Error('fire '+id);
     }
    }finally{input.mouseDown=oldMouse;invOpen=oldInv;p.healing=oldHealing;p.fireCooldown=oldCooldown;}

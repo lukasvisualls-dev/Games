@@ -56,17 +56,14 @@ class Bot {
     this.glider = null;
 
     this.lootWeapon=null;this.weapon=null;this.healItem=null;this.medItem=null;this.shieldItem=null;this.backpackLevel=0;this.dropTarget=null;this.healing=null;this.armor={helmet:null,vest:null};this.grenade=null;this.lootTimer=(index%15)*.06;this.lootTarget=null;
-    this.characterId=index<38?'soldier-male':'soldier-female';this.cosmetics=botOutfit(index,outfitSeed);this.colorHex=fortzoneSkin('shirt',this.cosmetics.shirtSkin).colors[0];
+    this.characterId=Object.keys(OperatorKit.roster)[index%4];this.cosmetics=botOutfit(index,outfitSeed);this.colorHex=fortzoneSkin('shirt',this.cosmetics.shirtSkin).colors[0];
     this.fireCooldown = 1 + Math.random();
     this.decisionTimer = 0;
     this.strafeDir = 1;
     this.wanderTarget = null;
 
-    const char = buildCharacter({
-      shirt: this.colorHex,
-      pants: 0x33383f,
-      hair: [0x2a1a10, 0x5a4a20, 0x1a1a1a][index % 3],
-    });
+    // Keep distant bots cheap until they enter the render radius.
+    const char={group:new THREE.Group(),gunMount:new THREE.Group(),mats:[]};
     this.char = char;
     this.mesh = char.group;
     this.mesh.visible = false; // dentro do ônibus
@@ -374,6 +371,9 @@ class Bot {
     if(!this.onGround||this.vy>0){this.vy-=22*dt;this.pos.y+=this.vy*dt;if(this.pos.y<=ground){this.pos.y=ground;this.vy=0;this.onGround=true;}}else this.pos.y+=(ground-this.pos.y)*Math.min(1,dt*10);
 
     this.lastHp = this.hp;
+    this.prone=!!(this.onGround&&this.target?.alive&&this.crouchTime>0&&!moving&&this.pos.distanceToSquared(this.target.pos)>18**2&&this.pos.y>-.87);
+    this.height=this.prone?.68:this.crouchTime>0?1.45:2;
+    this.lean=((this.lean||0)+((this.coverPoint&&!moving&&!this.prone?this.strafeDir*.75:0)-(this.lean||0))*(1-Math.exp(-10*dt)));
     this.walking=moving;this.syncMesh(moving, dt);
   }
 
@@ -388,8 +388,8 @@ class Bot {
     if(this.visualElapsed<interval)return;
     dt=this.visualElapsed;this.visualElapsed=0;
     const swimming=activeMapId==='costa'&&this.phase==='playing'&&this.pos.y<-.87;
-    if(activeMapId==='costa'&&this.char.gunMount)this.char.gunMount.visible=!swimming;
-    this.char.animate?.({swimming,moving,running:moving&&this.crouchTime<=0&&this.target?.alive,dt,crouch:this.crouchTime>0,grounded:this.onGround,vy:this.vy,phase:this.phase==='air'?(this.glider?'glider':'freefall'):this.phase,weapon:!!this.weapon&&!this.healing,heldKind:this.healing?'heal':this.weapon?'weapon':null,detail:distance<35*35,airMoving:true,pitch:-.2});
+    if(activeMapId==='costa'&&this.char.gunMount)this.char.gunMount.visible=!swimming&&this.phase==="playing"&&!!this.visualHeld;
+    this.char.animate?.({swimming,moving,prone:!!this.prone,lean:this.lean||0,running:moving&&this.crouchTime<=0&&this.target?.alive,dt,crouch:this.crouchTime>0,grounded:this.onGround,vy:this.vy,phase:this.phase==='air'?(this.glider?'glider':'freefall'):this.phase,weapon:!!this.weapon&&!this.healing,heldKind:this.healing?'heal':this.weapon?'weapon':null,detail:distance<35*35,airMoving:true,pitch:-.2});
     animateGlider(this.glider,dt);
 
     updateContactShadow(this,groundAt(this.pos.x,this.pos.z,this.pos.y),this.yaw);

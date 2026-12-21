@@ -180,8 +180,8 @@ const OperatorMotion=(()=>{
     let hip=-.026-step*walk*(.33+.243*run)*(1-duck*.53)-.125*walk-.875*duck-.52*landing;
     let toe=liftFoot*.4*walk+run*Math.max(0,-step)*.38;
     if(air){const high=sign*((opt.vy||0)>0?1:-1);hip-=air*(.51+.367*high);knee+=air*(.76+.254*high);}
-    if(chute){hip=-.43+.097*sign;knee=.58+.12*sign;}
-    if(dive){hip=.065; knee=(opt.airBoost?.095:.33)+Math.sin(time*3.3+sign)*.055;}
+    if(chute){hip=-.39+.13*sign+.078*Math.sin(2.4*time+sign);knee=.67+.14*sign+.065*Math.sin(2.4*time);}
+    if(dive){hip=.065+.08*sign*Math.sin(time*2.8); knee=(opt.airBoost?.095:.33)+Math.sin(time*3.3+sign)*.055;}
     if(seated){hip=-1.38;knee=1.44;}
     if(low>0){hip=T.MathUtils.lerp(hip,.029-.048*wave*sign,low);knee=T.MathUtils.lerp(knee,.128+Math.max(0,sign*wave)*.27,low);}
     if(swimming){hip=.14*sign*Math.sin(time*6);knee=.29+.15*Math.cos(time*6)*sign;}
@@ -240,7 +240,7 @@ const OperatorMotion=(()=>{
      const stroke=time*(moving?4.18:2.35)+sign*Math.PI*.5;
      target=V(sign*(.32+.16*Math.sin(stroke)),y+.216*Math.sin(stroke),z+.147+.42*Math.cos(stroke));grip=.09;
     }else if(chute){target=V(sign*.23/scale,1.73/scale-.065,.095/scale);grip=.91;dir=V(0,1,.16);}
-    else if(dive){const back=opt.airBoost?.85:opt.airMoving?.63:.04;target=V(sign*(.65-.3*back),y-.35*back,z-.18-.21*back);grip=.075;}
+    else if(dive){const back=opt.airBoost?.85:opt.airMoving?.63:.04;target=V(sign*(.65-.3*back),y-.35*back,z-.18-.21*back+.054*Math.sin(time*3.1+sign));grip=.075;}
     else if(seated&&!heal){target=V(sign*.218,y+sign*.086*(opt.steer||0),z+.46);grip=.78;}
     else if(gesture){
      if(motion==='hands'||motion==='wave'&&right){
@@ -275,6 +275,8 @@ const OperatorMotion=(()=>{
       V(sign*.224,.059+.061*Math.max(0,step),z+.386+.102*step);
      grip=.022;
     }else if(air){target.x+=sign*.143*air;target.y+=.175*air;grip=.11;}
+    if(opt.cross)grip=[.15,.085,.105,.13,.16];
+    if(opt.ledge)grip=.32*opt.ledge.weight;
     if(!state[side])state[side]=target.clone();
     state[side].lerp(target,dt?1-Math.exp(-dt*(strike?39:21)):1);
     const axis=reach(side,sign,state[side],low);
@@ -350,7 +352,7 @@ const OperatorMotion=(()=>{
    updateTwists();
   }
   const result={group,model,gunMount,rig,characterId:id,anatomical:true,bakedArmor:false,bones,deformationBones:bones,fingerBones:fingers,nativeClips:[],mats:a.mats,
-   source:data.name,surfaces:meshes,...gear,setHelmet,setCosmetics,animate,
+   source:data.name,surfaces:meshes,...gear,setHelmet,setCosmetics,animate,updateTwists,
    legL:rig.L.thigh,legR:rig.R.thigh,armL:rig.L.upper,armR:rig.R.upper,
    setWeather(rain,effort){
     a.uniforms.wetness.value=limit(rain||0,0,1);

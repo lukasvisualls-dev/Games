@@ -65,10 +65,11 @@ const BattleMotion=(()=>{
    point(root,mid,joint);point(mid,end,a.addScaledVector(line,d));
   }
   const base=actor.animate,rootBind=pos(hips),rest={},state={},last=group.position.clone();
-  const links=[...back,neck,hips,rig.head,model,actor.gunMount];
+  const waist=find('Waist'),lumbar=find('Lumbar');
+  const links=[waist,lumbar,...back,neck,hips,rig.head,model,actor.gunMount];
   for(const [key] of sides){
    const r=rig[key];
-   links.push(r.thigh,r.calf,r.foot,r.upper,r.fore,r.hand);
+   links.push(r.heel,r.thigh,r.calf,r.foot,r.upper,r.fore,r.hand);
    rest[key]={ankle:pos(r.foot),q:attitude(r.foot)};
   }
   const memory=links.filter(Boolean).map(b=>({b,p:V(),q:Q()}));
@@ -105,7 +106,10 @@ const BattleMotion=(()=>{
    const walk=blend('walk',!!o.moving&&grounded),run=blend('run',!!o.running&&!!o.moving&&grounded&&!o.prone);
    const duck=blend('duck',!!o.crouch&&!o.prone),cross=blend('cross',!!o.cross,5.2);
    const forward=blend('forward',strideLen>.0001?delta.z/strideLen:1),strafe=blend('strafe',strideLen>.0001?delta.x/strideLen:0);
-   cycle+=dt*(7.25+run*3.67-duck*1.45-flat*2.97)*walk;
+   const cadence=7.25+run*3.67-duck*1.45-flat*2.97;
+   const span=.37+.17*run-.146*duck-.16*flat;
+   const advance=strideLen>.0001&&strideLen<2?Math.PI*strideLen/(2*span):dt*cadence;
+   cycle=(cycle+clamp(advance,dt*cadence*.62,dt*cadence*1.38)*walk)%(2*Math.PI);
    const phase=Math.sin(cycle)*walk,lean=o.lean||0,yaw=o.lookYaw||0,pitch=o.lookPitch||0,twist=o.turn||0;
    const roll=o.rollT?-o.rollDir*2*Math.PI*s(1-o.rollT/.84,0,1):0;
    const kt=o.kickT?1-o.kickT/1.06:0,wind=s(kt,0,.37)*(1-s(kt,.69,1)),strike=s(kt,.35,.54)*(1-s(kt,.56,.73));
@@ -118,9 +122,15 @@ const BattleMotion=(()=>{
    model.position.y+=mix(rootBind.y-.35*duck-.23*plant-compress+.018*walk*Math.cos(cycle*2),.22+.045*wind,flat)-pos(hips).y;
    model.position.z-=(.134*duck+.143*plant)*(1-flat);
    turn(hips,Y,twist*.16);
+   const bend=lean*(1-flat);
+   if(waist&&lumbar){
+    turn(waist,Z,-.203*bend);turn(lumbar,Z,-.157*bend);
+    turn(waist,X,.09*duck+.035*run);
+    model.position.x+=.048*bend+.035*phase*flat;
+   }
    back.forEach((b,i)=>{
     turn(b,Y,(twist*.65+yaw*(.26-.13*flat))*[.25,.34,.41][i]-.026*phase*(1-flat));
-    turn(b,Z,-lean*(1-flat)*[.155,.165,.115][i]);
+    turn(b,Z,-lean*(1-flat)*(waist?[.069,.037,.015]:[.155,.165,.115])[i]);
     turn(b,X,(1-flat)*(.075*duck+.039*run)+plant*.115+.005*Math.sin(elapsed*1.74)+flat*((operator?.215:.164)*supine-.037*(1-supine)));
    });
    turn(neck,Y,.20*yaw);turn(rig.head,Y,.39*yaw);
@@ -129,13 +139,18 @@ const BattleMotion=(()=>{
    const legs=[];let sink=0;
    if(grounded)for(const [key,sign] of sides){
     const r=rig[key],step=sign*phase,lift=Math.max(0,sign*Math.cos(cycle))*walk;
-    const stride=(.319+.144*run-.14*duck)*step,pitchFoot=-lift*(.32+.41*run)*forward;
+    const angle=cycle+(sign<0?Math.PI:0);
+    // Linear stance, smooth recovery through the swing phase.
+    const stance=Math.cos(angle)<=0;
+    const travel=stance?Math.asin(Math.sin(angle))*2/Math.PI:Math.sin(angle);
+    const stride=span*travel*walk,pitchFoot=(.22*Math.max(0,travel)**4-lift*(.29+.34*run))*forward*walk*(1-.6*duck);
+    if(r.heel)r.heel.rotation.x=-pitchFoot*.21*(1-flat);
     const target=rest[key].ankle.clone();
-    target.x+=sign*(.028+.052*duck)+.38*stride*strafe;
+    target.x+=sign*(.028+.052*duck)+.74*stride*strafe;
     target.z+=stride*forward-.085*run;
     target.y+=(o.floor?.(target.x,target.z)||0)+(.115+.137*run-.055*duck)*lift**1.5+.118*Math.abs(pitchFoot);
     const origin=pos(r.thigh),knee=pos(r.calf),max=origin.distanceTo(knee)+knee.distanceTo(pos(r.foot))-.002;
-    const pull=Math.max(0,-step),kick=sign===o.kickSide?strike:0;
+    const pull=Math.max(0,-step)*1.22,kick=sign===o.kickSide?strike:0;
     const extension=(.985-.021*lateral-.09*kick)*max-(.34*wind+.15*pull+.055*supine)*(1-kick);
     target.lerp(V(sign*(.218+.125*pull-.095*turned),mix(.144+.074*pull,.225-.31*kick,supine),origin.z-extension),flat);
     sink=Math.max(sink,(origin.distanceTo(target)-max)*(1-flat));
@@ -151,23 +166,52 @@ const BattleMotion=(()=>{
    if(!o.weapon&&!o.heldKind&&!o.guard&&!o.punch&&!o.swing&&grounded)for(const [key,sign] of sides){
     const r=rig[key],chest=pos(back.at(-1)),arm=-sign*phase*forward,push=Math.max(0,arm);
     const ready=V(chest.x+sign*(.31+.025*run-.035*duck),chest.y-.56+.20*run+.098*push+.176*duck,chest.z+.058+(.222+.14*run)*arm+.14*run+.252*duck);
-    ready.lerp(V(-sign*.107,chest.y-.188+sign*.052,chest.z+.288-sign*.037),cross);
+    // Use the opposite shoulder as a moving anchor, with room for the sleeve.
+    const other=pos(rig[key==='L'?'R':'L'].upper);
+    const width=Math.abs(pos(r.upper).x-other.x);
+    ready.lerp(V(other.x+sign*width*.26,other.y-.185+sign*.067,
+      chest.z+.21-sign*.024),cross);
     ready.z+=Math.sin(Math.PI*cross)*.167+.19*plant;ready.y-=.25*plant;
     const crawl=V(sign*(.255+.045*arm),.075+.087*push,chest.z+.405+arm*.147).lerp(V(sign*.166,chest.y-.215,chest.z+.126),turned);
-    const elbow=V(sign*(.42+.52*cross),-.87,-.75+1.17*cross).lerp(V(sign*(.74-.4*lateral),-.63+.88*supine,-.25),flat);
+    const elbow=V(sign*(.42+.52*cross),-.87+cross*(.23+sign*.12),-.75+1.29*cross).lerp(V(sign*(.74-.4*lateral),-.63+.88*supine,-.25),flat);
     solve(r.upper,r.fore,r.hand,ready.lerp(crawl,flat),elbow);
-    const palm=pos(r.hand).sub(pos(r.fore)).normalize().lerp(V(-sign,.15,-.045),cross).lerp(V(-sign*.22,.055,1),flat);
-    point(r.hand,actor.fingerBones[key][2][0].bone,pos(r.hand).add(palm));
+    const palm=pos(r.hand).sub(pos(r.fore)).normalize().lerp(V(-sign,.23,-.38),cross).lerp(V(-sign*.22,.055,1),flat);
+    const digits=actor.fingerBones[key],origin=pos(r.hand);
+    point(r.hand,digits[2][0].bone,origin.clone().add(palm));
+    if(cross>0){
+     // Roll around the middle finger until the palm faces the other biceps.
+     const axis=palm.normalize();
+     const radial=pos(digits[1][0].bone).sub(pos(digits[4][0].bone));
+     const normal=axis.clone().cross(radial).multiplyScalar(sign).normalize();
+     const contact=V(sign*.35,-.26,-1).projectOnPlane(axis).normalize();
+     turn(r.hand,axis,cross*Math.atan2(axis.dot(normal.clone().cross(contact)),normal.dot(contact)));
+    }
+   }
+   if(o.ledge||o.pickup){
+    const grab=o.ledge,weight=grab?grab.weight:o.pickup;
+    turn(waist,X,(grab?.43:.79)*weight);
+    model.position.y-=(grab?.04:.18)*weight;
+    for(const [key,sign] of sides){
+     if(!grab&&key==='R')continue;
+     const r=rig[key],wrist=pos(r.hand);
+     const goal=grab?V(sign*.222,grab.y+.043,grab.z-.065):V(.15,.22,.45);
+     solve(r.upper,r.fore,r.hand,wrist.lerp(goal,weight),V(sign*.46,-.76,-.4));
+     const finger=actor.fingerBones[key][2][0].bone;
+     point(r.hand,finger,pos(finger).lerp(pos(r.hand).add(V(0,grab?-.015:-.1,.104)),weight));
+    }
    }
    if(bank){
     const pivot=pos(hips);model.quaternion.premultiply(rot(Z,bank));
     model.position.add(pivot.sub(pos(hips)));
     for(const b of back)turn(b,Z,-Math.sin(bank)*.064);
    }
+   actor.updateTwists?.();
    if(flat>.1)ground(flat);
    if(o.weapon||o.heldKind)actor.gunMount.position.add(pos(rig.R.hand).sub(handStart));
    group.updateMatrixWorld(true);
-   if(o.rollT)actor.animationState='roll';
+   if(o.ledge)actor.animationState=o.ledge.kind;
+   else if(o.pickup)actor.animationState='pickup';
+   else if(o.rollT)actor.animationState='roll';
    else if(o.kickT)actor.animationState='kick';
    else if(cross>.5)actor.animationState='arms-crossed';
    else if(Math.abs(lean)>.1)actor.animationState=flat>.6?'prone-side':'lean';

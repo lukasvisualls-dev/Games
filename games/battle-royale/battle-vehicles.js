@@ -179,54 +179,12 @@ const CostaBoats=(()=>{
 
 // Original JARVIS driving integration. Vehicle meshes: Kenney Car Kit (CC0).
 const BattleVehicles=(()=>{
- const roster=Object.freeze([
- ['sedan','Sedã',4.8],['suv','SUV',4.9],['hatchback-sports','Hatch esportivo',4.3],['sedan-sports','Sedã esportivo',4.7],
- ['police','Viatura',5.1],['suv-luxury','SUV de luxo',5.2],['delivery','Furgão',5.4],['truck','Caminhão',6.8],
- ['ambulance','Ambulância',5.7],['firetruck','Bombeiros',7.0],['van','Van',5.2],['taxi','Táxi',4.8],
- ['tractor','Trator',4.5],['tractor-shovel','Trator com pá',5.5],['tractor-police','Trator de serviço',4.8],
- ['truck-flat','Caminhão plataforma',6.9],['delivery-flat','Utilitário plataforma',5.5],['garbage-truck','Caminhão de coleta',6.6],
- ['race','Fórmula',4.5],['race-future','Fórmula futurista',4.7],
- ['kart-oobi','Kart Oobi',3.0],['kart-oodi','Kart Oodi',3.0],['kart-ooli','Kart Ooli',3.0],['kart-oopi','Kart Oopi',3.0],['kart-oozi','Kart Oozi',3.0]
- ]);
+ const roster=FleetArt.specs.map(([id,name,type,w,length])=>[id,name,length]);
  const templates=new Map();
- const preferred={military:['police','suv'],factory:['truck','tractor-shovel'],dockyard:['truck-flat','delivery-flat'],harbor:['van','delivery'],shipyard:['truck-flat','garbage-truck'],mill:['tractor','tractor-shovel'],town:['sedan-sports','suv-luxury'],resort:['race','taxi'],observatory:['suv','sedan'],village:['hatchback-sports','sedan']};
  let ready;
  function preload(){
   if(ready)return ready;
   ready=(async()=>{
-   // The original Kenney palette is shipped locally, not loaded from the web.
-   const palette=await new THREE.TextureLoader().loadAsync('assets/vehicles/Textures/colormap.png');
-   palette.flipY=false;palette.encoding=THREE.sRGBEncoding;palette.magFilter=THREE.NearestFilter;palette.minFilter=THREE.NearestFilter;
-   // Bounded parallelism avoids a burst of 25 GLTF decoders.
-   for(let start=0;start<roster.length;start+=5)await Promise.all(roster.slice(start,start+5).map(async ([id,name,length])=>{
-    const {scene}=await new BattleGLTF.GLTFLoader().loadAsync('assets/vehicles/'+id+'.glb');
-    scene.updateMatrixWorld(true);const box=new THREE.Box3().setFromObject(scene),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());
-    if(!(size.x>0&&size.y>0&&size.z>0))throw Error('Modelo inválido: '+id);
-    const open=/^(kart|race)/.test(id),scale=Math.max(length/size.z,(open?1.45:1.95)/size.x,(open?.9:1.85)/size.y);
-    const model=new THREE.Group();scene.scale.multiplyScalar(scale);scene.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);model.add(scene);model.updateMatrixWorld(true);
-    const materials=new Map();
-    const bodyColors=[0x426886,0x527451,0x9c4434,0x792f34,0x24466e,0x565963,0xe2dac2,0x376a70,
-      0xf4efe5,0xbc3027,0xb59a76,0xe3ae37,0x608338,0xc88b39,0x456487,0x745444,0x69909a,
-      0x48765e,0x9d242a,0x627aa1,0xbb563c,0x526fa6,0x6a914c,0xb18c32,0x794e69];
-    const body=bodyColors[roster.findIndex(v=>v[0]===id)];
-    model.traverse(o=>{if(!o.isMesh)return;
-      const uv=!!o.geometry.attributes.uv,vertex=!!o.geometry.attributes.color;
-      const recolor=m=>{
-       const name=(o.name+' '+m.name).toLowerCase(),wheel=/wheel|tire|tyre/.test(name),glass=/glass|window|windshield/.test(name);
-       const key=m.uuid+':'+name+':'+uv+':'+vertex+':'+wheel+':'+glass;
-       if(materials.has(key))return materials.get(key);
-       const map=m.map||(uv&&!vertex?palette:null);
-       const trim=wheel||glass||/metal|chrome|seat|light|lamp|rubber|rim|engine|exhaust/.test(name);
-       const color=map||vertex?trim?0xffffff:new THREE.Color(body).lerp(new THREE.Color(0xffffff),.34):wheel?0x25282b:glass?0x486879:body;
-       const props={name:m.name,color,map,vertexColors:vertex,side:m.side,transparent:m.transparent,opacity:m.opacity,alphaTest:m.alphaTest};
-       const out=/^kart/.test(id)?new THREE.MeshStandardMaterial({...props,roughness:wheel?.92:glass?.25:.48,metalness:wheel?0:.18}):new THREE.MeshLambertMaterial(props);
-       materials.set(key,out);return out;
-      };
-      o.material=Array.isArray(o.material)?o.material.map(recolor):recolor(o.material);
-      o.userData.sharedBattleGeometry=true;o.userData.sharedBattleMaterial=true;
-    });
-    templates.set(id,{id,name,model,width:size.x*scale,height:size.y*scale,length:size.z*scale,seats:open?1:2,open,heavy:/truck|tractor|delivery|ambulance|van/.test(id)});
-   }));
    await FleetArt.load();
    for(const t of FleetArt.fleet())templates.set(t.id,t);
    return templates;
@@ -398,7 +356,7 @@ const BattleVehicles=(()=>{
   }
  }
  function spawnAll(gameRef){
-  const vehicles=[],used=new Set();gameRef.fuelStations=[];
+  const vehicles=[];gameRef.fuelStations=[];
   function register(v){
    v.occupants=Array(v.seats).fill(null);v.hz??=55;v.tyres=0;v.lamps=false;v.events=0;
    v.doors=v.model.children.filter(o=>/^door/.test(o.name));
@@ -414,14 +372,12 @@ const BattleVehicles=(()=>{
   for(const [cityIndex,city]of CITIES.entries()){
    const pair=[];
    for(let j=0;j<2;j++){
-    if(used.size===roster.length)used.clear();
-    let wanted=[...(preferred[city.type]||[]),...roster.map(r=>r[0])].find(id=>!used.has(id)&&!pair.includes(id));
-    if(activeMapId==='costa'){
+    let wanted;{
      const options=byRegion[city.type]||first;
      wanted=!j&&first[cityIndex]?first[cityIndex]:options[(cityIndex+j)%options.length];
      if(pair.includes(wanted))wanted=options.find(id=>!pair.includes(id));
     }
-    used.add(wanted);pair.push(wanted);
+    pair.push(wanted);
     const v=instantiate(wanted,vehicles.length,cityIndex);let found=false;
     for(let radius=8;radius<=Math.max(70,city.r+35)&&!found;radius+=4){
      for(let i=0;i<36&&!found;i++){
@@ -434,6 +390,19 @@ const BattleVehicles=(()=>{
     }
     if(!found)throw Error('Sem vaga segura para veículo na cidade '+cityIndex);
     register(v);
+   }
+  }
+  if(gameRef.training){
+   // Place one of each road vehicle in the northern test area.
+   for(const [i,id] of first.entries()){
+    const v=instantiate(id,vehicles.length,0);
+    for(let n=0;n<500;n++){
+     const x=(i-7)*13+((n%9)-4)*2,z=-2400+Math.floor(n/9)*11;
+     const fit=groundFit(v,x,z,0,0,true);
+     if(!fit||!footprint(v,x,z,0,fit.y,gameRef.worldColliders,fit))continue;
+     setPose(v,x,z,0,fit);gameRef.scene.add(v.group);gameRef.worldColliders.push(v.collider);
+     vehicles.push(v);register(v);(gameRef.trainingCars??=[]).push(v);break;
+    }
    }
   }
   buildFuelStations(gameRef);

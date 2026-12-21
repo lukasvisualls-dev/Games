@@ -242,7 +242,7 @@
     const controller=new AbortController(),{signal}=controller;
     const job=begin('Preparando partida…',()=>controller.abort());
     const options={...battlePreferences(),ranked:mode==='ranked',customRules:fortzoneRules(mode)};
-    if(mode==='training')Object.assign(options,{training:true,mapId:'classic'});
+    if(mode==='training')Object.assign(options,{training:true,mapId:'costa'});
     try{
       await startMatchResponsive(options,label=>MatchLoad.status(job,label),signal);
       signal.throwIfAborted();

@@ -280,8 +280,38 @@ function updateContactShadow(entity,ground,yaw=0){
 
 // Weapon slots are reserved; storage combines the backpack tier and intact vest.
 function battleInventoryCapacity(bag,vest){return BATTLE_BAG_CAPACITY[bag]+([0,2,5,6][vest]||0);}
+// Sweep along the facing direction, then validate a complete capsule path.
+function planLedge(p,yaw,list,ground){
+ const x=Math.sin(yaw),z=Math.cos(yaw),from=p.pos.clone();
+ const at=d=>from.clone().addScaledVector(new THREE.Vector3(x,0,z),d);
+ const obstacles=nearbyColliders(list,from.x,from.z,3.6).filter(a=>!a.removed&&!a.supportOnly);
+ let edge,lip;
+ for(let d=.32;d<=1.15;d+=.04){
+  const q=at(d);
+  edge=obstacles.find(a=>a.top>from.y+.56&&circleRectOverlapXZ(q.x,q.z,.02,a));
+  if(edge){lip=d;break;}
+ }
+ if(!edge||edge.vehicleId!=null||edge.surfaceY||edge.top-from.y>1.92)return null;
+ const rise=edge.top-from.y;
+ let exit=lip;
+ while(exit<lip+1.25&&circleRectOverlapXZ(from.x+x*exit,from.z+z*exit,.02,edge))exit+=.05;
+ const vault=rise<=1.22&&exit<lip+1.25;
+ const dist=vault?exit+.58:lip+.57,end=at(dist);
+ end.y=ground(end.x,end.z,edge.top);
+ if(!Number.isFinite(end.y)||end.y<from.y-.65||end.y>edge.top+.08||(!vault&&Math.abs(end.y-edge.top)>.08))return null;
+ const smooth=THREE.MathUtils.smoothstep;
+ function sample(t){
+  const d=dist*smooth(t,.26,.88),q=at(d),peak=edge.top+.13;
+  q.y=from.y+(peak-from.y)*smooth(t,.06,.47)+(end.y-peak)*smooth(t,.78,1);
+  return q;
+ }
+ const blocked=q=>obstacles.some(a=>!a.removed&&a!==edge&&q.y<a.top-.03&&(a.bottom??-Infinity)<q.y+2&&circleRectOverlapXZ(q.x,q.z,.5,a));
+ for(let i=0;i<=32;i++)if(blocked(sample(i/32)))return null;
+ if(vault&&end.y<edge.top-.03&&circleRectOverlapXZ(end.x,end.z,.5,edge))return null;
+ return {sample,blocked,edge,from,yaw,lip,time:0,duration:vault?.68:1.02,kind:vault?'vault':'climb'};
+}
 class Player {
-  constructor(scene, x, y, z, characterId='soldier-male') {
+  constructor(scene, x, y, z, characterId='soldier-caio') {
     this.name = 'Você';
     this.scene = scene;
     this.pos = new THREE.Vector3(x, y, z);
@@ -317,7 +347,7 @@ class Player {
     this.fistGuard=false;this.punchT=0;this.punchSide=0;this.punchCooldown=0;
     this.healing = null; // { left, total, item }
 
-    characterId=Object.hasOwn(BATTLE_CHARACTERS,characterId)?characterId:'soldier-male';this.characterId=characterId;this.cosmetics=battleCosmetics(battlePreferences());
+    characterId=Object.hasOwn(BATTLE_CHARACTERS,characterId)?characterId:'soldier-caio';this.characterId=characterId;this.cosmetics=battleCosmetics(battlePreferences());
     const char = buildImportedCharacter(characterId)||buildCharacter({ shirt: 0x3fa7ff, pants: 0x2b3a52 });
     this.char = char;char.setCosmetics?.(this.cosmetics);
     this.mesh = char.group;
@@ -761,6 +791,19 @@ class Player {
     }
 
     // ---------- JOGANDO ----------
+    if(this.traversal){
+      const v=this.traversal,t=Math.min(1,(v.time+=dt)/v.duration),q=v.sample(t);
+      input.jumpQueued=false;this.vy=0;this.running=false;
+      if(v.edge.removed||v.blocked(q)){
+        this.pos.copy(v.from);this.traversal=this.ledge=null;this.onGround=false;
+      }else{
+        this.pos.copy(q);this.onGround=t===1;
+        const weight=THREE.MathUtils.smoothstep(t,0,.12)*(1-THREE.MathUtils.smoothstep(t,.32,.56));
+        this.ledge={weight,kind:v.kind,y:v.edge.top-q.y,z:v.lip-Math.hypot(q.x-v.from.x,q.z-v.from.z)};
+        if(this.onGround)this.traversal=this.ledge=null;
+      }
+      this.syncMesh(false,dt);return;
+    }
     // A conservative horizontal collision footprint prevents the lying mesh
     // from being inserted through a wall. Releasing X stands only when clear.
     const blockedStance=(radius,height)=>BattleAssets.blockedAt(this.pos.x,this.pos.z,this.pos.y,radius,height)||nearbyColliders(game.frameColliders,this.pos.x,this.pos.z,radius).some(a=>!a.removed&&!a.supportOnly&&this.pos.y<a.top-.2&&(!Number.isFinite(a.bottom)||this.pos.y+height>=a.bottom)&&circleRectOverlapXZ(this.pos.x,this.pos.z,radius,a));
@@ -800,6 +843,10 @@ class Player {
     if (input.jumpQueued) {
       input.jumpQueued = false;
       if (this.onGround && !this.crouching&&!this.prone&&!afloat) {
+        if(!this.launchT&&hasMove&&mx*fx+mz*fz>.55&&!this.kickT&&!this.rollT&&!invOpen){
+          this.traversal=planLedge(this,yaw,game.frameColliders,groundAt);
+          if(this.traversal){this.onGround=false;this.vy=0;this.syncMesh(false,dt);return;}
+        }
         if(!this.launchT)this.launchT=.105;
       }
     }
@@ -887,7 +934,7 @@ class Player {
     this.char.gunMount.visible=this.phase==='playing'&&!swimming;
     this.mesh.position.copy(this.pos);
     this.mesh.rotation.order='YXZ';
-    const angle=this.kickT?this.kickYaw:game.camYaw;
+    const angle=this.traversal?this.traversal.yaw:this.kickT?this.kickYaw:game.camYaw;
     if(this.bodyYaw===undefined||this.phase!=='playing'||swimming)this.bodyYaw=angle;
     const delta=Math.atan2(Math.sin(angle-this.bodyYaw),Math.cos(angle-this.bodyYaw));
     this.bodyYaw=angle-clamp(delta*Math.exp(-dt*(this.prone?6:13)),-.72,.72);
@@ -907,7 +954,9 @@ class Player {
     if(!emote)this.emoteUntil=0;
     if(emote)this.char.gunMount.visible=false;
     this.updateHeldVisual(dt);
-    this.char.animate?.({lookYaw:this.lookYaw,lookPitch:this.lookPitch,turn,lean:this.lean,
+    this.pickupT=Math.max(0,(this.pickupT||0)-dt);
+    if(this.traversal)this.char.gunMount.visible=false;
+    this.char.animate?.({ledge:this.ledge,pickup:!this.prone&&this.onGround&&!this.traversal?Math.sin(Math.PI*this.pickupT/.52):0,lookYaw:this.lookYaw,lookPitch:this.lookPitch,turn,lean:this.lean,
       rollT:this.rollT,rollDir:this.rollDir,kickT:this.kickT,kickSide:this.kickSide,launchT:this.launchT,
       floor:this.onGround&&!swimming?floor:null,swimming,moving:walking&&!this.rollT&&!this.kickT,running:this.running,grounded:this.onGround,vy:this.vy,dt,phase:this.phase,airBoost:this.airBoost,airMoving:this.airMoving,pitch:game.camPitch,crouch:this.crouching,swing:this.swingT,guard:this.fistGuard&&this.canGuard(),punch:this.punchT,punchSide:this.punchSide,weapon:!emote&&(this.visualItem()?.kind==='weapon'||BattleEvents.equipped(this)),heldKind:this.visualItem()?.kind,reload:this.weapon?.reload||0,prone:this.prone,emote});
 

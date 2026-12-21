@@ -12,9 +12,10 @@ const OperatorRig=(()=>{
    return b;
   }
   add('Pelvis');let prev='Pelvis';
+  points.Waist=points.Pelvis.clone().lerp(points.Spine,.24);
   points.Lumbar=points.Pelvis.clone().lerp(points.Spine,.5);
   points.Nape=points.Neck.clone().lerp(points.Head,.5);
-  for(const k of ['Lumbar','Spine','Spine1','Spine2','Neck','Nape','Head']){add(k,prev);prev=k;}
+  for(const k of ['Waist','Lumbar','Spine','Spine1','Spine2','Neck','Nape','Head']){add(k,prev);prev=k;}
   const fingers={},palms={},rig={spine:by.Spine2,head:by.Head};
   for(const side of ['L','R']){
    const key=s=>side+' '+s;
@@ -22,6 +23,7 @@ const OperatorRig=(()=>{
    arm.thigh=add(key('Thigh'),'Pelvis');
    arm.calf=add(key('Calf'),key('Thigh'));
    arm.foot=add(key('Foot'),key('Calf'));
+   arm.heel=add(key('Heel'),key('Foot'),points[key('Foot')].clone().add(V(0,-.04,-.045)));
    arm.toe=add(key('Toe0'),key('Foot'));
    arm.clavicle=add(key('Clavicle'),'Spine2');
    arm.upper=add(key('UpperArm'),key('Clavicle'));
@@ -81,6 +83,12 @@ const OperatorRig=(()=>{
     for(const [index,weight] of row[11]){
      const key=keys[index],tw=twists.find(t=>t.start===key);
      const fraction=tw?T.MathUtils.smoothstep(p.clone().sub(points[key]).dot(tw.axis)/tw.len,.32,.94)*.54:0;
+     if(key==='Pelvis'||key.endsWith(' Foot')){
+      const waist=key==='Pelvis',helper=waist?'Waist':key[0]+' Heel';
+      const share=waist?.62*T.MathUtils.smoothstep(y,points.Pelvis.y-.035,points.Waist.y+.024):
+       .74*(1-T.MathUtils.smoothstep(z-points[key].z,-.045,.045));
+      if(share){list.push([indices[helper],weight*share],[indices[key],weight*(1-share)]);continue;}
+     }
      const helper=key==='Spine'?'Lumbar':key==='Head'?'Nape':null;
      if(helper){
       const share=.42*(1-T.MathUtils.smoothstep(Math.abs(y-points[helper].y),.008,.088));

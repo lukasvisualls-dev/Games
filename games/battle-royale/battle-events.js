@@ -396,6 +396,7 @@ const BattleEvents=(()=>{
  function obscured(b,target){return state()?.effects.some(f=>!f.flight&&f.kind===0&&(Math.hypot(f.x-target.pos.x,f.z-target.pos.z)<6||Math.hypot(f.x-b.pos.x,f.z-b.pos.z)<6));}
  function markers(){const e=state();if(!e)return [];
   const out=allDrops(e).filter(c=>c.site&&!c.skipped&&!c.opened&&e.time>=c.eventAt-45).map(c=>({id:'drop'+c.eventIndex,x:c.x,z:c.z,y:c.group.position.y+5,signal:c.signal,color:c.signal!==undefined?'#ff705c':'#ffd367',label:c.signal!==undefined?'SUPRIMENTO DA SINALIZADORA':e.time<c.eventAt?'SUPRIMENTO PREVISTO':active(c)?'SUPRIMENTO':'SUPRIMENTO DESCENDO',drop:true,arrived:visible(c)}));
+  if(game.training)out.push(...(game.practiceMarks||[]));
   const m=playerState(game.player).ping;if(m){
    const key=m.x+':'+m.z;
    if(e.pingGround?.key!==key)e.pingGround={key,y:groundAt(m.x,m.z,activeMapId==='serra'?arenaMeshHeight(m.x,m.z):terrainHeight(m.x,m.z))+3};
@@ -511,8 +512,36 @@ const BattleEvents=(()=>{
  function spectatorCamera(){const e=state();if(!e?.spectator||game.player.friendRemote||game.player.alive||game.victory)return false;if(!e.target?.alive)spectatorNext();if(!e.target?.alive)return false;const p=e.target,yaw=p.yaw??game.camYaw;camera.position.set(p.pos.x-Math.sin(yaw)*7,p.pos.y+4,p.pos.z-Math.cos(yaw)*7);camera.lookAt(p.pos.x,p.pos.y+1,p.pos.z);return true;}
  function rank(){try{return Math.max(0,Number(JSON.parse(localStorage.getItem('br3d_stats')||'{}').rankPoints)||0);}catch{return 0;}}
  const ranks=[[0,'Bronze','#b98362'],[700,'Prata','#bac8d4'],[1500,'Ouro','#eac260'],[2500,'Platina','#79c8d5'],[4000,'Diamante','#b7a3f5'],[6000,'Coroa','#e6b851'],[8500,'Ás','#ffd679'],[12000,'Conquistador','#ffe58f']];function rankTier(n){return ranks.reduce((a,b,i)=>n>=b[0]?i:a,0);}function rankName(n){return ranks[rankTier(n)][1];}function rankBadge(n){const i=rankTier(n),r=ranks[i],el=ui('lobbyRankBadge');if(!el)return;el.style.setProperty('--rank-color',r[2]);el.dataset.tier=String(i);ui('lobbyRankName').textContent=r[1]+' · '+n+' RP';el.setAttribute('aria-label','Patente local '+r[1]);}
- function training(g){const p=g.player,site=g.chests.find(c=>c.baseY>=0)||{x:0,z:0,baseY:terrainHeight(0,0)};p.pos.set(site.x+3,groundAt(site.x+3,site.z,site.baseY+3),site.z);p.land();p.onGround=true;g.bus.done=true;g.bus.group.visible=false;g.materials={wood:300,stone:300,metal:300};p.pickupItem(makeBackpack(3));p.pickupItem(makeWeapon('fuzil',RARITIES[2]));p.pickupItem(makeWeapon('sniper',RARITIES[2]));for(const i of [0,1,2,3])grant(p,i,3);p.pickupItem(makeAttachment('optic'));p.pickupItem(makeAttachment('magazine'));p.pickupItem(makeAttachment('grip'));for(const id of partIDs.slice(3))p.pickupItem(makeAttachment(id));for(const id of ['fuzil','sniper'])p.pickupItem(makeAmmo(id));
-  g.bots.forEach((b,i)=>{const x=site.x+Math.sin(i*Math.PI/4)*18,z=site.z+Math.cos(i*Math.PI/4)*18;b.pos.set(x,groundAt(x,z,site.baseY+10),z);b.phase='playing';b.syncMesh(false,.05);});
+ function training(g){
+  // Find a clear south-facing plot without duplicating the island.
+  let site;
+  for(let z=2850;z>0&&!site;z-=39)for(let x=-2400;x<2400&&!site;x+=47){
+   const baseY=terrainHeight(x,z);
+   if(baseY<2||nearbyColliders(g.worldColliders,x,z,29).some(a=>!a.removed&&!a.supportOnly&&circleRectOverlapXZ(x,z,29,a)))continue;
+   let ok=true;
+   for(let dx=-16;dx<=16&&ok;dx+=4)for(let dz=-10;dz<=24;dz+=3)
+    if(Math.abs(terrainHeight(x+dx,z+dz)-baseY)>.72){ok=false;break;}
+   if(ok)site={x,z,baseY};
+  }
+  if(!site)throw Error('Área de treino da Costa indisponível');
+  const p=g.player;
+  p.pos.set(site.x,site.baseY,site.z);g.camYaw=0;g.camPitch=0;
+  g.rangeTargets=[];g.rangeWeapons=[];
+  for(const [i,id] of [...ARMORY.keys()].entries()){
+   const x=site.x+(i%11-5)*2.1,z=site.z-3-2*Math.floor(i/11);
+   g.rangeWeapons.push(spawnPickup(g,x,z,makeWeapon(id,RARITIES[2]),terrainHeight(x,z)+.04));
+  }
+  for(let i=0;i<3;i++){
+   const mesh=new THREE.Mesh(new THREE.BoxGeometry(1.06,1.7,.22),new THREE.MeshLambertMaterial({color:0xf65327}));
+   const center=site.x+8*(i-1);
+   mesh.position.set(center,0,site.z+10+6*i);g.scene.add(mesh);
+   g.rangeTargets.push({mesh,center});
+  }
+  g.practiceMarks=[{id:'range',label:'ARSENAL · 44 ARMAS',x:site.x,y:site.baseY+3,z:site.z-6,color:'#62e6ff'}];
+  const north=g.trainingCars?.[0]||g.vehicles.filter(v=>!v.watercraft).sort((a,b)=>a.group.position.z-b.group.position.z)[0];
+  if(north){const {x,y,z}=north.group.position;g.practiceMarks.push({id:'garage',label:'VEÍCULOS',x,y:y+3,z,color:'#ffce50'});}
+  p.land();p.onGround=true;g.bus.done=true;g.bus.group.visible=false;g.materials={wood:300,stone:300,metal:300};p.pickupItem(makeBackpack(3));p.pickupItem(makeWeapon('fuzil',RARITIES[2]));p.pickupItem(makeWeapon('sniper',RARITIES[2]));for(const i of [0,1,2,3])grant(p,i,3);p.pickupItem(makeAttachment('optic'));p.pickupItem(makeAttachment('magazine'));p.pickupItem(makeAttachment('grip'));for(const id of partIDs.slice(3))p.pickupItem(makeAttachment(id));for(const id of ['fuzil','sniper'])p.pickupItem(makeAmmo(id));
+  g.bots.forEach((b,i)=>{const x=site.x+Math.sin(i*Math.PI/4)*18,z=site.z+Math.cos(i*Math.PI/4)*18;b.pos.set(x,groundAt(x,z,site.baseY+10),z);b.phase='playing';b.onGround=true;b.vy=0;b.syncMesh(false,.05);});
  }
  ui('contractKey').addEventListener('click',ev=>{ev.stopPropagation();const p=game?.player;if(!p?.alive||game.training||invOpen||bigMapOpen||p.phase!=='playing'||game.matchEnded||game.victory)return;request({kind:'contract'});ui('contractKey').blur();hud();});
  ui('eventSpectate').onclick=spectatorNext;ui('eventSpectateNext').onclick=spectatorNext;ui('eventSpectateBack').onclick=()=>{if(state())state().spectator=false;};

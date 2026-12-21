@@ -356,7 +356,7 @@ function updateBus(dt) {
 // ---------- início de partida ----------
 let matchPreparing=false;
 function normalizeCustomRules(value){if(!value||typeof value!=='object')return null;return {bots:[10,25,50,75].includes(Number(value.bots))?Number(value.bots):75,storm:value.storm!==false,building:value.building!==false};}
-function replayBattleOptions(){return game?.customRules?{mapId:game.mapId,characterId:game.player.characterId,customRules:{...game.customRules}}:game?.training?{mapId:'classic',training:true}:{mapId:game?.mapId,characterId:game?.player?.characterId,ranked:!!game?.ranked};}
+function replayBattleOptions(){return game?.customRules?{mapId:game.mapId,characterId:game.player.characterId,customRules:{...game.customRules}}:game?.training?{mapId:'costa',training:true}:{mapId:game?.mapId,characterId:game?.player?.characterId,ranked:!!game?.ranked};}
 function* buildMatchSteps(options={}) {
   if(friendBattle||!battleBridgeCompatible())return;
   releaseSniper();camera.fov=75;camera.updateProjectionMatrix();
@@ -494,10 +494,10 @@ window.startMatchResponsive=async(options,onStage=()=>{},signal)=>{
   signal?.throwIfAborted();
  };
  try{
-  const id=options?.mapId||battlePreferences().mapId;
+  const id='costa';
   await step('Preparando '+BATTLE_MAPS[id].name);
   if(id==='costa')await FortzoneCoast.load();
-  if(id==='serra')await BattleAssets.prepareScenery();
+
   signal?.throwIfAborted();
   for(const stage of buildMatchSteps(options))await step(stage);
   if(game&&renderer.compileAsync){onStage('Preparando materiais');await renderer.compileAsync(game.scene,camera);}
@@ -636,6 +636,14 @@ function fireWeapon(owner, muzzle, baseDir, weapon, spreadMult = 1) {
 }
 
 function updateProjectiles(dt) {
+  if(game.training){
+    game.rangeClock=(game.rangeClock||0)+dt;
+    for(const [i,t] of (game.rangeTargets||[]).entries()){
+      const q=t.mesh.position;
+      q.x=t.center+3*Math.sin(game.rangeClock*(1+i*.32)+i);
+      q.y=terrainHeight(q.x,q.z)+.86;
+    }
+  }
   for (let i = game.projectiles.length - 1; i >= 0; i--) {
     const p = game.projectiles[i];
     p.life -= dt;
@@ -656,6 +664,12 @@ function updateProjectiles(dt) {
         break;
       }
 
+      if(game.training&&p.owner===game.player&&game.rangeTargets?.some(t=>{
+        const q=t.mesh.position;
+        return Math.abs(px-q.x)<.54&&Math.abs(py-q.y)<.86&&Math.abs(pz-q.z)<.14;
+      })){
+        recordImpact('metal',px,py,pz);addKillfeed('Alvo · '+Math.round(p.damage)+' de dano');dead=true;break;
+      }
       for (const st of game.build.structures) {
         if (st.hitTest(px, py, pz)) {
           game.build.damageStructure(st, p.damage * 1.5);
@@ -891,6 +905,7 @@ function updateInteraction() {
       spawnParticles(t.obj.x, t.obj.baseY + 1, t.obj.z, 0xffd94a, 12, 5);
       AudioSys.play('chest',{x:t.obj.x,y:t.obj.baseY,z:t.obj.z});
     } else if(p.pickupItem(t.obj.item)!==false) {
+      p.pickupT=.52;
       t.obj.remove(game.scene);
       game.pickups.splice(game.pickups.indexOf(t.obj), 1);
       AudioSys.play('pickup');
@@ -1050,6 +1065,7 @@ function collectNearbyInventory(p,x,z,y,name){
  if(![x,z,y].every(Number.isFinite)||typeof name!=='string')return false;
  const pk=nearbyInventoryItems(p).find(k=>k.x===x&&k.z===z&&k.baseY===y&&k.item.name===name);
  if(!pk||p.pickupItem(pk.item)===false)return false;
+ p.pickupT=.52;
  pk.remove(game.scene);game.pickups.splice(game.pickups.indexOf(pk),1);AudioSys.play('pickup');return true;
 }
 let nearbyDrag=null,nearbySignature='',attachmentDrag=null;
@@ -1264,12 +1280,14 @@ function updateCamera() {
   }
   p.mesh.visible=p.alive;
 
-  const dist = vehicle?Math.max(6,vehicle.length*1.65):p.phase === 'playing' ? 5.2 : 8;
+  const close=foot&&p.pos.y>-.87;
+  const low=clamp((1.15-camH)/.63,0,1);
+  const dist = vehicle?Math.max(6,vehicle.length*1.65):close?1.07+.98*low:p.phase==='playing'?3:8;
   const camPos = target
     .clone()
     .addScaledVector(f, -dist)
-    .addScaledVector(right, 0.9)
-    .add(new THREE.Vector3(0, 0.35, 0));
+    .addScaledVector(right, close?.34+.14*low:.9)
+    .add(new THREE.Vector3(0,close?.32+.22*low:.35,0));
 
   // Keep the camera on the player's side of solid surfaces, not above every roof.
   const cameraGround=(x,z)=>activeMapId==='serra'?arenaGroundBase(x,z):terrainHeight(x,z);
@@ -1289,7 +1307,7 @@ function updateCamera() {
   if(camPos.y<minY)camPos.y=minY;
 
   // Shorten the third-person camera near obstacles without changing its mode.
-  if(p.phase==='playing'&&camPos.distanceTo(target)<1.35){
+  if(p.phase==='playing'&&camPos.distanceTo(target)<(close?.86:1.35)){
     const candidates=[target.clone().addScaledVector(f,-1.65).add(new THREE.Vector3(0,.6,0)),target.clone().addScaledVector(right,1.5).add(new THREE.Vector3(0,.5,0)),target.clone().addScaledVector(right,-1.5).add(new THREE.Vector3(0,.5,0))];
     for(const candidate of candidates){
       const ray=candidate.clone().sub(target),count=Math.ceil(ray.length()/.16);

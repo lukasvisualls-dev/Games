@@ -29,15 +29,21 @@ jobs:
           cp games/battle-royale/arena-content.js games/battle-royale/arena-world.js games/battle-royale/battle-assets.js games/battle-royale/battle-events.js games/battle-royale/battle-lobby.js games/battle-royale/battle-motion.js games/battle-royale/battle-vehicles.js games/battle-royale/bots.js games/battle-royale/game.js games/battle-royale/index.html games/battle-royale/menu.js games/battle-royale/multiplayer.json games/battle-royale/operator-motion.js games/battle-royale/operator-rig.js games/battle-royale/player.js games/battle-royale/world.js battle-package/
           cd battle-package
           du -sh assets/*
-          find assets -mindepth 1 -maxdepth 1 ! -name costa ! -name operators ! -name fortzone-human ! -name fleet ! -name map-previews ! -name hangar.webp ! -name RobotoCondensed.ttf ! -name tree.glb ! -name '*.json' ! -iname '*license*' ! -name '*.txt' -exec rm -rf -- {} +
+          find assets -mindepth 1 -maxdepth 1 ! -name costa ! -name operators ! -name fortzone-human ! -name fleet ! -name map-previews ! -name hangar.webp ! -name RobotoCondensed.ttf ! -name tree.glb ! -name credits.json ! -iname '*license*' ! -name '*.txt' -exec rm -rf -- {} +
           for f in *.js; do node --check "$f"; done
       - name: Testar no Chromium
         run: |
           npm install --no-save playwright@1.62.1
           npx playwright install --with-deps chromium
           node scripts/test-costa-70.cjs battle-package
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lobby
+          path: lobby.jpg
       - name: Verificar armas e animações
         run: |
+          node scripts/test-ledge-70.cjs battle-package
           node scripts/test-arsenal-67.cjs battle-package
           node scripts/test-fortzone-movement-63.cjs battle-package
       - name: Gerar candidato

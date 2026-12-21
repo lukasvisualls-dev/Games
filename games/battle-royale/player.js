@@ -798,7 +798,7 @@ class Player {
         this.pos.copy(v.from);this.traversal=this.ledge=null;this.onGround=false;
       }else{
         this.pos.copy(q);this.onGround=t===1;
-        const weight=THREE.MathUtils.smoothstep(t,0,.12)*(1-THREE.MathUtils.smoothstep(t,.32,.56));
+        const weight=THREE.MathUtils.smoothstep(t,0,.12)*(1-THREE.MathUtils.smoothstep(t,.24,.48));
         this.ledge={weight,kind:v.kind,y:v.edge.top-q.y,z:v.lip-Math.hypot(q.x-v.from.x,q.z-v.from.z)};
         if(this.onGround)this.traversal=this.ledge=null;
       }
@@ -935,7 +935,7 @@ class Player {
     this.mesh.position.copy(this.pos);
     this.mesh.rotation.order='YXZ';
     const angle=this.traversal?this.traversal.yaw:this.kickT?this.kickYaw:game.camYaw;
-    if(this.bodyYaw===undefined||this.phase!=='playing'||swimming)this.bodyYaw=angle;
+    if(this.traversal||this.bodyYaw===undefined||this.phase!=='playing'||swimming)this.bodyYaw=angle;
     const delta=Math.atan2(Math.sin(angle-this.bodyYaw),Math.cos(angle-this.bodyYaw));
     this.bodyYaw=angle-clamp(delta*Math.exp(-dt*(this.prone?6:13)),-.72,.72);
     this.mesh.rotation.y=this.bodyYaw;

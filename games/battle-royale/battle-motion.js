@@ -189,8 +189,21 @@ const BattleMotion=(()=>{
    }
    if(o.ledge||o.pickup){
     const grab=o.ledge,weight=grab?grab.weight:o.pickup;
-    turn(waist,X,(grab?.43:.79)*weight);
+    turn(waist,X,(grab?clamp(1.36-grab.y,.18,1.13):.79)*weight);
     model.position.y-=(grab?.04:.18)*weight;
+    if(grab){
+     // Bring the shoulders into reach before locking both wrists to the lip.
+     const shoulder=pos(rig.L.upper).lerp(pos(rig.R.upper),.5);
+     const offset=V(0,grab.y+.043,grab.z-.065).sub(shoulder);
+     const reach=Math.min(...sides.map(([key])=>{
+      const r=rig[key];return pos(r.upper).distanceTo(pos(r.fore))+pos(r.fore).distanceTo(pos(r.hand));
+     }))-.055;
+     model.position.addScaledVector(offset,weight*Math.max(0,1-reach/Math.max(.001,offset.length())));
+     for(const [key,sign] of sides){
+      const r=rig[key],lift=weight*(sign>0?1:.54);
+      turn(r.thigh,X,-1.08*lift);turn(r.calf,X,1.28*lift);
+     }
+    }
     for(const [key,sign] of sides){
      if(!grab&&key==='R')continue;
      const r=rig[key],wrist=pos(r.hand);

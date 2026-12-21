@@ -19,7 +19,13 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>window.__jarvisGameReady===true,null,{timeout:180000});
   const state=await page.evaluate(async()=>{
    await window.startMatchResponsive({training:true,mapId:'costa',characterId:'soldier-lia'},()=>{});
-   const report=[];
+   const report=[],scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(22,4, .01,10);
+   const renderer=new THREE.WebGLRenderer({antialias:true});
+   renderer.setSize(1024,256);renderer.outputEncoding=THREE.sRGBEncoding;
+   scene.background=new THREE.Color(0x4f5a65);camera.position.set(0,1.45,2.25);camera.lookAt(0,1.45,0);
+   const light=new THREE.DirectionalLight(0xffeeee,1.3);light.position.set(2,4,3);
+   scene.add(light,new THREE.HemisphereLight(0xffffff,0xaaaaff,.9));
+   let worst=0;
    for(const id of Object.keys(OperatorKit.roster)){
     const c=buildImportedCharacter(id),pos=b=>b.getWorldPosition(new THREE.Vector3());
     c.animate({cross:true,lobbyPose:true,dt:0});
@@ -33,14 +39,32 @@ const server=http.createServer((req,res)=>{
      c.animate({...options,dt:0});
      if(c.bones.some(b=>!Number.isFinite(pos(b).length())))throw Error('Pose '+id);
     }
+    for(const height of [.65,.95,1.35,1.85])for(const lip of [.52,.85,1.12])for(const t of [.12,.18,.24]){
+     const y=height-(height+.13)*THREE.MathUtils.smoothstep(t,.06,.47);
+     c.animate({grounded:false,ledge:{kind:'climb',weight:1,y,z:lip},dt:0});
+     for(const [key,sign] of [['L',1],['R',-1]]){
+      const d=pos(c.rig[key].hand).distanceTo(new THREE.Vector3(sign*.222,y+.043,lip-.065));
+      worst=Math.max(d,worst);
+     }
+    }
+    c.animate({cross:true,lobbyPose:true,dt:0});c.group.position.x=(report.length-1.5)*.81;scene.add(c.group);
     report.push([id,c.bones.length,c.surfaces.body.geometry.attributes.position.count]);
    }
-   return {report,map:game.mapId,guns:game.rangeWeapons.length,targets:game.rangeTargets.length,cars:game.trainingCars?.length,bots:game.bots.map(b=>b.characterId)};
+   renderer.render(scene,camera);
+   const preview=renderer.domElement.toDataURL('image/jpeg',.86);renderer.dispose();
+   return {preview,worst,report,map:game.mapId,guns:game.rangeWeapons.length,targets:game.rangeTargets.length,cars:game.trainingCars?.length,bots:game.bots.map(b=>b.characterId)};
   });
+  fs.writeFileSync('lobby.jpg',Buffer.from(state.preview.split(',')[1],'base64'));delete state.preview;
   console.log('::notice::'+JSON.stringify(state));
-  assert.equal(state.map,'costa');assert.equal(state.guns,44);assert.equal(state.targets,3);
+  assert(state.worst<.02);assert.equal(state.map,'costa');assert.equal(state.guns,44);assert.equal(state.targets,3);
   assert(state.cars>0);assert.equal(state.report.length,4);assert(state.report.every(r=>r[1]===95));
   assert(state.bots.every(id=>state.report.some(r=>r[0]===id)));
-  assert.deepEqual(errors,[]);
+  await page.reload();
+  await page.waitForFunction(()=>window.__jarvisGameReady===true,null,{timeout:90000});
+  const solo=await page.evaluate(async()=>{
+   await window.startMatchResponsive({mapId:'classic',characterId:'soldier-caio',ranked:true},()=>{});
+   return [game.mapId,game.bots.length,game.training];
+  });
+  assert.deepEqual(solo,['costa',75,false]);assert.deepEqual(errors,[]);
  }finally{await browser?.close();server.close();}
 })().catch(e=>{console.error('::error::'+String(e.stack).replaceAll('\n',' | '));process.exitCode=1;});

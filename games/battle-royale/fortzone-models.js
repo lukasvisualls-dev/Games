@@ -149,23 +149,10 @@ function magazineTrack(held){
 }
 function viewHands(group,held,item,prefs,characterId){
  const h=new T.Group();h.userData.viewHands=true;group.add(h);
- const operator=typeof OperatorKit!=='undefined'&&Object.hasOwn(OperatorKit.roster,characterId);
- const worn=!!(prefs.clothesMask&4),hands={},actor=operator?OperatorMotion.create(characterId,true):null;
+ const actor=OperatorMotion.create(Object.hasOwn(OperatorKit.roster,characterId)?characterId:'soldier-caio',true);
  const smooth=T.MathUtils.smoothstep,mix=T.MathUtils.lerp;
- if(actor){
-  actor.setCosmetics(prefs);actor.group.position.y=-1.54;actor.group.rotation.y=Math.PI;
-  h.add(actor.group);h.actor=actor;
- }else{
-  for(const side of ['R','L']){
-   const sex=characterId==='soldier-female'?'female':'male';
-   const skin=sex==='female'?0xc79c80:0xbe9378;
-   const hand=FortzoneHuman.createViewHand(side,sex,worn,worn?fortzoneSkin('gloves',prefs.glovesSkin).colors[0]:skin,
-    !!(prefs.clothesMask&1),fortzoneSkin('shirt',prefs.shirtSkin).colors[0],prefs.appearance);
-   const scale=item?1.42:1.58;
-   hand.scale.set(scale*hand.userData.palmParity,scale,scale);
-   hands[side]=hand;h.add(hand);
-  }
- }
+ actor.setCosmetics(prefs);actor.group.position.y=-1.54;actor.group.rotation.y=Math.PI;
+ h.add(actor.group);h.actor=actor;
  const weapon=item?.kind==='weapon',grenade=item?.kind==='grenade';
  const cls=weapon&&(typeof weaponClass==='function'?weaponClass(item):item.typeId);
  const short=cls==='pistola'||cls==='revolver';
@@ -180,7 +167,7 @@ function viewHands(group,held,item,prefs,characterId){
  const gripRadius=grenade?(item.id===3?.040:.035):short?.019:.018;
  const anchor=v=>v.clone().sub(grip).multiplyScalar(scale).applyQuaternion(held.quaternion).add(pivot);
  const pivot=V();
- h.cuff=actor ? .054 : .006;
+ h.cuff=.054;
  h.magazine=track;
  let time=0,guard=0;
  function relaxed(sign,run,step){
@@ -275,15 +262,7 @@ function viewHands(group,held,item,prefs,characterId){
   guard=mix(guard,Number(!item&&!!o.guard),dt?1-Math.exp(-27*dt):1);
   const sockets=item?equip(o,o.pose||{}):{R:free('R',1,o,guard),L:free('L',-1,o,guard)};
   h.contacts=sockets;
-  if(actor)actor.viewPose(sockets,dt);
-  else for(const side of ['R','L']){
-   const hand=hands[side],s=sockets[side],across=s.facing.clone().cross(s.normal).normalize();
-   hand.position.copy(s.wrist);
-   hand.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(across,s.facing,s.normal));
-   hand.setGrip(s.curl,s.lock?0:dt,s.spread>.01);
-   const target=V(side==='R'?.48:-.48,-1.06,-.10).sub(hand.position).applyQuaternion(hand.quaternion.clone().invert()).divide(hand.scale);
-   hand.setForearm(target);
-  }
+  actor.viewPose(sockets,dt);
  };
  h.animate({dt:0});h.traverse(o=>{if(o.isMesh)o.renderOrder=1000;});
  return h;

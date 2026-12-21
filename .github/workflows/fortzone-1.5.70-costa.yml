@@ -2,11 +2,12 @@ name: FORTZONE 1.5.70 - validar Costa e operadores
 on:
   push:
     branches: [fortzone-1.5.70-costa]
+    paths: [games/battle-royale/**, scripts/**, .github/workflows/fortzone-1.5.70-costa.yml]
 permissions:
   contents: read
 concurrency:
   group: fortzone-costa-70
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   validar:
     runs-on: ubuntu-24.04
@@ -26,10 +27,17 @@ jobs:
           gh release download fortzone-1.5.69 -p battle-royale.zip
           echo 'dde87f3d4697c00daf1b32f4dca872f2f798bd06360a69c16f76b906a339ff48  battle-royale.zip' | sha256sum -c -
           unzip -q battle-royale.zip -d battle-package
-          cp games/battle-royale/arena-content.js games/battle-royale/arena-world.js games/battle-royale/battle-assets.js games/battle-royale/battle-events.js games/battle-royale/battle-lobby.js games/battle-royale/battle-motion.js games/battle-royale/battle-vehicles.js games/battle-royale/bots.js games/battle-royale/game.js games/battle-royale/index.html games/battle-royale/menu.js games/battle-royale/multiplayer.json games/battle-royale/operator-motion.js games/battle-royale/operator-rig.js games/battle-royale/player.js games/battle-royale/world.js battle-package/
+          cp games/battle-royale/fortzone-human.js games/battle-royale/fortzone-models.js games/battle-royale/arena-content.js games/battle-royale/arena-world.js games/battle-royale/battle-assets.js games/battle-royale/battle-events.js games/battle-royale/battle-lobby.js games/battle-royale/battle-motion.js games/battle-royale/battle-vehicles.js games/battle-royale/bots.js games/battle-royale/game.js games/battle-royale/index.html games/battle-royale/menu.js games/battle-royale/multiplayer.json games/battle-royale/operator-motion.js games/battle-royale/operator-rig.js games/battle-royale/player.js games/battle-royale/world.js battle-package/
           cd battle-package
-          du -sh assets/*
-          find assets -mindepth 1 -maxdepth 1 ! -name costa ! -name operators ! -name fortzone-human ! -name fleet ! -name map-previews ! -name hangar.webp ! -name RobotoCondensed.ttf ! -name tree.glb ! -name credits.json ! -iname '*license*' ! -name '*.txt' -exec rm -rf -- {} +
+          python - <<'PY'
+          import base64,json,gzip,pathlib
+          root=pathlib.Path('assets/fortzone-human')
+          for sex,parts in json.loads((root/'manifest.json').read_text()).items():
+              if sex in ['male','female']:
+                  model=json.loads(gzip.decompress(b''.join((root/f).read_bytes() for f in parts)))
+                  print('Old mesh',sex,sum(len(base64.b64decode(v['p']))//6 for k,v in model['layers'].items() if k.startswith('body:')))
+          PY
+          find assets -mindepth 1 -maxdepth 1 ! -name costa ! -name operators ! -name fleet ! -name map-previews ! -name hangar.webp ! -name RobotoCondensed.ttf ! -name tree.glb ! -name credits.json ! -iname '*license*' ! -name '*.txt' -exec rm -rf -- {} +
           for f in *.js; do node --check "$f"; done
       - name: Testar no Chromium
         run: |

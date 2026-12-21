@@ -2,9 +2,9 @@
 const BattleAssets={scans:[],error:null,realism:{},normalizations:{},playableWeapons:new Map()};
 window.BattleAssets=BattleAssets;
 BattleAssets.ready=(async()=>{
- await Promise.all([FortzoneHuman.load(),OperatorSurface.load().then(entries=>Object.assign(BattleAssets.realism,entries)).catch(e=>{
+ await OperatorSurface.load().then(entries=>Object.assign(BattleAssets.realism,entries)).catch(e=>{
   console.error('Não foi possível carregar os operadores externos',e);BattleAssets.error='Confira a instalação dos quatro operadores.';
- })]);
+ });
 })();
 BattleAssets.solidAt=BattleAssets.blockedAt=()=>false;
 BattleAssets.ceilingAt=()=>Infinity;

@@ -28,6 +28,9 @@ const server=http.createServer((req,res)=>{
    scene.add(light,new THREE.HemisphereLight(0xffffff,0xaaaaff,.9));
    let worst=0;
    for(const id of Object.keys(OperatorKit.roster)){
+    const hands=FortzoneModels.viewHands(new THREE.Group(),new THREE.Group(),null,OperatorKit.defaults(id),id);
+    hands.animate({guard:true,dt:.05});
+    if(!hands.actor)throw Error('Mãos '+id);
     const c=buildImportedCharacter(id),pos=b=>b.getWorldPosition(new THREE.Vector3());
     c.animate({cross:true,lobbyPose:true,dt:0});
     const left=pos(c.rig.L.hand),right=pos(c.rig.R.hand);

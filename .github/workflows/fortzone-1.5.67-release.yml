@@ -1,0 +1,238 @@
+name: FORTZONE 1.5.67 - publicar arsenal e miras no Jarvis Games
+on:
+  push:
+    branches: [fortzone-1.5.67-arsenal]
+    paths: ['.github/workflows/fortzone-1.5.67-release.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  publish:
+    if: github.repository == 'lukasvisualls-dev/Games' && github.ref == 'refs/heads/fortzone-1.5.67-arsenal'
+    permissions:
+      contents: write
+      actions: read
+    concurrency:
+      group: fortzone-official-release
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VALIDATED_SHA: "b25aa34df5ee131fea610156782cefe2e1efb814"
+      RUN_ID: "50727753422"
+      ART_ID: "17406892186"
+      GAME_SHA256: "b5fe80175caa4b2da89f11cad98cc806e554a5277c52da8c041bd2889e5b19ce"
+      GAME_BYTES: "378564738"
+    steps:
+      - name: Confirmar revisão, testes e origem do ZIP
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          gh api "repos/$repo/actions/runs/$RUN_ID" | jq -e --arg sha "$VALIDATED_SHA" '
+            .head_sha==$sha and .head_branch=="fortzone-1.5.67-arsenal" and
+            .status=="completed" and .conclusion=="success" and
+            .path==".github/workflows/fortzone-1.5.67-arsenal.yml" and .event=="push"'
+          gh api "repos/$repo/actions/runs/$RUN_ID/artifacts" | jq -e --arg sha "$VALIDATED_SHA" --arg run "$RUN_ID" --arg art "$ART_ID" '
+            .artifacts[] | select((.id|tostring)==$art) |
+            .workflow_run.head_sha==$sha and (.workflow_run.id|tostring)==$run and
+            .digest=="sha256:3abb3c7a7c554bf9266394e3401b5b674d417ea24d1925369845a10763337c2e" and .name=="FORTZONE-1.5.67-validado" and .expired==false'
+          gh api "repos/$repo/actions/runs/$RUN_ID/artifacts" | jq -e --arg sha "$VALIDATED_SHA" '
+            .artifacts[] | select((.id|tostring)=="17406209206") | .name=="FORTZONE-1.5.67-hands" and
+            .workflow_run.head_sha==$sha and .digest=="sha256:22bbd4fbe89955f26e09aa4a78114ecb010e9a6ddf9dd52fc747997929b6d102" and .expired==false'
+          gh api "repos/$repo/actions/runs/$RUN_ID/jobs" | jq -e '(.jobs|length)==8 and all(.jobs[]; .conclusion=="success")'
+          gh api "repos/$repo/commits/$GITHUB_SHA" | jq -e --arg sha "$VALIDATED_SHA" '
+            .parents[0].sha==$sha and (.parents|length)==1 and (.files|length)==1 and
+            all(.files[]; .status=="added") and
+            ([.files[].filename]|sort)==[".github/workflows/fortzone-1.5.67-release.yml"]'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.RUN_ID }}
+          name: FORTZONE-1.5.67-validado
+          path: candidate
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.RUN_ID }}
+          name: FORTZONE-1.5.67-hands
+          path: captures
+      - name: Publicar apenas o pacote aprovado nos testes
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "fortzone-1.5.66"
+          test "$(gh api "repos/$repo/git/ref/heads/fortzone-1.5.67-arsenal" --jq .object.sha)" = "$GITHUB_SHA"
+          test "$(stat -c %s candidate/battle-royale.zip)" = "$GAME_BYTES"
+          echo "$GAME_SHA256  candidate/battle-royale.zip" | sha256sum -c -
+          test "$(cat candidate/SHA256.txt)" = "$GAME_SHA256  battle-royale.zip"
+          (cd candidate && sha256sum -c SHA256.txt)
+          export BASE_SHA256=$(cat candidate/BASE_SHA256.txt)
+          test "$(gh api "repos/$repo/releases/tags/fortzone-1.5.66" --jq '.assets[]|select(.name=="battle-royale.zip")|.digest')" = "sha256:$BASE_SHA256"
+          test "$(gh api "repos/$repo/releases/tags/fortzone-1.5.66" --jq '.assets[]|select(.name=="battle-royale.zip")|.size')" = "382234077"
+          mkdir catalog-out
+          gh release download fortzone-1.5.66 --repo "$repo" --pattern 'catalog*.json' --dir catalog-out
+          gh api "repos/$repo/contents/catalog-v3.json?ref=main" > main-catalog.json
+          jq -r .sha main-catalog.json > main-catalog.sha
+          test "$(cat main-catalog.sha)" = "31cd082c5cd65c1c3807121c04b48891c5fd8db8"
+          echo "7f665b3179c8ce92b7a818339fa27881855cdfeb31be6f82d36aaea56f6a81ab  catalog-out/catalog-v2.json" | sha256sum -c -
+          echo "bf92fd34fd5a4898c2e6e4e61da018810cb9659fdc1af9f44b64852d8a5f7cc9  catalog-out/catalog.json" | sha256sum -c -
+          jq -r .content main-catalog.json | base64 -d | cmp - catalog-out/catalog-v3.json
+          jq -r .content main-catalog.json | base64 -d > catalog-out/catalog-v3.json
+          (cd candidate && sha256sum -c GLB_SHA256.txt)
+          echo "885bb1e34c8943d006a8da9b83770cbf80bb4eee5cea6a0dd5315ce9cee7231a  candidate/FORTZONE-1.5.67-arsenal.glb" | sha256sum -c -
+          cp candidate/battle-royale.zip candidate/SHA256.txt candidate/FORTZONE-1.5.67-arsenal.glb catalog-out/
+          python - <<'PY'
+          import pathlib,hashlib,json,os,zipfile
+          root=pathlib.Path('catalog-out');p=root/'battle-royale.zip';cp=root/'catalog-v3.json'
+          with p.open('rb') as f: sha=hashlib.file_digest(f,'sha256').hexdigest()
+          with zipfile.ZipFile(p) as package:
+              assert package.testzip() is None
+              assert len(set(package.namelist()))==len(package.infolist())==216
+              assert p.stat().st_size<=400_000_000 and sum(i.file_size for i in package.infolist())<=800_000_000
+              assert all(i.file_size<=200_000_000 for i in package.infolist())
+              assert 'fortzone-coast.js' in package.namelist() and 'fortzone-editor.js' in package.namelist()
+              assert 'deviceKeys' in package.read('jarvis-progress.js').decode()
+              files=package.namelist()
+              assert not any(n.startswith('assets/weapon-previews/') for n in files)
+              code=package.read('weapons.js').decode()
+              assert all(k in code for k in ('armoryTemplate','validParts','opticLimit','karambit','FZ_magazine','x15'))
+              assert {'fleet-controls.js','fleet-models.js','assets/fleet/enamel.jpg','assets/fleet/relief.jpg','assets/fleet/abrasion.jpg'}<=set(files)
+              assert all(('assets/operators/'+name+'.png') in files for name in ['dermis','canvas','hide'])
+              assert all(('assets/operators/'+person+'.bin') in files for person in ['caio','lia','nara','ren'])
+              assert hashlib.sha256(package.read('assets/operators/LICENSE.txt')).hexdigest()=='17474e386e0b9e1a700cc3d06b2b0882a2c376d9c6b49c7f8274409b8f8d2352'
+              assert all(('operator-'+part+'.js') in files for part in ['motion','gear','kit','surface','rig'])
+              manifest=json.loads(package.read('assets/costa/credits.json'))
+              assert len(manifest)==33
+              for row in manifest:
+                  assert row['license']=='CC0-1.0' and row['author']
+                  assert hashlib.sha256(package.read('assets/costa/'+row['file'])).hexdigest()==row['sha256']
+              materials=json.loads(package.read('assets/costa/costa-materials.json'))
+              assert len(materials)==9 and {'costa-wild.js','costa-districts.js'}<=set(files)
+              for key,row in materials.items():
+                  assert row['license']=='CC0-1.0' and row['resolution'] in (2048,4096)
+                  assert hashlib.sha256(package.read('assets/costa/'+key)).hexdigest()==row['packagedSHA256']
+              config=json.loads(package.read('multiplayer.json'))
+              assert config['version']=='1.5.67' and config['game']=='battle-royale'
+              assert config['content']==21 and config['players']==2 and config['bots']==75 and config['authority']=='host'
+              assert 'FORTZONE · 1.5.67' in package.read('index.html').decode()
+          catalogue=json.loads(cp.read_text());item=catalogue['games']['battle-royale']
+          assert item['version']=='1.5.66' and item['sha256']==os.environ['BASE_SHA256']
+          item.update(version='1.5.67',url='https://github.com/lukasvisualls-dev/Games/releases/download/fortzone-1.5.67/battle-royale.zip',sha256=sha,size=p.stat().st_size)
+          before=json.loads(cp.read_text())
+          assert catalogue['version']==before['version']==3
+          assert {k:v for k,v in catalogue['games'].items() if k!='battle-royale'}=={k:v for k,v in before['games'].items() if k!='battle-royale'}
+          assert {k for k in item if item[k]!=before['games']['battle-royale'][k]}=={'version','url','size','sha256'}
+          print('Verified ZIP, manifest and catalog. Unchanged games',len(catalogue['games'])-1)
+          cp.write_text(json.dumps(catalogue,ensure_ascii=False,indent=2)+'\n')
+          PY
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          files=sorted(Path('captures').glob('fpp-65-*.png'))
+          assert sum(f.name.startswith('fpp-65-arsenal-') for f in files)==44
+          assert sum(f.name.startswith('fpp-65-mira-') for f in files)==8
+          assert {'fpp-65-arsenal-akm.png','fpp-65-arsenal-karambit.png','fpp-65-pistol-50.png','fpp-65-rifle-extract.png','fpp-65-mira-x15.png'}<={f.name for f in files}
+          with ZipFile('catalog-out/FORTZONE-1.5.67-imagens.zip','w') as z:
+              for f in files:
+                  assert f.read_bytes().startswith(b'\x89PNG')
+                  z.write(f,f.name)
+          PY
+          cat > notes.md <<'NOTES'
+          ## FORTZONE 1.5.67 · arsenal, munição e miras
+
+          O catálogo jogável passa de 19 para **44 armas**. A seleção anterior sai das partidas. Todos os modelos novos são originais do projeto. Os nomes são referências de jogo. As malhas, proporções e sons são interpretações próprias.
+
+          ### O que procurar na partida
+
+          - **Fuzis** — AKM, SCAR-L, M4, M16A4, AUG, M762, G36C, FAMAS e ACE32.
+          - **Precisão** — Kar98k, M24, AWM, Win94, Mosin, SKS, VSS, Mini 14, Mk14, SLR e QBU.
+          - **Submetralhadoras** — UMP45, Vector, Bizon, MP5 e P90.
+          - **Escopetas e metralhadoras** — S686, S1897, S12K, DBS, M249, DP-28 e MG3.
+          - **Compactas e especiais** — P92, P1911, R1895, P18C, R45, Serrada, Sinalizadora e Desert Eagle.
+          - **Outras opções** — Besta, Frigideira, Faca tática e Karambit.
+
+          Os golpes de contato usam distância, direção e obstáculos. Os efeitos de disparo e de recarga são sintetizados. Armas com carregador destacável têm animação de retirada e encaixe. O disparo tem clarão, rastro e impactos com efeitos diferentes em metal, madeira, solo, pedra e personagens.
+
+          ### Chame um suprimento com a pistola sinalizadora
+
+          1. Pegue a sinalizadora vazia e o **único sinal** que aparece ao lado dela. Carregue com **R**.
+          2. Em céu aberto, mire para cima pelo menos 45° e dispare. Se a mira estiver baixa, o céu estiver bloqueado ou faltar espaço para a entrega, você conserva o sinal.
+          3. A luz vermelha sobe e fica acesa até o avião passar, cerca de 7 segundos de jogo. Nesse instante a luz se apaga e a caixa desce de paraquedas por 12 segundos.
+          4. Siga o marcador, aproxime-se da caixa no chão e pressione **E**. A entrega inclui cura, equipamento, uma arma épica ou lendária e sua caixa de 60 munições. Em Rivais, os dois jogadores veem a mesma entrega. Quem chegar primeiro pode abrir a caixa uma única vez.
+
+          Cada jogador pode ter uma chamada pendente até que alguém abra a caixa. A sinalizadora não causa dano e os voos regulares continuam independentes. Os tempos são de simulação. As teclas indicadas são as padrão.
+
+          ### Munição e recarga manual
+
+          No chão, em baús e nos suprimentos, as 40 armas de tiro e de lançamento convencionais vêm vazias com uma caixa de 60 unidades ao lado. A sinalizadora é a exceção e vem com um único sinal separado. Recolha os dois itens separadamente. Cada caixa identifica o modelo compatível. A Besta usa virotes. Não há recarga automática. Use **R** por padrão. Uma recarga parcial só consome o que couber no carregador. Descartar e recolher a mesma arma preserva o saldo. As armas de contato dispensam munição. Procure os acessórios à parte no mapa. No treinamento, o kit inicial oferece armas, caixas e acessórios para praticar.
+
+          ### Miras e acessórios
+
+          Arraste o acessório sobre a arma pelo inventário. Para trocar de mira, primeiro remova a atual. O modo de treinamento inclui as oito miras. Use o botão direito para mirar e a roda do mouse para variar a ampliação nos modelos 6×, 8× e 15×.
+
+          | Equipamento | Miras removíveis aceitas no FORTZONE |
+          | --- | --- |
+          | AKM e demais fuzis de assalto, UMP45, Vector, Bizon, MP5, DBS, M249, DP-28, MG3 e Besta | Red Dot, holográfica, 2×, 3×, 4× e 6× |
+          | Kar98k, M24, AWM, Mosin, SKS, Mini 14, Mk14, SLR e QBU | Todas as anteriores, 8× e 15× |
+          | S12K | Red Dot, holográfica, 2×, 3× e 4× |
+          | P92, P1911, P18C, R45 e Desert Eagle | Red Dot |
+          | VSS, Win94 e P90 | Mira integrada de 4×, 2,7× e 2×, respectivamente |
+          | Demais modelos | Sem encaixe para mira |
+
+          O conjunto também traz carregador ampliado, empunhadura, supressor e coronha. A compatibilidade é verificada no inventário e na sincronização de Rivais.
+
+          ### Pintura e edição
+
+          Na seleção de personagem, em **Prévia**, escolha uma arma e uma mira compatível. Os controles **Corpo**, **Pente** e **Mira** salvam as cores do conjunto no perfil local do personagem. A prévia da mira não concede o item na partida. **Usar skin** restaura a paleta escolhida.
+
+          O arquivo opcional **FORTZONE-1.5.67-arsenal.glb** abre pelo menu de importação glTF 2.0 do Blender. Inclui 44 modelos e 12 acessórios em objetos separados, com materiais, UV e texturas incorporadas. A alteração do GLB no computador não modifica o jogo instalado. O código que gera as malhas está em [weapons.js](https://github.com/lukasvisualls-dev/Games/blob/fortzone-1.5.67/games/battle-royale/weapons.js). Para gerar uma nova cópia, rode `node tools/export-arsenal-67.cjs battle-package` com o ZIP do jogo extraído nessa pasta. O arquivo de imagens contém capturas de teste em WebGL.
+
+          ### Como atualizar
+
+          No JARVIS Games, atualize **FORTZONE** nos dois computadores antes de usar **Jogar com amigo**. A atualização preserva os outros jogos do catálogo. Os testes de Rivais são feitos em ambiente automatizado com dois clientes. O desempenho na rede doméstica pode variar.
+          NOTES
+          printf '\n[Validação e capturas no GitHub Actions](https://github.com/%s/actions/runs/%s)\n' "$repo" "$RUN_ID" >> notes.md
+          gh release create fortzone-1.5.67 --repo "$repo" --target "$GITHUB_SHA" --draft --title "FORTZONE 1.5.67 — arsenal, miras e pintura" --notes-file notes.md catalog-out/battle-royale.zip catalog-out/SHA256.txt catalog-out/catalog-v3.json catalog-out/catalog-v2.json catalog-out/catalog.json catalog-out/FORTZONE-1.5.67-imagens.zip catalog-out/FORTZONE-1.5.67-arsenal.glb
+          id=$(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[] | select(.tag_name=="fortzone-1.5.67" and .draft) | .id')
+          test -n "$id"
+          gh api "repos/$repo/releases/$id" > uploaded.json
+          python - <<'PY'
+          import pathlib,hashlib,json
+          r=json.load(open('uploaded.json'))
+          assert r['draft'] and len(r['assets'])==7
+          assert {a['name'] for a in r['assets']}=={'battle-royale.zip','SHA256.txt','catalog-v3.json','catalog-v2.json','catalog.json','FORTZONE-1.5.67-imagens.zip','FORTZONE-1.5.67-arsenal.glb'}
+          for a in r['assets']:
+              p=pathlib.Path('catalog-out')/a['name']
+              with p.open('rb') as f: sha=hashlib.file_digest(f,'sha256').hexdigest()
+              assert a['size']==p.stat().st_size and a['digest']=='sha256:'+sha
+          PY
+          test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "fortzone-1.5.66"
+          test "$(gh api "repos/$repo/contents/catalog-v3.json?ref=main" --jq .sha)" = "$(cat main-catalog.sha)"
+          test "$(gh api "repos/$repo/git/ref/heads/fortzone-1.5.67-arsenal" --jq .object.sha)" = "$GITHUB_SHA"
+          gh api --method PATCH "repos/$repo/releases/$id" -F draft=false -F prerelease=false -f make_latest=true --jq .html_url
+          for delay in 1 2 4 8; do
+            if test "$(gh api "repos/$repo/git/ref/tags/fortzone-1.5.67" --jq .object.sha)" = "$GITHUB_SHA"; then break; fi
+            sleep "$delay"
+          done
+          test "$(gh api "repos/$repo/git/ref/tags/fortzone-1.5.67" --jq .object.sha)" = "$GITHUB_SHA"
+          gh api "repos/$repo/releases/$id" | jq -e '.draft==false and .prerelease==false and .tag_name=="fortzone-1.5.67"'
+          gh api --method PUT "repos/$repo/contents/catalog-v3.json" -f branch=main -f sha="$(cat main-catalog.sha)" -f message="Sync validated FORTZONE 1.5.67 arsenal package in the game catalog" -f content="$(base64 -w0 catalog-out/catalog-v3.json)" --jq .commit.sha
+          gh api "repos/$repo/contents/catalog-v3.json?ref=main" --jq .content | base64 -d > verified-catalog.json
+          cmp verified-catalog.json catalog-out/catalog-v3.json
+          gh release view fortzone-1.5.67 --repo "$repo" --json isDraft,isPrerelease,tagName,assets --jq '.tagName' | grep -Fx fortzone-1.5.67
+          mkdir published
+          for delay in 2 4 8 16; do
+            if gh release download fortzone-1.5.67 --repo "$repo" --pattern battle-royale.zip --dir published --clobber; then break; fi
+            sleep "$delay"
+          done
+          (cd published && sha256sum -c ../candidate/SHA256.txt)
+          for delay in 1 2 4 8 16; do
+            if test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "fortzone-1.5.67"; then break; fi
+            sleep "$delay"
+          done
+          test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "fortzone-1.5.67"
+          gh release download fortzone-1.5.67 --repo "$repo" --pattern catalog-v3.json --dir published
+          cmp published/catalog-v3.json verified-catalog.json
+          sha256sum published/battle-royale.zip
+          jq -e --arg hash "$GAME_SHA256" --arg bytes "$GAME_BYTES" '.games["battle-royale"] | .version=="1.5.67" and .sha256==$hash and (.size|tostring)==$bytes and .url=="https://github.com/lukasvisualls-dev/Games/releases/download/fortzone-1.5.67/battle-royale.zip"' verified-catalog.json

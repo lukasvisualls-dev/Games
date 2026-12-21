@@ -21,50 +21,50 @@ const WEAPON_CLASSES = [
 // FORTZONE. IDs de classe já gravados continuam válidos. Os valores são de jogo.
 // id, nome, família, capacidade, dano base, intervalo, escala, acabamento, perfil
 const ARMORY_ROWS=[
- ['akm','AKM','fuzil',30,26,.2,1.04,0x995632,'curve'],
- ['scar','SCAR-L','fuzil',30,21,.165,1.02,0xbb9c65,'rail'],
- ['fuzil','M4','fuzil',30,22,.18,1,0x363e45,'rail'],
- ['m16','M16A4','fuzil',30,23,.192,1.118,0x485a47,'service'],
- ['aug','AUG','fuzil',30,20,.146,.87,0x656543,'bull'],
- ['m762','M762','fuzil',30,25,.189,1.024,0x634d41,'curve'],
- ['g36','G36C','fuzil',30,21,.158,.89,0x373e40,'bridge'],
- ['famas','FAMAS','fuzil',25,17,.121,.91,0x454e42,'bull'],
- ['ace','ACE32','fuzil',30,24,.176,.979,0x566055,'curve'],
- ['kar98','Kar98k','sniper',5,66,1.21,1.28,0x864628,'wood'],
- ['m24','M24','sniper',5,68,1.25,1.24,0x545b4b,'bolt'],
- ['sniper','AWM','sniper',5,70,1.3,1.34,0x72734a,'bolt'],
- ['win94','Win94','sniper',8,52,.79,1.1,0xad6134,'lever'],
- ['mosin','Mosin','sniper',5,67,1.28,1.355,0x6b3520,'wood'],
- ['sks','SKS','sniper',10,42,.47,1.15,0x834829,'curve'],
- ['vss','VSS','sniper',10,31,.32,.97,0x7b3f23,'quiet'],
- ['mini14','Mini 14','sniper',20,33,.34,1.13,0x65614b,'slim'],
- ['mk14','Mk14','sniper',10,46,.52,1.16,0x706e63,'rail'],
- ['slr','SLR','sniper',10,44,.48,1.196,0x373e42,'slim'],
- ['qbu','QBU','sniper',10,39,.41,1.056,0x494c3d,'bull'],
- ['smg','UMP45','smg',25,9,.09,.79,0x313639,'fold'],
- ['vector','Vector','smg',19,8,.066,.68,0xccac77,'drop'],
- ['bizon','Bizon','smg',53,8,.114,.82,0x404b55,'helix'],
- ['mp5','MP5','smg',30,9,.084,.745,0x38424b,'curve'],
- ['p90','P90','smg',50,8,.081,.62,0x525c4b,'top'],
- ['s686','S686','escopeta',2,13,.38,1.18,0x8e4726,'pair'],
- ['s1897','S1897','escopeta',5,11,.93,1.135,0x6e4028,'pump'],
- ['escopeta','S12K','escopeta',6,9,.8,1.01,0x404343,'curve'],
- ['dbs','DBS','escopeta',14,8,.66,.977,0x414446,'bull'],
- ['lmg','M249','lmg',50,14,.11,1.18,0x676344,'box'],
- ['dp28','DP-28','lmg',47,18,.15,1.285,0x925330,'disk'],
- ['mg3','MG3','lmg',75,12,.091,1.29,0x4d5349,'belt'],
- ['pistola','P92','pistola',12,16,.3,.368,0x454749,'slide'],
- ['p1911','P1911','pistola',7,23,.34,.383,0x85472c,'slide'],
- ['revolver','R1895','revolver',6,40,.65,.5,0x934d2a,'drum'],
- ['p18','P18C','pistola',17,12,.17,.35,0x414948,'slide'],
- ['r45','R45','revolver',6,36,.55,.409,0x343337,'drum'],
- ['sawed','Serrada','escopeta',2,10,.62,.49,0x7e4022,'short'],
- ['flare','Sinalizadora','pistola',1,0,2,.37,0xd84119,'signal'],
- ['deagle','Desert Eagle','pistola',7,33,.45,.463,0xaeb1b5,'slide'],
- ['pan','Frigideira','melee',0,42,.78,.58,0x363739,'pan'],
- ['knife','Faca tática','melee',0,30,.51,.38,0x4f5643,'knife'],
- ['karambit','Karambit','melee',0,26,.42,.34,0x303539,'hook'],
- ['besta','Besta','bow',1,76,1.5,.898,0x646742,'bow']
+ ['akm','AKM','fuzil',30,26,.2,1.04,0xaa512c,'curve'],
+ ['scar','SCAR-L','fuzil',30,21,.165,1.02,0xd0ad71,'rail'],
+ ['fuzil','M4','fuzil',30,22,.18,1,0x425e78,'rail'],
+ ['m16','M16A4','fuzil',30,23,.192,1.118,0x647c70,'service'],
+ ['aug','AUG','fuzil',30,20,.146,.87,0x82924d,'bull'],
+ ['m762','M762','fuzil',30,25,.189,1.024,0x843832,'curve'],
+ ['g36','G36C','fuzil',30,21,.158,.89,0x81909b,'bridge'],
+ ['famas','FAMAS','fuzil',25,17,.121,.91,0xc4bba5,'bull'],
+ ['ace','ACE32','fuzil',30,24,.176,.979,0x615a68,'curve'],
+ ['kar98','Kar98k','sniper',5,66,1.21,1.28,0x985630,'wood'],
+ ['m24','M24','sniper',5,68,1.25,1.24,0x5c753e,'bolt'],
+ ['sniper','AWM','sniper',5,70,1.3,1.34,0x396367,'bolt'],
+ ['win94','Win94','sniper',8,52,.79,1.1,0xb3864d,'lever'],
+ ['mosin','Mosin','sniper',5,67,1.28,1.355,0x734331,'wood'],
+ ['sks','SKS','sniper',10,42,.47,1.15,0x99684d,'curve'],
+ ['vss','VSS','sniper',10,31,.32,.97,0x405947,'quiet'],
+ ['mini14','Mini 14','sniper',20,33,.34,1.13,0x778999,'slim'],
+ ['mk14','Mk14','sniper',10,46,.52,1.16,0x56516a,'rail'],
+ ['slr','SLR','sniper',10,44,.48,1.196,0x84804f,'slim'],
+ ['qbu','QBU','sniper',10,39,.41,1.056,0x437265,'bull'],
+ ['smg','UMP45','smg',25,9,.09,.79,0x937048,'fold'],
+ ['vector','Vector','smg',19,8,.066,.68,0x467577,'drop'],
+ ['bizon','Bizon','smg',53,8,.114,.82,0x805855,'helix'],
+ ['mp5','MP5','smg',30,9,.084,.745,0x384963,'curve'],
+ ['p90','P90','smg',50,8,.081,.62,0xb19a50,'top'],
+ ['s686','S686','escopeta',2,13,.38,1.18,0xa76543,'pair'],
+ ['s1897','S1897','escopeta',5,11,.93,1.135,0x7d5632,'pump'],
+ ['escopeta','S12K','escopeta',6,9,.8,1.01,0x665563,'curve'],
+ ['dbs','DBS','escopeta',14,8,.66,.977,0x527164,'bull'],
+ ['lmg','M249','lmg',50,14,.11,1.18,0xb29552,'box'],
+ ['dp28','DP-28','lmg',47,18,.15,1.285,0x727547,'disk'],
+ ['mg3','MG3','lmg',75,12,.091,1.29,0x516279,'belt'],
+ ['pistola','P92','pistola',12,16,.3,.368,0x597988,'slide'],
+ ['p1911','P1911','pistola',7,23,.34,.383,0x885435,'slide'],
+ ['revolver','R1895','revolver',6,40,.65,.5,0x997963,'drum'],
+ ['p18','P18C','pistola',17,12,.17,.35,0x505676,'slide'],
+ ['r45','R45','revolver',6,36,.55,.409,0xb38558,'drum'],
+ ['sawed','Serrada','escopeta',2,10,.62,.49,0x773935,'short'],
+ ['flare','Sinalizadora','pistola',1,0,2,.37,0xe51923,'signal'],
+ ['deagle','Desert Eagle','pistola',7,33,.45,.463,0xc8bfa8,'slide'],
+ ['pan','Frigideira','melee',0,42,.78,.58,0x627484,'pan'],
+ ['knife','Faca tática','melee',0,30,.51,.38,0x41695f,'knife'],
+ ['karambit','Karambit','melee',0,26,.42,.34,0x983747,'hook'],
+ ['besta','Besta','bow',1,76,1.5,.898,0x748957,'bow']
 ];
 const WEAPON_TYPES=ARMORY_ROWS.map(([id,name,baseId,cap,damage,fireRate,len,finish,profile],voice)=>{
  const base=WEAPON_CLASSES.find(t=>t.id===baseId)||{icon:baseId==='bow'?'➶':'⚔',speed:baseId==='bow'?71:0,spread:.006};
@@ -562,8 +562,14 @@ function armoryTemplate(t,bits,detail){
   const rubber=['Borracha','Empunhadura','Soleira','Cabo','Coronha','Fuste'].includes(label);
   const m=new T.MeshStandardMaterial({color,roughness:rubber?.89:.7,metalness:rubber?.07:.54});
   m.name=label;
-  if(['Corpo','Mira','Ferrolho','Fuste','Chapa','Cabo','Empunhadura','Pente'].includes(label)&&color!==paint)
-   m.color.lerp(new T.Color(paint),label==='Corpo'?.56:.23);
+  // Esmalte próprio do modelo. Preserve o metal exposto e o fio das lâminas.
+  if(['Corpo','Ferrolho','Báscula','Fuste','Coronha','Chapa','Cabo','Lâminas','Anel'].includes(label)){
+   m.color.setHex(paint);
+   m.metalness=.18;
+  }else if(['Pente','Empunhadura','Lâmina','Tambor'].includes(label)){
+   m.color.lerp(new T.Color(paint),.58);
+   m.metalness=.32;
+  }
   if(label==='Vidro'){m.transparent=true;m.opacity=optic===1?.19:.61;m.depthWrite=false;m.roughness=.16;}
   if(label==='Ponto')m.emissive.setHex(0xc9260d);
   if(detail&&armorTextures.enamel&&label!=='Vidro'){

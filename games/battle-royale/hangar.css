@@ -36,7 +36,7 @@
 #menu .cinematicLobby :is(#perspectives,.lobbyModes){box-sizing:border-box;width:100%;display:grid;grid-template-columns:1fr 1fr;gap:0;flex-wrap:nowrap;background:#070707e8;border-radius:.7vw;padding:0;margin:0}
 #menu .cinematicLobby #perspectives{height:5.2vh;margin-bottom:1.7vh}
 #menu .cinematicLobby :is(#perspectives,.lobbyModes) button{display:flex;align-items:center;justify-content:center;gap:.52vw;background:#070708ed;color:#fafafa;font:710 clamp(14px,1.65vw,34px)/1 var(--cond);border:1px solid transparent;border-radius:.66vw;min-height:0;min-width:0;padding:0;cursor:pointer;margin:0}
-#menu .cinematicLobby :is(#perspectives,.lobbyModes) button[aria-pressed=true]{color:var(--yellow);border-color:#e6c637;background:#080704;box-shadow:inset 0 0 .9vw #f9c60091,0 0 .65vw #e6bc004f}
+#menu .cinematicLobby :is(#perspectives,.lobbyModes) button[aria-pressed=true]{color:var(--yellow);border-color:var(--gold);background:#49391c radial-gradient(ellipse,#070705 34%,#181405 77%,#524008);box-shadow:inset 0 0 .9vw #f9c60091,0 0 .65vw #e6bc004f}
 #menu .cinematicLobby #arenaCard+.lobbyModes{height:6.7vh;gap:.25vw;margin:3.2vh 0}
 #menu .cinematicLobby .lobbyModes svg{width:2.7vw;height:2vw}
 #menu #arenaCard{background:#070706df;padding:0 .25vw 1.9vh;display:flex;flex-direction:column;align-items:center;border:0;width:100%;border-radius:.6vw;box-sizing:border-box;text-align:center;gap:0;margin:0}

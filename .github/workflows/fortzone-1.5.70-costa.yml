@@ -1,0 +1,54 @@
+name: FORTZONE 1.5.70 - validar Costa e operadores
+on:
+  push:
+    branches: [fortzone-1.5.70-costa]
+permissions:
+  contents: read
+concurrency:
+  group: fortzone-costa-70
+  cancel-in-progress: true
+jobs:
+  validar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Montar Costa
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download fortzone-1.5.69 -p battle-royale.zip
+          echo 'dde87f3d4697c00daf1b32f4dca872f2f798bd06360a69c16f76b906a339ff48  battle-royale.zip' | sha256sum -c -
+          unzip -q battle-royale.zip -d battle-package
+          cp games/battle-royale/arena-content.js games/battle-royale/arena-world.js games/battle-royale/battle-assets.js games/battle-royale/battle-events.js games/battle-royale/battle-lobby.js games/battle-royale/battle-motion.js games/battle-royale/battle-vehicles.js games/battle-royale/bots.js games/battle-royale/game.js games/battle-royale/index.html games/battle-royale/menu.js games/battle-royale/multiplayer.json games/battle-royale/operator-motion.js games/battle-royale/operator-rig.js games/battle-royale/player.js games/battle-royale/world.js battle-package/
+          cd battle-package
+          du -sh assets/*
+          find assets -mindepth 1 -maxdepth 1 ! -name costa ! -name operators ! -name fortzone-human ! -name fleet ! -name map-previews ! -name hangar.webp ! -name RobotoCondensed.ttf ! -name tree.glb ! -name '*.json' ! -iname '*license*' ! -name '*.txt' -exec rm -rf -- {} +
+          for f in *.js; do node --check "$f"; done
+      - name: Testar no Chromium
+        run: |
+          npm install --no-save playwright@1.62.1
+          npx playwright install --with-deps chromium
+          node scripts/test-costa-70.cjs battle-package
+      - name: Verificar armas e animações
+        run: |
+          node scripts/test-arsenal-67.cjs battle-package
+          node scripts/test-fortzone-movement-63.cjs battle-package
+      - name: Gerar candidato
+        run: |
+          mkdir candidate
+          (cd battle-package && zip -qr ../candidate/battle-royale.zip .)
+          cd candidate
+          unzip -tq battle-royale.zip
+          sha256sum battle-royale.zip > SHA256.txt
+          echo "::notice::$(cat SHA256.txt) $(stat -c %s battle-royale.zip) bytes"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FORTZONE-1.5.70-candidato
+          path: candidate/

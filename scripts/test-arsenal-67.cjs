@@ -22,14 +22,14 @@ for(const t of WEAPON_TYPES){
  assert.equal(w.ammo,0);
  if(t.cap){
   const pk=g.pickups[1];
-  assert.equal(pk.item.id,t.id);assert.equal(pk.item.usesLeft,60);
+  assert.equal(pk.item.id,t.id);const qty=t.id==='flare'?1:60;assert.equal(pk.item.usesLeft,qty);
   const a={slots:[w,null,makeAmmo(t.id==='akm'?'fuzil':'akm'),pk.item]};
   finishLoad(a,w);
-  assert.equal(w.ammo,Math.min(60,t.cap));assert.equal(a.slots[2].usesLeft,60);
-  assert.equal(w.ammo+reserveAmmo(a,w),60);
+  assert.equal(w.ammo,Math.min(qty,t.cap));assert.equal(a.slots[2].usesLeft,60);
+  assert.equal(w.ammo+reserveAmmo(a,w),qty);
   const before=w.ammo;
   w.ammo--;finishLoad(a,w);
-  assert.equal(w.ammo+reserveAmmo(a,w),59);assert(w.ammo<=before);
+  assert.equal(w.ammo+reserveAmmo(a,w),qty-1);assert(w.ammo<=before);
   spawnPickup(g,0,0,w,0);assert.equal(g.pickups.length,3,'discard never duplicates rounds');
  }
  for(const id of opticIDs){

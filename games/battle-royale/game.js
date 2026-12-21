@@ -572,7 +572,7 @@ const _brassGeo=new THREE.CylinderGeometry(.011,.012,.051,9);
 
 
 function spawnProjectile(owner, muzzle, dir, weapon) {
-  const mesh = new THREE.Mesh(_projGeo, projMat(weapon.typeId==='flare'?0xff4819:weapon.typeId==='besta'?0x866743:0xffda89));
+  const mesh = new THREE.Mesh(_projGeo, projMat(weapon.typeId==='besta'?0x866743:0xffda89));
   mesh.position.copy(muzzle);
   tracer(mesh,dir,weapon.speed);
   game.scene.add(mesh);
@@ -593,6 +593,9 @@ function fireWeapon(owner, muzzle, baseDir, weapon, spreadMult = 1) {
   muzzleEffect(muzzle.x,muzzle.y,muzzle.z,baseDir,weapon.typeId,muted);
   AudioSys.shot(weapon.typeId,owner===(friendBattle?.role==='host'?friendBattle.humans[0]:game.player)?null:muzzle,muted);const audible=game.audioShots??=[];audible.push({id:game.audioShotSerial=(game.audioShotSerial||0)+1,type:weapon.typeId,dir:baseDir.toArray(),muted,time:game.events?.time??0,x:muzzle.x,y:muzzle.y,z:muzzle.z});if(audible.length>48)audible.shift();
   const sounds=game.botSounds??=[];sounds.push({owner,x:owner.pos.x,z:owner.pos.z,until:performance.now()+1500});if(sounds.length>48)sounds.shift();
+  // A sinalizadora usa o clarão e o áudio de disparo. O evento sincroniza
+  // a ascensão da luz sem criar outro projétil ou registrar dano.
+  if(weapon.typeId==='flare')return;
   const pellets = weapon.pellets || 1;
   BattleResults.shot(owner,pellets);
   const mult = pellets > 1 ? Math.max(spreadMult, 0.8) : spreadMult;
@@ -606,10 +609,6 @@ function fireWeapon(owner, muzzle, baseDir, weapon, spreadMult = 1) {
 function updateProjectiles(dt) {
   for (let i = game.projectiles.length - 1; i >= 0; i--) {
     const p = game.projectiles[i];
-    if(p.weaponId==='flare'){
-      p.vel.y-=dt*8;
-      spawnParticles(p.mesh.position.x,p.mesh.position.y,p.mesh.position.z,0xff5524,2,1.4);
-    }
     p.life -= dt;
     let dead = p.life <= 0;
 
@@ -835,7 +834,7 @@ function updateInteraction() {
     const distance=Math.hypot(door.x-p.pos.x,door.z-p.pos.z);
     if(distance<Math.min(2.3,bestD)&&Math.abs(p.pos.y-door.y)<1.7){bestD=distance;game.interactTarget={kind:'door',obj:door};}
   }
-  for (const c of game.chests) {
+  for (const c of BattleEvents.interactionChests()) {
     if (c.opened || !BattleEvents.active(c) || input.pickupQueued || Math.abs(c.baseY-p.pos.y)>2.2) continue;
     const d = Math.hypot(c.x - p.pos.x, c.z - p.pos.z);
     if (d < bestD) {

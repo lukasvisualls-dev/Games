@@ -141,6 +141,33 @@ try {
    }finally{await b.evaluate(()=>{input.keys.KeyW=false;});}
    console.log('PASS: boat boarding, guest takes the free driver seat, throttle and movement received on both peers');
   }
+  if(process.env.FZ_MAP!=='costa'){
+   // Request from the guest's controls. Let each side render the same
+   // event, then advance only the authoritative clock to the landing.
+   await a.evaluate(()=>{
+    const p=friendBattle.humans[1],site=game.events.drops.find(c=>c.site).site;
+    p.phase='playing';p.pos.set(site.x,site.y,site.z);p.vy=0;p.onGround=true;
+    p.slots[0]=makeWeapon('flare',RARITIES[0]);p.activeSlot=0;p.refreshHeld();
+   });
+   await b.waitForFunction(()=>game.player.weapon?.typeId==='flare');
+   await b.evaluate(()=>{game.camPitch=1.27;input.mouseDown=true;});
+   try{
+    await b.waitForFunction(()=>game.events.signals[1]?.beacon.visible&&game.player.weapon?.ammo===0);
+   }finally{await b.evaluate(()=>{input.mouseDown=false;});}
+   const sites=await both(()=>game.events.signals[1].site);assert.deepEqual(sites[0],sites[1]);
+   await a.evaluate(()=>{game.events.time=game.events.signals[1].eventAt+.1;});
+   await b.waitForFunction(()=>{const c=game.events.signals[1];return !c.beacon.visible&&c.canopy.visible&&c.group.visible;});
+   const expected=await a.evaluate(()=>{
+    const c=game.events.signals[1],p=friendBattle.humans[1];
+    game.events.time=c.eventAt+12;p.pos.set(c.x,c.baseY,c.z);
+    const from=game.pickups.length;
+    if(!BattleEvents.chest(p,c)||BattleEvents.chest(game.player,c))throw Error('duplicate opening');
+    const pk=game.pickups.slice(from).find(pk=>pk.item.kind==='ammo');
+    return [pk.x,pk.z,pk.item.id];
+   });
+   await b.waitForFunction(([x,z,id])=>game.events.signals[1].opened&&game.pickups.some(pk=>Math.abs(pk.x-x)<.01&&Math.abs(pk.z-z)<.01&&pk.item.kind==='ammo'&&pk.item.id===id&&pk.item.usesLeft===60),expected);
+   console.log('PASS: guest flare, host delivery, beacon off on release, shared crate and exact ammo');
+  }
   for(const ok of await both(()=>{session.close();session.close();pc.close();return !friendBattle&&!game&&!matchPreparing&&!violations.length&&!document.querySelector('#fortzoneNetwork');}))assert(ok);
   assert.deepEqual(errors,[]);
   console.log('PASS: two WebRTC peers, early attach, packet loss, host map, 75 bots, two-way state, stall recovery and teardown');

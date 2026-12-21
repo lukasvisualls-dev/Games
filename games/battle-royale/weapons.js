@@ -73,10 +73,10 @@ const WEAPON_TYPES=ARMORY_ROWS.map(([id,name,baseId,cap,damage,fireRate,len,fini
 // Uma caixa de loot pertence ao modelo identificado no rótulo. Somente
 // spawnLoot cria munição nova. Descartes e réplicas preservam o saldo.
 const AMMO_PACK=60,AMMO_STACK=600;
-function makeAmmo(id,count=AMMO_PACK){
+function makeAmmo(id,count=id==='flare'?1:AMMO_PACK){
  const t=ARMORY.get(id);
  if(!t?.cap||!Number.isInteger(count)||count<=0||count>AMMO_STACK)throw Error('Caixa inválida');
- return {kind:'ammo',id,usesLeft:count,name:(id==='besta'?'Virotes':id==='flare'?'Sinais':'Munição')+' · '+t.name+' ×'+count,
+ return {kind:'ammo',id,usesLeft:count,name:(id==='besta'?'Virotes':id==='flare'?(count===1?'Sinal':'Sinais'):'Munição')+' · '+t.name+' ×'+count,
   color:'#'+t.finish.toString(16).padStart(6,'0'),colorHex:t.finish,icon:'▥'};
 }
 function reserveAmmo(p,w){
@@ -107,7 +107,14 @@ function buildAmmoCase(item){
  const box=(w,h,d,y,m,x=0)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,0);g.add(o);};
  box(.27,.117,.153,0,band);box(.281,.024,.161,-.064,rubber);box(.275,.016,.159,.054,rubber);
  for(const x of [-.10,.10])box(.018,.156,.168,.004,brass,x);
- for(let j=-2;j<=2;j++){
+ const signal=item.id==='flare';
+ if(signal){
+  const cartridge=new THREE.Mesh(new THREE.CylinderGeometry(.037,.037,.155,16),band);
+  cartridge.rotation.x=Math.PI/2;cartridge.position.y=.096;g.add(cartridge);
+  const cap=new THREE.Mesh(new THREE.CylinderGeometry(.039,.039,.027,16),brass);
+  cap.rotation.x=Math.PI/2;cap.position.set(0,.096,.073);g.add(cap);
+ }
+ if(!signal)for(let j=-2;j<=2;j++){
   const o=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,.102,10),brass);
   o.rotation.x=Math.PI/2;o.position.set(j*.031,.075,0);g.add(o);
  }

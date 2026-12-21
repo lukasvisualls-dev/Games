@@ -775,11 +775,14 @@ class Player {
           if(this===game.player&&typeof AudioSys!=='undefined')AudioSys.play('empty');
         }
         if (this.fireCooldown <= 0 && it.ammo>0 && !it.reload) {
-          it.ammo--;this.fireCooldown=it.fireRate;this.shotAt=performance.now();this.shotSeq=(this.shotSeq||0)+1;
           const aimPoint = aimRaycast(); // ponto exato sob a mira
           const muzzle = this.pos.clone().add(new THREE.Vector3(fx * 0.7, 1.4, fz * 0.7));
-          const dir = aimPoint.sub(muzzle).normalize();
-          fireWeapon(this, muzzle, dir, it, 0.35); // jogador atira BEM mais preciso que os bots
+          if(it.typeId==='flare'&&!BattleEvents.requestSupply(this,muzzle,aimPoint)){
+            this.fireCooldown=.35;
+          }else{
+            it.ammo--;this.fireCooldown=it.fireRate;this.shotAt=performance.now();this.shotSeq=(this.shotSeq||0)+1;
+            fireWeapon(this,muzzle,aimPoint.sub(muzzle).normalize(),it,.35);
+          }
           
         }
         }

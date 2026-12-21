@@ -56,6 +56,7 @@ jobs:
           assert 'FORTZONE · 1.5.67' in (root/'index.html').read_text()
           PY
           node scripts/test-arsenal-67.cjs battle-package
+          node scripts/test-flare-67.cjs battle-package
           node scripts/test-costa-layout.cjs battle-package
       - name: Sintaxe, inventário, malhas originais e testes de regressão
         env:

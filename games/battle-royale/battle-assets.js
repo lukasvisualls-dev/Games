@@ -251,7 +251,7 @@ function flattenBattleScenery(source){
 // Modular uniform candidate using the original imported skeleton and locomotion clips.
 // Original GLB remains untouched. All equipment is attached to separate animated sockets.
 function buildImportedCharacter(id){
- if(typeof OperatorKit!=='undefined'&&Object.hasOwn(OperatorKit.roster,id))return OperatorMotion.create(id);
+ if(typeof OperatorKit!=='undefined'&&Object.hasOwn(OperatorKit.roster,id))return BattleMotion.articulate(OperatorMotion.create(id));
  const realistic=id==='soldier-male'||id==='soldier-female',asset=realistic?BattleAssets.realism[id]:null;
  if(!realistic)return null;
  if(!asset)throw Error('Modelo original não carregado: '+id);
@@ -317,7 +317,7 @@ function buildImportedCharacter(id){
  const solePoints=anatomical.solePoints||[];
  const soleY=()=>{let y=Infinity;for(const sample of solePoints){if(!sample.mesh.visible)continue;const p=new THREE.Vector3().fromBufferAttribute(sample.mesh.geometry.attributes.position,sample.index);sample.mesh.boneTransform(sample.index,p);y=Math.min(y,group.worldToLocal(sample.mesh.localToWorld(p)).y);}return Number.isFinite(y)?y:footY()-restFootY;};
 
- const result={group,model,rig,bones,mats,gunMount,...anatomical,bakedArmor:false,nativeClips:Object.keys(actions),legL:dummy(),legR:dummy(),armL:dummy(),armR:dummy(),characterId:id,animate({moving=false,dt=0,phase='playing',pitch=0,crouch=false,swing=0,weapon=false,seated=false,steer=0,running=false,grounded=true,vy=0,emote=null,airBoost=false,airMoving=false,heldKind=null,reload=0,cast=0,detail=true,prone=false,lobbyPose=false,guard=false,punch=0,punchSide=0,passenger=false,swimming=false}={}){
+ const result={group,model,rig,bones,mats,gunMount,...anatomical,bakedArmor:false,nativeClips:Object.keys(actions),legL:dummy(),legR:dummy(),armL:dummy(),armR:dummy(),characterId:id,animate({moving=false,dt=0,phase='playing',pitch=0,crouch=false,swing=0,weapon=false,seated=false,steer=0,running=false,grounded=true,vy=0,emote=null,airBoost=false,airMoving=false,heldKind=null,reload=0,cast=0,detail=true,prone=false,poseLow,lobbyPose=false,guard=false,punch=0,punchSide=0,passenger=false,swimming=false}={}){
   const prior=poseQuaternions;for(let i=0;i<bones.length;i++)prior[i].copy(bones[i].quaternion);const useNative=realistic&&moving&&grounded&&!motion.wasAir&&!(motion.impact>.12)&&!crouch&&!prone&&!seated&&!swimming&&phase==='playing';if(!useNative)stopNative();for(const [b,r]of rest)b.quaternion.copy(r.q);
   if(swimming){
    const t=motion.swim=(motion.swim||0)+dt*(moving?4.35:2.05);
@@ -352,7 +352,7 @@ function buildImportedCharacter(id){
    anatomical.setHandPose(.85,.85,dt);anatomical.setBodyPose({},dt,detail);result.animationState='seated';return;
   }
   const p=BattleMotion.pose(motion,{moving,dt,phase,pitch,crouch,swing,weapon,running,grounded,vy,prone});
-  const target=prone&&phase==='playing'?1:0,blend=motion.prone=(motion.prone||0)+(target-(motion.prone||0))*(dt>0?1-Math.exp(-Math.min(dt,.1)*9):1);
+  const target=prone&&phase==='playing'?1:0,blend=motion.prone=poseLow??((motion.prone||0)+(target-(motion.prone||0))*(dt>0?1-Math.exp(-Math.min(dt,.1)*9):1));
   const tilt=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),blend*1.40);
   model.quaternion.copy(tilt).multiply(baseModelQ);model.position.copy(baseModelPos).sub(hipPivot).applyQuaternion(tilt).add(hipPivot);model.position.y+=(-p.drop+p.bob)*(1-blend)+(.33-hipPivot.y)*blend;
   for(const side of ['L','R']){turn(rig[side].thigh,'x',p[side].hip);turn(rig[side].calf,'x',p[side].knee);turn(rig[side].foot,'x',p[side].foot);}
@@ -443,7 +443,7 @@ function buildImportedCharacter(id){
   motion.wasGuard=guard;
   anatomical.setBodyPose(p,dt,detail);group.updateMatrixWorld(true);result.animationState=guard?(punch>0?'punch':'guard'):gesture?emote:prone?(moving?'prone-crawl':'prone'):p.state;
  }};
- result.animate();return result;
+ result.animate();return BattleMotion.articulate(result);
 }
 
 

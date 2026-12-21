@@ -120,7 +120,7 @@ const OperatorMotion=(()=>{
    const chute=phase==='glider'||phase==='parachute',dive=phase==='freefall',flown=chute||dive;
    const stand=!flown&&!swimming&&!seated;
    const walk=lerp('walk',moving&&stand&&grounded),run=lerp('run',moving&&running&&grounded&&stand&&!crouch&&!prone),duck=lerp('duck',stand&&crouch&&!prone);
-   const low=lerp('prone',prone&&stand,10),air=lerp('air',stand&&!grounded);
+   const low=opt.poseLow??lerp('prone',prone&&stand,10),air=lerp('air',stand&&!grounded);
    if(stand&&grounded&&wasFalling)impact=0;
    wasFalling=!grounded||flown;impact+=dt;
    const landing=impact<.29?Math.sin(impact*Math.PI/.29):0;
@@ -156,10 +156,12 @@ const OperatorMotion=(()=>{
    if(low||swimming)by.Pelvis.position.y=T.MathUtils.lerp(by.Pelvis.position.y,swimming?.58:(data.sex==='female'?.114:.158),swimming?1:low);
    if(seated)by.Pelvis.position.y=.80;
    const lean=.038+.24*run+.305*duck+.178*landing+.05*walk+.16*air+.064*guardBlend;
-   by.Spine.rotation.set(lean*.44,.065*wave,-.022*wave);
+   by.Lumbar.rotation.set(lean*.16,.026*wave,-.009*wave);
+   by.Spine.rotation.set(lean*.28,.039*wave,-.013*wave);
    by.Spine1.rotation.set(lean*.27+.012*breathe,.079*wave+.13*swivel,0);
    by.Spine2.rotation.set(lean*.29-.15*pitch-.18*low,.051*wave+.11*swivel,gesture&&motion==='dance'?.123*Math.sin(5*u):-.02*wave);
-   by.Neck.rotation.x=-.27*lean-.14*pitch;
+   by.Neck.rotation.x=-.16*lean-.08*pitch;
+   by.Nape.rotation.x=-.11*lean-.06*pitch;
    rig.head.rotation.set(-.6*lean-.42*pitch-.68*low+(dive?.11:0),-.065*wave+.033*Math.sin(time*1.11)-.27*swivel,-.017*wave);
    for(const [side,sign] of sides){
     const r=rig[side],cycle=gait+(sign<0?Math.PI:0);

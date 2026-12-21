@@ -15,12 +15,13 @@
     { act: 'crouch',  label: '🧎 Agachar' },
     { act: 'prone', label: 'Deitar / rastejar (segurar)' },
     { act: 'sprint', label:'🏃 Correr' },
-    { act: 'wall',    label: '🧱 Parede' },
+    {act:'freeLook',label:'Visão livre (segurar)'},
+    {act:'leanLeft',label:'Inclinar à esquerda'},
     { act: 'ramp',    label: '📐 Rampa' },
     { act: 'floor',   label: '⬜ Chão/Piso' },
     { act: 'pyramid', label: '🔺 Pirâmide' },
     { act: 'map',     label: '🗺️ Mapa' },
-    {act:'pickup',label:'Coletar itens'}, {act:'interact',label:'Interagir / baús / veículos'},
+    {act:'pickup',label:'Coletar itens'}, {act:'interact',label:'Inclinar à direita / interagir / veículo'},
     {act:'inventory',label:'Abrir / fechar inventário'}, {act:'slot1',label:'Arma 1'}, {act:'slot2',label:'Arma 2'},
     {act:'heal',label:'Usar bandagem / kit médico'}, {act:'shield',label:'Usar escudo'}, {act:'camera',label:'Alternar câmera'},{act:'contract',label:'Aceitar contrato'},{act:'ping',label:'Marcação tática'},{act:'grenadeCycle',label:'Alternar granada'},{act:'grenade',label:'Equipar granada'},{act:'reload',label:'Recarregar arma'},
   ];
@@ -36,7 +37,7 @@
       const selected=new Map(),pending=[];
       // Reserve requested controls during one-time migration. Keep other valid
       // assignments; reassign only collisions, preferring their original defaults.
-      const order=['grenade','ping','reload',...BIND_DEFS.map(d=>d.act).filter(a=>!['grenade','ping','reload'].includes(a))];
+      const order=['freeLook','leanLeft','grenade','ping','reload',...BIND_DEFS.map(d=>d.act).filter(a=>!['freeLook','leanLeft','grenade','ping','reload'].includes(a))];
       for(const act of order){
         const code=(migrate&&['ping','reload'].includes(act)||grenadeMigration&&['grenade'].includes(act))?defaultBinds[act]:saved[act]||defaultBinds[act];
         if(typeof code==='string'&&validBinding(act,code)&&!selected.has(canonicalBind(code))){merged[act]=code;selected.set(canonicalBind(code),act);}else pending.push(act);
@@ -63,7 +64,7 @@
     if(code==='KeyR'&&act!=='reload')return false;
     if(code==='Mouse1'&&act!=='ping')return false;
     if(!/^(Key[A-Z]|Digit[0-9]|Numpad[0-9]|Space|Tab|Shift(Left|Right)|Control(Left|Right)|Alt(Left|Right)|Arrow(Up|Down|Left|Right)|Mouse[134]|F[1-4]|F[6-9]|F10)$/.test(code))return false;
-    if(/^Mouse/.test(code)&&!['jump','wall','ramp','floor','pyramid','map','crouch','sprint','ping'].includes(act))return false;
+    if(/^Mouse/.test(code)&&!['jump','leanLeft','freeLook','ramp','floor','pyramid','map','crouch','sprint','ping'].includes(act))return false;
     return true;
   }
   function setBinding(act,code){
@@ -151,29 +152,108 @@
   menuEl.addEventListener('pointerdown', ensureLobbyMusic);
   window.addEventListener('keydown', ensureLobbyMusic, { once: false });
 
-  // jogar
-  playBtn.addEventListener('click', async () => {
-    if(matchPreparing)return;
-    if(!battleBridgeCompatible()){playBtn.disabled=true;playBtn.textContent='Atualize o JARVIS para 2.1.276';return;}
-    AudioSys.init();
-    AudioSys.setVolume(parseFloat(localStorage.getItem('br3d_vol')) || 0.7);
-    AudioSys.stopLobbyMusic();
-    try {
-      playBtn.disabled=true;playBtn.textContent='PREPARANDO PARTIDA…';menuEl.classList.add('preparing');beginGameMouseCapture();
-      const mode=window.fzMatchMode||'normal';await window.startMatchResponsive({...battlePreferences(),ranked:mode==='ranked',...(mode==='arcade'?{customRules:{bots:75,storm:true,building:false}}:{})},stage=>document.getElementById('assetStatus').textContent=stage);
-      if(!game?.player||game.bots.length!==BATTLE_BOTS)throw Error('Partida não inicializada por completo');
-      menuEl.classList.add('hidden');
+  // Both the primary button and the timer operate on a single job.
+  const meter=document.getElementById('loadingMatch'),message=meter.querySelector('span'),time=meter.querySelector('time');
+  const original=playBtn.innerHTML,links=document.getElementById('rivalLink');
+  let current=null,localRoom=null;
+  function begin(label,stop){
+    const job=current={at:performance.now(),stop};
+    document.getElementById('lobbyStatusSlot').classList.remove('error');
+    playBtn.disabled=false;playBtn.textContent='CANCELAR';
+    meter.hidden=false;message.textContent=label;menuEl.classList.add('preparing');
+    for(const el of menuEl.querySelectorAll('.lobbyHeader,#gameModes,#arenaCard,#perspectives,.lobbyModes,.lobbyCharacter'))el.inert=true;
+    const update=()=>{
+      const secs=Math.floor((performance.now()-job.at)/1000);
+      time.textContent=[Math.floor(secs/60),secs%60].map(n=>String(n).padStart(2,'0')).join(':');
+    };
+    update();job.interval=setInterval(update,150);return job;
+  }
+  function end(job){
+    if(!job||job!==current)return;
+    current=null;clearInterval(job.interval);meter.hidden=links.hidden=true;links.replaceChildren();
+    menuEl.classList.remove('preparing');
+    for(const el of menuEl.querySelectorAll('[inert]'))el.inert=false;
+    playBtn.innerHTML=original;window.BattleMenu?.refreshPlay();
+  }
+  function cancel(){
+    const job=current;if(!job)return;
+    job.stop();end(job);AudioSys.startLobbyMusic();
+  }
+  document.getElementById('smallCancel').onclick=cancel;
+  window.MatchLoad={
+    get busy(){return !!current;},cancel,
+    join(stop){
+      if(current?.waiting){current.stop=stop;current.waiting=false;links.hidden=true;return current;}
+      if(current)return null;
+      window.BattleMenu.home();
+      document.querySelector('[data-lobby-mode=duo]').click();
+      return begin('Conectando ao rival…',stop);
+    },
+    status(job,label){if(current===job)message.textContent=label;},end
+  };
+  function localPair(room,role){
+    const pipe=new BroadcastChannel('fortzone.local.'+room);
+    let session,closed=false;
+    const close=(notify=true)=>{
+      if(closed)return;closed=true;
+      if(notify)pipe.postMessage({close:true});
+      pipe.close();session?.close();localRoom=null;window.leavePreviewRoom=null;
+      closeMatchOptions();if(invOpen)toggleInventory(false);
+      AudioSys.startLobbyMusic();
+    };
+    pipe.onmessage=({data})=>{if(data.close)close(false);else session?.receive(data);};
+    localRoom={close};window.leavePreviewRoom=close;
+    session=JarvisFriendMultiplayer.connect({role,room,name:role==='host'?'Anfitrião':'Convidado',remoteName:'Rival',
+      send:async(kind,body)=>pipe.postMessage({room,kind,body}),onEnd:close});
+    window.addEventListener('pagehide',()=>close(),{once:true});
+  }
+  function waitRival(){
+    const job=begin('Aguardando rival…',()=>localRoom?.close());
+    job.waiting=true;links.hidden=false;
+    if(window.parent!==window){
+      const invite=document.createElement('button');invite.textContent='Abrir lista de amigos do JARVIS';
+      invite.onclick=()=>{cancel();BattleMenu.invite();};links.append(invite);
+    }else{
+      const room=crypto.randomUUID();
+      const a=document.createElement('a');a.href='#rival='+room;a.target='_blank';a.rel='noopener';
+      a.textContent='Abrir segunda janela para teste local';
+      links.append(a);localPair(room,'host');links.hidden=false;
+    }
+  }
+  window.joinLocalRival=()=>{
+    const match=location.hash.match(/^#rival=([a-f0-9-]{36})$/);
+    if(match&&window.top===window&&window.__jarvisGameReady&&!current){
+      history.replaceState(null,'',location.pathname+location.search);localPair(match[1],'guest');
+    }
+  };
+  window.fortzoneRules=function(mode=window.fzMatchMode){
+    if(mode==='arcade')return {bots:75,storm:true,building:false};
+    if(mode==='custom')return normalizeCustomRules({bots:Number(document.getElementById('customBots').value),
+      storm:document.getElementById('customStorm').checked,building:document.getElementById('customBuilding').checked});
+    return null;
+  };
+  async function play(mode){
+    if(current){cancel();return;}
+    if(matchPreparing||friendBattle||!battleBridgeCompatible()||playBtn.disabled)return;
+    AudioSys.init();AudioSys.stopLobbyMusic();window.fzMatchMode=mode;
+    if(window.fzTeam==='duo'&&mode!=='training'){waitRival();return;}
+    const controller=new AbortController(),{signal}=controller;
+    const job=begin('Preparando partida…',()=>controller.abort());
+    const options={...battlePreferences(),ranked:mode==='ranked',customRules:fortzoneRules(mode)};
+    if(mode==='training')Object.assign(options,{training:true,mapId:'classic'});
+    try{
+      await startMatchResponsive(options,label=>MatchLoad.status(job,label),signal);
+      signal.throwIfAborted();
+      if(!game?.player||game.mapId!==options.mapId||game.bots.length!==(game.training?8:options.customRules?.bots??BATTLE_BOTS))throw Error('Partida incompleta');
+      menuEl.classList.add('hidden');end(job);finishGameMouseCapture();
     }catch(error){
-      console.error('[Battle] Falha ao iniciar partida:',error);
-      if(game){disposeScene(game.scene);game=null;}
-      menuEl.classList.remove('hidden');
-      document.getElementById('assetStatus').textContent='Falha ao iniciar: '+error.message;
-      AudioSys.startLobbyMusic();return;
-    }finally{menuEl.classList.remove('preparing');playBtn.disabled=false;playBtn.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3L22 12 5 21Z" fill="currentColor"/></svg> JOGAR';finishGameMouseCapture();}
-  });
-
-  document.getElementById('customPlay').addEventListener('click',async()=>{if(matchPreparing||friendBattle||!battleBridgeCompatible())return;const button=document.getElementById('customPlay');button.disabled=true;try{AudioSys.init();AudioSys.stopLobbyMusic();menuEl.classList.add('preparing');beginGameMouseCapture();const rules=normalizeCustomRules({bots:Number(document.getElementById('customBots').value),storm:document.getElementById('customStorm').checked,building:document.getElementById('customBuilding').checked});await startMatchResponsive({...battlePreferences(),customRules:rules},stage=>document.getElementById('assetStatus').textContent=stage);if(!game?.customRules||game.bots.length!==rules.bots)throw Error('Partida personalizada não inicializada');menuEl.classList.add('hidden');}catch(e){console.error(e);if(game)window.quitToMenu();document.getElementById('assetStatus').textContent='Falha ao iniciar partida personalizada.';}finally{button.disabled=false;menuEl.classList.remove('preparing');finishGameMouseCapture();}});
-  document.getElementById('eventTraining').addEventListener('click',async()=>{if(matchPreparing||friendBattle||playBtn.disabled&&document.getElementById('assetStatus').textContent.includes('Preparando'))return;try{AudioSys.init();AudioSys.stopLobbyMusic();menuEl.classList.add('preparing');beginGameMouseCapture();await window.startMatchResponsive({...battlePreferences(),mapId:'classic',training:true},stage=>document.getElementById('assetStatus').textContent=stage);if(!game?.training)throw Error('Treino não iniciado');menuEl.classList.add('hidden');}catch(e){console.error(e);if(game)window.quitToMenu();}finally{menuEl.classList.remove('preparing');finishGameMouseCapture();}});
+      if(game)window.quitToMenu();
+      end(job);AudioSys.startLobbyMusic();
+      if(!signal.aborted){console.error(error);document.getElementById('lobbyStatusSlot').classList.add('error');document.getElementById('assetStatus').textContent='Falha ao iniciar partida. '+error.message;}
+    }
+  }
+  playBtn.addEventListener('click',()=>play(window.fzMatchMode||'normal'));
+  document.getElementById('customPlay').onclick=()=>{BattleMenu.home();play('custom');};
   // voltar ao menu (na tela de vitória/derrota)
   if (menuBtn) {
     menuBtn.addEventListener('click', () => window.quitToMenu());

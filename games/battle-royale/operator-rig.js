@@ -12,7 +12,9 @@ const OperatorRig=(()=>{
    return b;
   }
   add('Pelvis');let prev='Pelvis';
-  for(const k of ['Spine','Spine1','Spine2','Neck','Head']){add(k,prev);prev=k;}
+  points.Lumbar=points.Pelvis.clone().lerp(points.Spine,.5);
+  points.Nape=points.Neck.clone().lerp(points.Head,.5);
+  for(const k of ['Lumbar','Spine','Spine1','Spine2','Neck','Nape','Head']){add(k,prev);prev=k;}
   const fingers={},palms={},rig={spine:by.Spine2,head:by.Head};
   for(const side of ['L','R']){
    const key=s=>side+' '+s;
@@ -79,6 +81,11 @@ const OperatorRig=(()=>{
     for(const [index,weight] of row[11]){
      const key=keys[index],tw=twists.find(t=>t.start===key);
      const fraction=tw?T.MathUtils.smoothstep(p.clone().sub(points[key]).dot(tw.axis)/tw.len,.32,.94)*.54:0;
+     const helper=key==='Spine'?'Lumbar':key==='Head'?'Nape':null;
+     if(helper){
+      const share=.42*(1-T.MathUtils.smoothstep(Math.abs(y-points[helper].y),.008,.088));
+      if(share){list.push([indices[helper],share*weight],[indices[key],(1-share)*weight]);continue;}
+     }
      if(fraction)list.push([tw.idx,weight*fraction]);
      list.push([indices[key],weight*(1-fraction)]);
     }

@@ -17,7 +17,7 @@ try{
  for(const id of ['soldier-male','soldier-female']){
   const result=await page.evaluate(id=>{
    const c=buildImportedCharacter(id),kinds=['helmet','vest','backpack'],sockets=[c.helmetMount,c.vestMount,c.packMount];
-   if(!c.anatomical||c.bakedArmor||c.bones.length!==24||c.deformationBones.length!==120||c.fingerBones.L.length!==5||c.fingerBones.R.length!==5||c.nativeClips.length!==2||sockets.some(s=>!s||s.children.length))throw Error('not modular '+id);
+   if(!c.anatomical||c.bakedArmor||c.bones.length!==24||c.deformationBones.length!==126||c.fingerBones.L.length!==5||c.fingerBones.R.length!==5||c.nativeClips.length!==2||sockets.some(s=>!s||s.children.length))throw Error('not modular '+id);
    let originals=0;c.model.traverse(o=>{if(o.isSkinnedMesh){originals++;if(o.visible)throw Error('original armor still visible');}});
    if(!originals)throw Error('rig missing');
    const layers=[];c.group.traverse(o=>{if(o.userData.anatomicalLayer)layers.push(o);});

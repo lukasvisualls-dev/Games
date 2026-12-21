@@ -25,7 +25,7 @@ function fixture(d,sex){
  for(const sex of ['male','female']){
   const data=JSON.parse(zlib.gunzipSync(Buffer.concat(manifest[sex].map(n=>fs.readFileSync(path.join(root,'assets/fortzone-human',n))))));
   const {group,result,rig}=fixture(data,sex);
-  assert.equal(result.deformationBones.length,120);
+  assert.equal(result.deformationBones.length,126);
   let bootHighlights=0,bootSoles=0;
   group.traverse(o=>{if(o.isSkinnedMesh&&o.userData.anatomicalLayer==='garment:boots'){const c=o.geometry.attributes.color;for(let i=0;i<c.count;i++){if(c.getX(i)>1.05)bootHighlights++;if(c.getX(i)<.4)bootSoles++;}}});
   assert(bootHighlights>10,'original boot mesh has visible lace highlights');assert(bootSoles>10,'sole shading preserved');
@@ -96,5 +96,5 @@ function fixture(d,sex){
    count++;
   }
  }
- console.log('PASS '+count+' original mesh / style combinations (both sexes, both hands, 120/24 bones, finite poses and welded waist/collar/cuffs in six outfits and three poses, cloth geometry relief and original topology/weights)');
+ console.log('PASS '+count+' original mesh / style combinations (both sexes, both hands, 126/24 bones, finite poses and welded waist/collar/cuffs in six outfits and three poses, cloth geometry relief and original topology/weights)');
 })().catch(e=>{console.error(e);process.exitCode=1;});

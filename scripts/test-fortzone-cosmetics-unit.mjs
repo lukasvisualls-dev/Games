@@ -45,15 +45,15 @@ const test=async data=>{
    for(const side of ['L','R'])for(const k of ['thigh','calf','foot','upper','fore','hand'])rig[side][k]=bones[side+k];
    const a=FortzoneHuman.create(group,model,rig,by,'soldier-'+sex,[]),layers=[];
    group.traverse(o=>{if(o.userData.anatomicalLayer)layers.push(o);});
-   check(layers.length>8,'anatomical layers');check(a.deformationBones.length===120&&a.auxiliaryBones.length===74,'120 deformation bones');
+   check(layers.length>8,'anatomical layers');check(a.deformationBones.length===126&&a.auxiliaryBones.length===80,'126 deformation bones');
    check(Math.abs(bones.head.getWorldPosition(new THREE.Vector3()).distanceTo(bones.neck.getWorldPosition(new THREE.Vector3()))-v(d.joints.head).distanceTo(v(d.joints.neck)))<.001,'neck length corrected');
    for(const side of ['L','R'])for(const chain of a.fingerBones[side]){check(chain.length===3,'three phalanges');check(chain[0].bone.parent===bones[side+'hand']&&chain[1].bone.parent===chain[0].bone&&chain[2].bone.parent===chain[1].bone,'finger hierarchy');}
-   const glove=layers.find(o=>o.userData.anatomicalLayer.startsWith('garment:gloves:'));check(glove.skeleton.bones.length===120,'gloves share rig');
+   const glove=layers.find(o=>o.userData.anatomicalLayer.startsWith('garment:gloves:'));check(glove.skeleton.bones.length===126,'gloves share rig');
    const usedAux=new Set();for(const o of layers){const ix=o.geometry.attributes.skinIndex,w=o.geometry.attributes.skinWeight;
-    for(let j=0;j<ix.count;j++){let sum=0;for(let k=0;k<4;k++){const n=j*4+k;sum+=w.array[n];check(ix.array[n]<120,'expanded index bounds');if(w.array[n]>0&&ix.array[n]>=46)usedAux.add(ix.array[n]);}check(Math.abs(sum-1)<.001,'normalized skin weights');}}
+    for(let j=0;j<ix.count;j++){let sum=0;for(let k=0;k<4;k++){const n=j*4+k;sum+=w.array[n];check(ix.array[n]<126,'expanded index bounds');if(w.array[n]>0&&ix.array[n]>=46)usedAux.add(ix.array[n]);}check(Math.abs(sum-1)<.001,'normalized skin weights');}}
    check(usedAux.size>=30,'auxiliary joints influence original mesh');
    a.setBodyPose({L:{foot:.5,knee:1},R:{foot:-.5,knee:.8},spine:.3,head:.4,stride:.4},0);check(a.auxiliaryBones.some(j=>j.bone.quaternion.angleTo(new THREE.Quaternion())>.01),'aux joints animate');a.setBodyPose({},0);
-   const samples=[];for(const o of layers.filter(o=>o.userData.anatomicalLayer.includes('gloves')||o.userData.anatomicalLayer.startsWith('body:skin'))){const ids=o.geometry.attributes.skinIndex,ws=o.geometry.attributes.skinWeight;for(let i=0;i<ids.count;i++)if(ids.getX(i)>=16&&ws.getX(i)>.65){samples.push([o,i]);break;}}
+   const samples=[];for(const o of layers.filter(o=>o.userData.anatomicalLayer.includes('gloves')||o.userData.anatomicalLayer.startsWith('body:skin'))){const ids=o.geometry.attributes.skinIndex,ws=o.geometry.attributes.skinWeight;for(let i=0;i<ids.count;i++)if(ids.getX(i)>=16&&ids.getX(i)<46&&ws.getX(i)>.65){samples.push([o,i]);break;}}
    check(samples.some(([o])=>o.userData.anatomicalLayer.includes('gloves'))&&samples.length>=1,'continuous glove finger weights');
    const sample=([o,i])=>o.boneTransform(i,new THREE.Vector3().fromBufferAttribute(o.geometry.attributes.position,i));
    a.setHandPose(0,0);group.updateMatrixWorld(true);const opened=samples.map(sample);
@@ -96,7 +96,7 @@ if(process.env.FZ_NODE_ONLY==='1'){
  const context=vm.createContext({THREE,console,Blob,Response,DecompressionStream,Uint8Array,Int16Array,Uint16Array,Float32Array,atob,fetch:async u=>{const b=await fs.readFile(path.join(root,u));return new Response(b);}});context.window=context;
  for(const name of ['fortzone-skins.js','fortzone-models.js','fortzone-human.js'])vm.runInContext(await fs.readFile(path.join(root,name),'utf8'),context);
  const result=await vm.runInContext('('+test.toString()+')',context)(data);
- assert.equal(result.count,81);console.log('PASS standalone geometry, skinned avatars and 120 deformation bones, articulated gloves and corrected neck (CPU only)');
+ assert.equal(result.count,81);console.log('PASS standalone geometry, skinned avatars and 126 deformation bones, articulated gloves and corrected neck (CPU only)');
  await new Promise(r=>server.close(r));process.exit(0);
 }
 let browser;

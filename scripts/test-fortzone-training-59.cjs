@@ -24,7 +24,7 @@ const server=http.createServer((req,res)=>{
    const b=game.bots[0];b.pos.set(p.pos.x,p.pos.y,p.pos.z+3.2);b.pos.y=groundAt(b.pos.x,b.pos.z,p.pos.y+4);b.yaw=Math.PI;b.weapon=null;b.cosmetics=battleCosmetics({...b.cosmetics,clothesMask:15});b.char.setCosmetics(b.cosmetics);b.syncMesh(false,.05);
    return {training:game.training,bots:game.bots.length,playerBones:p.char.deformationBones?.length,botBones:b.char.deformationBones?.length,playerModel:p.characterId,botModel:b.characterId};
   });
-  assert.equal(state.training,true);assert.equal(state.bots,8);assert.equal(state.playerBones,120);assert.equal(state.botBones,120);assert.equal(state.playerModel,'soldier-female');
+  assert.equal(state.training,true);assert.equal(state.bots,8);assert.equal(state.playerBones,126);assert.equal(state.botBones,126);assert.equal(state.playerModel,'soldier-female');
   await page.waitForFunction(()=>game.fpView?.group.visible===true,null,{timeout:30000});
   await page.screenshot({path:'fortzone-training-fpp-59.png'});
   await page.evaluate(()=>{input.keys.Mouse2=true;game.player.fistGuard=true;});

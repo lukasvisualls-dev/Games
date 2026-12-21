@@ -39,9 +39,10 @@
  const sensitivityOutput=document.getElementById('lobbySensitivityValue');sensitivityOutput.textContent=sens.value+'%';
  cameraSelect.addEventListener('change',()=>write('br3d_camera',cameraSelect.value));
  sens.addEventListener('input',()=>{sensitivityOutput.textContent=sens.value+'%';write('br3d_sensitivity',sens.value);});
- function refreshPlay(){play.disabled=busy||!loaded||mode==='duo';document.getElementById('customPlay').disabled=busy||!loaded;}
+ function refreshPlay(){play.disabled=!window.MatchLoad?.busy&&(busy||!loaded);document.getElementById('customPlay').disabled=busy||!loaded;}
  function setTab(next){
   if(tab==='characters'&&next!==tab)document.getElementById('fzEditor').open=false;
+  if(window.MatchLoad?.busy&&next!=='home')return;
   tab=next;wardrobe.setActive(next==='characters'&&loaded);menu.dataset.lobbyTab=next;menu.scrollTop=0;menu.scrollLeft=0;document.querySelectorAll('[data-lobby-panel]').forEach(p=>p.hidden=p.dataset.lobbyPanel!==next);
   menu.querySelector('.lobbyNav [data-lobby-tab="home"]').hidden=next==='home';
   const slot=next==='home'?document.getElementById('lobbyStatusSlot'):next==='characters'?document.getElementById('wardrobeStatusSlot'):document.querySelector('[data-lobby-panel="'+next+'"]');if(slot&&status.parentElement!==slot)slot.prepend(status);
@@ -54,7 +55,7 @@
  menu.addEventListener('click',e=>{
   const b=e.target.closest('[data-lobby-tab],[data-lobby-mode]');if(!b)return;
   if(b.dataset.lobbyTab)setTab(b.dataset.lobbyTab);
-  else{mode=b.dataset.lobbyMode;document.querySelectorAll('[data-lobby-mode]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.lobbyMode===mode)));document.getElementById('lobbyModeHint').hidden=mode!=='duo';refreshPlay();}
+  else{mode=b.dataset.lobbyMode;if(mode==='duo'&&window.fzMatchMode==='training')modeButtons.normal.click();window.fzTeam=mode;document.querySelectorAll('[data-lobby-mode]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.lobbyMode===mode)));document.getElementById('lobbyModeHint').hidden=mode!=='duo';refreshPlay();}
  });
  // Shortcuts reuse the wardrobe renderer, saved cosmetics and map controls.
  const bar=document.createElement('div');bar.id='fzNav';
@@ -68,13 +69,18 @@
  action(bar,'Inventário',()=>view('character'));
  action(bar,'Passe',()=>setTab('profile'));
  action(bar,'Carreira',()=>setTab('profile'));
- action(bar,'Coleções',()=>view('character'));
+ action(bar,'Coleção',()=>view('character'));
  action(bar,'Garagem',()=>view('sedan'));
  const friends=document.createElement('section');friends.className='lobbyContent';friends.dataset.lobbyPanel='friends';friends.hidden=true;
  friends.innerHTML='<h2>AMIGOS · RIVAIS</h2><article class="lobbyCard"><h3>Jogar com amigo</h3><p>Escolha um amigo na lista do JARVIS Games. A partida começa quando ele aceitar o convite.</p><p role="status"></p></article>';
  menu.append(friends);
  action(bar,'Amigos',()=>setTab('friends'));
- action(bar,'Loja',()=>view('character'));
+ document.getElementById('lobbyNews').onclick=()=>{setTab('profile');const news=document.getElementById('releaseNews');news.open=true;news.scrollIntoView({block:'center'});};
+ document.getElementById('lobbyCoins').onclick=()=>view('character');
+ const connection=navigator.connection;
+ const network=()=>document.getElementById('lineTime').textContent=connection?.rtt?'≈ '+connection.rtt+' ms':'LOCAL';
+ network();connection?.addEventListener('change',network);
+ window.addEventListener('jarvis-battle-coins-change',()=>{if(game?.player)document.querySelector('#lobbyCoins span').textContent=(game.player.nCoinCollected||0).toLocaleString('pt-BR');});
  const message=friends.querySelector('[role=status]');
  action(friends.querySelector('article'),'Abrir lista de amigos',()=>{
   try{
@@ -89,13 +95,14 @@
    observer.observe(host.body,{childList:true,subtree:true});window.parent.setTimeout(()=>observer.disconnect(),8000);back.click();
   }catch{message.textContent='Na central JARVIS Games, selecione FORTZONE e depois Jogar com amigo.';}
  });
- const modeBar=document.createElement('div');modeBar.className='fzMatchModes';const modeActions=document.querySelector('.lobbyActions');modeActions.prepend(modeBar);
- let selectedMode='normal';const modeButtons={};
- for(const [id,label] of [['normal','Normal'],['ranked','Ranqueado'],['arcade','Arcade'],['training','Treinamento'],['custom','Personalizado']]){const b=action(modeBar,label,()=>{selectedMode=id;window.fzMatchMode=id;Object.entries(modeButtons).forEach(([name,button])=>button.setAttribute('aria-pressed',String(name===id)));if(id==='custom'){setTab('maps');document.getElementById('customRules').open=true;}else if(id==='training')document.getElementById('eventTraining').click();});b.setAttribute('aria-pressed',String(id==='normal'));modeButtons[id]=b;}
+ const modeBar=document.createElement('div');modeBar.className='fzMatchModes';const modeActions=document.querySelector('.lobbyActions');modeBar.id='gameModes';document.querySelector('[data-lobby-panel=home]').prepend(modeBar);
+ const modeButtons={};
+ for(const [id,label] of [['normal','Normal'],['ranked','Ranqueado'],['arcade','Arcade'],['training','Treinamento'],['custom','Personalizado']]){const b=action(modeBar,label,()=>{window.fzMatchMode=id;Object.entries(modeButtons).forEach(([name,button])=>button.setAttribute('aria-pressed',String(name===id)));if(id==='custom'){setTab('maps');document.getElementById('customRules').open=true;}else if(id==='training')document.querySelector('[data-lobby-mode=solo]').click();});b.dataset.mode=id;if(id==='training')b.id='eventTraining';b.setAttribute('aria-pressed',String(id==='normal'));modeButtons[id]=b;}
  window.fzMatchMode='normal';
- const teamBar=document.querySelector('.lobbyModes');for(const [id,count] of [['solo',1],['duo',2]]){const b=teamBar.querySelector('[data-lobby-mode="'+id+'"]');b.querySelector('svg').outerHTML='<svg class="lobbyActionIcon" viewBox="0 0 48 30" aria-hidden="true">'+Array.from({length:count},(_,i)=>'<g transform="translate('+(24+(i-(count-1)/2)*19)+' 0)" fill="currentColor"><circle cy="6" r="4"/><path d="M-5 12h10l3 10h-4v8h-3v-8h-2v8h-3v-8h-4z"/></g>').join('')+'</svg>';}
- const perspectives=document.createElement('div');perspectives.className='fzMatchModes';modeActions.prepend(perspectives);
+ const teamBar=document.querySelector('.lobbyModes');for(const [id,count] of [['solo',1],['duo',2]]){const b=teamBar.querySelector('[data-lobby-mode="'+id+'"]');b.querySelector('svg').outerHTML='<svg class="lobbyActionIcon" viewBox="0 0 48 30" aria-hidden="true">'+Array.from({length:count},(_,i)=>'<g transform="translate('+(24+(i-(count-1)/2)*19)+' 0)" fill="currentColor"><circle cy="8" r="6.6"/><path d="M-10 28v-6q0-4 7-6h6q7 2 7 6v6z"/></g>').join('')+'</svg>';}
+ const perspectives=document.createElement('div');perspectives.id='perspectives';perspectives.className='fzMatchModes';modeActions.prepend(perspectives);
  for(const [id,label] of [['third','TPP'],['first','FPP']]){const b=action(perspectives,label,()=>{cameraSelect.value=id;cameraSelect.dispatchEvent(new Event('change'));perspectives.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));});b.setAttribute('aria-pressed',String(cameraSelect.value===id));}
+ cameraSelect.addEventListener('change',()=>{[...perspectives.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===(cameraSelect.value==='first'?1:0))));});
  const shortcuts=document.createElement('div');shortcuts.className='fzShortcuts';
  document.querySelector('.wardrobeOptions').prepend(shortcuts);
  for(const [id,label] of [['character','Trajes'],['weapon','Armas'],['glider','Paraquedas'],['sedan','Carro'],['truck','Caminhão']]){
@@ -107,16 +114,25 @@
  action(modes,'Rivais',()=>{document.querySelector('[data-lobby-mode="duo"]').click();setTab('friends');});
  action(modes,'Personalizada',()=>{const rules=document.getElementById('customRules');rules.open=true;rules.scrollIntoView({block:'nearest'});});
  action(modes,'Treinamento',()=>{setTab('home');document.getElementById('eventTraining').click();});
- document.getElementById('lobbyModeHint').textContent='Abra Amigos para convidar um rival.';
+ document.getElementById('lobbyModeHint').textContent='Jogar abre uma sala. Use Amigos para convidar pelo JARVIS.';
+ const mapIds=Object.keys(BATTLE_MAPS);
+ const rotateMap=delta=>{
+  if(busy||window.MatchLoad.busy)return;
+  const id=mapIds[(mapIds.indexOf(pref.mapId)+delta+mapIds.length)%mapIds.length];
+  document.querySelector('[data-map-id="'+id+'"]').click();
+ };
+ document.getElementById('prevMap').onclick=()=>rotateMap(-1);
+ document.getElementById('nextMap').onclick=document.getElementById('lobbyMapArt').onclick=()=>rotateMap(1);
+
  function mapArtURL(id){return id==='costa'?FortzoneCoast.thumbnail():'assets/map-previews/'+id+'.webp';}
  function mapThumbnail(id){const safe=Object.hasOwn(BATTLE_MAPS,id)?id:'classic';return '<img src="'+mapArtURL(safe)+'" alt="'+BATTLE_MAPS[safe].name+'" decoding="async">';}
- const selected=()=>{document.querySelectorAll('[data-map-id]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mapId===pref.mapId)));document.querySelectorAll('[data-character-id]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.characterId===pref.characterId)));const map=BATTLE_MAPS[pref.mapId];document.querySelector('[data-lobby-panel="home"]').style.setProperty('--lobby-scene','url("'+mapArtURL(pref.mapId)+'")');const art=document.getElementById('lobbyMapArt');art.className='mapArt map-'+pref.mapId;art.style.setProperty('--map-color',map.color);art.innerHTML=mapThumbnail(art.className.split('map-').pop());document.getElementById('lobbyMapName').textContent=map.name;document.getElementById('lobbyMapSize').textContent=map.size>=1000?(map.size/1000)+' × '+(map.size/1000)+' km':map.size+' × '+map.size+' m';document.getElementById('lobbyCharacterName').textContent=BATTLE_CHARACTERS[pref.characterId].name;BattleProfile.applyBackground();};
+ const selected=()=>{document.querySelectorAll('[data-map-id]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mapId===pref.mapId)));document.querySelectorAll('[data-character-id]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.characterId===pref.characterId)));const map=BATTLE_MAPS[pref.mapId];document.getElementById('mapDots').replaceChildren(...mapIds.map(id=>{const dot=document.createElement('i');dot.classList.toggle('current',id===pref.mapId);return dot;}));const art=document.getElementById('lobbyMapArt');art.className='mapArt map-'+pref.mapId;art.style.setProperty('--map-color',map.color);art.innerHTML=mapThumbnail(art.className.split('map-').pop());document.getElementById('lobbyMapName').textContent=map.name;document.getElementById('lobbyMapSize').textContent=map.size>=1000?(map.size/1000)+' × '+(map.size/1000)+' km':map.size+' × '+map.size+' m';document.getElementById('lobbyCharacterName').textContent=BATTLE_CHARACTERS[pref.characterId].name;BattleProfile.applyBackground();};
  for(const [id,map]of Object.entries(BATTLE_MAPS)){
   const b=document.createElement('button');b.type='button';b.className='mapCard';b.dataset.mapId=id;
   const art=document.createElement('div');art.className='mapArt map-'+id;art.style.setProperty('--map-color',map.color);art.innerHTML=mapThumbnail(art.className.split('map-').pop());
   const title=document.createElement('strong');title.textContent=map.name;const detail=document.createElement('span');detail.textContent=map.description;b.append(art,title,detail);document.getElementById('mapChoices').append(b);
   b.addEventListener('click',async()=>{if(busy)return;busy=true;refreshPlay();status.textContent=id==='serra'?'Carregando os cenários e a vegetação locais…':'Preparando mapa…';
-   try{if(id==='costa')await FortzoneCoast.load();if(id==='serra')await BattleAssets.prepareScenery();pref.mapId=id;save();selected();status.textContent=BattleAssets.error||map.name+' · 75 bots · seleção salva';}
+   try{if(tab!=='home'&&id==='costa')await FortzoneCoast.load();if(tab!=='home'&&id==='serra')await BattleAssets.prepareScenery();pref.mapId=id;save();selected();status.textContent=BattleAssets.error||map.name+' · 75 bots · seleção salva';}
    catch(e){status.textContent='Falha ao carregar os cenários. Tente novamente ou selecione outro mapa.';console.warn(e);}finally{busy=false;refreshPlay();}
   });
  }
@@ -154,14 +170,14 @@
   return;}
   const c=buildImportedCharacter(pref.characterId)||buildCharacter({shirt:0x3fa7ff,pants:0x2b3a52});preview.character=c;c.setCosmetics?.(tab==='characters'?{...pref,appearance:editor.profile()}:pref);if(tab==='characters')for(const k of FORTZONE_GEAR_KINDS)attachCharacterEquipment(c,k,wardrobe.previewLevels[k],pref);c.group.rotation.y=-.28;c.gunMount.add(buildGunMesh(makeWeapon('fuzil',RARITIES[0]),pref.weaponSkin));preview.scene.add(c.group);
  }
- window.BattleMenu={ready(){
+ window.BattleMenu={home(){setTab('home');},refreshPlay,invite(){friends.querySelector('article button').click();},ready(){
   if(!battleBridgeCompatible()){play.disabled=true;status.textContent='Atualize o JARVIS para 2.1.276 para jogar com a nova carteira de moedas.';return;}
-  for(const b of document.querySelectorAll('[data-character-id^="soldier-"]'))b.disabled=!BattleAssets.realism[b.dataset.characterId];if(pref.characterId.startsWith('soldier-')&&!BattleAssets.realism[pref.characterId]){pref.characterId=Object.keys(BATTLE_CHARACTERS).find(id=>BattleAssets.realism[id])||'soldier-male';save();}loaded=!!BattleAssets.realism[pref.characterId];wardrobe.setActive(tab==='characters'&&loaded);refreshPlay();if(!loaded){status.textContent='Modelos realistas indisponíveis. Reinstale somente o jogo pelo catálogo.';return;}status.textContent=BattleAssets.error||'Pronto · 75 bots em cada partida · escolhas salvas neste aparelho';selected();
+  for(const b of document.querySelectorAll('[data-character-id^="soldier-"]'))b.disabled=!BattleAssets.realism[b.dataset.characterId];if(pref.characterId.startsWith('soldier-')&&!BattleAssets.realism[pref.characterId]){pref.characterId=Object.keys(BATTLE_CHARACTERS).find(id=>BattleAssets.realism[id])||'soldier-male';save();}loaded=!!BattleAssets.realism[pref.characterId];menu.dataset.ready=String(loaded);wardrobe.setActive(tab==='characters'&&loaded);refreshPlay();if(!loaded){status.textContent='Modelos realistas indisponíveis. Reinstale somente o jogo pelo catálogo.';return;}status.textContent=BattleAssets.error||'Pronto · 75 bots em cada partida · escolhas salvas neste aparelho';selected();
   if(preview)return;for(const entry of WEAPON_TYPES)document.getElementById('weaponPreviewOptions').append(new Option(entry.name,'preview:'+entry.id));const cv=document.getElementById('characterPreview'),r=new THREE.WebGLRenderer({canvas:cv,alpha:true,antialias:true});r.outputEncoding=THREE.sRGBEncoding;r.setPixelRatio(Math.min(devicePixelRatio,1.5));r.setSize(260,290,false);
-  const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,260/290,.1,30);cam.position.set(2.6,1.65,4.9);cam.lookAt(0,1.09,0);scene.add(new THREE.HemisphereLight(0xe4f6ff,0x55634c,1.3));const light=new THREE.DirectionalLight(0xffffff,1);light.position.set(3,5,4);scene.add(light);preview={scene,cam,renderer:r,character:null};showCharacter();
+  const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,260/290,.1,30);cam.position.set(2.6,1.65,4.9);cam.lookAt(0,1.09,0);const fill=new THREE.HemisphereLight(0xffecd4,0x756450,.53),light=new THREE.DirectionalLight(0xffd2a7,1.03),edge=new THREE.DirectionalLight(0xffb553,1.82);light.position.set(4,4,2.8);edge.position.set(-4,3,-3);scene.add(fill,light,edge);preview={scene,cam,renderer:r,character:null};showCharacter();
   let orbit=.12,drag=null;cv.addEventListener('pointerdown',e=>{if(tab!=='characters')return;drag={x:e.clientX,id:e.pointerId};cv.setPointerCapture(e.pointerId);});cv.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;orbit+=(e.clientX-drag.x)*.012;drag.x=e.clientX;});for(const event of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(event,()=>{drag=null;});
-  let previous=0;function frame(t){requestAnimationFrame(frame);if(document.hidden||menu.classList.contains('hidden')||!['home','characters'].includes(tab)||t-previous<66)return;const rect=cv.getBoundingClientRect();if(rect.width<=0||rect.height<=0)return;const w=Math.round(rect.width),h=Math.round(rect.height),sizeChanged=preview.width!==w||preview.height!==h;if(tab==='home'&&!preview.dirty&&!sizeChanged&&t-previous<100)return;const dt=Math.min(.1,(t-previous)/1000);previous=t;const action=tab==='characters'?document.getElementById('previewMotion').value:'idle';if(preview.asset){preview.asset.rotation.y=orbit;if(!drag)orbit+=dt*.6;}if(preview.character){preview.character.group.rotation.y=orbit;preview.character.group.position.y=action==='jump'?Math.abs(Math.sin(t/440))*.65:0;preview.character.gunMount.visible=['idle','aim'].includes(action);}preview.character?.animate?.({moving:['walk','run','crouch-walk'].includes(action),running:action==='run',crouch:action.startsWith('crouch'),grounded:action!=='jump',vy:action==='jump'?3*Math.cos((t/440)%Math.PI):0,dt,lobbyPose:action==='idle',weapon:action==='aim'||action==='idle',emote:OperatorMotion.gestures.includes(action)?action:null});const zoom=tab==='characters'&&editor.face()&&preview.character;
-  if(zoom){
+  let previous=0;function frame(t){requestAnimationFrame(frame);if(document.hidden||menu.classList.contains('hidden')||!['home','characters'].includes(tab)||t-previous<16)return;const rect=cv.getBoundingClientRect();if(rect.width<=0||rect.height<=0)return;const w=Math.round(rect.width),h=Math.round(rect.height),sizeChanged=preview.width!==w||preview.height!==h;const dt=Math.min(.1,(t-previous)/1000);previous=t;const action=tab==='characters'?document.getElementById('previewMotion').value:'idle';if(preview.asset){preview.asset.rotation.y=orbit;if(!drag)orbit+=dt*.6;}if(preview.character){preview.character.group.rotation.y=tab==='home'?.10:orbit;preview.character.group.position.y=action==='jump'?Math.abs(Math.sin(t/440))*.65:0;preview.character.gunMount.visible=action==='aim';}preview.character?.animate?.({moving:['walk','run','crouch-walk','crawl'].includes(action),running:action==='run',crouch:action.startsWith('crouch'),grounded:action!=='jump',vy:action==='jump'?3*Math.cos((t/440)%Math.PI):0,dt,lobbyPose:tab==='home',cross:tab==='home'&&window.MatchLoad.busy,weapon:action==='aim',prone:['prone','crawl','side','kick'].includes(action),lean:action==='lean'?1:action==='side'?-1:0,kickT:action==='kick'?Math.max(0,1.06-(t/1000)%2.2):0,kickSide:1,lookYaw:action==='free'?1.85*Math.sin(t/850):0,emote:OperatorMotion.gestures.includes(action)?action:null});const zoom=tab==='characters'&&editor.face()&&preview.character;
+  if(tab==='home'){cam.position.set(.05,1.15,3.68);cam.lookAt(0,1.074,0);}else if(zoom){
    const c=preview.character;c.group.updateMatrixWorld(true);
    const center=c.rig.head.getWorldPosition(new THREE.Vector3());center.y+=c.source?.093:.055;
    cam.position.copy(center).add(new THREE.Vector3(0,.013,.86));cam.lookAt(center);
@@ -173,6 +189,7 @@
   if(sizeChanged){preview.width=w;preview.height=h;r.setPixelRatio(Math.min(devicePixelRatio,1.5,Math.sqrt(500000/(w*h))));r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();}r.render(scene,cam);preview.dirty=false;}requestAnimationFrame(frame);
  }};
  const credit=document.createElement('p');credit.textContent='Caio, Ren, Lia e Nara · Microsoft Rocketbox, © 2020 Microsoft · MIT · assets/operators/LICENSE.txt';document.getElementById('assetCreditsText').append(credit);
+ for(const [value,name] of [['free','Visão livre'],['lean','Inclinar'],['prone','Deitar'],['crawl','Rastejar'],['side','De lado'],['kick','Chute deitado']])motionChoice.append(new Option(name,value));
  FortzoneSettings.initLobby();selected();setTab('home');
  fetch('assets/credits.json').then(r=>r.json()).then(credits=>{const box=document.getElementById('assetCreditsText');for(const c of credits){const p=document.createElement('p');p.textContent=c.title+' — '+c.author+' · '+c.license+' · '+(c.source||'Original JARVIS')+' · Posicionado/redimensionado; malhas agrupadas e texturas reduzidas em memória.';box.append(p);}}).catch(()=>{});
 })();

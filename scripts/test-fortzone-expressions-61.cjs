@@ -25,7 +25,7 @@ function fixture(d,sex){
  for(const sex of ['male','female']){
   const data=JSON.parse(zlib.gunzipSync(Buffer.concat(manifest[sex].map(n=>fs.readFileSync(path.join(root,'assets/fortzone-human',n))))));
   const {group,result,rig}=fixture(data,sex);
-  assert.equal(result.deformationBones.length,120);
+  assert.equal(result.deformationBones.length,126);
   const find=(g,n)=>g.getObjectByProperty('name',n);
   let head;
   group.traverse(o=>{if(o.userData.anatomicalLayer==='body:skin:0')head=o;});

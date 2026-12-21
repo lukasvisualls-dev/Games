@@ -17,29 +17,29 @@ try {
  await page.waitForFunction(()=>window.BattleAssets&&window.BattleMenu&&!document.querySelector('#playBtn').disabled,null,{timeout:120000});
  for(const [width,height] of [[1366,768],[1180,600],[1024,560],[850,600],[1616,880]]){
   await page.setViewportSize({width,height});
-  const selectors=['#lobbyMapName','.lobbyActions .lobbyCard button','.lobbyCharacter button','#lobbyStatusSlot','.lobbyHeading','.lobbyModes [data-lobby-mode="solo"]','.lobbyModes [data-lobby-mode="duo"]','#playBtn','#eventTraining'];
+  const selectors=['#lobbyMapName','#chooseArena','#lobbyMapArt','#prevMap','#nextMap','.lobbyModes [data-lobby-mode="solo"]','.lobbyModes [data-lobby-mode="duo"]','#playBtn','#eventTraining'];
   assert(await page.evaluate(()=>{const m=document.querySelector('#menu'),p=document.querySelector('[data-lobby-panel="home"]');return m.scrollHeight<=m.clientHeight+1&&m.scrollWidth<=m.clientWidth+1&&p.scrollHeight<=p.clientHeight+1&&Math.abs(p.getBoundingClientRect().width-m.clientWidth)<=1&&m.scrollTop===0;}),'full width, no scrolling '+width+'x'+height);
   for(const sel of selectors){const el=page.locator(sel);const ok=await el.evaluate(e=>{const r=e.getBoundingClientRect();const x=r.left+r.width/2,y=r.top+r.height/2;const hit=document.elementFromPoint(x,y);return r.width>0&&r.height>0&&r.left>=-1&&r.right<=innerWidth+1&&r.top>=-1&&r.bottom<=innerHeight+1&&(hit===e||e.contains(hit));});assert(ok,sel+' unreachable without scroll '+width+'x'+height);}
-  assert(await page.evaluate(()=>{const s=document.querySelector('#lobbyStatusSlot'),b=document.querySelector('.lobbyCharacter [data-lobby-tab="characters"]'),r=s.getBoundingClientRect(),q=b.getBoundingClientRect();return s.parentElement===b.parentElement&&r.top>=q.bottom&&Math.abs((r.left+r.right)-(q.left+q.right))<=2&&r.bottom<=innerHeight+1;}),'status below character button '+width+'x'+height);
-  await page.locator('[data-lobby-mode="duo"]').click();assert(await page.locator('#lobbyModeHint').isVisible()&&await page.locator('#playBtn').isDisabled(),'rivals behavior preserved');assert(await page.locator('#eventTraining').evaluate(e=>e.getBoundingClientRect().bottom<=innerHeight+1),'training visible in rivals');
+  assert(await page.locator('#lobbyPreviewHome canvas').evaluate(e=>{const r=e.getBoundingClientRect();return Math.abs(r.left+r.width/2-innerWidth/2)<2&&r.height>innerHeight*.65&&r.bottom<=innerHeight+1;}),'3D centered '+width);
+  await page.locator('[data-lobby-mode="duo"]').click();assert(await page.locator('#lobbyModeHint').isVisible()&&await page.locator('#playBtn').isEnabled(),'rivals behavior preserved');assert(await page.locator('#eventTraining').evaluate(e=>e.getBoundingClientRect().bottom<=innerHeight+1),'training visible in rivals');
   await page.locator('[data-lobby-mode="solo"]').click();assert(await page.locator('#playBtn').isEnabled());
   if(width===1180)await page.screenshot({timeout:120000,path:'battle-1.5.59-dell.png'});
  }
  await page.setViewportSize({width:1366,height:900});
  assert.equal(await page.title(),'FORTZONE');
- assert.equal(await page.locator('#fzNav button').count(),8);
+ assert.equal(await page.locator('#fzNav button').count(),7);
  await page.locator('#fzNav button').filter({hasText:'Amigos'}).click();
  assert(await page.locator('[data-lobby-panel="friends"]').isVisible());
  await page.locator('#fzNav button').filter({hasText:'Garagem'}).click();
  assert.equal(await page.locator('#cosmeticPreview').inputValue(),'sedan');
- await page.locator('#fzNav button').filter({hasText:'Coleções'}).click();
+ await page.locator('#fzNav button').filter({hasText:'Coleção'}).click();
  assert.equal(await page.locator('#cosmeticPreview').inputValue(),'character');
  await page.locator('.lobbyNav [data-lobby-tab="home"]').click();
- assert(await page.locator('#lobbyStatusSlot #assetStatus').isVisible(),'lobby status below character');
- assert(await page.evaluate(()=>{const title=document.querySelector('.lobbyGameTitle'),heading=document.querySelector('.lobbyHeading'),hist=document.querySelector('#rankHistory'),map=document.querySelector('.lobbyActions .lobbyCard');return title.getBoundingClientRect().width>0&&hist.getBoundingClientRect().height>0&&title.getBoundingClientRect().bottom<=heading.getBoundingClientRect().top&&hist.getBoundingClientRect().bottom<=map.getBoundingClientRect().top&&!hist.open&&document.querySelectorAll('#rankHistory').length===1&&!document.getElementById('matRow');}),'reorganized lobby and removed material HUD');
+ assert(await page.locator('#lobbyStatusSlot #assetStatus').isHidden(),'ready state');
+ assert(await page.locator('#rankHistory').isHidden());await page.locator('#fzNav button').filter({hasText:'Carreira'}).click();
  await page.locator('#rankHistory summary').click();assert(await page.locator('#rankHistoryRows').isVisible(),'history opens');await page.locator('#rankHistory summary').click();
  assert((await page.locator('.lobbyVersion').textContent()).includes('FORTZONE'));
- await page.locator('#profileOpen').click();assert(await page.locator('[data-lobby-panel="profile"]').isVisible(),'profile visible');
+ assert(await page.locator('[data-lobby-panel="profile"]').isVisible(),'profile visible');
  await page.locator('#releaseNews summary').click();assert(await page.locator('#releaseNews p').first().isVisible(),'release news opens in profile');await page.locator('#releaseNews summary').click();
  await page.locator('#profileNick').fill('Teste');await page.locator('#profileAvatar').selectOption('★');await page.locator('#profileBackground').selectOption('tropical');await page.locator('#profileSave').click();
  assert(await page.evaluate(()=>JSON.parse(localStorage.getItem('br3d_stats')).profile.nick==='Teste'&&document.querySelector('#profileCardAvatar').textContent==='★'),'profile saved');
@@ -69,7 +69,7 @@ try {
  for(const id of ['weaponSkin','gliderSkin','vehicleSkin'])await page.locator('#'+id).selectOption('original');await page.locator('#emoteChoice').selectOption('wave');await page.locator('.lobbyNav [data-lobby-tab="home"]').click();
  await page.evaluate(()=>{const legacy={...defaultBinds,ping:'KeyB',reload:'KeyX',heal:'KeyH',wall:'Mouse1',shield:'KeyP'};localStorage.setItem('br3d_binds',JSON.stringify(legacy));localStorage.removeItem('br3d_control_schema');});
  await page.reload();await page.waitForFunction(()=>window.BattleAssets&&window.BattleMenu&&!document.querySelector('#playBtn').disabled,null,{timeout:120000});
- assert(await page.evaluate(()=>binds.ping==='Mouse1'&&binds.reload==='KeyR'&&binds.heal==='KeyH'&&binds.wall==='KeyQ'&&binds.shield==='Digit9'&&new Set(Object.values(binds)).size===Object.keys(binds).length),'migration preserves non-conflicting bindings');
+ assert(await page.evaluate(()=>binds.ping==='Mouse1'&&binds.reload==='KeyR'&&binds.heal==='KeyH'&&binds.leanLeft==='KeyQ'&&binds.freeLook==='AltLeft'&&binds.shield==='Digit9'&&new Set(Object.values(binds)).size===Object.keys(binds).length),'migration preserves non-conflicting bindings');
  await page.locator('.lobbyNav [data-lobby-tab="settings"]').click();
  assert.equal(await page.locator('.fzLobbyTabs button').count(),7);
  await page.locator('[data-fz-lobby-tab="camera"]').click();
@@ -85,17 +85,17 @@ try {
  assert.equal(await page.locator('#mapChoices .mapArt img').count(),5);
  assert.deepEqual(await page.locator('#mapChoices [data-map-id]').evaluateAll(cards=>cards.map(b=>b.dataset.mapId).sort()),['classic','costa','islands','serra','tropical']);
  assert.equal(await page.locator('.lobbyNav [data-lobby-tab="maps"],.lobbyNav [data-lobby-tab="characters"]').count(),0);
- assert.equal(await page.locator('.lobbyHeading').textContent(),'LOBBY');
+ assert.equal(await page.locator('#gameModes button').count(),5);
 
  assert.equal(await page.locator('.cinematicLobby button').evaluateAll(bs=>bs.filter(b=>b.textContent.includes('→')).length),0);
  await page.waitForFunction(()=>[...document.querySelectorAll('#mapChoices .mapArt img')].every(i=>i.complete&&i.naturalWidth>0));
  for(const id of ['classic','tropical','islands']){
   await page.locator('[data-map-id="'+id+'"]').click();
-  assert(await page.locator('[data-lobby-panel="home"]').evaluate((e,id)=>e.style.getPropertyValue('--lobby-scene').includes(id+'.webp'),id));
+  assert(await page.locator('[data-lobby-panel="home"]').evaluate((e,id)=>e.querySelector('#lobbyMapArt img').src.includes(id+'.webp'),id));
  }
  await page.locator('[data-map-id="serra"]').click();
  await page.waitForFunction(()=>BattleAssets.scans.length===15&&!document.querySelector('#playBtn').disabled,null,{timeout:240000});
- assert(await page.locator('[data-lobby-panel="home"]').evaluate(e=>e.style.getPropertyValue('--lobby-scene').includes('serra.webp')));
+ assert(await page.locator('[data-lobby-panel="home"]').evaluate(e=>e.querySelector('#lobbyMapArt img').src.includes('serra.webp')));
  await page.locator('.lobbyNav [data-lobby-tab="home"]').click();
  await page.screenshot({timeout:120000,path:'battle-1.5.59-lobby.png'});
  if(!(await page.locator('[data-lobby-panel="home"]').isVisible()))await page.locator('.lobbyNav [data-lobby-tab="home"]').click();await page.locator('.lobbyCard [data-lobby-tab="maps"]').click();
@@ -460,7 +460,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
    destroyHarvestable(tree);check(!game.worldColliders.includes(a),'colisão removida ao destruir árvore');
    p.phase='playing';game.frameColliders=game.worldColliders.slice();
    check(document.querySelector('#combatDock #hotbar')!==null&&document.querySelector('#combatDock #healthBar')!==null&&document.querySelector('#hudBag')!==null,'HUD central');
-   check(document.querySelector('.lobbyVersion').textContent.includes('1.5.67'),'versão lobby');
+   check(document.querySelector('.lobbyVersion').textContent.includes('1.5.68'),'versão lobby');
    input.pickupQueued=input.interactQueued=false;
    window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyF',key:'f',bubbles:true}));check(input.pickupQueued&&!input.interactQueued,'F coleta');input.pickupQueued=false;
    window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyE',key:'e',bubbles:true}));check(input.interactQueued&&!input.pickupQueued,'E interage');input.interactQueued=false;
@@ -874,7 +874,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
  await dockPage.waitForFunction(()=>{const a=document.querySelector('[data-battle-coin-dock]')?.getBoundingClientRect(),b=document.querySelector('button[aria-label="Tela cheia"]').getBoundingClientRect();return a&&Math.abs(b.left-a.right-12)<1;});
  await dockPage.waitForFunction(()=>document.querySelector('header').offsetHeight===40);
  assert(await dockPage.evaluate(()=>Array.from(document.querySelector('header').children).every(e=>e.getBoundingClientRect().bottom<=40)));
- await dockPage.screenshot({timeout:120000,path:'battle-1.5.67-toolbar.png'});
+ await dockPage.screenshot({timeout:120000,path:'battle-1.5.68-toolbar.png'});
  await dockPage.evaluate(()=>document.querySelector('button[aria-label]').setAttribute('aria-label','Sair da tela cheia'));
  await dockPage.waitForFunction(()=>document.querySelector('header').offsetHeight===64);
  await dockPage.evaluate(()=>document.querySelector('button[aria-label]').setAttribute('aria-label','Tela cheia'));
@@ -940,7 +940,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
   check(BattleEvents.action(p,{kind:'ping',type:'loot',x:0,z:0})&&BattleEvents.markers().some(m=>m.type==='loot'),'ping');
   check(!BattleEvents.action(p,{kind:'ping',type:'loot',x:1e9,z:0}),'invalid ping rejected');
   p.events.ping=null;window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyB',bubbles:true,cancelable:true}));window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyB'}));check(!!p.events.ping,'B marks from real key handler');BattleEvents.hud();check(document.getElementById('eventPingText').textContent.includes(' m'),'marker distance HUD');check(getComputedStyle(document.getElementById('eventPingStatus')).right==='16px','tutorial right');
-  const priorBind=binds.wall;binds.wall='KeyB';p.events.ping=null;input.buildQueued=null;window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyB',bubbles:true,cancelable:true}));window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyB'}));check(!p.events.ping&&input.buildQueued==='wall','B preserves existing custom bind');binds.wall=priorBind;input.buildQueued=null;
+  const priorBind=binds.leanLeft;binds.leanLeft='KeyB';p.events.ping=null;input.buildQueued=null;window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyB',bubbles:true,cancelable:true}));window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyB'}));check(!p.events.ping&&!input.buildQueued,'B preserves existing custom bind');binds.leanLeft=priorBind;input.buildQueued=null;
   const phase=p.phase;p.phase='bus';p.events.ping=null;check(BattleEvents.keys({code:'Mouse1',repeat:false})&&p.events.ping,'middle mouse in flight');check(BattleEvents.action(p,{kind:'ping',type:'destino',x:10,z:10}),'map marker before landing');p.phase=phase;check(BattleEvents.action(p,{kind:'ping',clear:true}),'clear marker');
   check([0,1,2,3].every(id=>game.pickups.some(pk=>pk.item.kind==='grenade'&&pk.item.id===id)),'all grenade types spread through existing loot');check(!BattleEvents.action(p,{kind:'grenade'})&&!BattleEvents.action(p,{kind:'cycle'}),'no throw or equip by U when not equipped');check(BattleEvents.request({kind:'equip'})&&BattleEvents.equipped(p)&&!p.weapon,'equip G');check(p.char.gunMount.children.length===1,'held model');canvas.dispatchEvent(new MouseEvent('mousedown',{button:0,bubbles:true,cancelable:true}));check(e.effects.at(-1)?.flight&&!input.mouseDown,'left mouse throws only one grenade, no weapon fire');window.dispatchEvent(new MouseEvent('mouseup',{button:0,bubbles:true}));BattleEvents.advance(1.01);check(BattleEvents.action(p,{kind:'cycle'})&&BattleEvents.action(p,{kind:'grenade'}),'flash throw');BattleEvents.advance(1.01);BattleEvents.action(p,{kind:'cycle'});BattleEvents.action(p,{kind:'cycle'});check(BattleEvents.action(p,{kind:'grenade'}),'frag throw');BattleEvents.advance(1.01);check(p.events.grenades===3&&p.events.counts.reduce((a,b)=>a+b,0)===3,'independent counts');BattleEvents.hud();check(document.querySelectorAll('#throwableDock .throwableCard svg').length===4&&[0,1,2,3].every(i=>document.getElementById('throwableCount'+i).textContent==='×'+p.events.counts[i]),'four illustrated HUD counts');check(document.querySelector('[data-throwable="3"]').dataset.equipped==='true'&&!document.querySelector('.grenadeSummary'),'selected grenade and no duplicate summary');p.selectSlot(0);check(!BattleEvents.equipped(p)&&!BattleEvents.action(p,{kind:'grenade'}),'gun restored');BattleEvents.render(0);
   for(const [kind,goal] of [['kill',3],['survive',90],['walk',300],['build',5],['chest',2],['drive',300]]){check(BattleEvents.action(p,{kind:'contract'}),'next mission '+kind);BattleEvents.credit(p,kind,goal);check(p.events.contract===4&&p.events.progress===goal,'mission completion '+kind);}check(BattleEvents.rankName(12000)==='Conquistador','eight ranks');BattleEvents.rankBadge(12000);check(document.getElementById('lobbyRankBadge').dataset.tier==='7','rank emblem');BattleEvents.rankBadge(BattleEvents.rank());const snap=JSON.parse(JSON.stringify(BattleEvents.wire())),copy={};check(BattleEvents.receive(snap)&&BattleEvents.readPlayer(copy,BattleEvents.wirePlayer(p))&&copy.events.grenades===3,'wire state');

@@ -298,6 +298,8 @@ class Player {
     this.flash = 0;
     this.animT = 0;
     this.crouching = false;this.prone=false;
+    this.lookYaw=this.lookPitch=this.lookX=this.lookY=this.lean=this.rollT=this.kickT=this.launchT=0;
+    this.eyeHeight=1.55;this.rollDir=this.kickSide=1;this.kickYaw=0;
     this.running=false;this.moveBlend=0;this.matchStats=BattleResults.fresh();
 
     this.phase = 'bus'; // 'bus' | 'freefall' | 'glider' | 'playing'
@@ -554,6 +556,65 @@ class Player {
     this.mesh.rotation.x = 0;this.mesh.rotation.z=0;this.airVX=0;this.airVZ=0;
   }
 
+  freeLookHeld(){
+    return this.phase==='playing'&&this.vehicleId<0&&this.alive&&!invOpen&&!bigMapOpen&&heldBind('freeLook');
+  }
+  lookingAway(){
+    return this.freeLookHeld()||Math.abs(this.lookYaw)+Math.abs(this.lookPitch)>.028;
+  }
+  lookAround(dx,dy){
+    if(!this.freeLookHeld())return false;
+    const cap=(this.prone?85:115)*Math.PI/180;
+    this.lookX=clamp(this.lookX+dx,-cap,cap);
+    this.lookY=clamp(this.lookY+dy,Math.max(-.82,-1.22-game.camPitch),Math.min(.66,1.35-game.camPitch));
+    return true;
+  }
+  canKick(){
+    return this.alive&&this.phase==='playing'&&this.prone&&this.onGround&&!this.visualItem()&&!this.healing&&
+     this.vehicleId<0&&!invOpen&&!bigMapOpen&&!game.matchEnded;
+  }
+  tickPose(dt,predict){
+    const enabled=this.phase==='playing'&&this.vehicleId<0&&!invOpen&&!bigMapOpen&&!(activeMapId==='costa'&&this.pos.y<-.87);
+    const free=this.freeLookHeld()&&enabled,cap=(this.prone?85:115)*Math.PI/180;
+    if(!free)this.lookX=this.lookY=0;
+    this.lookX=clamp(this.lookX,-cap,cap);
+    const approach=(x,target,k)=>Math.abs(x-target)<.0005?target:x+(target-x)*(1-Math.exp(-dt*k));
+    this.lookYaw=approach(this.lookYaw,this.lookX,free?24:12);
+    this.lookPitch=approach(this.lookPitch,this.lookY,free?24:12);
+    const right=heldBind('interact')&&!this.usedInteract&&!BattleVehicles.nearby(this,true);
+    if(!heldBind('interact'))this.usedInteract=false;
+    const side=enabled?Number(heldBind('leanLeft'))-Number(right):0;
+    const roll=side&&this.prone&&heldBind('sprint')&&this.onGround;
+    if(roll&&!this.rollLatch&&!this.kickT&&!this.rollT){this.rollDir=side;this.rollT=.84;}
+    this.rollLatch=!!roll;
+    if(!this.prone||!enabled)this.rollT=0;
+    if(this.rollT>0){
+      const distance=t=>.96*(.5+.5*Math.cos(Math.PI*t/.84));
+      const before=distance(this.rollT);this.rollT=Math.max(0,this.rollT-dt);
+      const step=(distance(this.rollT)-before)*this.rollDir;
+      resolveMovement3D(this,Math.cos(game.camYaw)*step,-Math.sin(game.camYaw)*step,game.frameColliders);
+    }
+    this.lean=approach(this.lean,this.rollT||this.kickT?0:side,11);
+    this.eyeHeight=approach(this.eyeHeight,this.prone?.52:this.crouching?1.2:1.55,this.prone?6:8);
+    if(input.kickQueued&&this.canKick()&&!this.kickT&&!this.rollT){
+      this.kickT=1.06;this.kickSide=Math.abs(this.lean)>.1?Math.sign(this.lean):-this.kickSide;this.kickYaw=game.camYaw;
+    }
+    input.kickQueued=false;
+    if(!this.canKick())this.kickT=0;
+    if(this.kickT>0){
+      const prior=this.kickT;this.kickT=Math.max(0,prior-dt);
+      if(prior>.48&&this.kickT<=.48&&!predict){
+        let target=null,range=1.9;
+        for(const other of livingEntities()){
+          if(other===this||other.phase!=='playing'||other.vehicleId>=0||Math.abs(other.pos.y-this.pos.y)>.65)continue;
+          const x=other.pos.x-this.pos.x,z=other.pos.z-this.pos.z,d=Math.hypot(x,z);
+          if(d<.01||d>=range||-(x*Math.sin(this.kickYaw)+z*Math.cos(this.kickYaw))<.72*d||!botLineClear(this.pos,other.pos))continue;
+          target=other;range=d;
+        }
+        if(target)damageEntity(target,18,this,true,'kick',false,this.pos);
+      }
+    }
+  }
   canGuard(){
     return !!(this.alive&&this.phase==='playing'&&!this.visualItem()&&!this.prone&&!invOpen&&this.vehicleId<0&&!game.matchEnded);
   }
@@ -711,11 +772,12 @@ class Player {
     this.radius=this.prone?1.06:.5;this.height=this.prone?.68:this.crouching?1.45:2;
     this.running = !this.prone&&!this.crouching&&heldBind('sprint')&&!!hasMove&&!invOpen;
     if(afloat)this.prone=this.crouching=false;
+    this.tickPose(dt,predictionOnly);
     const targetSpeed=afloat?(this.running?4.4:2.85):this.prone?this.speed*.24:this.crouching?this.speed*.5:this.running?this.speed*1.55:this.speed;
     this.moveBlend+=(targetSpeed-this.moveBlend)*(1-Math.exp(-dt*12));
     const speed=this.moveBlend;
 
-    if (hasMove && !invOpen) {
+    if (hasMove && !invOpen&&!this.kickT&&!this.rollT) {
       resolveMovement3D(this, mx * speed * dt, mz * speed * dt, game.frameColliders);
     }
 
@@ -738,9 +800,14 @@ class Player {
     if (input.jumpQueued) {
       input.jumpQueued = false;
       if (this.onGround && !this.crouching&&!this.prone&&!afloat) {
-        this.vy = 8.5;
-        this.onGround = false;
-        AudioSys.play('jump',this.pos);
+        if(!this.launchT)this.launchT=.105;
+      }
+    }
+    if(this.launchT>0){
+      const can=this.onGround&&!this.prone&&!this.crouching&&!afloat;
+      this.launchT=can?Math.max(0,this.launchT-dt):0;
+      if(can&&!this.launchT){
+        this.vy=8.5;this.onGround=false;AudioSys.play('jump',this.pos);
       }
     }
 
@@ -820,7 +887,17 @@ class Player {
     this.char.gunMount.visible=this.phase==='playing'&&!swimming;
     this.mesh.position.copy(this.pos);
     this.mesh.rotation.order='YXZ';
-    this.mesh.rotation.y = game.camYaw;
+    const angle=this.kickT?this.kickYaw:game.camYaw;
+    if(this.bodyYaw===undefined||this.phase!=='playing'||swimming)this.bodyYaw=angle;
+    const delta=Math.atan2(Math.sin(angle-this.bodyYaw),Math.cos(angle-this.bodyYaw));
+    this.bodyYaw=angle-clamp(delta*Math.exp(-dt*(this.prone?6:13)),-.72,.72);
+    this.mesh.rotation.y=this.bodyYaw;
+    const turn=angle-this.bodyYaw;
+    const floor=(x,z)=>{
+      const c=Math.cos(this.bodyYaw),s=Math.sin(this.bodyYaw);
+      const h=groundAt(this.pos.x+c*x+s*z,this.pos.z-s*x+c*z,this.pos.y+.18)-this.pos.y;
+      return Number.isFinite(h)?clamp(h,-.22,.22):0;
+    };
 
     // Physical crouch height, separate from articulated mesh pose.
     this.mesh.scale.y=1;
@@ -830,7 +907,9 @@ class Player {
     if(!emote)this.emoteUntil=0;
     if(emote)this.char.gunMount.visible=false;
     this.updateHeldVisual(dt);
-    this.char.animate?.({swimming,moving:walking,running:this.running,grounded:this.onGround,vy:this.vy,dt,phase:this.phase,airBoost:this.airBoost,airMoving:this.airMoving,pitch:game.camPitch,crouch:this.crouching,swing:this.swingT,guard:this.fistGuard&&this.canGuard(),punch:this.punchT,punchSide:this.punchSide,weapon:!emote&&(this.visualItem()?.kind==='weapon'||BattleEvents.equipped(this)),heldKind:this.visualItem()?.kind,reload:this.weapon?.reload||0,prone:this.prone,emote});
+    this.char.animate?.({lookYaw:this.lookYaw,lookPitch:this.lookPitch,turn,lean:this.lean,
+      rollT:this.rollT,rollDir:this.rollDir,kickT:this.kickT,kickSide:this.kickSide,launchT:this.launchT,
+      floor:this.onGround&&!swimming?floor:null,swimming,moving:walking&&!this.rollT&&!this.kickT,running:this.running,grounded:this.onGround,vy:this.vy,dt,phase:this.phase,airBoost:this.airBoost,airMoving:this.airMoving,pitch:game.camPitch,crouch:this.crouching,swing:this.swingT,guard:this.fistGuard&&this.canGuard(),punch:this.punchT,punchSide:this.punchSide,weapon:!emote&&(this.visualItem()?.kind==='weapon'||BattleEvents.equipped(this)),heldKind:this.visualItem()?.kind,reload:this.weapon?.reload||0,prone:this.prone,emote});
 
     const ground = this.phase === 'playing'
       ? groundAt(this.pos.x, this.pos.z, this.pos.y)

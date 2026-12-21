@@ -61,7 +61,8 @@ function applySpread(dir, spread) {
 // prédio ou inimigo — o tiro sai do cano APONTANDO para esse ponto exato
 function aimRaycast() {
   const f = forwardVec(game.camYaw, game.camPitch);
-  const p = (sniperAiming()||standardAiming())?game.player.pos.clone().add(new THREE.Vector3(0,game.player.prone?.52:game.player.crouching?1.2:1.55,0)):camera.position.clone();
+  const p=(sniperAiming()||standardAiming()||game.player.eyeShift)?game.player.pos.clone().add(new THREE.Vector3(0,game.player.eyeHeight??1.55,0)):camera.position.clone();
+  if(game.player.eyeShift)p.addScaledVector(new THREE.Vector3(Math.cos(game.camYaw),0,-Math.sin(game.camYaw)),game.player.eyeShift);
   const step = f.clone().multiplyScalar(0.25);
   for (let i = 0; i < 1008; i++) {
     p.add(step);
@@ -87,7 +88,7 @@ const binds = {
   jump: 'Space',
   crouch: 'ControlLeft',prone:'KeyX',
   sprint: 'ShiftLeft',
-  wall: 'KeyQ',
+  freeLook:'AltLeft',leanLeft:'KeyQ',
   ramp: 'Mouse3',   // botão lateral 1
   floor: 'Mouse4',  // botão lateral 2
   pyramid: 'KeyC',
@@ -101,7 +102,7 @@ function bindMatches(action,code){const b=binds[action];return b===code||(b==='D
 const input = {
   keys: {},
   mouseDown: false,
-  punchQueued:false,
+  punchQueued:false,kickQueued:false,
   buildQueued: null,
   interactQueued: false,vehicleAction:null,driveKeys:null,boostOn:false,
   pickupQueued: false,
@@ -150,7 +151,6 @@ function heldBind(action){const code=binds[action];return !!(input.keys[code]||(
 function handleBindPress(code) {
 
   if (code === binds.jump) input.jumpQueued = true;
-  if (code === binds.wall) input.buildQueued = 'wall';
   if (code === binds.ramp) input.buildQueued = 'ramp';
   if (code === binds.floor) input.buildQueued = 'floor';
   if (code === binds.pyramid) input.buildQueued = 'pyramid';
@@ -161,7 +161,7 @@ function toggleBigMap(recapture=true) {
   if (!game||game.victory||!game.player.alive||invOpen) return;
   bigMapOpen = !bigMapOpen;
   el.bigMap.classList.toggle('hidden', !bigMapOpen);
-  releaseSniper();input.keys={};input.vehicleAction=null;input.boostOn=false;input.punchQueued=false;input.mouseDown=false;input.pickupQueued=input.interactQueued=input.jumpQueued=input.cutGliderQueued=false;input.buildQueued=null;input.slotQueued=-1;
+  releaseSniper();input.keys={};input.kickQueued=false;input.vehicleAction=null;input.boostOn=false;input.punchQueued=false;input.mouseDown=false;input.pickupQueued=input.interactQueued=input.jumpQueued=input.cutGliderQueued=false;input.buildQueued=null;input.slotQueued=-1;
   if(bigMapOpen){document.exitPointerLock();document.getElementById('lockHint').classList.add('hidden');BattleTacticalMap.draw(true);}
   else if(recapture)captureGameMouse();
   syncGameMouse();
@@ -179,6 +179,8 @@ window.addEventListener('keydown', (e) => {
   if((e.code==='KeyF'||bindMatches('pickup',e.code))&&consumeCancelKey(e))return;
   if(game.player.phase==='freefall'&&e.code==='KeyF'&&!game.player.gliderCut&&!bigMapOpen&&!invOpen){e.preventDefault();if(!e.repeat)input.jumpQueued=true;return;}
   if(game.player.phase==='glider'&&e.code==='KeyF'&&!bigMapOpen&&!invOpen){e.preventDefault();if(!e.repeat)input.cutGliderQueued=true;return;}
+  if(['freeLook','leanLeft','interact'].some(act=>bindMatches(act,e.code)))e.preventDefault();
+  if(bindMatches('freeLook',e.code)&&!invOpen){releaseSniper();input.mouseDown=false;BattleEvents.aim(false);}
   if(FleetControls.press(e,game.player))return;
   if(bindMatches('heal',e.code)||bindMatches('shield',e.code)){e.preventDefault();if(!e.repeat&&!bigMapOpen)useQuickHeal(bindMatches('heal',e.code)?'hp':'shield');return;}
   if(bindMatches('map',e.code)){e.preventDefault();if(!e.repeat)toggleBigMap();return;}
@@ -206,11 +208,12 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyP' && !e.repeat && !invOpen && !friendBattle){e.preventDefault();startMatch(replayBattleOptions());}
 });
 window.addEventListener('keyup', (e) => {
+  if(game&&bindMatches('freeLook',e.code))e.preventDefault();
   input.keys[e.code] = false;
 });
 window.addEventListener('blur', () => {
   input.pickupQueued=input.interactQueued=input.cutGliderQueued=false;
-  releaseSniper();input.keys = {};input.punchQueued=false;
+  releaseSniper();input.keys={};input.kickQueued=false;input.punchQueued=false;
   input.mouseDown = false;
 });
 
@@ -219,6 +222,12 @@ canvas.addEventListener('mousedown', (e) => {
   canvas.focus();
   if (!game || invOpen || bigMapOpen || game.victory || !game.player.alive) return;
   if (document.pointerLockElement !== canvas) captureGameMouse();
+  if(game.player.canKick()&&[0,2].includes(e.button)){
+    e.preventDefault();input.mouseDown=false;input.keys['Mouse'+e.button]=true;
+    if(input.keys.Mouse0&&input.keys.Mouse2)input.kickQueued=true;
+    return;
+  }
+  if(game.player.lookingAway()&&[0,2].includes(e.button))return;
   if(BattleEvents.equipped(game.player)&&[0,2].includes(e.button)){e.preventDefault();input.mouseDown=false;if(e.button===2)BattleEvents.aim(true);else BattleEvents.request({kind:'grenade'});return;}
   if(e.button===2&&(sniperEligible()||standardAimEligible())){e.preventDefault();scopeHeld=true;scopeItem=game.player.weapon;scopeZoom=sightPower(scopeItem)||1;updateCamera();return;}
   if(e.button===2&&game.player.canGuard()){e.preventDefault();input.keys.Mouse2=true;return;}
@@ -233,7 +242,7 @@ canvas.addEventListener('mousedown', (e) => {
 });
 window.addEventListener('mouseup', (e) => {
   if(e.button===2){releaseSniper();BattleEvents.aim(false);input.punchQueued=false;if(game?.player){game.player.fistGuard=false;game.player.punchT=0;}}
-  if (e.button === 0) input.mouseDown = false;
+  if(e.button===0){input.mouseDown=false;input.keys.Mouse0=false;}
   else input.keys['Mouse' + e.button] = false;
 });
 window.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -250,11 +259,12 @@ document.addEventListener('mousemove', (e) => {
     game.flightView.pitch=clamp(game.flightView.pitch-e.movementY*.0026*vertical,-1.0,1.0);
     return;
   }
+  if(game.player.lookAround(-e.movementX*.0026*horizontal,-e.movementY*.0026*vertical))return;
   game.camYaw -= e.movementX * 0.0026 * horizontal;
   game.camPitch = clamp(game.camPitch - e.movementY * 0.0026 * vertical, -1.15, 1.3);
 });
 document.addEventListener('pointerlockchange', () => {
-  if(document.pointerLockElement!==canvas){releaseSniper();BattleEvents.aim(false);input.mouseDown=false;input.keys={};input.vehicleAction=null;input.boostOn=false;input.punchQueued=false;}
+  if(document.pointerLockElement!==canvas){releaseSniper();BattleEvents.aim(false);input.mouseDown=false;input.keys={};input.kickQueued=false;input.vehicleAction=null;input.boostOn=false;input.punchQueued=false;}
   syncGameMouse();
 });
 
@@ -475,9 +485,28 @@ function* buildMatchSteps(options={}) {
 // Synchronous entry retained for existing multiplayer and engine callers.
 function startMatch(options={}){if(matchPreparing)return;for(const stage of buildMatchSteps(options)){} }
 window.startMatch = startMatch;
-window.startMatchResponsive=async(options,onStage)=>{if(matchPreparing)return;matchPreparing=true;try{
- if((options?.mapId||battlePreferences().mapId)==='costa'){onStage('Carregando Costa Boreal');await FortzoneCoast.load();}
- for(const stage of buildMatchSteps(options)){onStage(stage);await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));}if(game&&renderer.compileAsync){onStage('Preparando shaders');await renderer.compileAsync(game.scene,camera);}}finally{matchPreparing=false;}};
+window.startMatchResponsive=async(options,onStage=()=>{},signal)=>{
+ if(matchPreparing)throw Error('Aguarde o carregamento anterior.');
+ matchPreparing=true;
+ const step=async label=>{
+  onStage(label);
+  await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
+  signal?.throwIfAborted();
+ };
+ try{
+  const id=options?.mapId||battlePreferences().mapId;
+  await step('Preparando '+BATTLE_MAPS[id].name);
+  if(id==='costa')await FortzoneCoast.load();
+  if(id==='serra')await BattleAssets.prepareScenery();
+  signal?.throwIfAborted();
+  for(const stage of buildMatchSteps(options))await step(stage);
+  if(game&&renderer.compileAsync){onStage('Preparando materiais');await renderer.compileAsync(game.scene,camera);}
+  signal?.throwIfAborted();
+ }catch(e){
+  if(game&&!friendBattle){disposeBattleScene(game);game=null;}
+  throw e;
+ }finally{matchPreparing=false;}
+};
 window.quitToMenu = function () {
   closeMatchOptions();
   if(invOpen)toggleInventory(false);else BattleInventoryArt.clear();
@@ -827,7 +856,7 @@ function updateInteraction() {
     BattleVehicles.command(p,a);input.pickupQueued=input.interactQueued=false;return;
   }
   if(BattleVehicles.current(p)||(!input.pickupQueued&&BattleVehicles.nearby(p))){
-    if(input.interactQueued)BattleVehicles.interact(p);input.pickupQueued=input.interactQueued=false;return;
+    if(input.interactQueued&&BattleVehicles.interact(p))p.usedInteract=true;input.pickupQueued=input.interactQueued=false;return;
   }
   let bestD = 3;
   if(!input.pickupQueued&&game.world?.doors)for(const door of game.world.urban?.doorsAt(p.pos.x,p.pos.z)||game.world.doors){
@@ -853,6 +882,7 @@ function updateInteraction() {
 
   if (game.interactTarget && (game.interactTarget.kind==='pickup'?input.pickupQueued:input.interactQueued)) {
     const t = game.interactTarget;
+    if(input.interactQueued)p.usedInteract=true;
     if(t.kind==='door'){
       const d=t.obj;
       if(!d.open||![p,...(friendBattle?.humans||[]),...game.bots].some(a=>a.alive&&Math.abs(a.pos.x-d.x)<1.08&&Math.abs(a.pos.z-d.z)<.58&&Math.abs(a.pos.y-d.y)<2))d.set(!d.open);
@@ -876,7 +906,7 @@ function toggleInventory(recapture=true) {
   invOpen = !invOpen;if(!invOpen)closeMatchOptions();if(invOpen)bagFilter.value='';invPointer=null;clearInventoryDrag();document.getElementById('invItemMenu').hidden=true;
   el.inventory.classList.toggle('hidden', !invOpen);
   if (invOpen) {
-    releaseSniper();input.mouseDown = false;input.keys={};input.vehicleAction=null;input.boostOn=false;input.punchQueued=false;
+    releaseSniper();input.mouseDown = false;input.keys={};input.kickQueued=false;input.vehicleAction=null;input.boostOn=false;input.punchQueued=false;
     document.exitPointerLock();
     renderInventory();
   } else {
@@ -1207,10 +1237,19 @@ function updateCamera() {
   if(BattleEvents.spectatorCamera())return;
   const p = game.player;
   const vehicle=BattleVehicles.current(p),localView=!p.friendRemote;
-  const camH = p.phase==='playing'&&p.prone?.52:p.crouching && p.phase === 'playing' ? 1.2 : 1.55;
+  const foot=p.phase==='playing'&&!vehicle,camH=foot?(p.eyeHeight??1.55):1.55;
   const target = vehicle?vehicle.group.position.clone().add(new THREE.Vector3(0,vehicle.height+.3,0)):new THREE.Vector3(p.pos.x, p.pos.y + camH, p.pos.z);
-  const f = forwardVec(game.camYaw, game.camPitch);
-  const right = new THREE.Vector3().crossVectors(f, UP).normalize();
+  const f=forwardVec(game.camYaw+(foot?p.lookYaw||0:0),clamp(game.camPitch+(foot?p.lookPitch||0:0),-1.22,1.35));
+  const right=new THREE.Vector3().crossVectors(f,UP).normalize();
+  p.eyeShift=0;
+  if(foot&&p.lean){
+   const shift=p.lean*(p.prone?.16:.34),check=target.clone();
+   for(let n=1;n<=5;n++){
+    check.set(p.pos.x+Math.cos(game.camYaw)*shift*n/5,target.y,p.pos.z-Math.sin(game.camYaw)*shift*n/5);
+    if(BattleAssets.solidAt(check.x,check.z,check.y,.11)||nearbyColliders(game.worldColliders,check.x,check.z,.11).some(a=>!a.removed&&!a.supportOnly&&check.y<a.top&&check.y>=(a.bottom??-Infinity)&&circleRectOverlapXZ(check.x,check.z,.11,a))||game.build.structures.some(s=>s.hitTest(check.x,check.y,check.z)))break;
+    target.copy(check);p.eyeShift=shift*n/5;
+   }
+  }
   if(p.phase==='bus'){
     const heading=game.bus.group.rotation.y,center=game.bus.group.position;
     camera.position.copy(center).add(flightCameraOffset(heading,game.flightView));
@@ -1576,6 +1615,7 @@ function updateHUD() {
   else if(vehiclePrompt){el.interactPrompt.classList.remove('hidden');FleetControls.prompt(el.interactPrompt,vehiclePrompt,!!vehicle);}
   else if (game.interactTarget && p.phase === 'playing') {
     const t = game.interactTarget;
+    if(input.interactQueued)p.usedInteract=true;
     el.interactPrompt.classList.remove('hidden');
     el.interactPrompt.textContent =
       t.kind==='door'?'['+keyName(binds.interact)+'] '+(t.obj.open?'Fechar porta':'Abrir porta'):
@@ -1673,7 +1713,7 @@ function drawMinimap() {
 function keyName(code) {
   const map = {
     Space: 'Espaço', ShiftLeft: 'Shift', ShiftRight: 'Shift Dir.',
-    ControlLeft: 'Ctrl', AltLeft: 'Alt', Tab: 'Tab',
+    ControlLeft: 'Ctrl', AltLeft: 'Alt', AltRight:'Alt Dir.', Tab: 'Tab',
     Mouse1: 'Clique da roda do mouse', Mouse2: 'Botão direito',
     Mouse3: 'Mouse 4 (lateral)', Mouse4: 'Mouse 5 (lateral)',
   };

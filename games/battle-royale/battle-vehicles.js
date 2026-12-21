@@ -437,10 +437,10 @@ const BattleVehicles=(()=>{
   return vehicles;
  }
  function current(p){const v=Number.isInteger(p.vehicleId)&&p.vehicleId>=0?game?.vehicles?.[p.vehicleId]:null;return v&&!v.destroyed?v:null;}
- function nearby(p){
+ function nearby(p,availableOnly=false){
   if((p.vehicleExitUntil||0)>performance.now())return null;
   let best=null,bestD=Infinity;
-  for(const v of game?.vehicles||[]){if(v.destroyed)continue;const d=Math.hypot(v.group.position.x-p.pos.x,v.group.position.z-p.pos.z);if(d<Math.max(v.length/2,v.width/2)+1.9&&d<bestD&&Math.abs(v.group.position.y-p.pos.y)<2){best=v;bestD=d;}}
+  for(const v of game?.vehicles||[]){if(v.destroyed||availableOnly&&(Math.abs(v.speed)>2.5||!v.occupants.includes(null)))continue;const d=Math.hypot(v.group.position.x-p.pos.x,v.group.position.z-p.pos.z);if(d<Math.max(v.length/2,v.width/2)+1.9&&d<bestD&&Math.abs(v.group.position.y-p.pos.y)<2){best=v;bestD=d;}}
   return best;
  }
  function seatPosition(v,p){
@@ -600,7 +600,7 @@ const BattleVehicles=(()=>{
   input.jumpQueued=false;input.buildQueued=null;input.slotQueued=-1;
   return true;
  }
- function interact(p){const v=current(p);if(v)return leave(p);const n=nearby(p);return n?enter(p,n):false;}
+ function interact(p){const v=current(p);if(v)return leave(p);const n=nearby(p,true);return n?enter(p,n):false;}
  function command(p,a){
   if(!p.alive||p.phase!=='playing'||invOpen||game.matchEnded)return false;
   const v=current(p);

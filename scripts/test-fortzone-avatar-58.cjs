@@ -17,7 +17,7 @@ function finiteGeometry(root){
 for(const [sex,fn] of [['male','soldier-rigged.glb'],['female','female-soldier-rigged.glb']]){
  ctx.buf=strippedGlb(path.join(root,'assets/realism',fn));ctx.gltf=await vm.runInContext('new BattleGLTF.GLTFLoader().parseAsync(buf,"")',ctx);
  const ch=vm.runInContext(`BattleAssets.realism['soldier-${sex}']=gltf;buildImportedCharacter('soldier-${sex}')`,ctx);
- assert.equal(ch.nativeClips.length,2);assert.equal(ch.deformationBones.length,120);
+ assert.equal(ch.nativeClips.length,2);assert.equal(ch.deformationBones.length,126);
  const boots=[];ch.group.traverse(o=>{if(o.userData.anatomicalLayer==='garment:boots')boots.push(o)});assert.equal(boots.length,1);
  assert(boots[0].geometry.attributes.color,'boot sole material');
  ch.animate({weapon:true,lobbyPose:true,dt:0});const diagonal=new THREE.Vector3(0,0,1).applyQuaternion(ch.gunMount.quaternion);assert(diagonal.x>.6&&diagonal.y<-.25,'diagonal lowered lobby hold');

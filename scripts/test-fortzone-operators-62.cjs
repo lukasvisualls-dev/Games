@@ -44,7 +44,7 @@ const server=http.createServer((req,res)=>{
      cam.position.set(x,y,z);cam.lookAt(0,cy,0);render.render(scene,cam);
      images[id+'-'+name]=render.domElement.toDataURL().split(',')[1];
     };
-    cast.push(c.source);check(c.bones.length===90&&c.nativeClips.length===0,'new skeleton');
+    cast.push(c.source);check(c.bones.length===92&&c.nativeClips.length===0,'new skeleton');
     const finger=c.fingerBones.R[2][1].bone;
     for(const side of ['L','R'])check(c.fingerBones[side].flat().length===15,'finger joints');
     for(const m of Object.values(c.surfaces)){

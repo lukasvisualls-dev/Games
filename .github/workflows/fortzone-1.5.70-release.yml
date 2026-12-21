@@ -57,7 +57,8 @@ jobs:
         run: |
           set -euo pipefail
           test "$(gh api "repos/$REPO/git/ref/heads/fortzone-1.5.70-costa" --jq .object.sha)" = "$GITHUB_SHA"
-          gh release create fortzone-1.5.70 -R "$REPO" --draft --target "$COMMIT" --title 'FORTZONE 1.5.70 · Costa Boreal' --notes 'Costa Boreal em todos os modos. Treino com 44 armas, veículos e alvos móveis. Nara, Lia, Ren e Caio com nova pose no lobby, inclinação pela cintura, apoio em obstáculos e câmera ajustada. Atualize os dois computadores para jogar Rivais.' out/*
+          gh api "repos/$REPO/compare/$COMMIT...$GITHUB_SHA" | jq -e '[.files[].filename]==[".github/workflows/fortzone-1.5.70-release.yml"]'
+          gh release create fortzone-1.5.70 -R "$REPO" --draft --target "$GITHUB_SHA" --title 'FORTZONE 1.5.70 · Costa Boreal' --notes 'Costa Boreal em todos os modos. Treino com 44 armas, veículos e alvos móveis. Nara, Lia, Ren e Caio com nova pose no lobby, inclinação pela cintura, apoio em obstáculos e câmera ajustada. Atualize os dois computadores para jogar Rivais.' out/*
           id=$(gh api "repos/$REPO/releases?per_page=30" --jq '.[]|select(.draft and .tag_name=="fortzone-1.5.70")|.id')
           gh api "repos/$REPO/releases/$id" | python -c 'import sys,json,hashlib,pathlib
           files={f.name:"sha256:"+hashlib.sha256(f.read_bytes()).hexdigest() for f in pathlib.Path("out").iterdir()}

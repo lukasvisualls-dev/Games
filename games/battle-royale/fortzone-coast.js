@@ -573,13 +573,13 @@ window.FortzoneCoast=(()=>{
      piece(trim,X,y+.64,front+out,.471,.095,.471);
      piece(beam,X-side*.34,y+2.23,front+out,.11,.98,.12,0,0,-side*.78);
      piece(beam,X,y+2.25,front+out-.35,.12,1.03,.12,-.78);
-     solid(X,7,front+out,.39,2.76,.39);
+     solid(X,y-.19,front+out,.39,2.76,.39);
      if(wide){
       const middle=x+side*(span+1.48)*.5;
       piece(wall,middle,y+.11,front+out,span-1.5,.56,.226);
       piece(beam,middle,y+.65,front+out,span-1.52,.097,.23);
       for(let j=0;j<10;j++)piece(beam,x+side*(1.52+j*.39),y+.51,front+out,.051,.29,.059);
-      solid(middle,7,front+out,span-1.5,.91,.217);
+      solid(middle,y-.19,front+out,span-1.5,.91,.217);
      }
     }
     for(let j=-4;j<=4;j++){
@@ -611,7 +611,7 @@ window.FortzoneCoast=(()=>{
     panel(oak,-1,3.03,0,10,.17,10,{supportOnly:true});
     panel(oak,5,3.03,-3.65,2,.17,2.7,{supportOnly:true});
     panel(oak,5,3.03,3.9,2,.17,2.2,{supportOnly:true});
-    for(let j=0;j<16;j++)panel(oak,4.95,0,2.64-j*.32,1.88,.2*(j+1),.32,{supportOnly:true});
+    for(let j=0;j<16;j++)panel(oak,4.95,0,2.64-j*.32,1.88,.2*(j+1),.32,{stair:true});
     piece(slate,x+4,y+2.57,z+.2,.08,.09,6.05,.56);
     prop('GothicBed_01',x-3.55,y+3.2,z-2,1.42);
     prop('drawer_cabinet',x+2,y+3.2,z-4,.92);

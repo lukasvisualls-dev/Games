@@ -1,0 +1,59 @@
+name: FORTZONE 1.5.71 - validar Costa e operadores
+on:
+  push:
+    branches: [fortzone-1.5.71-costa]
+    paths: [games/battle-royale/**, scripts/**, .github/workflows/fortzone-1.5.71-costa.yml]
+permissions:
+  contents: read
+concurrency:
+  group: fortzone-costa-71
+  cancel-in-progress: false
+jobs:
+  validar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Montar Costa
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download fortzone-1.5.70 -p battle-royale.zip
+          echo 'dea63ea5fe95e35d73800d5a4b0c6f317f6a0e8bf40621ca57bece129ad25d86  battle-royale.zip' | sha256sum -c -
+          unzip -q battle-royale.zip -d battle-package
+          cp games/battle-royale/*.js games/battle-royale/index.html games/battle-royale/style.css games/battle-royale/multiplayer.json battle-package/
+          cd battle-package
+          for f in *.js; do node --check "$f"; done
+      - name: Testar no Chromium
+        run: |
+          npm install --no-save playwright@1.62.1
+          npx playwright install --with-deps chromium
+          node scripts/test-costa-71.cjs battle-package
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lobby
+          path: lobby.jpg
+      - name: Verificar armas e animações
+        run: |
+          node scripts/test-ledge-70.cjs battle-package
+          node scripts/test-arsenal-67.cjs battle-package
+          node scripts/test-fortzone-movement-63.cjs battle-package
+      - name: Gerar candidato
+        run: |
+          mkdir candidate
+          (cd battle-package && zip -qr ../candidate/battle-royale.zip .)
+          cd candidate
+          unzip -tq battle-royale.zip
+          sha256sum battle-royale.zip > SHA256.txt
+          echo "::notice::$(cat SHA256.txt) $(stat -c %s battle-royale.zip) bytes"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FORTZONE-1.5.71-candidato
+          path: candidate/

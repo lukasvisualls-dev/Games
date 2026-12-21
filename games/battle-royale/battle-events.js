@@ -8,7 +8,7 @@ const BattleEvents=(()=>{
  ['Eliminação','Elimine 3 adversários.',3,'eliminações','kill'],
  ['Sobrevivência','Sobreviva 90 segundos após aceitar.',90,'s','survive'],
  ['Exploração','Percorra 300 m a pé.',300,'m','walk'],
- ['Construção','Construa 5 estruturas.',5,'estruturas','build'],
+ ['Caminhada','Percorra 500 m a pé.',500,'m','walk'],
  ['Busca de recursos','Abra 2 baús para receber materiais.',2,'baús','chest'],
  ['Piloto','Percorra 300 m em um veículo.',300,'m','drive']
  ];
@@ -148,7 +148,7 @@ const BattleEvents=(()=>{
   // Check the character's firing line as well as the camera in third person.
   const overhead=nearbyColliders(game.worldColliders,from.x,from.z,1);
   for(let y=from.y+.2;y<from.y+18;y+=.2){
-   if(BattleAssets.solidAt(from.x,from.z,y)||game.build.structures.some(st=>st.hitTest(from.x,y,from.z))||
+   if(BattleAssets.solidAt(from.x,from.z,y)||
       overhead.some(a=>!a.supportOnly&&from.x>=a.minX&&from.x<=a.maxX&&from.z>=a.minZ&&from.z<=a.maxZ&&y<=a.top&&y>=(a.bottom??-Infinity)))return fail(1);
   }
   const site=signalSite(p,e);
@@ -198,7 +198,7 @@ const BattleEvents=(()=>{
   const base=(px,pz)=>activeMapId==='serra'?arenaGroundBase(px,pz):terrainHeight(px,pz);
   const y=base(x,z);if(!Number.isFinite(y)||y<.5)return null;
   const overlap=a=>x>=a.minX-r&&x<=a.maxX+r&&z>=a.minZ-r&&z<=a.maxZ+r;
-  if(nearbyColliders(game.worldColliders,x,z,r).some(a=>overlap(a)&&a.top>y+.25)||game.build.structures.some(a=>overlap(a.aabb)))return null;
+  if(nearbyColliders(game.worldColliders,x,z,r).some(a=>overlap(a)&&a.top>y+.25))return null;
   for(const [dx,dz]of [[0,0],[r,0],[-r,0],[0,r],[0,-r],[r,r],[-r,r],[r,-r],[-r,-r]]){
    const px=x+dx,pz=z+dz,g=base(px,pz);if(!Number.isFinite(g)||g<.5||Math.abs(g-y)>1.2||Math.abs(groundAt(px,pz,g+2)-g)>.25||BattleAssets.blockedAt(px,pz,g,.65,2.2))return null;
   }

@@ -30,7 +30,7 @@ for(const t of WEAPON_TYPES){
  if(t.cap){
   const pk=g.pickups[1];
   assert.equal(pk.item.id,t.id);const qty=t.id==='flare'?1:60;assert.equal(pk.item.usesLeft,qty);
-  const a={slots:[w,null,makeAmmo(t.id==='akm'?'fuzil':'akm'),pk.item]};
+  const a={slots:[w,null,makeAmmo(compatibleAmmo(t.id,'akm')?'fuzil':'akm'),pk.item]};
   finishLoad(a,w);
   assert.equal(w.ammo,Math.min(qty,t.cap));assert.equal(a.slots[2].usesLeft,60);
   assert.equal(w.ammo+reserveAmmo(a,w),qty);

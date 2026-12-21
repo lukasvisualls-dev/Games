@@ -288,10 +288,10 @@ function planLedge(p,yaw,list,ground){
  let edge,lip;
  for(let d=.32;d<=1.15;d+=.04){
   const q=at(d);
-  edge=obstacles.find(a=>a.top>from.y+.56&&circleRectOverlapXZ(q.x,q.z,.02,a));
+  edge=obstacles.find(a=>(a.bottom??-Infinity)<from.y+2.05&&a.top>from.y+.56&&circleRectOverlapXZ(q.x,q.z,.02,a));
   if(edge){lip=d;break;}
  }
- if(!edge||edge.vehicleId!=null||edge.surfaceY||edge.top-from.y>1.92)return null;
+ if(!edge||edge.vehicleId!=null||edge.surfaceY||edge.top-from.y>(edge.cargoRoof?3.06:1.92))return null;
  const rise=edge.top-from.y;
  let exit=lip;
  while(exit<lip+1.25&&circleRectOverlapXZ(from.x+x*exit,from.z+z*exit,.02,edge))exit+=.05;
@@ -301,14 +301,14 @@ function planLedge(p,yaw,list,ground){
  if(!Number.isFinite(end.y)||end.y<from.y-.65||end.y>edge.top+.08||(!vault&&Math.abs(end.y-edge.top)>.08))return null;
  const smooth=THREE.MathUtils.smoothstep;
  function sample(t){
-  const d=dist*smooth(t,.26,.88),q=at(d),peak=edge.top+.13;
+  const d=dist*smooth(t,rise>2?.43:.35,.88),q=at(d),peak=edge.top+.13;
   q.y=from.y+(peak-from.y)*smooth(t,.06,.47)+(end.y-peak)*smooth(t,.78,1);
   return q;
  }
  const blocked=q=>obstacles.some(a=>!a.removed&&a!==edge&&q.y<a.top-.03&&(a.bottom??-Infinity)<q.y+2&&circleRectOverlapXZ(q.x,q.z,.5,a));
  for(let i=0;i<=32;i++)if(blocked(sample(i/32)))return null;
  if(vault&&end.y<edge.top-.03&&circleRectOverlapXZ(end.x,end.z,.5,edge))return null;
- return {sample,blocked,edge,from,yaw,lip,time:0,duration:vault?.68:1.02,kind:vault?'vault':'climb'};
+ return {sample,blocked,edge,from,yaw,lip,time:0,duration:vault?.68:rise>2?1.32:1.02,kind:vault?'vault':'climb'};
 }
 class Player {
   constructor(scene, x, y, z, characterId='soldier-caio') {
@@ -395,7 +395,7 @@ class Player {
       const old=this.char.gunMount.children[0];this.char.gunMount.remove(old);disposeScene(old);
     }
     const it = this.visualItem();this.heldVisualKey=this.visualHeldKey();
-    if (it) this.char.gunMount.add(it.kind==='weapon'?buildGunMesh(it,this.cosmetics?.weaponSkin,true,this.cosmetics?.weaponPaint):buildItemMesh(it));
+    if (it) this.char.gunMount.add(it.kind==='weapon'?buildGunMesh(it,this.cosmetics?.weaponSkin,true,this.cosmetics?.weaponPaint):it.kind==='heal'?buildHealMesh(it,true):buildItemMesh(it));
   }
 
   // Cosmetic third-person animation follows the authoritative reload timer.
@@ -432,10 +432,25 @@ class Player {
     this.refreshHeld();
   }
 
-  pickupItem(item) {
+  pickupItem(item,to=null) {
+    if(item.kind==='attachment'&&to!=='bag'){
+      const bit=attachmentBit(item.id),a=this.activeSlot===1?1:0;
+      const choices=to===null?[a,1-a]:[to];
+      for(const i of choices){
+        if(i!==0&&i!==1)return false;
+        const w=this.slots[i];if(!bit||w?.kind!=='weapon'||(w.attachments&bit))continue;
+        const previous=(bit&opticMask)?opticID(w.attachments):null;
+        if(previous&&to===null)continue;
+        const next=(previous?w.attachments&~opticMask:w.attachments)|bit;
+        if(!validParts(w,next))continue;
+        if(previous)this.dropInventoryItem(makeAttachment(previous));
+        w.attachments=next;this.refreshHeld();return true;
+      }
+      if(to!==null)return false;
+    }
     if(item.kind==='ammo'){
       if(!ARMORY.get(item.id)?.cap||!Number.isInteger(item.usesLeft)||item.usesLeft<1||item.usesLeft>AMMO_STACK)return false;
-      const dest=this.slots.findIndex((s,i)=>i>=2&&s?.kind==='ammo'&&s.id===item.id&&s.usesLeft+item.usesLeft<=AMMO_STACK);
+      const dest=this.slots.findIndex((s,i)=>i>=2&&s?.kind==='ammo'&&compatibleAmmo(s.id,item.id)&&s.usesLeft+item.usesLeft<=AMMO_STACK);
       if(dest>=0){this.slots[dest]=makeAmmo(item.id,this.slots[dest].usesLeft+item.usesLeft);return true;}
     }
     if(item.kind==='grenade')return BattleEvents.grant(this,item.id);
@@ -833,7 +848,7 @@ class Player {
       if(Number.isFinite(ceiling)){this.pos.y=Math.max(this.pos.y,ceiling-this.height-.08);this.vy=0;}
       else this.pos.y=nextY;
     }else this.pos.y=nextY;
-    if (this.pos.y <= ground) {
+    if (this.pos.y <= ground || (this.onGround&&this.vy<=0&&this.pos.y-ground<.29)) {
       this.pos.y = ground;
       this.vy = 0;
       this.onGround = true;
@@ -843,7 +858,7 @@ class Player {
     if (input.jumpQueued) {
       input.jumpQueued = false;
       if (this.onGround && !this.crouching&&!this.prone&&!afloat) {
-        if(!this.launchT&&hasMove&&mx*fx+mz*fz>.55&&!this.kickT&&!this.rollT&&!invOpen){
+        if(!this.launchT&&(!hasMove||mx*fx+mz*fz>.55)&&!this.kickT&&!this.rollT&&!invOpen){
           this.traversal=planLedge(this,yaw,game.frameColliders,groundAt);
           if(this.traversal){this.onGround=false;this.vy=0;this.syncMesh(false,dt);return;}
         }
@@ -860,7 +875,7 @@ class Player {
 
     if(activeMapId==='costa'&&this.pos.y<-.87){
       this.crouching=this.prone=false;this.swing=0;
-      input.punchQueued=false;input.buildQueued=null;
+      input.punchQueued=false;
       this.syncMesh(hasMove,dt);return;
     }
     // O convidado prevê só movimento. Dano, loot, cura e construção ficam no host.
@@ -908,16 +923,6 @@ class Player {
 
     this.tickHealing(dt);
 
-    // construir (parede/rampa/piso/pirâmide)
-    if (input.buildQueued && !invOpen && game.customRules?.building!==false) {
-      const kind = input.buildQueued;
-      input.buildQueued = null;
-      if (game.build.tryPlace(kind, this.pos.x, this.pos.y, this.pos.z, game.camYaw, livingEntities())) {
-        BattleEvents.credit(this,'build',1);AudioSys.play('build',this.pos);
-      }
-    } else {
-      input.buildQueued = null;
-    }
 
     // Alternar a arma: a segunda pressão guarda sem descartar.
     if (input.slotQueued >= 0) {

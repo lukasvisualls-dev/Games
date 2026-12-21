@@ -230,7 +230,7 @@ function buildCoastDistricts(env){
     const Y=b+h;
     panel(oak,-1,Y-.16,0,2*w-2,.16,2*d,true);
     for(const sign of S)panel(oak,w-1,Y-.16,sign*(d+2.56)/2,2,.16,d-2.56,true);
-    for(let j=0;j<16;j++)panel(oak,w-1,b+j*.2,2.4-j*.32,1.94,.2,.323,true);
+    for(let j=0;j<16;j++)Object.assign(panel(oak,w-1,b+j*.2,2.4-j*.32,1.94,.2,.323),{stair:true});
     draw(slate,w-2,b+2.44,0,.075,.075,6.03,.559);
    }
    lootSpots.push({x:x+.24,z:z+f*2.28,y:y+b+.03});
@@ -343,7 +343,6 @@ function buildCoastDistricts(env){
  for(const s of special)building(s);
  for(let i=0;i<40;i++)building({...rural(10,10,true),kind:'barn',serial:i});
  // Corrugated, traversable cargo units. Open leaves swing away from the centre.
- // The side stair uses the same contact heights as the corrugated roof.
  for(let i=0;i<300;i++){
   const city=[1,5,6,9,11,15,23,24][i%8],c=towns[city];
   let site;
@@ -355,13 +354,13 @@ function buildCoastDistricts(env){
   }
   const {x,z,y:base}=site||rural(5,7,true),y=base+.14,coat=metal[i%6],f=i%3===1?-1:1;
   const box=(X,Y,Z,W,H,D,m,supportOnly=false)=>{
-   piece(m,x+X,y+Y+H/2,z+Z,W,H,D);solid(x+X,y+Y,z+Z,W,H,D,{supportOnly});
+   piece(m,x+X,y+Y+H/2,z+Z,W,H,D);solid(x+X,y+Y,z+Z,W,H,D,{supportOnly,cargoRoof:!supportOnly});
   };
   box(0,-.4,0,2.6,.4,6.1,oak,true);box(0,2.58,0,2.62,.12,6.15,coat,true);
-  box(0,0,-3*f,2.6,2.58,.1,coat);
+  box(0,0,-3*f,2.6,2.7,.1,coat);
   const leaves=[];
   for(const a of S){
-   box(1.25*a,0,0,.105,2.58,6,coat);
+   box(1.25*a,0,0,.105,2.7,6,coat);
    for(let j=0;j<20;j++)piece(coat,x+1.31*a,y+1.29,z-2.82+j*.294,.082,2.26,.135);
    for(const k of S){
     piece(slate,x+a*1.25,y+1.34,z+k*3,.16,2.76,.18);
@@ -370,9 +369,6 @@ function buildCoastDistricts(env){
    }
    leaves.push(gate(x+a*.59,y,z+3*f,f,1.17,2.57,coat,a,true));
   }
-  for(let j=0;j<12;j++)box(2.06,0,f*(2.7-.34*j),1.36,.225*(j+1),.343,oak,true);
-  for(const j of [0,4,8,11])piece(slate,x+2.75,y+.225*(j+1)+.41,z+f*(2.7-.34*j),.049,.89,.05);
-  piece(slate,x+2.75,y+2.288,z+f*.83,.062,.071,4.58,.585*f);
   lootSpots.push({x,z,y:y+.03},{x,z:z+.8,y:y+2.73});
   containers.push({x,z,y,f,leaves});
  }

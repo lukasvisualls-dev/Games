@@ -17,9 +17,6 @@
     { act: 'sprint', label:'🏃 Correr' },
     {act:'freeLook',label:'Visão livre (segurar)'},
     {act:'leanLeft',label:'Inclinar à esquerda'},
-    { act: 'ramp',    label: '📐 Rampa' },
-    { act: 'floor',   label: '⬜ Chão/Piso' },
-    { act: 'pyramid', label: '🔺 Pirâmide' },
     { act: 'map',     label: '🗺️ Mapa' },
     {act:'pickup',label:'Coletar itens'}, {act:'interact',label:'Inclinar à direita / interagir / veículo'},
     {act:'inventory',label:'Abrir / fechar inventário'}, {act:'slot1',label:'Arma 1'}, {act:'slot2',label:'Arma 2'},
@@ -64,7 +61,7 @@
     if(code==='KeyR'&&act!=='reload')return false;
     if(code==='Mouse1'&&act!=='ping')return false;
     if(!/^(Key[A-Z]|Digit[0-9]|Numpad[0-9]|Space|Tab|Shift(Left|Right)|Control(Left|Right)|Alt(Left|Right)|Arrow(Up|Down|Left|Right)|Mouse[134]|F[1-4]|F[6-9]|F10)$/.test(code))return false;
-    if(/^Mouse/.test(code)&&!['jump','leanLeft','freeLook','ramp','floor','pyramid','map','crouch','sprint','ping'].includes(act))return false;
+    if(/^Mouse/.test(code)&&!['jump','leanLeft','freeLook','map','crouch','sprint','ping'].includes(act))return false;
     return true;
   }
   function setBinding(act,code){
@@ -231,7 +228,7 @@
   window.fortzoneRules=function(mode=window.fzMatchMode){
     if(mode==='arcade')return {bots:75,storm:true,building:false};
     if(mode==='custom')return normalizeCustomRules({bots:Number(document.getElementById('customBots').value),
-      storm:document.getElementById('customStorm').checked,building:document.getElementById('customBuilding').checked});
+      storm:document.getElementById('customStorm').checked,building:false});
     return null;
   };
   async function play(mode){

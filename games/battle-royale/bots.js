@@ -46,8 +46,6 @@ class Bot {
     this.aimErr = 0.12 - this.skill * 0.12;        // erro de pontaria
     this.cdMult = 3.2 - this.skill * 2;            // demora entre tiros
     this.detect = 50 + this.skill * 25;            // distância que enxerga
-    this.canBuild = this.skill > 0.22;             // os médios sabem construir
-    this.buildCd = 2;
     this.lastHp = 100;
 
     this.phase = 'bus'; // 'bus' | 'air' | 'playing'
@@ -302,12 +300,6 @@ class Bot {
         
       }
 
-      // bots médios levantam uma parede quando estão apanhando
-      this.buildCd -= dt;
-      if (this.canBuild && this.buildCd <= 0 && this.hp < this.lastHp - 0.5) {
-        this.buildCd = 5 + Math.random() * 5;
-        game.build.tryPlace('wall', this.pos.x, this.pos.y, this.pos.z, this.yaw, livingEntities(), { free: true });
-      }
     } else {
       const needNew =
         !this.wanderTarget ||

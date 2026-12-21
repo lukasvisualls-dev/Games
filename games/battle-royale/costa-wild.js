@@ -77,7 +77,9 @@ function populateCoast(env,urban){
     const [u,b]=cross[i];
     if(i)distance+=Math.hypot(u-cross[i-1][0],b-cross[i-1][1]);
     v.push(x+u,Y+b,Z);uv.push(distance/7,Z/8);
-    const k=start+i;if(i&&j)ix.push(k-16,k-15,k,k-16,k,k-1);
+    // End caps add vertices between strips, so indices must use the true ring offset.
+    const k=start+i,prev=j===1?i:k-cross.length;
+    if(i&&j)ix.push(prev-1,prev,k,prev-1,k,k-1);
    }
    if(!j||j===segments){
     // Close the rock faces around (but never across) the arched opening.
@@ -93,7 +95,7 @@ function populateCoast(env,urban){
     const left=a[k][0],right=a[k+1][0],ys=[a[k][1],a[k+1][1],b[k][1],b[k+1][1]],high=Math.max(...ys);
     const underside=Math.min(Y,a[3][1]-7)-3;
     const ceiling=k===2||k===3,low=ceiling?Math.min(g(x,lz),Y)+3.6:underside;
-    const top=solid((left+right)/2,low,lz+dz/2,right-left,high-low,dz,{supportOnly:true,mineRoof:true});
+    const top=solid((left+right)/2,low,lz+dz/2,right-left,high-low,dz,{mineRoof:true});
     top.surfaceY=(X,Q)=>{
      const u=(X-left)/(right-left),v=(Q-lz)/dz;
      return u>=v?ys[0]*(1-u)+ys[1]*(u-v)+ys[3]*v:ys[0]*(1-v)+ys[2]*(v-u)+ys[3]*u;

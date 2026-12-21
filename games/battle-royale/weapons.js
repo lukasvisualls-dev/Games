@@ -70,19 +70,32 @@ const WEAPON_TYPES=ARMORY_ROWS.map(([id,name,baseId,cap,damage,fireRate,len,fini
  const base=WEAPON_CLASSES.find(t=>t.id===baseId)||{icon:baseId==='bow'?'➶':'⚔',speed:baseId==='bow'?71:0,spread:.006};
  return {...base,id,assetId:id,baseId,name,cap,damage,fireRate,len,finish,profile,voice};
 });
-// Uma caixa de loot pertence ao modelo identificado no rótulo. Somente
+// Retain source id for Rivais, group and consume by the shared ammunition type.
+const supplyTypes=new Map();
+for(const [label,tint,models] of [
+ ['7,62 mm',0xb07c39,'akm m762 ace kar98 m24 mosin sks mk14 slr dp28 mg3 revolver'],
+ ['5,56 mm',0x669237,'scar fuzil m16 aug g36 famas mini14 qbu lmg'],
+ ['9 mm',0xf1961b,'vss bizon mp5 pistola p18'],
+ ['.45 ACP',0x3187c1,'smg vector win94 p1911 r45 deagle'],
+ ['5,7 mm',0x924bab,'p90'],['12 Gauge',0xb43327,'s686 s1897 escopeta dbs sawed'],
+ ['.300 Magnum',0x47543a,'sniper'],['Sinal',0xea4247,'flare'],['Virotes',0x74563b,'besta']
+]){
+ const type={label,tint};
+ for(const id of models.split(' '))supplyTypes.set(id,type);
+}
+function compatibleAmmo(a,b){return supplyTypes.has(a)&&supplyTypes.get(a)===supplyTypes.get(b);}
 // spawnLoot cria munição nova. Descartes e réplicas preservam o saldo.
 const AMMO_PACK=60,AMMO_STACK=600;
 function makeAmmo(id,count=id==='flare'?1:AMMO_PACK){
  const t=ARMORY.get(id);
  if(!t?.cap||!Number.isInteger(count)||count<=0||count>AMMO_STACK)throw Error('Caixa inválida');
- return {kind:'ammo',id,usesLeft:count,name:(id==='besta'?'Virotes':id==='flare'?(count===1?'Sinal':'Sinais'):'Munição')+' · '+t.name+' ×'+count,
-  color:'#'+t.finish.toString(16).padStart(6,'0'),colorHex:t.finish,icon:'▥'};
+ return {kind:'ammo',id,usesLeft:count,name:supplyTypes.get(id).label+' ×'+count,
+  color:'#'+supplyTypes.get(id).tint.toString(16).padStart(6,'0'),colorHex:supplyTypes.get(id).tint,icon:'▥'};
 }
 function reserveAmmo(p,w){
  if(!p||!w)return 0;
  let n=0;
- for(const i of p.slots)if(i?.kind==='ammo'&&i.id===w.typeId)n+=i.usesLeft;
+ for(const i of p.slots)if(i?.kind==='ammo'&&compatibleAmmo(i.id,w.typeId))n+=i.usesLeft;
  return n;
 }
 function finishLoad(p,w){
@@ -90,7 +103,7 @@ function finishLoad(p,w){
  // cancela a transferência, inclusive se houver duas armas para o mesmo item.
  for(let i=2;i<p.slots.length&&w.ammo<magazineSize(w);i++){
   const stack=p.slots[i];
-  if(stack?.kind!=='ammo'||stack.id!==w.typeId)continue;
+  if(stack?.kind!=='ammo'||!compatibleAmmo(stack.id,w.typeId))continue;
   const n=Math.min(stack.usesLeft,magazineSize(w)-w.ammo);
   w.ammo+=n;
   p.slots[i]=n===stack.usesLeft?null:makeAmmo(stack.id,stack.usesLeft-n);
@@ -107,6 +120,15 @@ function buildAmmoCase(item){
  const box=(w,h,d,y,m,x=0)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,0);g.add(o);};
  box(.27,.117,.153,0,band);box(.281,.024,.161,-.064,rubber);box(.275,.016,.159,.054,rubber);
  for(const x of [-.10,.10])box(.018,.156,.168,.004,brass,x);
+ if(typeof document!=='undefined'){
+  const cv=document.createElement('canvas');cv.width=256;cv.height=96;
+  const ctx=cv.getContext('2d');ctx.fillStyle='#ece1bc';ctx.fillRect(0,0,256,96);
+  ctx.fillStyle='#272621';ctx.textAlign='center';ctx.font='900 31px sans-serif';ctx.fillText(supplyTypes.get(item.id).label,128,44,242);
+  ctx.font='bold 17px monospace';ctx.fillText('FZ  /  COSTA',128,77);
+  const tex=new THREE.CanvasTexture(cv);tex.encoding=THREE.sRGBEncoding;
+  const face=new THREE.Mesh(new THREE.PlaneGeometry(.162,.064),new THREE.MeshStandardMaterial({map:tex,roughness:.87}));
+  face.position.z=.0775;g.add(face);
+ }
  const signal=item.id==='flare';
  if(signal){
   const cartridge=new THREE.Mesh(new THREE.CylinderGeometry(.037,.037,.155,16),band);
@@ -570,6 +592,7 @@ function armoryTemplate(t,bits,detail){
    m.color.lerp(new T.Color(paint),.58);
    m.metalness=.32;
   }
+  if(['Coronha','Fuste','Empunhadura'].includes(label)&&['akm','kar98','mosin','sks','win94','s686'].includes(t.id)){m.color.setHex(0xa25124);m.metalness=.015;m.roughness=.53;}
   if(label==='Vidro'){m.transparent=true;m.opacity=optic===1?.19:.61;m.depthWrite=false;m.roughness=.16;}
   if(label==='Ponto')m.emissive.setHex(0xc9260d);
   if(detail&&armorTextures.enamel&&label!=='Vidro'){
@@ -618,47 +641,42 @@ function buildGunMesh(weapon,skin='original',detailed=true,paint=''){
  return model;
 }
 
-function buildHealMesh(heal) {
-  const g = new THREE.Group();
-  if (heal.stat === 'shield') {
-    // poção de escudo: garrafinha azul brilhante
-    const glass = new THREE.MeshLambertMaterial({
-      color: heal.colorHex,
-      emissive: heal.colorHex,
-      emissiveIntensity: 0.4,
-      transparent: true,
-      opacity: 0.85,
-    });
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 0.3, 10), glass);
-    g.add(body);
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.12, 8), glass);
-    neck.position.y = 0.21;
-    g.add(neck);
-    const cap = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.055, 0.055, 0.05, 8),
-      new THREE.MeshLambertMaterial({ color: 0x8a5f10 })
-    );
-    cap.position.y = 0.29;
-    g.add(cap);
-    if (heal.id === 'mini') g.scale.setScalar(0.7); // mini é... mini
-  } else {
-    // cura: caixinha branca com cruz colorida
-    const base = new THREE.Mesh(
-      new THREE.BoxGeometry(0.35, 0.3, 0.35),
-      new THREE.MeshLambertMaterial({ color: 0xf2f2f2 })
-    );
-    g.add(base);
-    const crossMat = new THREE.MeshLambertMaterial({ color: heal.colorHex, emissive: heal.colorHex, emissiveIntensity: 0.3 });
-    const c1 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, 0.06), crossMat);
-    c1.position.set(0, 0, 0.18);
-    const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.24, 0.06), crossMat);
-    c2.position.set(0, 0, 0.18);
-    g.add(c1);
-    g.add(c2);
-  }
-  return g;
-}
 
+function buildHealMesh(item,using=false){
+ const g=new THREE.Group(),blue=item.id==='mini',kit=item.id==='medkit',gauze=item.id==='bandagem';
+ function part(geo,color,x,y,z,metal=0){
+  const m=new THREE.MeshStandardMaterial({color,roughness:metal?.32:.81,metalness:metal});
+  if(armorTextures.relief&&!metal){m.normalMap=armorTextures.relief;m.normalScale.set(.25,.25);}
+  const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.castShadow=true;g.add(o);return o;
+ }
+ const box=(w,h,d,c,x=0,y=0,z=0)=>part(FortzoneModels.roundedBox(w,h,d,.013),c,x,y,z);
+ const cyl=(r,h,c,y=0,m=0)=>part(new THREE.CylinderGeometry(r,r,h,28),c,0,y,0,m);
+ if(using&&kit){
+  cyl(.016,.128,0xb3d6d7);cyl(.019,.012,0x325055,-.066);cyl(.007,.046,0xeceaea,.084);cyl(.024,.006,0x55937b,.107);cyl(.004,.024,0xc0bfbd,-.084,.7);
+ }else if(using&&gauze){
+  cyl(.042,.069,0xe9e6cd);cyl(.018,.070,0x796549);
+ }else if(kit||gauze){
+  box(.34,.207,.166,kit?0x4b5935:0x6f8054);
+  for(const x of [-.127,.127])box(.028,.214,.175,0x303827,x);
+  box(.205,.13,.028,kit?0x617144:0xd5cead,0,-.01,.087);
+  if(kit){
+   box(.122,.024,.035,0x262a22,0,.14);
+   for(const x of [-.051,.051])box(.024,.055,.035,0x262a22,x,.123);
+   box(.032,.10,.009,0xb32d22,0,-.01,.105);box(.10,.032,.009,0xb32d22,0,-.01,.105);
+   box(.33,.009,.168,0x242c24,0,.076);
+  }else{
+   for(let i=0;i<4;i++)box(.145,.007,.006,0x4c5941,0,.026-i*.021,.104);
+   g.scale.set(.59,.54,.4);
+  }
+ }else{
+  const r=blue?.048:.058;
+  cyl(r,.155,blue?0x1855aa:0xf1efe3);cyl(r+.001,.077,blue?0x368adf:0xf0812e);
+  cyl(r*.76,.037,0xc8cbcc,.087);cyl(r*.9,.036,blue?0x123560:0xe7e6d7,.112);
+  for(const y of [.10,.111,.122])cyl(r*.92,.004,0x979da0,y,.36);
+  box(.044,.012,.005,0xffffff,0,0,r+.002);box(.012,.044,.005,0xffffff,0,0,r+.002);
+ }
+ return g;
+}
 function buildItemMesh(item) {
   if(item.kind==='grenade'){
     const g=new THREE.Group(),round=item.id===3,R=round?.096:.072;

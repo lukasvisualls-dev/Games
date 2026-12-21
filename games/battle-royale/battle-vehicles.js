@@ -195,37 +195,61 @@ const BattleVehicles=(()=>{
  const baseGround=(x,z)=>activeMapId==='classic'?terrainHeight(x,z):arenaGroundBase(x,z);
  function samples(v,x,z,yaw){
   const fX=Math.sin(yaw),fZ=Math.cos(yaw),rX=Math.cos(yaw),rZ=-Math.sin(yaw),l=v.length*.34,w=v.width*.35;
-  return [[0,0],[l,0],[-l,0],[0,w],[0,-w]].map(([a,b])=>({x:x+fX*a+rX*b,z:z+fZ*a+rZ*b}));
+  return [[0,0],[l,w],[l,-w],[-l,w],[-l,-w]].map(([a,b])=>({x:x+fX*a+rX*b,z:z+fZ*a+rZ*b}));
+ }
+ function steerLoad(v){return (v.steer||0)*Math.min(.068,v.speed*v.speed*.00017);}
+ function tyreStep(v){return Math.min(.56,Math.max(.26,(v.wheels?.[0]?.radius||.35)*1.14));}
+ function rockBlocks(v,a,x,z,yaw,y,fit){
+  const c=Math.cos(yaw),s=Math.sin(yaw),w=v.width*.485,l=v.length*.49;
+  // Query an oriented hull instead of the empty corners of the rock bounds.
+  for(let i=-3;i<=3;i++)for(let j=-6;j<=6;j++){
+   const u=i*w/3,t=j*l/6,X=x+c*u+s*t,Z=z-s*u+c*t;
+   if(X<a.minX||X>a.maxX||Z<a.minZ||Z>a.maxZ)continue;
+   const feet=y-Math.tan(fit?.pitch||0)*t+Math.tan(fit?.roll||0)*u;
+   if(a.bottom>feet+v.height)continue;
+   const h=a.surfaceY(X,Z);
+   if(h>feet+.12&&h>baseGround(X,Z)+tyreStep(v))return true;
+  }
+  return false;
  }
  function footprint(v,x,z,yaw,y,colliders,fit=null){
   const r=Math.max(.55,v.width*.49),fX=Math.sin(yaw),fZ=Math.cos(yaw);
   if(Math.abs(x)+v.length/2>HALF_WORLD-1||Math.abs(z)+v.length/2>HALF_WORLD-1)return false;
+  const checked=new Set();
   for(const d of [-v.length*.36,0,v.length*.36]){
    const sx=x+fX*d,sz=z+fZ*d;
    const feet=y-(fit?Math.tan(fit.pitch)*d:0);
    if(activeMapId==='serra'&&BattleAssets.walkContacts(sx,sz,feet,r,v.height).size)return false;
-   for(const a of nearbyColliders(colliders,sx,sz,r)){if(a===v.collider||a.supportOnly||feet>=a.top-.08||Number.isFinite(a.bottom)&&feet+v.height<a.bottom)continue;if(circleRectOverlapXZ(sx,sz,r,a))return false;}
+   for(const a of nearbyColliders(colliders,sx,sz,r)){if(a.coastRock||a.mineRoof){
+    if(!checked.has(a)&&circleRectOverlapXZ(sx,sz,r,a)){checked.add(a);if(rockBlocks(v,a,x,z,yaw,y,fit))return false;}
+    continue;
+   }
+   if(a===v.collider||a.supportOnly||feet>=a.top-.08||Number.isFinite(a.bottom)&&feet+v.height<a.bottom)continue;if(circleRectOverlapXZ(sx,sz,r,a))return false;}
   }
   return true;
  }
  // Axle-relative support. Do not compare every wheel with the old chassis center.
  function fitTerrain(v,h,prior,spawn=false){
   if(h.some(y=>!Number.isFinite(y)||y<.45))return null;
-  const [center,front,back,right,left]=h;
+  const [center,fr,fl,br,bl]=h;
+  const front=(fr+fl)/2,back=(br+bl)/2,right=(fr+br)/2,left=(fl+bl)/2;
   const longitudinal=(front-back)/(v.length*.68),lateral=(right-left)/(v.width*.7);
   const pitch=-Math.atan(longitudinal),roll=Math.atan(lateral);
-  if(Math.abs(pitch)>(spawn?.30:.82)||Math.abs(roll)>(spawn?.30:.69))return null;
+  if(Math.abs(pitch)>(spawn?.30:.95)||Math.abs(roll)>(spawn?.30:.87))return null;
   const tolerance=spawn?.65:.85;
   if(Math.abs((front+back)/2-center)>tolerance||Math.abs((right+left)/2-center)>tolerance)return null;
   if(!spawn&&(center>prior+.65||center<prior-1.1))return null;
   // Keep the bottom of the chassis above the sampled ground at each axle.
   const y=Math.max(center,(front+back)/2,(right+left)/2)+.045;
-  return {y,pitch,roll};
+  const travel=Math.min(.23,v.width*.11);
+  const deflection=[fr,fl,br,bl].map((h,i)=>clamp(h-y+.045+(i<2?1:-1)*Math.tan(pitch)*v.length*.34-(i%2?-1:1)*Math.tan(roll)*v.width*.35,-travel,travel));
+  return {y,pitch,roll,deflection};
  }
  function groundFit(v,x,z,yaw,prior,spawn=false){
   if(v.watercraft)return CostaBoats.fit(x,z,yaw,v.speed,v.steer);
   const points=samples(v,x,z,yaw),pitch=spawn?0:v.model.rotation.x,roll=spawn?0:v.model.rotation.z;
-  const offsets=[0,-Math.tan(pitch)*v.length*.34,Math.tan(pitch)*v.length*.34,-Math.tan(roll)*v.width*.35,Math.tan(roll)*v.width*.35];
+  const dz=-Math.tan(pitch)*v.length*.34,dx=Math.tan(roll)*v.width*.35;
+  const offsets=[0,dz+dx,dz-dx,-dz+dx,-dz-dx];
   const heights=points.map((p,i)=>{
    let y=baseGround(p.x,p.z);
    if(!spawn&&activeMapId==='serra')for(const scan of BattleAssets.scans){
@@ -233,12 +257,10 @@ const BattleVehicles=(()=>{
     y=Math.max(y,BattleAssets.walkSurface(scan,p.x,p.z,prior+offsets[i]+.35));
    }
    if(!spawn)for(const a of nearbyColliders(game.worldColliders,p.x,p.z)){
-    if(!a.supportOnly||a===v.collider||p.x<a.minX||p.x>a.maxX||p.z<a.minZ||p.z>a.maxZ)continue;
-    if(a.top<=prior+offsets[i]+.85)y=Math.max(y,a.top);
-   }
-   if(!spawn)for(const s of game.build.structures){
-    if(p.x<s.aabb.minX||p.x>s.aabb.maxX||p.z<s.aabb.minZ||p.z>s.aabb.maxZ)continue;
-    const top=s.surfaceY(p.x,p.z);if(top<=prior+offsets[i]+.85)y=Math.max(y,top);
+    if((!a.supportOnly&&!a.coastRock&&!a.mineRoof)||a===v.collider||p.x<a.minX||p.x>a.maxX||p.z<a.minZ||p.z>a.maxZ)continue;
+    const top=coastContact(a,p.x,p.z);
+    if(a.coastRock&&top-y>tyreStep(v))continue;
+    if(top<=prior+offsets[i]+.85)y=Math.max(y,top);
    }
    return y;
   });
@@ -249,7 +271,8 @@ const BattleVehicles=(()=>{
   Object.assign(v.collider,{minX:v.group.position.x-hX,maxX:v.group.position.x+hX,minZ:v.group.position.z-hZ,maxZ:v.group.position.z+hZ,bottom:v.group.position.y-(v.watercraft?.52:0),top:v.group.position.y+v.height});
  }
  function setPose(v,x,z,yaw,fit,distance=0,steer=0){
-  v.group.position.set(x,fit.y,z);if(v.harvest)v.harvest.cy=fit.y+v.height*.5;v.yaw=yaw;v.group.rotation.y=yaw;v.model.rotation.x=fit.pitch;v.model.rotation.z=fit.roll;v.steer=steer;
+  v.group.position.set(x,fit.y,z);if(v.harvest)v.harvest.cy=fit.y+v.height*.5;v.yaw=yaw;v.group.rotation.y=yaw;v.contact=fit;
+  if(!distance||v.watercraft||v.airborne){v.model.rotation.x=fit.pitch;v.model.rotation.z=fit.roll;}v.steer=steer;
   if(v.watercraft){
    v.motor.rotation.y=-steer*.46;v.prop.rotation.z=(v.prop.rotation.z-distance*6)%(2*Math.PI);
   }
@@ -259,7 +282,7 @@ const BattleVehicles=(()=>{
  function instantiate(id,index,city){
   const t=templates.get(id);if(!t)throw Error('Veículo não carregado: '+id);
   const group=new THREE.Group(),model=t.model.clone(true);group.add(model);model.updateMatrixWorld(true);
-  const wheels=[];model.traverse(node=>{if(node.name.includes('_')&&node.userData.sharedBattleGeometry&&t.layout||!/^wheel/i.test(node.name)||/wheel-back$/.test(node.name))return;const b=new THREE.Box3().setFromObject(node),s=b.getSize(new THREE.Vector3());wheels.push({node,rest:node.quaternion.clone(),front:/front/i.test(node.name),radius:node.userData.r||Math.max(.15,Math.max(s.y,s.z)/2),spin:0});});
+  const wheels=[];model.traverse(node=>{if(node.name.includes('_')&&node.userData.sharedBattleGeometry&&t.layout||!/^wheel/i.test(node.name)||/wheel-back$/.test(node.name))return;const b=new THREE.Box3().setFromObject(node),s=b.getSize(new THREE.Vector3());wheels.push({node,baseY:node.position.y,rest:node.quaternion.clone(),front:/front/i.test(node.name),radius:node.userData.r||Math.max(.15,Math.max(s.y,s.z)/2),spin:0});});
   const collider={vehicleId:index};return {...t,id,index,city,group,model,wheels,collider,yaw:0,speed:0,steer:0,fuel:100,driver:null,passenger:null};
  }
  // Service areas are placed beside the road, with an open driveway leading to the pumps.
@@ -472,7 +495,7 @@ const BattleVehicles=(()=>{
  // well beyond its local half-width. Exit beyond the actual collision box.
  function exitPoint(p,v,force=false){
   const center=v.group.position,a=v.collider,r=p.radius,clearance=r+.35;
-  const colliders=frameCollisionList(game.worldColliders,game.build.structures);
+  const colliders=frameCollisionList(game.worldColliders);
   const free=(x,z,y)=>Number.isFinite(y)&&y>=(v.watercraft?-1.12:.45)&&Math.abs(x)<HALF_WORLD-r-1&&Math.abs(z)<HALF_WORLD-r-1&&
    !BattleAssets.blockedAt(x,z,y,r+.06,2)&&
    !nearbyColliders(colliders,x,z,r+.06).some(b=>!b.supportOnly&&y<b.top-.2&&(!Number.isFinite(b.bottom)||y+2>=b.bottom)&&circleRectOverlapXZ(x,z,r+.06,b));
@@ -540,7 +563,7 @@ const BattleVehicles=(()=>{
   if(brake)v.speed*=Math.exp(-dt*(v.watercraft?2.65:8));
   else if(throttle&&v.fuel>0){
    if(v.speed>max)v.speed=Math.max(max,v.speed-dt*9);
-   else v.speed=Math.max(-max*.34,Math.min(max,v.speed+throttle*accel*dt));
+   else v.speed=Math.max(-max*.34,Math.min(max,v.speed+(throttle*accel+(v.contact?.deflection?Math.sin(v.contact.pitch)*7:0))*dt));
   }else v.speed*=Math.exp(-dt*(v.watercraft?.58:v.glider?.37:1.6));
   if(Math.abs(v.speed)<.08)v.speed=0;
   const turn=steer*Math.min(1,Math.abs(v.speed)/4)*(v.watercraft?.76:v.glider?.6:1.2)*dt*Math.sign(v.speed||1),yaw=v.yaw+turn,dist=v.speed*dt;
@@ -570,7 +593,7 @@ const BattleVehicles=(()=>{
   if(v.filling&&v.fuel>=100){v.filling=false;signal(v,'full');}
   if(moved!==0&&!p.friendRemote)game.camYaw+=turn;
   for(const occupant of v.occupants)if(occupant)sync(occupant,v);
-  input.jumpQueued=false;input.buildQueued=null;input.slotQueued=-1;
+  input.jumpQueued=false;input.slotQueued=-1;
   return true;
  }
  function interact(p){const v=current(p);if(v)return leave(p);const n=nearby(p,true);return n?enter(p,n):false;}
@@ -604,7 +627,7 @@ const BattleVehicles=(()=>{
   const lines=[];
   if(!n.driver)lines.push(key('drive')+'Dirigir');
   if(n.occupants.slice(1).includes(null))lines.push(key('ride')+'Entrar como passageiro');
-  return n.name+' · '+n.occupants.filter(Boolean).length+'/'+n.seats+'\n'+(lines.join('\n')||'Veículo lotado');
+  return lines.join('\n')||'Veículo lotado';
  }
  const effects=['start','stop','pump','full','horn','glass','metal','tyre','crash','door'];
  function signal(v,type,receive=false){
@@ -690,10 +713,19 @@ const BattleVehicles=(()=>{
    if(v.light)v.light.visible=!!v.lamps;
    if(v.broken&&!v.hiddenGlass){v.model.traverse(o=>{if(o.material?.name==='glass')o.visible=false;});v.hiddenGlass=true;}
    if(v.driver&&v.filling&&now>(v.nextPump||0)){AudioSys.fleet('flow',v.group.position);v.nextPump=now+260;}
+   if(v.contact?.deflection){
+    const dt=clamp((now-(v.suspensionTime||now-16))*.001,.001,.05);v.suspensionTime=now;
+    for(const [axis,target] of [['x',v.contact.pitch],['z',v.contact.roll-steerLoad(v)]]){
+     const key='spring'+axis;
+     v[key]=((v[key]||0)+260*(target-v.model.rotation[axis])*dt)*Math.exp(-19*dt);
+     v.model.rotation[axis]+=v[key]*dt;
+    }
+   }
    for(const [i,w] of v.wheels.entries())if(w.node.userData.r){
     const flat=!!(v.tyres&(1<<i));
-    const bump=Math.sin(t*16+(w.front?0:2))*Math.min(.026,Math.abs(v.speed)*.001);
-    w.node.position.y=w.radius*(flat?.74:1)+bump;
+    const idx=(w.front?0:2)+(w.node.position.x<0?1:0);
+    const bump=v.contact?.deflection?.[idx]||0;
+    w.node.position.y+=(w.baseY-(flat?w.radius*.26:0)+bump-w.node.position.y)*.42;
     w.node.scale.set(1,flat?.74:1,flat?.74:1);
    }
   }

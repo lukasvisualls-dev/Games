@@ -107,9 +107,9 @@ const BattleMotion=(()=>{
    const duck=blend('duck',!!o.crouch&&!o.prone),cross=blend('cross',!!o.cross,5.2);
    const forward=blend('forward',strideLen>.0001?delta.z/strideLen:1),strafe=blend('strafe',strideLen>.0001?delta.x/strideLen:0);
    const cadence=7.25+run*3.67-duck*1.45-flat*2.97;
-   const span=.37+.17*run-.146*duck-.16*flat;
+   const span=.345+.136*run-.112*duck-.154*flat;
    const advance=strideLen>.0001&&strideLen<2?Math.PI*strideLen/(2*span):dt*cadence;
-   cycle=(cycle+clamp(advance,dt*cadence*.62,dt*cadence*1.38)*walk)%(2*Math.PI);
+   cycle=(cycle+(strideLen>.0001?Math.min(advance,dt*cadence*2.45):0)*walk)%(2*Math.PI);
    const phase=Math.sin(cycle)*walk,lean=o.lean||0,yaw=o.lookYaw||0,pitch=o.lookPitch||0,twist=o.turn||0;
    const roll=o.rollT?-o.rollDir*2*Math.PI*s(1-o.rollT/.84,0,1):0;
    const kt=o.kickT?1-o.kickT/1.06:0,wind=s(kt,0,.37)*(1-s(kt,.69,1)),strike=s(kt,.35,.54)*(1-s(kt,.56,.73));
@@ -121,7 +121,9 @@ const BattleMotion=(()=>{
    const handStart=pos(rig.R.hand);
    model.position.y+=mix(rootBind.y-.35*duck-.23*plant-compress+.018*walk*Math.cos(cycle*2),.22+.045*wind,flat)-pos(hips).y;
    model.position.z-=(.134*duck+.143*plant)*(1-flat);
-   turn(hips,Y,twist*.16);
+   turn(hips,Y,twist*.16-.078*phase*forward*(1-flat));
+   turn(hips,Z,.032*walk*Math.cos(cycle)*(1-flat));
+   model.position.x+=.019*Math.cos(cycle)*walk*(1-flat);
    const bend=lean*(1-flat);
    if(waist&&lumbar){
     turn(waist,Z,-.203*bend);turn(lumbar,Z,-.157*bend);
@@ -129,7 +131,7 @@ const BattleMotion=(()=>{
     model.position.x+=.048*bend+.035*phase*flat;
    }
    back.forEach((b,i)=>{
-    turn(b,Y,(twist*.65+yaw*(.26-.13*flat))*[.25,.34,.41][i]-.026*phase*(1-flat));
+    turn(b,Y,(twist*.65+yaw*(.26-.13*flat))*[.25,.34,.41][i] +.04*phase*forward*(1-flat));
     turn(b,Z,-lean*(1-flat)*(waist?[.069,.037,.015]:[.155,.165,.115])[i]);
     turn(b,X,(1-flat)*(.075*duck+.039*run)+plant*.115+.005*Math.sin(elapsed*1.74)+flat*((operator?.215:.164)*supine-.037*(1-supine)));
    });
@@ -146,26 +148,26 @@ const BattleMotion=(()=>{
     const stride=span*travel*walk,pitchFoot=(.22*Math.max(0,travel)**4-lift*(.29+.34*run))*forward*walk*(1-.6*duck);
     if(r.heel)r.heel.rotation.x=-pitchFoot*.21*(1-flat);
     const target=rest[key].ankle.clone();
-    target.x+=sign*(.028+.052*duck)+.74*stride*strafe;
+    target.x+=sign*(.009+.026*duck)+clamp(.66*stride*strafe,-.115,.115);
     target.z+=stride*forward-.085*run;
     target.y+=(o.floor?.(target.x,target.z)||0)+(.115+.137*run-.055*duck)*lift**1.5+.118*Math.abs(pitchFoot);
     const origin=pos(r.thigh),knee=pos(r.calf),max=origin.distanceTo(knee)+knee.distanceTo(pos(r.foot))-.002;
     const pull=Math.max(0,-step)*1.22,kick=sign===o.kickSide?strike:0;
     const extension=(.985-.021*lateral-.09*kick)*max-(.34*wind+.15*pull+.055*supine)*(1-kick);
-    target.lerp(V(sign*(.218+.125*pull-.095*turned),mix(.144+.074*pull,.225-.31*kick,supine),origin.z-extension),flat);
+    target.lerp(V(sign*(.154+.073*pull-.095*turned),mix(.144+.074*pull,.225-.31*kick,supine),origin.z-extension),flat);
     sink=Math.max(sink,(origin.distanceTo(target)-max)*(1-flat));
     legs.push({key,r,sign,target,pull,kick,pitchFoot});
    }
    model.position.y-=Math.min(.22,sink);
    for(const {key,r,sign,target,pull,kick,pitchFoot} of legs){
-    const knee=V(sign*(.19+.25*duck)+.18*strafe,0,1).lerp(V(sign*(1.45+.34*pull)*(1-.90*supine),-.22-1.25*supine,.28),flat);
+    const knee=V(sign*(.125+.146*duck)+.18*strafe,0,1).lerp(V(sign*(1.45+.34*pull)*(1-.90*supine),-.22-1.25*supine,.28),flat);
     solve(r.thigh,r.calf,r.foot,target,knee);
     const proneQ=rot(Z,sign*1.34*(1-supine)).multiply(rot(X,1.82-.45*supine-.36*kick));
     place(r.foot,rot(X,pitchFoot).multiply(rot(Y,sign*.065)).slerp(proneQ,flat).multiply(rest[key].q));
    }
    if(!o.weapon&&!o.heldKind&&!o.guard&&!o.punch&&!o.swing&&grounded)for(const [key,sign] of sides){
     const r=rig[key],chest=pos(back.at(-1)),arm=-sign*phase*forward,push=Math.max(0,arm);
-    const ready=V(chest.x+sign*(.31+.025*run-.035*duck),chest.y-.56+.20*run+.098*push+.176*duck,chest.z+.058+(.222+.14*run)*arm+.14*run+.252*duck);
+    const ready=V(chest.x+sign*(.245-.023*run-.022*duck),chest.y-.55+.192*run+.144*push+.176*duck,chest.z+.058+(.203+.106*run)*arm+.14*run+.252*duck);
     // Use the opposite shoulder as a moving anchor, with room for the sleeve.
     const other=pos(rig[key==='L'?'R':'L'].upper);
     const width=Math.abs(pos(r.upper).x-other.x);
@@ -173,7 +175,7 @@ const BattleMotion=(()=>{
       chest.z+(sign<0?.19:.193)),cross);
     ready.z+=Math.sin(Math.PI*cross)*.167+.19*plant;ready.y-=.25*plant;
     const crawl=V(sign*(.255+.045*arm),.075+.087*push,chest.z+.405+arm*.147).lerp(V(sign*.166,chest.y-.215,chest.z+.126),turned);
-    const elbow=V(sign*(.42+.52*cross),-.87+cross*(.23+sign*.12),-.75+1.29*cross).lerp(V(sign*(.74-.4*lateral),-.63+.88*supine,-.25),flat);
+    const elbow=V(sign*(.21+.73*cross),-.87+cross*(.23+sign*.12),-.75+1.29*cross).lerp(V(sign*(.74-.4*lateral),-.63+.88*supine,-.25),flat);
     solve(r.upper,r.fore,r.hand,ready.lerp(crawl,flat),elbow);
     const palm=pos(r.hand).sub(pos(r.fore)).normalize().lerp(V(-sign,sign<0?.39:.23,sign<0?-.68:-.42),cross).lerp(V(-sign*.22,.055,1),flat);
     const digits=actor.fingerBones[key],origin=pos(r.hand);

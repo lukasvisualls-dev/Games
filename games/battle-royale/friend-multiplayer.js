@@ -9,11 +9,12 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
  const initialHarvest=[...game.harvestables];
  initialHarvest.forEach((h,i)=>h.netId=i);
  const finite=(v,n,limit=100000)=>Array.isArray(v)&&v.length===n&&v.every(x=>Number.isFinite(x)&&Math.abs(x)<limit);
- const itemOut=i=>!i?null:i.kind==='weapon'?['w',i.typeId,i.rarity.idx,i.attachments||0,i.ammo??magazineSize(i),Math.round((i.reload||0)*100)/100]:i.kind==='grenade'?['g',i.id,0]:i.kind==='attachment'?['a',i.id,0]:i.kind==='backpack'?['b',i.level,0]:['helmet','vest'].includes(i.kind)?[i.kind,i.level,i.durability]:['h',i.id,i.usesLeft];
+ const itemOut=i=>!i?null:i.kind==='ammo'?['r',i.id,i.usesLeft]:i.kind==='weapon'?['w',i.typeId,i.rarity.idx,i.attachments||0,i.ammo??magazineSize(i),Math.round((i.reload||0)*100)/100]:i.kind==='grenade'?['g',i.id,0]:i.kind==='attachment'?['a',i.id,0]:i.kind==='backpack'?['b',i.level,0]:['helmet','vest'].includes(i.kind)?[i.kind,i.level,i.durability]:['h',i.id,i.usesLeft];
  const itemIn=i=>{
   if(i===null)return null;
   if(!Array.isArray(i)||![3,6].includes(i.length))return null;
   if(i[0]==='g'&&Number.isInteger(i[1])&&i[1]>=0&&i[1]<4)return makeGrenade(i[1]);
+  if(i[0]==='r'&&i.length===3&&ARMORY.get(i[1])?.cap&&Number.isInteger(i[2])&&i[2]>=1&&i[2]<=AMMO_STACK)return makeAmmo(i[1],i[2]);
   if(i[0]==='a'&&i.length===3&&partIDs.includes(i[1]))return makeAttachment(i[1]);
   if(['helmet','vest'].includes(i[0])&&[1,2,3].includes(i[1])&&Number.isFinite(i[2])&&i[2]>=0&&i[2]<=100)return makeArmor(i[0],i[1],i[2]);
   if(i[0]==='b'&&Number.isInteger(i[1])&&i[1]>=1&&i[1]<=3)return makeBackpack(i[1]);
@@ -21,7 +22,7 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
   if(i[0]==='h'&&HEAL_TYPES.some(h=>h.id===i[1])&&Number.isInteger(i[2])&&i[2]>=0&&i[2]<=3)return {...makeHeal(i[1]),usesLeft:i[2]};
   return null;
  };
- const entityOut=(p,yaw,pitch=0)=>({p:p.pos.toArray(),pitch:clamp(Number.isFinite(pitch)?pitch:0,-1.15,1.3),vy:p.vy||0,airMoving:!!p.airMoving,airBoost:!!p.airBoost,airTilt:p.airTilt||0,onGround:p.onGround===true,yaw,hp:p.hp,shield:p.shield,alive:p.alive,phase:p.phase,gliderCut:p.gliderCut===true,crouching:p.crouching,prone:!!p.prone,running:!!p.running,walking:!!p.walking,matchStats:BattleResults.wire(p),feedback:BattleResults.feedbackWire(p),guard:!!p.fistGuard,punch:Math.max(0,p.punchT||0),swing:p.swingT||0,punchSide:p.punchSide||0,cast:p.healing?[p.healing.item.id,p.healing.left]:null,events:BattleEvents.wirePlayer(p),coins:p.nCoinCollected,vehicle:p.vehicleId,seat:p.vehicleSeat,bag:p.backpackLevel,armor:[itemOut(p.armor?.helmet),itemOut(p.armor?.vest)],slots:p.slots?.map(itemOut),slot:p.activeSlot??-1,cosmetics:battleCosmetics(p.cosmetics),emoteMs:Math.max(0,Math.min(4000,Math.round((p.emoteUntil||0)-performance.now())))});
+ const entityOut=(p,yaw,pitch=0)=>({p:p.pos.toArray(),pitch:clamp(Number.isFinite(pitch)?pitch:0,-1.15,1.3),vy:p.vy||0,airMoving:!!p.airMoving,airBoost:!!p.airBoost,airTilt:p.airTilt||0,onGround:p.onGround===true,yaw,hp:p.hp,shield:p.shield,alive:p.alive,phase:p.phase,gliderCut:p.gliderCut===true,crouching:p.crouching,prone:!!p.prone,running:!!p.running,walking:!!p.walking,matchStats:BattleResults.wire(p),feedback:BattleResults.feedbackWire(p),guard:!!p.fistGuard,shotSeq:p.shotSeq||0,punch:Math.max(0,p.punchT||0),swing:p.swingT||0,punchSide:p.punchSide||0,cast:p.healing?[p.healing.item.id,p.healing.left]:null,events:BattleEvents.wirePlayer(p),coins:p.nCoinCollected,vehicle:p.vehicleId,seat:p.vehicleSeat,bag:p.backpackLevel,armor:[itemOut(p.armor?.helmet),itemOut(p.armor?.vest)],slots:p.slots?.map(itemOut),slot:p.activeSlot??-1,cosmetics:battleCosmetics(p.cosmetics),emoteMs:Math.max(0,Math.min(4000,Math.round((p.emoteUntil||0)-performance.now())))});
  const round=(v,n=100)=>Math.round(v*n)/n;
  const botOut=b=>[round(b.pos.x),round(b.pos.y),round(b.pos.z),round(b.yaw,1000),round(b.hp,10),round(b.shield,10),b.alive?1:0,['bus','air','playing'].indexOf(b.phase)];
  const entityIn=(p,v)=>{
@@ -34,6 +35,7 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
    if(!item||!Number.isFinite(left)||left<0||left>item.castTime)return false;
    cast={item,left,total:item.castTime};
   }
+  if(Number.isSafeInteger(v.shotSeq)&&v.shotSeq>(p.shotSeq||0)){p.shotSeq=v.shotSeq;p.shotAt=performance.now();}
   if(Number.isFinite(v.swing))p.swingT=clamp(v.swing,0,.4);
   if(p!==local){p.fistGuard=v.guard===true;p.punchT=Number.isFinite(v.punch)?clamp(v.punch,0,.32):0;p.punchSide=v.punchSide===2?2:1;}
   p.remoteCast=cast;if(!cast)p.cancelCastPending=false;
@@ -116,7 +118,7 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
  const worldIn=body=>{
   const doors=game.world?.doors;
   if(doors&&(!Array.isArray(body.doors)||body.doors.length!==doors.length||!body.doors.every(v=>typeof v==='boolean')))return;
-  if(!Array.isArray(body.structures)||body.structures.length>2000||!Array.isArray(body.harvest)||body.harvest.length>12000||!body.harvest.every(Number.isInteger)||!Array.isArray(body.chests)||body.chests.length!==game.chests.length||!Array.isArray(body.loot)||body.loot.length>8192)return;
+  if(!Array.isArray(body.structures)||body.structures.length>2000||!Array.isArray(body.harvest)||body.harvest.length>12000||!body.harvest.every(Number.isInteger)||!Array.isArray(body.chests)||body.chests.length!==game.chests.length||!Array.isArray(body.loot)||body.loot.length>12288)return;
   if(!body.structures.every(s=>s&&['wall','ramp','floor','pyramid'].includes(s.kind)&&['wood','stone','metal'].includes(s.mat)&&typeof s.key==='string'&&s.key.length<100&&[s.baseY,s.topY,s.dirX,s.dirZ,s.hp,s.maxHp,...Object.values(s.aabb||{})].every(Number.isFinite)&&Object.keys(s.aabb||{}).length===5))return;
   const badItem=body.loot.findIndex(v=>!(Array.isArray(v)&&v.length===4&&finite(v.slice(0,2),2)&&itemIn(v[2])&&Number.isFinite(v[3])&&Math.abs(v[3])<10000));
   if(badItem>=0){console.error('Rivais: item inválido',badItem,JSON.stringify(body.loot[badItem])?.slice(0,150));return;}
@@ -167,9 +169,13 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
    if(Number.isSafeInteger(body.seq)&&body.seq>0)net.inputSeq=body.seq;
   }else if(role==='guest'&&packet.kind==='state'){
    if(body.type==='world'){if(Number.isSafeInteger(body.revision)&&body.revision>guestRevision)worldIn(body);return;}
-   if(game.matchEnded||body.type!=='frame'||typeof body.matchEnded!=='boolean'||!Array.isArray(body.bots)||body.bots.length!==game.bots.length||!finite(body.bus,4)||!body.zone||!finite(body.materials,3)||!Array.isArray(body.shots)||body.shots.length>512||!body.shots.every(v=>Array.isArray(v)&&v.length===4&&finite(v.slice(0,3),3)&&Number.isInteger(v[3])&&v[3]>=0&&v[3]<=0xffffff))return;
+   if(game.matchEnded||body.type!=='frame'||typeof body.matchEnded!=='boolean'||!Array.isArray(body.bots)||body.bots.length!==game.bots.length||!finite(body.bus,4)||!body.zone||!finite(body.materials,3)||!Array.isArray(body.shots)||body.shots.length>512||!body.shots.every(v=>Array.isArray(v)&&v.length===7&&finite(v.slice(4),3,300)&&finite(v.slice(0,3),3)&&Number.isInteger(v[3])&&v[3]>=0&&v[3]<=0xffffff))return;
    if(!BattleEvents.receive(body.events))return;
-   if(Array.isArray(body.audioShots)&&body.audioShots.length<=48){for(const a of body.audioShots){if(!Number.isSafeInteger(a?.id)||a.id<1||!ARMORY.has(a.type)||![a.x,a.y,a.z].every(n=>Number.isFinite(n)&&Math.abs(n)<10000)||a.id<=(net.lastAudioShot||0))continue;net.lastAudioShot=a.id;if(Number.isFinite(a.time)&&Math.abs(body.events.time-a.time)<.65)AudioSys.shot(a.type,a,a.muted===true);}}
+   if(Array.isArray(body.impacts)&&body.impacts.length<=24)for(const e of body.impacts){
+    if(!Array.isArray(e)||e.length!==6||!Number.isSafeInteger(e[0])||e[0]<=(net.lastImpact||0)||typeof e[1]!=='string'||!finite(e.slice(2),4))continue;
+    net.lastImpact=e[0];if(Math.abs(body.events.time-e[5])<.45)localImpact(e[1],e[2],e[3],e[4]);
+   }
+   if(Array.isArray(body.audioShots)&&body.audioShots.length<=48){for(const a of body.audioShots){if(!Number.isSafeInteger(a?.id)||a.id<1||!ARMORY.has(a.type)||![a.x,a.y,a.z].every(n=>Number.isFinite(n)&&Math.abs(n)<10000)||a.id<=(net.lastAudioShot||0))continue;net.lastAudioShot=a.id;if(Number.isFinite(a.time)&&Math.abs(body.events.time-a.time)<.65){AudioSys.shot(a.type,a,a.muted===true);if(finite(a.dir,3,1.1))muzzleEffect(a.x,a.y,a.z,new THREE.Vector3(...a.dir),a.type,a.muted===true);}}}
 
    const predicted=local.pos.clone(),phase=local.phase,vehicle=local.vehicleId;
    if(!BattleVehicles.receiveState(body.vehicles)||!BattleCoins.applyMask(body.coinMask)||!entityIn(local,body.own)||!entityIn(remote,body.other))return;
@@ -185,7 +191,7 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
    body.bots.forEach((v,i)=>{const b=game.bots[i];b.netTarget=new THREE.Vector3(...v.slice(0,3));if(b.pos.distanceToSquared(b.netTarget)>400)b.pos.copy(b.netTarget);b.yaw=v[3];b.hp=clamp(v[4],0,100);b.shield=clamp(v[5],0,100);b.alive=v[6]===1;b.phase=['bus','air','playing'][v[7]];});
    if(Array.isArray(body.botGear)&&body.botGear.length===game.bots.length)body.botGear.forEach((v,i)=>{if(!Array.isArray(v)||![4,6,7,8].includes(v.length))return;const b=game.bots[i];if(v.length>=6){b.crouchTime=v[4]===1?1:0;b.onGround=v[5]===1;}const bag=Number.isInteger(v[6])&&v[6]>=0&&v[6]<=3?v[6]:0;const heal=typeof v[7]==='string'?HEAL_TYPES.find(h=>h.id===v[7]):null;if(b.healing?.item?.id!==heal?.id)b.healing=heal?{item:{...heal,kind:'heal'}}:null;const sig=JSON.stringify([...v.slice(0,4),bag,v[7]||null]);if(sig===b.netGear)return;const w=itemIn(v[0]),h=itemIn(v[1]),a=itemIn(v[2]);if((w&&w.kind!=='weapon')||(h&&h.kind!=='helmet')||(a&&a.kind!=='vest'))return;b.netGear=sig;b.lootWeapon=w;b.weapon=w;b.armor={helmet:h,vest:a};b.backpackLevel=bag;b.refreshHeld();b.refreshArmor();if(v[3]===1&&!b.glider){b.glider=makeGlider(b.colorHex);b.mesh.add(b.glider);}else if(v[3]!==1&&b.glider){b.mesh.remove(b.glider);disposeScene(b.glider);b.glider=null;}});
    while(game.projectiles.length>body.shots.length){const p=game.projectiles.pop();game.scene.remove(p.mesh);}
-   body.shots.forEach((v,i)=>{let p=game.projectiles[i];if(!p){p={mesh:new THREE.Mesh(_projGeo,projMat(v[3]))};game.projectiles.push(p);game.scene.add(p.mesh);}p.mesh.position.set(...v.slice(0,3));p.mesh.material=projMat(v[3]);});
+   body.shots.forEach((v,i)=>{let p=game.projectiles[i];if(!p){p={mesh:new THREE.Mesh(_projGeo,projMat(v[3]))};game.projectiles.push(p);game.scene.add(p.mesh);}p.mesh.position.set(...v.slice(0,3));p.mesh.material=projMat(v[3]);const vel=new THREE.Vector3(...v.slice(4));tracer(p.mesh,vel,vel.length());});
    for(const key of ['x','z','radius','targetX','targetZ','targetRadius','timer','phaseIndex'])if(Number.isFinite(body.zone[key]))game.zone[key]=body.zone[key];
    if(['waiting','shrinking','done'].includes(body.zone.state))game.zone.state=body.zone.state;
    game.bus.group.position.set(...body.bus.slice(0,3));game.bus.group.rotation.y=body.bus[3];game.bus.done=body.busDone===true;game.bus.group.visible=!game.bus.done;
@@ -206,7 +212,7 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
   if(closed||!game)return;
   if(role==='host'){
    const z=game.zone;
-   send('state',{type:'frame',events:BattleEvents.wire(),ack:net.ack||0,own:entityOut(remote,net.yaw,net.pitch),other:entityOut(local,game.camYaw,game.camPitch),bots:game.bots.map(botOut),botGear:game.bots.map(b=>[itemOut(b.lootWeapon),itemOut(b.armor.helmet),itemOut(b.armor.vest),b.glider?1:0,b.crouchTime>0?1:0,b.onGround?1:0,b.backpackLevel||0,b.healing?.item?.id||null]),audioShots:(game.audioShots||[]).slice(-48),vehicles:BattleVehicles.state(),coinMask:BattleCoins.mask(),shots:game.projectiles.slice(0,512).map(p=>[...p.mesh.position.toArray(),p.mesh.material.color.getHex()]),zone:{x:z.x,z:z.z,radius:z.radius,targetX:z.targetX,targetZ:z.targetZ,targetRadius:z.targetRadius,timer:z.timer,phaseIndex:z.phaseIndex,state:z.state},bus:[...game.bus.group.position.toArray(),game.bus.group.rotation.y],busDone:game.bus.done,materials:Object.values(net.materials),victory:game.matchEnded===true&&remote.alive&&remote.matchStats?.placement===1,matchEnded:game.matchEnded===true,placement:remote.matchStats?.placement||0,revision:net.revision});
+   send('state',{type:'frame',events:BattleEvents.wire(),ack:net.ack||0,own:entityOut(remote,net.yaw,net.pitch),other:entityOut(local,game.camYaw,game.camPitch),bots:game.bots.map(botOut),botGear:game.bots.map(b=>[itemOut(b.lootWeapon),itemOut(b.armor.helmet),itemOut(b.armor.vest),b.glider?1:0,b.crouchTime>0?1:0,b.onGround?1:0,b.backpackLevel||0,b.healing?.item?.id||null]),impacts:game.shotImpacts||[],audioShots:(game.audioShots||[]).slice(-48),vehicles:BattleVehicles.state(),coinMask:BattleCoins.mask(),shots:game.projectiles.slice(0,512).map(p=>[...p.mesh.position.toArray(),p.mesh.material.color.getHex(),...p.vel.toArray()]),zone:{x:z.x,z:z.z,radius:z.radius,targetX:z.targetX,targetZ:z.targetZ,targetRadius:z.targetRadius,timer:z.timer,phaseIndex:z.phaseIndex,state:z.state},bus:[...game.bus.group.position.toArray(),game.bus.group.rotation.y],busDone:game.bus.done,materials:Object.values(net.materials),victory:game.matchEnded===true&&remote.alive&&remote.matchStats?.placement===1,matchEnded:game.matchEnded===true,placement:remote.matchStats?.placement||0,revision:net.revision});
   }else{
    send('input',{type:'frame',seq:inputSeq,yaw:game.camYaw,pitch:game.camPitch,driveKeys:FleetControls.sample(),w:heldBind('moveForward'),a:heldBind('moveLeft'),s:heldBind('moveBack'),d:heldBind('moveRight'),crouch:heldBind('crouch'),prone:heldBind('prone'),sprint:heldBind('sprint'),fire:input.mouseDown,guard:!!input.keys.Mouse2,inv:invOpen,brake:!!input.keys.Space,camera:local.firstPerson,vehicleCamera:!!local.vehicleFirstPerson,scope:sniperAiming()||standardAiming(),cosmetics:battleCosmetics(local.cosmetics)});
   }
@@ -235,7 +241,7 @@ window.JarvisFriendMultiplayer=(()=>{
   panel.append(title,message,exit);document.body.append(panel);
   function status(s){message.textContent=s;}
   status('Carregando o FORTZONE neste computador…');
-  const content=20;
+  const content=21;
   let phase='boot',settings,profile,engine,ownsScene=false,started=false;
   let world=null,worldAt=0,remoteReady=false,localReady=false,stalled=false;
   let lastSignal=0,lastFrame=0,lastFallback=0,lastWasFallback=false,worldCheck=0,frameBusy=false;

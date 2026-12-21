@@ -401,6 +401,11 @@ class Player {
   }
 
   pickupItem(item) {
+    if(item.kind==='ammo'){
+      if(!ARMORY.get(item.id)?.cap||!Number.isInteger(item.usesLeft)||item.usesLeft<1||item.usesLeft>AMMO_STACK)return false;
+      const dest=this.slots.findIndex((s,i)=>i>=2&&s?.kind==='ammo'&&s.id===item.id&&s.usesLeft+item.usesLeft<=AMMO_STACK);
+      if(dest>=0){this.slots[dest]=makeAmmo(item.id,this.slots[dest].usesLeft+item.usesLeft);return true;}
+    }
     if(item.kind==='grenade')return BattleEvents.grant(this,item.id);
     if(['helmet','vest'].includes(item.kind)){
       const old=this.armor[item.kind];
@@ -440,6 +445,7 @@ class Player {
     return ['helmet','vest'].includes(kind)&&this.armor[kind]?.durability>0?this.armor[kind].level:0;
   }
   dropInventoryItem(item){
+    if(item?.kind==='weapon')item.reload=0;
     // Spread overflow on the current floor, with distinct pickup coordinates.
     let x,z,y;for(let i=0;i<96;i++){const angle=game.camYaw+i*2.399963229728653,r=1.2+.12*Math.floor(i/12);x=this.pos.x+Math.sin(angle)*r;z=this.pos.z+Math.cos(angle)*r;y=groundAt(x,z,this.pos.y);if(!game.pickups.some(pk=>Math.abs(pk.baseY-y)<.3&&Math.hypot(pk.x-x,pk.z-z)<.12))break;}
     spawnPickup(game,x,z,item,y);
@@ -482,6 +488,14 @@ class Player {
       if(action.ground===true&&action.to!==undefined)return false;
       const ground=action.ground===true||(action.to===undefined&&to===-1);
       if(!ground&&(!Number.isInteger(to)||to<2||to>=this.slots.length||this.slots[to]))return false;
+      if(bit===2){
+        const limit=ARMORY.get(w.typeId).cap;
+        if(w.ammo>limit){
+          const extra=makeAmmo(w.typeId,w.ammo-limit);
+          const dest=this.slots.findIndex((v,i)=>i>=2&&i!==to&&!v);
+          if(dest<0)this.dropInventoryItem(extra);else this.slots[dest]=extra;
+        }
+      }
       const part=makeAttachment(action.id);if(ground)this.dropInventoryItem(part);else this.slots[to]=part;
       w.attachments&=~bit;w.ammo=Math.min(w.ammo,magazineSize(w));this.refreshHeld();return true;
     }else if(action.kind==='attach'){
@@ -741,7 +755,7 @@ class Player {
     // ---------- clique esquerdo: atirar / curar ----------
     this.fireCooldown -= dt;
     for(const w of this.slots)if(w?.kind==='weapon'&&w.reload>0){const was=w.reload;w.reload=Math.max(0,was-dt);
-      if(w.reload===0)w.ammo=magazineSize(w);
+      if(w.reload===0)finishLoad(this,w);
       if(this===game.player&&this.weapon===w&&typeof AudioSys!=='undefined'){
         for(const beat of [1.3,.96,.38,.11])if(was>=beat&&w.reload<beat)AudioSys.reloadSound?.(w.typeId,beat);
       }}
@@ -756,9 +770,12 @@ class Player {
             if(!predictionOnly){this.contactHit(it.damage,it.typeId,it.typeId==='pan'?2.04:1.92);AudioSys.shot(it.typeId,this===game.player?null:this.pos);}
           }
         }else{
-        if(it.ammo<=0&&!it.reload)it.reload=1.3;
+        if(it.ammo<=0&&!it.reload&&this.fireCooldown<=0){
+          this.fireCooldown=.35;
+          if(this===game.player&&typeof AudioSys!=='undefined')AudioSys.play('empty');
+        }
         if (this.fireCooldown <= 0 && it.ammo>0 && !it.reload) {
-          it.ammo--;this.fireCooldown = it.fireRate;
+          it.ammo--;this.fireCooldown=it.fireRate;this.shotAt=performance.now();this.shotSeq=(this.shotSeq||0)+1;
           const aimPoint = aimRaycast(); // ponto exato sob a mira
           const muzzle = this.pos.clone().add(new THREE.Vector3(fx * 0.7, 1.4, fz * 0.7));
           const dir = aimPoint.sub(muzzle).normalize();

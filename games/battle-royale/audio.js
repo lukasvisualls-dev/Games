@@ -187,6 +187,7 @@ const AudioSys = (() => {
     if(id==='flare'){b(.29,'lowpass',680,.23,.2);t('sine',420,1070,.54,.12);return;}
     if(origin===null&&!['drum','pair','short','wood','lever'].includes(tDef?.profile))
       setTimeout(()=>{t('triangle',3200*k,1930*k,.12,.037);b(.049,'highpass',3090,.048,.04);},330+v*5);
+    b(.043,'highpass',3400*k,.13,.035);
     if(muted){b(.11,'lowpass',437*k,.35,.09);t('triangle',395*k,85,.127,.26);return;}
     t('triangle',360*k,59*k,.11+(v%5)*.016,.11);
     b(.083,'bandpass',1970*k,.124,.067);
@@ -222,6 +223,13 @@ const AudioSys = (() => {
       case 'grenadeSmoke': b(.25,'highpass',700,.07,.2);break;
       case 'swing':    b(0.12, 'highpass', 1200, 0.06, 0.1); break;
       case 'hit':      b(0.08, 'lowpass', 700, 0.25, 0.08); t('sine', 150, 90, 0.08, 0.15); break;
+      case 'empty': t('triangle',710,330,.052,.06);b(.036,'highpass',2170,.07,.024);break;
+      case 'hit-ground': b(.19,'lowpass',380,.23,.14);break;
+      case 'hit-stone': b(.16,'bandpass',1740,.24,.1);t('sine',1650,690,.08,.069);break;
+      case 'hit-wood': b(.15,'bandpass',640,.29,.12);t('triangle',240,78,.089,.13);break;
+      case 'hit-metal': t('triangle',2410,1280,.19,.1);b(.093,'highpass',2900,.13,.08);break;
+      case 'hit-shield': t('sine',1020,274,.18,.12);break;
+      case 'hit-cloth': b(.086,'lowpass',521,.2,.067);break;
       case 'hitHead': t('triangle',1270,630,.13,.19);b(.1,'bandpass',1150,.25,.08);break;
       case 'hitFlesh': t('sine', 300, 150, 0.08, 0.15); break;
       case 'build':    t('triangle', 220, 160, 0.09, 0.2); b(0.06, 'lowpass', 900, 0.12, 0.06); break;

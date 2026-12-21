@@ -237,7 +237,7 @@ const BattleEvents=(()=>{
   if(c.eventKind){
    c.opened=true;c.mat.emissiveIntensity=.1;if(c.supplySmoke)c.supplySmoke.visible=false;
    const list=c.eventKind==='drop'?dropLoot(c.ordinal||c.eventIndex+1,c.lootSeed):[makeWeapon('fuzil',RARITIES[3]),makeHeal('medkit'),makeHeal('escudo'),makeBackpack(3)];
-   list.forEach((it,i)=>{const a=i*Math.PI*2/list.length,x=c.x+Math.cos(a)*1.6,z=c.z+Math.sin(a)*1.6;spawnPickup(game,x,z,it,groundAt(x,z,c.baseY));if(c.eventKind==='drop')game.pickups.at(-1).airdrop=c.eventIndex+1;});
+   list.forEach((it,i)=>{const a=i*Math.PI*2/list.length,x=c.x+Math.cos(a)*1.6,z=c.z+Math.sin(a)*1.6;spawnLoot(game,x,z,it,groundAt(x,z,c.baseY),c.eventKind==='drop'?c.eventIndex+1:0);});
    if(p instanceof Bot){if(p.grenade===null)p.grenade=3;}else for(const i of [0,1,3])grant(p,i);const part=makeAttachment(c.eventKind==='vault'?'magazine':'optic');spawnPickup(game,c.x,c.z+2,part,groundAt(c.x,c.z+2,c.baseY));
   }else{c.open(game);credit(p,'chest',1);}
   return true;
@@ -250,7 +250,7 @@ const BattleEvents=(()=>{
   if(a.kind==='ping'){if(a.clear===true){s.ping=null;return true;}if(!types.includes(a.type)||!validPoint(a.x,a.z))return false;s.ping={type:a.type,x:a.x,z:a.z};return true;}
   if(p.phase!=='playing')return false;
   if(a.kind==='contract'){if(game.training||s.contract>0&&s.contract<4)return false;if(s.contract===4)s.mission=(s.mission+1)%missions.length;s.contract=1;s.progress=0;p.contractPos={x:p.pos.x,z:p.pos.z};return true;}
-  if(a.kind==='reload'){const w=p.weapon;if(!w||w.reload>0||w.ammo>=magazineSize(w))return false;w.reload=1.3;return true;}
+  if(a.kind==='reload'){const w=p.weapon;if(!w||w.reload>0||w.ammo>=magazineSize(w)||!reserveAmmo(p,w))return false;w.reload=1.3;return true;}
   if(a.kind==='cycle'){if(!s.equipped||p.vehicleId>=0)return false;s.grenade=(s.grenade+1)%4;p.refreshHeld?.();return true;}
   if(a.kind==='equip'){if(p.vehicleId>=0)return false;if(s.equipped)s.grenade=(s.grenade+1)%4;s.equipped=true;p.healing=null;p.refreshHeld?.();return true;}
   if(a.kind==='grenade')return throwGrenade(p,yaw,pitch);
@@ -387,7 +387,7 @@ const BattleEvents=(()=>{
  function spectatorCamera(){const e=state();if(!e?.spectator||game.player.friendRemote||game.player.alive||game.victory)return false;if(!e.target?.alive)spectatorNext();if(!e.target?.alive)return false;const p=e.target,yaw=p.yaw??game.camYaw;camera.position.set(p.pos.x-Math.sin(yaw)*7,p.pos.y+4,p.pos.z-Math.cos(yaw)*7);camera.lookAt(p.pos.x,p.pos.y+1,p.pos.z);return true;}
  function rank(){try{return Math.max(0,Number(JSON.parse(localStorage.getItem('br3d_stats')||'{}').rankPoints)||0);}catch{return 0;}}
  const ranks=[[0,'Bronze','#b98362'],[700,'Prata','#bac8d4'],[1500,'Ouro','#eac260'],[2500,'Platina','#79c8d5'],[4000,'Diamante','#b7a3f5'],[6000,'Coroa','#e6b851'],[8500,'Ás','#ffd679'],[12000,'Conquistador','#ffe58f']];function rankTier(n){return ranks.reduce((a,b,i)=>n>=b[0]?i:a,0);}function rankName(n){return ranks[rankTier(n)][1];}function rankBadge(n){const i=rankTier(n),r=ranks[i],el=ui('lobbyRankBadge');if(!el)return;el.style.setProperty('--rank-color',r[2]);el.dataset.tier=String(i);ui('lobbyRankName').textContent=r[1]+' · '+n+' RP';el.setAttribute('aria-label','Patente local '+r[1]);}
- function training(g){const p=g.player,site=g.chests.find(c=>c.baseY>=0)||{x:0,z:0,baseY:terrainHeight(0,0)};p.pos.set(site.x+3,groundAt(site.x+3,site.z,site.baseY+3),site.z);p.land();p.onGround=true;g.bus.done=true;g.bus.group.visible=false;g.materials={wood:300,stone:300,metal:300};p.pickupItem(makeBackpack(3));p.pickupItem(makeWeapon('fuzil',RARITIES[2]));p.pickupItem(makeWeapon('sniper',RARITIES[2]));for(const i of [0,1,2,3])grant(p,i,3);p.pickupItem(makeAttachment('optic'));p.pickupItem(makeAttachment('magazine'));p.pickupItem(makeAttachment('grip'));for(const id of partIDs.slice(3))p.pickupItem(makeAttachment(id));
+ function training(g){const p=g.player,site=g.chests.find(c=>c.baseY>=0)||{x:0,z:0,baseY:terrainHeight(0,0)};p.pos.set(site.x+3,groundAt(site.x+3,site.z,site.baseY+3),site.z);p.land();p.onGround=true;g.bus.done=true;g.bus.group.visible=false;g.materials={wood:300,stone:300,metal:300};p.pickupItem(makeBackpack(3));p.pickupItem(makeWeapon('fuzil',RARITIES[2]));p.pickupItem(makeWeapon('sniper',RARITIES[2]));for(const i of [0,1,2,3])grant(p,i,3);p.pickupItem(makeAttachment('optic'));p.pickupItem(makeAttachment('magazine'));p.pickupItem(makeAttachment('grip'));for(const id of partIDs.slice(3))p.pickupItem(makeAttachment(id));for(const id of ['fuzil','sniper'])p.pickupItem(makeAmmo(id));
   g.bots.forEach((b,i)=>{const x=site.x+Math.sin(i*Math.PI/4)*18,z=site.z+Math.cos(i*Math.PI/4)*18;b.pos.set(x,groundAt(x,z,site.baseY+10),z);b.phase='playing';b.syncMesh(false,.05);});
  }
  ui('contractKey').addEventListener('click',ev=>{ev.stopPropagation();const p=game?.player;if(!p?.alive||game.training||invOpen||bigMapOpen||p.phase!=='playing'||game.matchEnded||game.victory)return;request({kind:'contract'});ui('contractKey').blur();hud();});

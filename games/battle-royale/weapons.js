@@ -24,6 +24,7 @@ const ARMORY_ROWS=[
  ['akm','AKM','fuzil',30,26,.2,1.04,0x995632,'curve'],
  ['scar','SCAR-L','fuzil',30,21,.165,1.02,0xbb9c65,'rail'],
  ['fuzil','M4','fuzil',30,22,.18,1,0x363e45,'rail'],
+ ['m16','M16A4','fuzil',30,23,.192,1.118,0x485a47,'service'],
  ['aug','AUG','fuzil',30,20,.146,.87,0x656543,'bull'],
  ['m762','M762','fuzil',30,25,.189,1.024,0x634d41,'curve'],
  ['g36','G36C','fuzil',30,21,.158,.89,0x373e40,'bridge'],
@@ -43,7 +44,7 @@ const ARMORY_ROWS=[
  ['smg','UMP45','smg',25,9,.09,.79,0x313639,'fold'],
  ['vector','Vector','smg',19,8,.066,.68,0xccac77,'drop'],
  ['bizon','Bizon','smg',53,8,.114,.82,0x404b55,'helix'],
- ['mp5','MP5','smg',30,9,.084,.745,0x34383d,'curve'],
+ ['mp5','MP5','smg',30,9,.084,.745,0x38424b,'curve'],
  ['p90','P90','smg',50,8,.081,.62,0x525c4b,'top'],
  ['s686','S686','escopeta',2,13,.38,1.18,0x8e4726,'pair'],
  ['s1897','S1897','escopeta',5,11,.93,1.135,0x6e4028,'pump'],
@@ -69,6 +70,75 @@ const WEAPON_TYPES=ARMORY_ROWS.map(([id,name,baseId,cap,damage,fireRate,len,fini
  const base=WEAPON_CLASSES.find(t=>t.id===baseId)||{icon:baseId==='bow'?'➶':'⚔',speed:baseId==='bow'?71:0,spread:.006};
  return {...base,id,assetId:id,baseId,name,cap,damage,fireRate,len,finish,profile,voice};
 });
+// Uma caixa de loot pertence ao modelo identificado no rótulo. Somente
+// spawnLoot cria munição nova. Descartes e réplicas preservam o saldo.
+const AMMO_PACK=60,AMMO_STACK=600;
+function makeAmmo(id,count=AMMO_PACK){
+ const t=ARMORY.get(id);
+ if(!t?.cap||!Number.isInteger(count)||count<=0||count>AMMO_STACK)throw Error('Caixa inválida');
+ return {kind:'ammo',id,usesLeft:count,name:(id==='besta'?'Virotes':id==='flare'?'Sinais':'Munição')+' · '+t.name+' ×'+count,
+  color:'#'+t.finish.toString(16).padStart(6,'0'),colorHex:t.finish,icon:'▥'};
+}
+function reserveAmmo(p,w){
+ if(!p||!w)return 0;
+ let n=0;
+ for(const i of p.slots)if(i?.kind==='ammo'&&i.id===w.typeId)n+=i.usesLeft;
+ return n;
+}
+function finishLoad(p,w){
+ // Consumir apenas ao final da animação. Um descarte antes desse instante
+ // cancela a transferência, inclusive se houver duas armas para o mesmo item.
+ for(let i=2;i<p.slots.length&&w.ammo<magazineSize(w);i++){
+  const stack=p.slots[i];
+  if(stack?.kind!=='ammo'||stack.id!==w.typeId)continue;
+  const n=Math.min(stack.usesLeft,magazineSize(w)-w.ammo);
+  w.ammo+=n;
+  p.slots[i]=n===stack.usesLeft?null:makeAmmo(stack.id,stack.usesLeft-n);
+ }
+}
+const ammoCases=new Map();
+function buildAmmoCase(item){
+ if(ammoCases.has(item.id))return ammoCases.get(item.id).clone(true);
+ const g=new THREE.Group();
+ const band=new THREE.MeshStandardMaterial({color:item.colorHex,roughness:.74,metalness:.13});
+ if(armorTextures.enamel)band.map=armorTextures.enamel;
+ const rubber=new THREE.MeshStandardMaterial({color:0x303632,roughness:.88});
+ const brass=new THREE.MeshStandardMaterial({color:0xdda759,roughness:.42,metalness:.53});
+ const box=(w,h,d,y,m,x=0)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,0);g.add(o);};
+ box(.27,.117,.153,0,band);box(.281,.024,.161,-.064,rubber);box(.275,.016,.159,.054,rubber);
+ for(const x of [-.10,.10])box(.018,.156,.168,.004,brass,x);
+ for(let j=-2;j<=2;j++){
+  const o=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,.102,10),brass);
+  o.rotation.x=Math.PI/2;o.position.set(j*.031,.075,0);g.add(o);
+ }
+ g.traverse(o=>{if(o.isMesh){o.userData.sharedBattleGeometry=true;o.userData.sharedBattleMaterial=true;}});
+ g.name=item.name;ammoCases.set(item.id,g);return g.clone(true);
+}
+function spawnLoot(g,x,z,item,y,airdrop=0){
+ const base=Number.isFinite(y)?y:terrainHeight(x,z);
+ const pair=item.kind==='weapon'&&ARMORY.get(item.typeId)?.cap;
+ if(pair){item.ammo=0;item.reload=0;}
+ const main=spawnPickup(g,x,z,item,base);
+ if(airdrop)main.airdrop=airdrop;
+ if(!pair)return;
+ // Mesmo andar e sem atravessar uma parede. Tente o lado oposto em locais apertados.
+ let ax=x+.17,az=z,ay=base;
+ for(let i=0;i<16;i++){
+  const a=(i%8)*Math.PI/4,r=i<8?.84:.45;
+  const u=x+Math.cos(a)*r,v=z+Math.sin(a)*r;
+  if(Math.max(Math.abs(u),Math.abs(v))>=HALF_WORLD-.2)continue;
+  const h=groundAt(u,v,base+.24);
+  if(!Number.isFinite(h)||Math.abs(h-base)>.34)continue;
+  if(BattleAssets.solidAt(u,v,h+.48,.14))continue;
+  if(nearbyColliders(g.worldColliders,(x+u)*.5,(z+v)*.5,r+.1).some(c=>
+    !c.supportOnly&&h+.5<c.top&&h+.5>=(c.bottom??-Infinity)&&[.35,.7,1].some(f=>circleRectOverlapXZ(x+(u-x)*f,z+(v-z)*f,.14,c))))continue;
+  ax=u;az=v;ay=h;break;
+ }
+ const pk=spawnPickup(g,ax,az,makeAmmo(item.typeId),ay);
+ if(airdrop)pk.airdrop=airdrop;
+}
+
+
 const ARMORY=new Map(WEAPON_TYPES.map(t=>[t.id,t]));
 function weaponClass(w){return ARMORY.get(w?.typeId)?.baseId||w?.typeId;}
 const armorTextures={},armoryMeshes=new Map();
@@ -119,7 +189,7 @@ const partIDs=Object.keys(ARMORY_PARTS);
 const opticIDs=Object.keys(opticPowers);
 const opticMask=opticIDs.reduce((n,id)=>n|attachmentBit(id),0);
 const opticLimit=Object.freeze({
- akm:6,scar:6,fuzil:6,aug:6,m762:6,g36:6,famas:6,ace:6,
+ akm:6,m16:6,scar:6,fuzil:6,aug:6,m762:6,g36:6,famas:6,ace:6,
  kar98:15,m24:15,sniper:15,win94:0,mosin:15,
  sks:15,vss:0,mini14:15,mk14:15,slr:15,qbu:15,
  smg:6,vector:6,bizon:6,mp5:6,p90:0,
@@ -285,6 +355,7 @@ function armoryTemplate(t,bits,detail){
  const melee=c==='melee',rear=bull?-.312:compact?-.045:p==='wood'?-.36:-.288;
  const front=t.len+rear,optic=sightPower({typeId:id,attachments:bits}),suppressed=bits&8||p==='quiet';
  const extended=!!(bits&2),shortMag=c==='sniper'&&!['sks','vss','mini14','mk14','slr','qbu'].includes(id);
+ if(!melee)socket('FZ_muzzle',compact?.048:.021,front+(suppressed?(compact?.13:.165):.021));
  socket('FZ_grip',-.105,0);
  socket('FZ_support',bits&4?-.106:-.04,Math.min(front*.68,.231));
  if(melee){
@@ -368,7 +439,7 @@ function armoryTemplate(t,bits,detail){
    if(wood||p==='curve'||p==='pump')wall('Fuste',paint,.082,[[.145,-.043],[.16,.012],[hand+.046,.014],[hand+.032,-.031],[.23,-.051]]);
    if(p==='pump')tube('Telha',paint,.038,.158,-.02,hand-.025);
    if(p==='lever')ring('Alavanca',black,.052,.007,-.076,.065);
-   if(p==='bridge'||id==='famas'||id==='aug'||wide){
+   if(p==='service'||p==='bridge'||id==='famas'||id==='aug'||wide){
     const k=id==='famas'?.144:.115;
     box('Ponte',black,.043,.023,.305,k,.056);
     for(const z of [-.07,.175])box('Ponte',black,.044,k-.054,.027,.057+(k-.054)*.5,z,0,-.26);
@@ -400,6 +471,10 @@ function armoryTemplate(t,bits,detail){
     if(!wood)for(let j=0;j<(hand-.15)*35;j++){
      box('Ventilação',black,wide?.104:.081,.019,.014,.031,.145+j*.027);
      box('Trilho',steel,.048,.009,.016,.072,.132+j*.027);
+    }
+    if(p==='service'){
+     tube('Fuste',paint,.047,hand-.17,.012,(hand+.17)/2);
+     for(let j=0;j<17;j++)tube('Estrias',black,.048,.005,.012,.189+j*.022);
     }
     if(!wood&&p!=='bow'&&p!=='disk'){
      for(let j=0;j<4;j++)box('Rebaixo',steel,wide?.103:.081,.022,.009,-.011,-.062+j*.012,0,-.24);
@@ -480,6 +555,8 @@ function armoryTemplate(t,bits,detail){
   const rubber=['Borracha','Empunhadura','Soleira','Cabo','Coronha','Fuste'].includes(label);
   const m=new T.MeshStandardMaterial({color,roughness:rubber?.89:.7,metalness:rubber?.07:.54});
   m.name=label;
+  if(['Corpo','Mira','Ferrolho','Fuste','Chapa','Cabo','Empunhadura','Pente'].includes(label)&&color!==paint)
+   m.color.lerp(new T.Color(paint),label==='Corpo'?.56:.23);
   if(label==='Vidro'){m.transparent=true;m.opacity=optic===1?.19:.61;m.depthWrite=false;m.roughness=.16;}
   if(label==='Ponto')m.emissive.setHex(0xc9260d);
   if(detail&&armorTextures.enamel&&label!=='Vidro'){
@@ -583,6 +660,7 @@ function buildItemMesh(item) {
     }
     return g;
   }
+  if(item.kind==='ammo')return buildAmmoCase(item);
   if(item.kind==='attachment')return accessoryProp(item.id);
   return ['helmet','vest'].includes(item.kind)?buildArmorMesh(item):item.kind==='backpack'?buildBackpackMesh(item.level):item.kind === 'weapon' ? buildGunMesh(item) : buildHealMesh(item);
 }
@@ -651,7 +729,7 @@ class Pickup {
     if(this.detail){const near=d2<1024;this.detail.visible=near;this.proxy.visible=!near;}
     const fade = d2<=1225 ? 1 : Math.max(0,(40-Math.sqrt(d2))/5);
     this.spin.scale.setScalar(1.6*fade*fade*(3-2*fade));
-    this.spin.position.y = 1.1 + Math.sin(t * 2 + this.phase) * 0.15;
+    this.spin.position.y = this.item?.kind==='ammo'?.35+Math.sin(t*2+this.phase)*.047:1.1+Math.sin(t*2+this.phase)*.15;
     this.spin.rotation.y += dt * 1.5;
   }
 
@@ -665,7 +743,7 @@ class Pickup {
 }
 
 function spawnPickup(gameRef, x, z, item, y) {
-  gameRef.pickups.push(new Pickup(gameRef.scene, x, z, item,y));
+  const pk=new Pickup(gameRef.scene,x,z,item,y);gameRef.pickups.push(pk);return pk;
 }
 
 // ---------- baú ----------
@@ -724,7 +802,7 @@ class Chest {
     this.mat.emissiveIntensity = 0.1;
 
     const a = this.group.rotation.y;
-    spawnPickup(gameRef, this.x + Math.sin(a) * 1.6, this.z + Math.cos(a) * 1.6, randomWeapon(1),groundAt(this.x+Math.sin(a)*1.6,this.z+Math.cos(a)*1.6,this.baseY));
+    spawnLoot(gameRef, this.x + Math.sin(a) * 1.6, this.z + Math.cos(a) * 1.6, randomWeapon(1),groundAt(this.x+Math.sin(a)*1.6,this.z+Math.cos(a)*1.6,this.baseY));
     if (Math.random() < 0.65) {
       spawnPickup(gameRef, this.x - Math.sin(a) * 1.6, this.z - Math.cos(a) * 1.6, randomConsumable(),groundAt(this.x-Math.sin(a)*1.6,this.z-Math.cos(a)*1.6,this.baseY));
     }

@@ -425,7 +425,7 @@ function* buildMatchSteps(options={}) {
   yield 'Distribuindo itens';
   let count=0;
   for (const s of world.chestSpots){game.chests.push(new Chest(scene,s.x,s.z,s.y));if(++count%24===0)yield 'Distribuindo baús';}
-  for (const s of world.lootSpots){spawnPickup(game,s.x,s.z,randomLootItem(0),s.y);if(++count%(activeMapId==='costa'?110:24)===0)yield 'Distribuindo itens';}
+  for (const s of world.lootSpots){spawnLoot(game,s.x,s.z,randomLootItem(0),s.y);if(++count%(activeMapId==='costa'?110:24)===0)yield 'Distribuindo itens';}
 
   if(activeMapId==='costa'){
     // Outfitting supplies use existing inventory IDs and the host's item codec.
@@ -444,7 +444,7 @@ function* buildMatchSteps(options={}) {
   }}
   // Distribuir o catálogo inteiro, mesmo em mapas menores.
   const imported=WEAPON_TYPES.filter(w=>w.assetId);
-  if(imported.length!==43)throw Error('Arsenal incompleto');
+  if(imported.length!==44)throw Error('Arsenal incompleto');
   const sites=[...world.lootSpots,...world.chestSpots].filter(s=>Number.isFinite(s.x)&&Number.isFinite(s.z));
   if(sites.length<12)throw Error('Pontos insuficientes para distribuir armas');
   for(const [i,id] of partIDs.entries()){
@@ -462,8 +462,8 @@ function* buildMatchSteps(options={}) {
       if(Math.abs(yy-base)>.45||BattleAssets.solidAt(xx,zz,yy+.7,.2)||nearbyColliders(game.worldColliders,xx,zz,.2).some(c=>!c.supportOnly&&circleRectOverlapXZ(xx,zz,.2,c)&&yy+.7<c.top&&yy+.7>=(c.bottom??-Infinity)))continue;
       x=xx;z=zz;y=yy;break;
     }
-    spawnPickup(game,x,z,makeWeapon(imported[i%imported.length].id,rollRarity()),y);
-    if(++count%24===0)yield 'Distribuindo armas importadas';
+    spawnLoot(game,x,z,makeWeapon(imported[i%imported.length].id,rollRarity()),y);
+    if(++count%24===0)yield 'Distribuindo armas e munição';
   }
   options.rivalStage?.(6);
   BattleEvents.init(game);if(game.training)BattleEvents.training(game);
@@ -534,9 +534,47 @@ function projMat(colorHex) {
   return _projMats[colorHex];
 }
 
+// Efeitos visuais independentes da simulação de colisões do anfitrião.
+function tracer(mesh,dir,speed=95){
+ if(!dir||dir.lengthSq()<1e-7)return;
+ mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),dir.clone().normalize());
+ mesh.scale.set(.128,.128,Math.min(6.6,speed*.038));
+}
+function localImpact(kind,x,y,z){
+ if(!game?.player||game.player.pos.distanceToSquared(new THREE.Vector3(x,y,z))>120*120)return;
+ const colors={metal:0xffbf50,stone:0xb5b2aa,wood:0xc09463,ground:0x90704b,shield:0x4cd4ff,cloth:0xe3ddd0};
+ if(!Object.hasOwn(colors,kind))return;
+ if(game.particles.length<540)spawnParticles(x,y,z,colors[kind],kind==='metal'?8:4,kind==='metal'?7:3.8);
+ AudioSys.play('hit-'+kind,{x,y,z});
+}
+function recordImpact(kind,x,y,z){
+ localImpact(kind,x,y,z);
+ if(friendBattle?.role!=='host')return;
+ const a=game.shotImpacts??=[];
+ a.push([game.impactSerial=(game.impactSerial||0)+1,kind,x,y,z,game.events?.time??0]);
+ if(a.length>24)a.shift();
+}
+function muzzleEffect(x,y,z,dir,id,muted=false){
+ if(!game?.player||!dir||id==='besta'||game.particles.length>490)return;
+ const pos=new THREE.Vector3(x,y,z);
+ if(pos.distanceToSquared(game.player.pos)>80*80)return;
+ const side=new THREE.Vector3(-dir.z,0,dir.x).normalize();
+ const flash=new THREE.Mesh(_projGeo,new THREE.MeshBasicMaterial({color:muted?0xff9548:0xffde93,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
+ flash.position.copy(pos);game.scene.add(flash);
+ game.particles.push({mesh:flash,vel:dir.clone().multiplyScalar(2),maxLife:.055,life:.055,flash:muted?.19:.64});
+ if(ARMORY.get(id)?.profile==='drum'||id==='flare')return;
+ const mesh=new THREE.Mesh(_brassGeo,new THREE.MeshStandardMaterial({color:0xc99a45,metalness:.65,roughness:.36,transparent:true}));
+ mesh.position.copy(pos).addScaledVector(dir,-.33).addScaledVector(side,.115);
+ const vel=side.multiplyScalar(1.65);vel.y=2.35;game.scene.add(mesh);
+ game.particles.push({mesh,vel,maxLife:.62,life:.62,case:true});
+}
+const _brassGeo=new THREE.CylinderGeometry(.011,.012,.051,9);
+
+
 function spawnProjectile(owner, muzzle, dir, weapon) {
-  const mesh = new THREE.Mesh(_projGeo, projMat(weapon.colorHex));
+  const mesh = new THREE.Mesh(_projGeo, projMat(weapon.typeId==='flare'?0xff4819:weapon.typeId==='besta'?0x866743:0xffda89));
   mesh.position.copy(muzzle);
+  tracer(mesh,dir,weapon.speed);
   game.scene.add(mesh);
   game.projectiles.push({
     mesh,
@@ -552,7 +590,8 @@ function spawnProjectile(owner, muzzle, dir, weapon) {
 function fireWeapon(owner, muzzle, baseDir, weapon, spreadMult = 1) {
   if(weaponClass(weapon)==='melee')return;
   const muted=!!(weapon.attachments&8)||weapon.typeId==='vss';
-  AudioSys.shot(weapon.typeId,owner===(friendBattle?.role==='host'?friendBattle.humans[0]:game.player)?null:muzzle,muted);const audible=game.audioShots??=[];audible.push({id:game.audioShotSerial=(game.audioShotSerial||0)+1,type:weapon.typeId,muted,time:game.events?.time??0,x:muzzle.x,y:muzzle.y,z:muzzle.z});if(audible.length>48)audible.shift();
+  muzzleEffect(muzzle.x,muzzle.y,muzzle.z,baseDir,weapon.typeId,muted);
+  AudioSys.shot(weapon.typeId,owner===(friendBattle?.role==='host'?friendBattle.humans[0]:game.player)?null:muzzle,muted);const audible=game.audioShots??=[];audible.push({id:game.audioShotSerial=(game.audioShotSerial||0)+1,type:weapon.typeId,dir:baseDir.toArray(),muted,time:game.events?.time??0,x:muzzle.x,y:muzzle.y,z:muzzle.z});if(audible.length>48)audible.shift();
   const sounds=game.botSounds??=[];sounds.push({owner,x:owner.pos.x,z:owner.pos.z,until:performance.now()+1500});if(sounds.length>48)sounds.shift();
   const pellets = weapon.pellets || 1;
   BattleResults.shot(owner,pellets);
@@ -584,7 +623,7 @@ function updateProjectiles(dt) {
       const pz = p.mesh.position.z;
 
       if (Math.abs(px) > HALF_WORLD || Math.abs(pz) > HALF_WORLD || py <= (activeMapId==='serra'?arenaGroundBase(px,pz):terrainHeight(px, pz)) || BattleAssets.solidAt(px,pz,py)) {
-        spawnParticles(px, py, pz, 0x7a6a4a, 4, 4);
+        recordImpact('ground',px,py,pz);
         dead = true;
         break;
       }
@@ -592,7 +631,7 @@ function updateProjectiles(dt) {
       for (const st of game.build.structures) {
         if (st.hitTest(px, py, pz)) {
           game.build.damageStructure(st, p.damage * 1.5);
-          spawnParticles(px, py, pz, matColor(st.mat), 5, 5);
+          recordImpact(st.mat==='wood'?'wood':st.mat==='metal'?'metal':'stone',px,py,pz);
           dead = true;
           break;
         }
@@ -603,7 +642,7 @@ function updateProjectiles(dt) {
         if (py <= a.top && (!(a.coastRock||a.mineRoof)||py<=a.surfaceY(px,pz)) && (!Number.isFinite(a.bottom)||py>=a.bottom) && circleRectOverlapXZ(px, pz, 0.15, a)) {
           if(Number.isInteger(a.vehicleId))BattleVehicles.hit(game.vehicles[a.vehicleId],p.damage,px,py,pz);
           else if(a.pump)AudioSys.fleet('metal',{x:px,y:py,z:pz});
-          spawnParticles(px, py, pz, a.tree?0x92704b:0x999999, 4, 4);
+          recordImpact(Number.isInteger(a.vehicleId)||a.pump?'metal':a.tree?'wood':'stone',px,py,pz);
           dead = true;
           break;
         }
@@ -614,7 +653,8 @@ function updateProjectiles(dt) {
         if (e === p.owner) continue;
         const dh = Math.hypot(e.pos.x - px, e.pos.z - pz);
         if (dh < e.radius + 0.25 && py >= e.pos.y && py <= e.pos.y + e.height) {
-          damageEntity(e, p.damage, p.owner,true,p.weaponId,py>=e.pos.y+e.height*.82,p.origin);
+          recordImpact(e.shield>0?'shield':'cloth',px,py,pz);
+          if(p.damage>0)damageEntity(e, p.damage, p.owner,true,p.weaponId,py>=e.pos.y+e.height*.82,p.origin);
           dead = true;
           break;
         }
@@ -730,14 +770,11 @@ function updateParticles(dt) {
     const p = game.particles[i];
     p.vel.y -= 18 * dt;
     p.mesh.position.addScaledVector(p.vel, dt);
-    if(p.weaponId==='flare'){
-      p.vel.y-=dt*8;
-      spawnParticles(p.mesh.position.x,p.mesh.position.y,p.mesh.position.z,0xff5524,2,1.4);
-    }
     p.life -= dt;
     const frac = Math.max(0, p.life / p.maxLife);
     p.mesh.material.opacity = frac;
-    p.mesh.scale.setScalar(0.4 + frac);
+    if(p.case){p.mesh.rotateX(dt*21);p.mesh.rotateZ(dt*16);}
+    else p.mesh.scale.setScalar(p.flash?p.flash*frac:.4+frac);
     if (p.life <= 0) {
       game.scene.remove(p.mesh);
       p.mesh.material.dispose();
@@ -883,9 +920,10 @@ function attachmentArt(bit){
  return '<svg viewBox="0 0 48 48" aria-hidden="true" fill="currentColor" fill-opacity=".18" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">'+({1:'<path d="M5 17h10l4 5h10l5-7h8v20h-8l-5-7H19l-4 5H5z"/><ellipse cx="6" cy="25" rx="3" ry="8"/><path d="M20 28v9h12v-9M19 17v-4h9v7"/>',2:'<path d="M13 6h20v6H13zM15 12h16c-2 13 1 21 9 28l-13 5C17 35 13 25 15 12z"/><path d="M20 14c-1 12 3 21 10 28M25 14c-1 11 3 19 10 26"/>',4:'<path d="M9 7h30v9H9zM17 16h14v24q0 5-7 5t-7-5z"/><path d="M18 22h12M18 28h12M18 34h12M18 40h12"/>'}[bit])+'</svg>';}
 function itemArt(it){
  if(!it)return '—';
+ if(it.kind==='ammo')return '<svg viewBox="0 0 64 48" aria-hidden="true"><path d="M6 17h52v26H6z" stroke="#dfbc72" fill="'+it.color+'"/><path d="M15 6v21m11-21v21M37 6v21M48 6v21" stroke="#f8d795" stroke-width="7"/><path d="M5 24h54v6H5z" fill="#765633"/></svg>';
  if(it.kind==='attachment')return attachmentArt(attachmentBit(it.id));
  const id=weaponClass(it)||it.id||it.kind,c=it.color||'#a0b5c1';
- const guns={fuzil:'M5 18H25V10H82V14H125V19H83V26H66L60 38H49L54 26H28L15 34H5Z',sniper:'M4 18H26V10H75V15H150V20H77V27H63L58 38H46L50 27H27L13 34H4Z M34 2H70V8H34Z',smg:'M9 17H30V10H80V15H108V22H68L62 38H49L54 25H30L17 33H9Z',pistola:'M35 7H112V20H84L70 42H52L58 21H35Z',revolver:'M25 12H48V7H78V12H113V19H76L65 39H47L51 21H25Z',escopeta:'M5 15H29V10H77V13H146V19H78V25H31L15 34H5Z',lmg:'M4 15H28V8H84V13H137V19H85V26H65L59 39H47L51 26H29L15 34H4Z M31 27H43V40H31Z'};
+ const guns={melee:it.typeId==='pan'?'M58 22H115V26H58A20 20 0 1 1 58 22':'M19 22H68V13H74V18H141Q123 34 74 31V37H68V29H19Z',bow:'M20 19H87L68 4H76L103 18H141V25H103L76 42H68L87 25H20Z',fuzil:'M5 18H25V10H82V14H125V19H83V26H66L60 38H49L54 26H28L15 34H5Z',sniper:'M4 18H26V10H75V15H150V20H77V27H63L58 38H46L50 27H27L13 34H4Z M34 2H70V8H34Z',smg:'M9 17H30V10H80V15H108V22H68L62 38H49L54 25H30L17 33H9Z',pistola:'M35 7H112V20H84L70 42H52L58 21H35Z',revolver:'M25 12H48V7H78V12H113V19H76L65 39H47L51 21H25Z',escopeta:'M5 15H29V10H77V13H146V19H78V25H31L15 34H5Z',lmg:'M4 15H28V8H84V13H137V19H85V26H65L59 39H47L51 26H29L15 34H4Z M31 27H43V40H31Z'};
  let art='';
  if(guns[id])art='<path d="'+guns[id]+'" fill="#9baeb9" stroke="#293944" stroke-width="1.5"/><path d="M39 16H70" stroke="'+c+'" stroke-width="4"/>';
  else if(id==='bandagem')art='<g transform="rotate(-12 80 24)"><rect x="35" y="9" width="90" height="30" rx="9" fill="#c9aa8b" stroke="#f1dbc0"/><rect x="65" y="10" width="30" height="28" rx="4" fill="#ead6be"/><path d="M43 17H58M43 30H58M102 17H117M102 30H117" stroke="#94765f" stroke-dasharray="3 3"/></g>';
@@ -913,7 +951,9 @@ function syncWeaponAmmo(ammo,w){
     const capacity=magazineSize(w),count=Number.isFinite(w.ammo)?w.ammo:capacity,reloading=w.reload>0;
     const countLabel=count+'/'+capacity,countNode=ammo.querySelector('[data-ammo-count]'),status=ammo.querySelector('[data-reload-label]');
     if(countNode.textContent!==countLabel)countNode.textContent=countLabel;
-    const message=reloading?'recarregando…':'recarregar';if(status.textContent!==message)status.textContent=message;
+    const reserve=reserveAmmo(game.player,w);
+    const message=reloading?'recarregando…':reserve?'reserva '+reserve:'sem reserva';
+    ammo.title=w.name+' · '+reserve+' na reserva';if(status.textContent!==message)status.textContent=message;
     ammo.classList.toggle('isReloading',reloading);ammo.classList.toggle('lowAmmo',count<=Math.ceil(capacity*.2));
     ammo.style.setProperty('--reload-progress',reloading?Math.round(clamp(1-w.reload/1.3,0,1)*100)+'%':'0%');
     const hint=ammo.querySelector('kbd'),binding=keyName(binds.reload);if(hint.textContent!==binding)hint.textContent=binding;
@@ -1134,13 +1174,28 @@ function updateFirstPersonView(dt=.016){
    for(const m of Array.isArray(o.material)?o.material:[o.material]){m.depthTest=true;m.depthWrite=true;}
   });
   const hands=FortzoneModels.viewHands(group,held,it,battleCosmetics(p.cosmetics),p.characterId);
-  game.scene.add(group);game.fpView={group,hands,key:viewKey,motion:{ads:standardAiming()?1:0,raise:1}};
+  game.scene.add(group);const muzzle=held.getObjectByName('FZ_muzzle');
+  let flash;
+  if(muzzle&&it?.typeId!=='besta'){
+   flash=new THREE.Mesh(_projGeo,new THREE.MeshBasicMaterial({color:0xffb953,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
+   flash.userData.sharedBattleGeometry=true;flash.renderOrder=1010;flash.visible=false;muzzle.add(flash);
+  }
+  game.fpView={group,hands,flash,key:viewKey,motion:{ads:standardAiming()?1:0,raise:1}};
  }
  const {group,hands,motion}=game.fpView;
  group.visible=true;group.position.copy(camera.position);group.quaternion.copy(camera.quaternion);
  const opt={dt,aim:standardAiming(),moving:p.walking,running:p.running,guard:p.fistGuard&&p.canGuard(),
   swing:p.swingT,punch:p.punchT,punchSide:p.punchSide,weapon:it?.kind==='weapon',reload:it?.kind==='weapon'?it.reload:0,fov:FortzoneSettings.get('fpp')};
- applyViewFrame(group,hands,battleViewPose(motion,opt),opt,camera,it);
+ const kick=it?.kind==='weapon'&&it.typeId!=='besta'?Math.max(0,1-(performance.now()-(p.shotAt??-1e6))/135):0;
+ const pose=battleViewPose(motion,opt);
+ pose.lift+=kick*.012;pose.tilt+=kick*.016;
+ applyViewFrame(group,hands,pose,opt,camera,it);
+ const flash=game.fpView.flash;
+ if(flash){
+  const power=it.attachments&8||it.typeId==='vss'?.16:.72;
+  flash.visible=kick>.62;flash.material.opacity=kick*.89;
+  flash.scale.set(power*kick,power*kick,power*kick*2.2);
+ }
 }
 // Orbit the aircraft independently of flight and parachute controls.
 function flightCameraOffset(heading,view){
@@ -1234,7 +1289,7 @@ function positionalAmbience(p){
 }
 // ---------- atualização ----------
 function update(dt, t) {
-  if(friendBattle?.role==='guest'){friendBattle.guestStep(dt,t);BattleEvents.render(dt);BattleCoins.animate(dt);const p=game.player;AudioSys.setAmbience({wind:.1,storm:p.alive&&p.phase==='playing'&&!game.zone.contains(p.pos.x,p.pos.z),bus:p.phase==='bus'?1:BattleEvents.supplySound(),calm:p.phase==='playing',...positionalAmbience(p)});return;}
+  if(friendBattle?.role==='guest'){friendBattle.guestStep(dt,t);updateParticles(dt);BattleEvents.render(dt);BattleCoins.animate(dt);const p=game.player;AudioSys.setAmbience({wind:.1,storm:p.alive&&p.phase==='playing'&&!game.zone.contains(p.pos.x,p.pos.z),bus:p.phase==='bus'?1:BattleEvents.supplySound(),calm:p.phase==='playing',...positionalAmbience(p)});return;}
   game.frameColliders = frameCollisionList(game.worldColliders,game.build.structures);
 
   if (!game.matchEnded && !game.victory) {

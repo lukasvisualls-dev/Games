@@ -9,7 +9,7 @@ const server=http.createServer(async(req,res)=>{try{const u=new URL(req.url,'htt
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 let browser;const errors=[];
 try {
- browser=await chromium.launch({headless:true,...(process.env.FZ_CHROMIUM?{executablePath:process.env.FZ_CHROMIUM}:{}),args:['--enable-unsafe-swiftshader','--disable-background-timer-throttling','--no-sandbox']});
+ browser=await chromium.launch({headless:true,...(process.env.FZ_CHROMIUM?{executablePath:process.env.FZ_CHROMIUM}:{}),args:['--disable-dev-shm-usage','--enable-unsafe-swiftshader','--disable-background-timer-throttling','--no-sandbox']});
  const page=await browser.newPage({viewport:{width:1366,height:900}});page.setDefaultTimeout(120000);
  page.on('pageerror',e=>{errors.push(e.message);console.error('PAGE ERROR:',e.stack||e.message);});
  page.on('console',m=>{if(m.type()==='error')console.error('BROWSER:',m.text());});
@@ -301,7 +301,13 @@ try {
    const saved=game.frameColliders;game.frameColliders=[wall];check(!botLineClear({x:x-1,y,z},{x:x+1,y,z}),'bot cannot see through wall');game.frameColliders=saved;
    const clear=make(x-1);check(!recoverLandingOverlap(clear,[wall])&&clear.pos.x===x-1,'no relocation for clear landing');
    const imported=WEAPON_TYPES.filter(w=>w.assetId);
-   check(WEAPON_TYPES.length===43&&imported.length===43&&BattleAssets.playableWeapons.size===43,'43 playable models');
+   for(let k=0;k<game.pickups.length;k++){
+    const pk=game.pickups[k],i=pk.item;
+    if(i.kind!=='weapon'||weaponClass(i)==='melee')continue;
+    const box=game.pickups[k+1];
+    check(i.ammo===0&&box?.item.kind==='ammo'&&box.item.id===i.typeId&&box.item.usesLeft===60&&Math.hypot(pk.x-box.x,pk.z-box.z)<1&&Math.abs(pk.baseY-box.baseY)<.35,'Caixa de 60 · '+i.name);
+   }
+   check(WEAPON_TYPES.length===44&&imported.length===44&&BattleAssets.playableWeapons.size===44,'44 playable models');
    for(const type of imported){
     const drops=game.pickups.filter(pk=>pk.item.typeId===type.id);
     check(drops.length>=2&&drops.every(pk=>Number.isFinite(pk.baseY)&&pk.detail?.userData.importedWeapon===type.assetId),'multiple actual imported drops '+type.id);
@@ -727,7 +733,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
    disposeScene(a);disposeScene(b);return {id,valid};
   });
  });
- assert(new Set(previewAssetAudit.map(a=>a.id)).size===43&&previewAssetAudit.every(a=>a.valid),'43 textured and independently paintable props');
+ assert(new Set(previewAssetAudit.map(a=>a.id)).size===44&&previewAssetAudit.every(a=>a.valid),'44 textured and independently paintable props');
  const importedUse=await page.evaluate(()=>{
   const p=game.player,old=p.slots.slice(),active=p.activeSlot,phase=p.phase;
   p.phase='playing';const ids=WEAPON_TYPES.filter(w=>w.assetId).map(w=>w.id);
@@ -736,8 +742,13 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
    if(!p.pickupItem(w))throw Error('pickup '+id);
    p.activeSlot=0;p.refreshHeld();
    if(p.char.gunMount.children[0]?.userData.importedWeapon!==id)throw Error('held imported '+id);
-   w.ammo=0;w.reload=.001;input.mouseDown=false;p.update(.016);
-   if(w.ammo!==magazineSize(w))throw Error('reload '+id);
+   w.ammo=0;input.mouseDown=false;
+   if(weaponClass(w)!=='melee'){
+    if(BattleEvents.action(p,{kind:'reload'}))throw Error('reload without ammo '+id);
+    if(!p.pickupItem(makeAmmo(id))||!BattleEvents.action(p,{kind:'reload'}))throw Error('manual reload '+id);
+    w.reload=.001;p.update(.016);
+    if(w.ammo!==Math.min(60,magazineSize(w))||reserveAmmo(p,w)+w.ammo!==60)throw Error('reload '+id);
+   }
    // Exercise the actual player firing path, not just the item definition.
    const beforeAmmo=w.ammo,beforeProjectiles=game.projectiles.length,oldCooldown=p.fireCooldown,oldMouse=input.mouseDown;
    const oldInv=invOpen,oldHealing=p.healing;
@@ -751,7 +762,7 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
   }
   p.slots=old;p.activeSlot=active;p.phase=phase;p.refreshHeld();return ids.length;
  });
- assert.equal(importedUse,43,'all imported weapons collectible, held, fired, reloadable and droppable');
+ assert.equal(importedUse,44,'all imported weapons collectible, held, fired, reloadable and droppable');
  const thirdMotion=await page.evaluate(()=>{
   const p=new Player(game.scene,0,0,0,'soldier-male');p.slots[0]=makeWeapon('fuzil',RARITIES[0]);p.activeSlot=0;p.refreshHeld();
   const mesh=p.char.gunMount.children[0],base=mesh.quaternion.clone(),pos=mesh.position.clone();
@@ -929,7 +940,10 @@ const labels=game.scene.children.filter(o=>o.name==='battle-location-label');che
   check(w.attachments===7&&magazineSize(w)===45,'expanded magazine and attachments');
   w.ammo=0;check(BattleEvents.action(trainee,{kind:'reload'}),'manual reload');
   input.mouseDown=false;input.keys={};input.buildQueued=null;for(let i=0;i<30;i++)trainee.update(.05);
-  check(w.ammo===45&&w.reload===0,'completed reload');
+  check(w.ammo===45&&w.reload===0&&reserveAmmo(trainee,w)===15,'completed reload');
+  const reserveBefore=reserveAmmo(trainee,w);
+  w.ammo=0;input.mouseDown=true;trainee.fireCooldown=0;trainee.update(.025);input.mouseDown=false;
+  check(w.ammo===0&&!w.reload&&reserveAmmo(trainee,w)===reserveBefore,'empty weapon does not reload automatically');
   const secondary=trainee.slots[1];w.ammo=17;secondary.ammo=3;updateHUD();
   const slots=[document.getElementById('slot0'),document.getElementById('slot1')];
   const readAmmo=i=>slots[i].querySelector('[data-ammo-count]')?.textContent;

@@ -91,6 +91,7 @@ class Bot {
   armorDamage(damage,head){const k=head?'helmet':'vest',a=this.armor[k];if(!a||a.durability<=0)return damage;const absorbed=Math.min(a.durability,damage*[0,.2,.35,.5][a.level]);a.durability-=absorbed;if(a.durability<=0)this.refreshArmor();return damage-absorbed;}
   wants(it,airdrop=false){
    if(!it)return false;
+   if(it.kind==='ammo')return this.weapon?.typeId===it.id&&(this.rounds||0)+it.usesLeft<=AMMO_STACK&&(this.rounds||0)<60;
    if(it.kind==='weapon')return weaponClass(it)!=='melee'&&it.typeId!=='flare'&&(!this.weapon||airdrop&&it.rarity?.idx>(this.lootWeapon?.rarity?.idx??-1));
    if(it.kind==='backpack')return airdrop&&it.level>(this.backpackLevel||0);
    if(it.kind==='heal'){
@@ -104,14 +105,17 @@ class Bot {
   }
   collect(pk){if(!this.wants(pk.item,pk.airdrop)||!game.pickups.includes(pk)||Math.hypot(pk.x-this.pos.x,pk.z-this.pos.z)>2.6||Math.abs(pk.baseY-this.pos.y)>2.2)return false;
    const it=pk.item,discard=old=>{if(old)spawnPickup(game,this.pos.x+.45,this.pos.z,old,this.pos.y);};
-   if(it.kind==='weapon'){discard(this.lootWeapon);this.lootWeapon=it;this.weapon={...it,damage:Math.max(2,Math.round(it.damage*(.4+this.skill*.3)))};this.refreshHeld();}
+   if(it.kind==='ammo'){this.rounds=(this.rounds||0)+it.usesLeft;}
+   else if(it.kind==='weapon'){
+    if(this.rounds&&this.lootWeapon)discard(makeAmmo(this.lootWeapon.typeId,this.rounds));
+    this.rounds=0;it.reload=0;discard(this.lootWeapon);this.lootWeapon=it;this.weapon={...it,damage:Math.max(2,Math.round(it.damage*(.4+this.skill*.3)))};this.refreshHeld();}
    else if(it.kind==='heal'){if(it.stat==='shield')this.shieldItem=it;else if(!this.healItem)this.healItem=it;else if(it.id==='bandagem'){this.medItem=this.healItem;this.healItem=it;}else this.medItem=it;}
    else if(it.kind==='backpack'){if(this.backpackLevel)discard(makeBackpack(this.backpackLevel));this.backpackLevel=it.level;this.refreshArmor();}
    else if(it.kind==='grenade')this.grenade=it.id;else{if(this.armor[it.kind]?.durability>0)discard(this.armor[it.kind]);this.armor[it.kind]=it;this.refreshArmor();}
    pk.remove(game.scene);game.pickups.splice(game.pickups.indexOf(pk),1);this.lootTarget=null;return true;
   }
   chooseLoot(){
-   let best=null,score=Infinity;for(const pk of game.pickups){if(pk.airdrop||!this.wants(pk.item,pk.airdrop))continue;const d=Math.hypot(pk.x-this.pos.x,pk.z-this.pos.z);if(d<2.6&&Math.abs(pk.baseY-this.pos.y)>2.2)continue;const priority=pk.item.kind==='weapon'&&!this.weapon ? .1:pk.item.id==='bandagem'?.65:1;const n=d*priority+Math.abs(pk.baseY-this.pos.y)*3;if(n<score){score=n;best=pk;}}
+   let best=null,score=Infinity;for(const pk of game.pickups){if(pk.airdrop&&pk.item.kind!=='ammo'||!this.wants(pk.item,pk.airdrop))continue;const d=Math.hypot(pk.x-this.pos.x,pk.z-this.pos.z);if(d<2.6&&Math.abs(pk.baseY-this.pos.y)>2.2)continue;const priority=pk.item.kind==='ammo'?.018:pk.item.kind==='weapon'&&!this.weapon ? .1:pk.item.id==='bandagem'?.65:1;const n=d*priority+Math.abs(pk.baseY-this.pos.y)*3;if(n<score){score=n;best=pk;}}
    return best;
   }
   healStep(dt){
@@ -186,6 +190,22 @@ class Bot {
       return;
     }
 
+    const gun=this.weapon;
+    if(gun&&this.lootWeapon&&gun.ammo<=0){
+      // A IA procura uma caixa compatível e decide recarregar o próprio equipamento.
+      if(this.rounds>0){
+        if(!gun.reload)gun.reload=1.3;
+        gun.reload=Math.max(0,gun.reload-dt);
+        if(!gun.reload){
+          const n=Math.min(magazineSize(gun),this.rounds);
+          gun.ammo=n;this.lootWeapon.ammo=n;this.rounds-=n;
+        }
+      }else if(!this.lootTarget&&this.lootTimer<=0){
+        const box=this.chooseLoot();
+        if(box?.item.kind==='ammo')this.lootTarget=box;
+        else{spawnPickup(game,this.pos.x,this.pos.z,this.lootWeapon,this.pos.y);this.weapon=this.lootWeapon=null;this.refreshHeld();}
+      }
+    }
     this.fireCooldown -= dt;this.reaction=Math.max(0,this.reaction-dt);this.threatTime=Math.max(0,(this.threatTime||0)-dt);this.crouchTime=Math.max(0,this.crouchTime-dt);this.jumpCd=Math.max(0,this.jumpCd-dt);this.height=this.crouchTime>0?1.2:2;
     this.decisionTimer -= dt;
     if (this.flash > 0) this.flash -= dt;
@@ -219,7 +239,7 @@ class Bot {
     const effect=BattleEvents.botEffect(this);
     if(effect?.kind===1){this.target=null;this.syncMesh(false,dt);return;}
     if(effect?.kind===0||target&&BattleEvents.obscured(this,target)){target=null;this.target=null;}
-    const close=!!target&&best<=30&&!!this.weapon;
+    const close=!!target&&best<=30&&this.weapon?.ammo>0;
     const tactical=!!target&&best<=50&&!!this.weapon&&remaining>travel+15;
     const critical=outside&&(this.hp<=25||remaining<travel+3);
     flee=stormRoute&&(critical||!(close||tactical));
@@ -252,11 +272,11 @@ class Bot {
       moveZ = Math.cos(a);
       this.yaw = a;
       speed *= 1.2;
-      if(target&&best<=50&&this.weapon&&this.reaction<=0&&this.fireCooldown<=0&&botLineClear(this.pos,target.pos)){const aim=Math.atan2(target.pos.x-this.pos.x,target.pos.z-this.pos.z);this.yaw=aim;this.fireCooldown=this.weapon.fireRate*this.cdMult+Math.random()*.6;const muzzle=this.pos.clone().add(new THREE.Vector3(Math.sin(aim)*.7,1.4,Math.cos(aim)*.7));const dir=target.pos.clone().add(new THREE.Vector3(0,1.3,0)).sub(muzzle).normalize();applySpread(dir,this.aimErr);fireWeapon(this,muzzle,dir,this.weapon);}
+      if(target&&best<=50&&this.weapon?.ammo>0&&this.reaction<=0&&this.fireCooldown<=0&&botLineClear(this.pos,target.pos)){const aim=Math.atan2(target.pos.x-this.pos.x,target.pos.z-this.pos.z);this.yaw=aim;this.fireCooldown=this.weapon.fireRate*this.cdMult+Math.random()*.6;const muzzle=this.pos.clone().add(new THREE.Vector3(Math.sin(aim)*.7,1.4,Math.cos(aim)*.7));const dir=target.pos.clone().add(new THREE.Vector3(0,1.3,0)).sub(muzzle).normalize();applySpread(dir,this.aimErr);this.weapon.ammo--;if(this.lootWeapon)this.lootWeapon.ammo=this.weapon.ammo;fireWeapon(this,muzzle,dir,this.weapon);}
     } else if(this.coverPoint){const d=Math.hypot(this.coverPoint.x-this.pos.x,this.coverPoint.z-this.pos.z);if(d<1.2){this.coverPoint=null;this.crouchTime=1.2;}else{const a=Math.atan2(this.coverPoint.x-this.pos.x,this.coverPoint.z-this.pos.z);moveX=Math.sin(a);moveZ=Math.cos(a);this.yaw=a;}}
     else if(effect?.kind===2&&!target){const a=Math.atan2(effect.x-this.pos.x,effect.z-this.pos.z);this.yaw=a;moveX=Math.sin(a)*.65;moveZ=Math.cos(a)*.65;
     } else if(this.dropTarget&&!target){const a=Math.atan2(this.dropTarget.x-this.pos.x,this.dropTarget.z-this.pos.z);this.yaw=a;moveX=Math.sin(a);moveZ=Math.cos(a);
-    } else if (this.lootTarget&&(!this.weapon||best>this.detect)) {
+    } else if (this.lootTarget&&(!this.weapon?.ammo||best>this.detect)) {
       const a=Math.atan2(this.lootTarget.x-this.pos.x,this.lootTarget.z-this.pos.z);this.yaw=a;moveX=Math.sin(a);moveZ=Math.cos(a);
     } else if (target && best < this.detect && this.weapon) {
       const a = Math.atan2(target.pos.x - this.pos.x, target.pos.z - this.pos.z);
@@ -275,13 +295,13 @@ class Bot {
       moveZ = Math.cos(a) * advance - Math.sin(a) * this.strafeDir * 0.8;
 
       if(this.grenade!==null&&best>=10&&best<22&&this.fireCooldown<=0&&Math.random()<.10&&BattleEvents.botThrow(this,this.grenade,a,best)){this.grenade=null;this.fireCooldown=2;}
-      if (best <= 50 && this.reaction<=0&&this.fireCooldown <= 0&&botLineClear(this.pos,target.pos)) {
+      if (best <= 50 && this.weapon.ammo>0 && this.reaction<=0&&this.fireCooldown <= 0&&botLineClear(this.pos,target.pos)) {
         this.fireCooldown = this.weapon.fireRate * this.cdMult + Math.random() * 0.6;
         const muzzle = this.pos.clone().add(new THREE.Vector3(Math.sin(a) * 0.7, 1.4, Math.cos(a) * 0.7));
         const aimAt = target.pos.clone().add(new THREE.Vector3(0, 1.3, 0));
         const dir = aimAt.sub(muzzle).normalize();
         applySpread(dir, this.aimErr); // bots ruins erram MUITO
-        fireWeapon(this, muzzle, dir, this.weapon);
+        this.weapon.ammo--;if(this.lootWeapon)this.lootWeapon.ammo=this.weapon.ammo;fireWeapon(this, muzzle, dir, this.weapon);
         
       }
 
@@ -383,6 +403,7 @@ class Bot {
     this.alive = false;
     this.mesh.visible = false;
     this.shadow.visible = false;
+    if(this.lootWeapon&&this.rounds>0)spawnPickup(game,this.pos.x+.41,this.pos.z,makeAmmo(this.lootWeapon.typeId,this.rounds),this.pos.y);
     for(const item of [this.lootWeapon,this.healItem,this.medItem,this.shieldItem,this.backpackLevel?makeBackpack(this.backpackLevel):null,this.armor.helmet,this.armor.vest,this.grenade===null?null:makeGrenade(this.grenade)])if(item&&(item.durability??1)>0)spawnPickup(game,this.pos.x,this.pos.z,item,this.pos.y);
   }
 }

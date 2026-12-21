@@ -11,11 +11,11 @@ for(const id of partIDs){
  model.name='Acessório · '+ARMORY_PARTS[id];items.push(model);
 }`,c);
 const items=c.items;
-assert.equal(items.length,55);
+assert.equal(items.length,56);
 for(const item of items)assert(!new THREE.Box3().setFromObject(item).isEmpty());
 for(const [i,item] of items.entries()){
  item.position.set(1.3*(i%5),0,1.65*Math.floor(i/5));
- if(i<43)assert(item.getObjectByName('FZ_grip')&&item.getObjectByName('FZ_support'));
+ if(i<44)assert(item.getObjectByName('FZ_grip')&&item.getObjectByName('FZ_support'));
 }
 const gltf={asset:{version:'2.0',generator:'FORTZONE 1.5.67'},scene:0,scenes:[{name:'Arsenal',nodes:[]}],nodes:[],meshes:[],materials:[],images:[],textures:[],accessors:[],bufferViews:[],buffers:[]};
 const bin=[],materials=new Map();let len=0;

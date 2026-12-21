@@ -360,7 +360,7 @@ const FortzoneHuman=(()=>{
  function buildVolume(src,sex,view=false){
   const male=sex==='male',axes={};
   for(const side of ['L','R']){
-   for(const [k,next,gain] of [['thigh','calf',.21],['calf','foot',.17],['upper','fore',.17],['fore','hand',.25],['hand','finger3-1',.28]])axes[side+k]=[src[side+k],src[side+next],gain];
+   for(const [k,next,gain] of [['thigh','calf',.035],['calf','foot',.055],['upper','fore',.088],['fore','hand',.11],['hand','finger3-1',.28]])axes[side+k]=[src[side+k],src[side+next],gain];
    for(let d=1;d<=5;d++)for(let n=1;n<=3;n++){const k=side+'finger'+d+'-'+n;axes[k]=[src[k],src[side+'finger'+d+'-'+(n+1)],.24];}
   }
   axes.neck=[src.neck,src.head,.055];axes.spine=[src.spine,src.neck,.12];axes.hips=[src.hips,src.spine,.1];
@@ -456,8 +456,13 @@ const FortzoneHuman=(()=>{
   }
   for(const side of [-1,1])auxJoint('pelvis'+side,'hips',src.hips.clone().add(V(side*.07,0,0)),'hips');
   for(let n=0;n<4;n++)auxJoint('spineSupport'+n,'spine',joint('spine','neck',[.12,.32,.55,.78][n]),'spine');
+  for(const [side,sign] of [['L',1],['R',-1]]){
+   auxJoint('oblique'+side,'hips',joint('hips','spine',.44).add(V(sign*.092,0,0)),'hips');
+   auxJoint('clavicle'+side,'spine',joint('spine',side+'upper',.72),'spine');
+   auxJoint('thorax'+side,'spine',joint('spine','neck',.48).add(V(sign*.105,0,.044)),'spine');
+  }
   for(let n=0;n<2;n++)auxJoint('neckSupport'+n,'neck',joint('neck','head',[.25,.7][n]),'neck');
-  if(bones.length!==120)throw Error('Rig anatômico incompleto');
+  if(bones.length!==126)throw Error('Rig anatômico incompleto');
   let priorDetail=true;
   function setBodyPose(p={},dt=0,detail=true){
    expression(p,dt,detail);
@@ -731,7 +736,7 @@ const FortzoneHuman=(()=>{
      const ankleFold=band(y,ankle+.20,.10)*Math.sin(y*83+ax*12);
      const belt=box(v,.913,.993,.012);
      const ripple=band(v,.47,.10)*Math.cos(v*155+u*11)+band(v,.25,.08)*Math.cos(v*158-u*8);
-     pad=.012+.026*pocket+.011*rearPocket+.004*flap+.009*kneeFold+.008*ankleFold;
+     pad=.012+.010*pocket+.011*rearPocket+.004*flap+.009*kneeFold+.008*ankleFold;
      pad+=.012*sideFlap+.009*belt+.007*ripple+.007*band(v,.32,.19);
      const rearFlap=band(rel,.90,.043)*box(ax,.07,.16,.026)*(1-front);
      pad+=.006*rearFlap;
@@ -945,7 +950,99 @@ const FortzoneHuman=(()=>{
    else if(edited.has(l)){edited.get(l).geo.dispose();edited.delete(l);}
    }pony.visible=near&&!helmet;
   }
-  function setCosmetics(value){prefs=fortzoneCosmetics(value);for(const k of FORTZONE_CLOTHES)clothing[k].color.setHex(fortzoneSkin(k,prefs[k+'Skin']).colors[0]);hair.color.setHex(fortzoneSkin('hair',prefs.hairSkin).colors[0]);update();}
+  // Rigid costume details share the same bind frame as the cloth. Merge by
+  // joint to keep a single draw call for each socket, with no collision volume.
+  const sockets=['Head','Spine01','Hips','LeftUpLeg','RightUpLeg','LeftLeg','RightLeg','LeftFoot','RightFoot'];
+  const anchors=sockets.map(name=>{
+   const bone=model.getObjectByName(name);if(!bone?.isBone)return;
+   const rack=new THREE.Group();rack.name='Vanguarda_'+name;
+   rack.position.copy(group.worldToLocal(bone.getWorldPosition(V())));group.add(rack);bone.attach(rack);
+   return rack;
+  });
+  function kitMesh(rack,build){
+   const xyz=[],rgb=[],q=new THREE.Quaternion(),p=V();
+   const shape=(geo,color,x,y,z,w,h,d,angle=0)=>{
+    const a=geo.attributes.position,idx=geo.index,c=new THREE.Color(color).convertSRGBToLinear();
+    q.setFromAxisAngle(V(0,0,1),angle);
+    for(let i=0;i<(idx?idx.count:a.count);i++){
+     p.fromBufferAttribute(a,idx?idx.getX(i):i);p.x*=w;p.y*=h;p.z*=d;p.applyQuaternion(q);
+     xyz.push(p.x+x,p.y+y,p.z+z);rgb.push(c.r,c.g,c.b);
+    }
+    geo.dispose();
+   };
+   const box=(...v)=>shape(new THREE.BoxGeometry(1,1,1),...v);
+   const pad=(...v)=>shape(new THREE.SphereGeometry(1,20,12),...v);
+   const badge=(x,y,z,k)=>{
+    const mark=(color,i,j,w,h,r=0)=>box(color,x+i*k,y+j*k,z,w*k,h*k,.002,r);
+    mark(0xeee4cd,-.45,0,.14,.88,-.19);mark(0xeee4cd,-.21,.37,.58,.14);mark(0xeee4cd,-.26,.02,.46,.14);
+    mark(gold,.30,.37,.55,.14);mark(gold,.16,-.375,.58,.14);mark(gold,.245,0,.15,.94,-.72);
+   };
+   const gold=0xffb11c,ink=0x121315,rubber=0x292928,edge=0x45433d;
+   build(box,pad,badge,gold,ink,rubber,edge);
+   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
+   g.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));g.computeVertexNormals();
+   const m=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.72,metalness:.14});
+   const item=new THREE.Mesh(g,m);item.castShadow=true;item.receiveShadow=true;rack.add(item);mats.push(m);
+  }
+  function uniform(){
+   for(const [i,rack] of anchors.entries()){
+    if(!rack)continue;
+    const part=i<2?'shirt':i<7?'pants':'boots',sign=i%2===1?1:-1;
+    rack.visible=!!(prefs.clothesMask&(1<<FORTZONE_CLOTHES.indexOf(part)))&&prefs[part+'Skin']==='vanguard';
+    if(!rack.visible||rack.children.length)continue;
+    kitMesh(rack,(box,pad,badge,gold,ink,rubber,edge)=>{
+     if(i===0){
+      pad(ink,0,-.036,.069,.104,.068,.108);
+      pad(rubber,0,-.015,.112,.093,.019,.06);
+      badge(0,-.044,.178,.056);
+     }else if(i===1){
+      pad(ink,0,-.032,.032,.236,.255,.2);
+      box(rubber,0,-.013,.176,.355,.245,.09);
+      for(const s of [-1,1]){
+       box(ink,.148*s,.053,.173,.062,.289,.066,s*.085);
+       box(gold,.148*s,.086,.209,.03,.128,.006,s*.085);
+       for(let a=0;a<4;a++)box(edge,.148*s,.09+a*.013,.214,.031,.003,.006);
+       box(ink,.137*s,.013,.216,.059,.048,.023);
+       box(edge,.14*s,.013,.23,.028,.02,.006);
+       pad(ink,s*.112,.256,.063,.062,.066,.069);
+       pad(edge,s*.125,.256,.119,.042,.043,.017);
+      }
+      for(let n=-2;n<=2;n++){
+       const h=.231-.009*n*n;
+       box(ink,n*.083,-.104,h,.077,.157,.064);
+       box(rubber,n*.083,-.104,h+.02,.071,.142,.036);
+       box(edge,n*.083,-.065,h+.039,.074,.049,.008);
+       box(gold,n*.083,-.08,h+.046,.009,.012,.007);
+      }
+      badge(0,-.125,.274,.046);badge(0,.064,.226,.085);
+     }else if(i===2){
+      box(ink,0,.01,.013,.416,.071,.305);
+      box(edge,0,.01,.175,.103,.059,.023);
+      box(ink,0,.01,.19,.077,.045,.01);
+      for(const s of [-1,1]){box(rubber,s*.16,.014,.154,.056,.08,.056);box(gold,s*.136,.009,.186,.011,.071,.008);}
+     }else if(i<5){
+      for(const y of [-.147,-.238]){
+       box(ink,sign*.031,y,.109,.222,.055,.07,sign*-.18);
+       box(gold,sign*.031,y,.181,.218,.025,.02,sign*-.18);
+       box(rubber,sign*.069,y-.007,.194,.03,.048,.019,sign*-.18);
+      }
+      box(ink,sign*.141,-.152,.049,.066,.275,.146,-sign*.13);
+      box(edge,sign*.141,-.075,.124,.065,.056,.02,-sign*.13);
+     }else if(i<7){
+      pad(ink,0,-.012,.063,.11,.134,.066);
+      pad(rubber,0,.004,.101,.082,.088,.042);
+      for(const s of [-1,1])box(edge,s*.075,.023,.12,.009,.031,.009);
+     }else{
+      pad(ink,0,-.098,.085,.087,.022,.17);
+      pad(gold,0,-.083,.085,.086,.014,.17);
+      box(ink,0,.055,.116,.113,.089,.046);
+      badge(0,.055,.141,.05);
+      for(let n=0;n<5;n++)for(const s of [-1,1])box(gold,0,.012-n*.012,.147+n*.019,.077,.005,.008,.25*s);
+     }
+    });
+   }
+  }
+  function setCosmetics(value){prefs=fortzoneCosmetics(value);uniform();for(const k of FORTZONE_CLOTHES)clothing[k].color.setHex(fortzoneSkin(k,prefs[k+'Skin']).colors[0]);hair.color.setHex(fortzoneSkin('hair',prefs.hairSkin).colors[0]).convertSRGBToLinear();update();}
   function setHelmet(level){helmet=level;update();}
   setCosmetics({});
   // Select a bounded set of actual sole vertices once per geometry; skin only those

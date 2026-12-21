@@ -1,0 +1,62 @@
+@font-face{font-family:Condensed;src:url(assets/RobotoCondensed.ttf) format('truetype');font-weight:100 900;font-display:swap}
+#menu{--yellow:#ffd300;--header:clamp(43px,7vh,78px);--modes:clamp(34px,5.1vh,58px);--cond:Condensed,"Arial Narrow",sans-serif}
+#menu [hidden]{display:none!important}
+#menu[data-lobby-tab=home]{overflow:hidden;background:#1c150e url(assets/hangar.webp) center/100% 100% no-repeat;isolation:isolate}
+#menu [data-lobby-panel=home]{position:relative;flex:1;display:block;min-height:0;margin:0;padding:0;background:transparent;border:0;overflow:hidden}
+#menu [data-lobby-panel=home]:before,#menu [data-lobby-panel=home]:after{display:none}
+#menu .lobbyHeader{flex:none;position:relative;z-index:12;box-sizing:border-box;width:100%;height:var(--header);padding:0 2.45vw;display:flex;justify-content:space-between;gap:1.2vw;background:#020202f7;border:0;border-bottom:1px solid #ffffff25}
+#menu .lobbyBrand{display:flex;flex-direction:column;gap:0;align-items:flex-start;letter-spacing:.01em;color:white;font:890 clamp(16px,2.25vw,42px)/1 var(--cond)}
+#menu .lobbyBrand small{display:block;font:650 clamp(7px,.96vw,19px)/1.1 var(--cond);letter-spacing:0;color:white}
+#menu .lobbyHeaderActions{gap:1.2vw;white-space:nowrap;align-items:center}
+#menu .lobbyVersion{display:none}
+#menu .lobbyNav{padding:0;gap:6px}
+#menu .lobbyNav .lobbySettingsGear,#lobbyNews,#lobbyCoins{border:0;background:none;padding:0;margin:0;color:white;cursor:pointer;font:700 clamp(18px,2.1vw,38px)/1 var(--cond);width:auto;height:auto;min-width:0}
+#lobbyNews{position:relative;display:flex}#lobbyNews svg{width:1em;height:1em}
+#menu #lobbyCoins,#lineTime{color:var(--yellow);font:640 clamp(11px,1.22vw,24px)/1 var(--cond)}
+#lobbyCoins b{display:inline-block;background:var(--yellow);color:black;border-radius:50%;width:1.35em;line-height:1.35;text-align:center}
+#lineTime{color:#52b646;font-weight:500}
+#menu #fzNav{display:flex;gap:.4vw;flex-wrap:nowrap}
+#menu #fzNav button{width:auto;min-width:0;height:calc(var(--header)*.68);padding:0 1.2vw;margin:0;border-radius:.65vw;font:600 clamp(11px,1.32vw,26px)/1 var(--cond);color:#eee;border:1px solid #101010;background:#0b0b0b}
+#menu[data-lobby-tab=home] #fzNav button:first-child,#menu #fzNav button:hover{color:white;border-color:#c7a50d;box-shadow:inset 0 0 .8vw #ffce0070,0 0 1vw #ffda0040}
+#menu #gameModes{flex-wrap:nowrap;position:absolute;z-index:3;inset:0 0 auto;display:flex;justify-content:center;align-items:stretch;gap:2.15vw;height:var(--modes);background:#030302f2;border-bottom:1px solid #edd58752}
+#menu #gameModes button{width:auto;margin:0;height:100%;position:relative;flex:none;font:530 clamp(11px,1.27vw,23px)/1 var(--cond);padding:0 .5vw;color:#e8e8e8;border:0;border-radius:0;background:none;text-transform:uppercase}
+#menu #gameModes button[aria-pressed=true]{font-weight:750;color:white}
+#gameModes button[aria-pressed=true]:after{content:"";position:absolute;inset:auto 0 0;height:.48vh;background:var(--yellow);box-shadow:0 0 10px #ffd3009c}
+#menu .cinematicLobby{display:contents}
+#menu .cinematicLobby .lobbyCharacter{position:absolute;inset:var(--modes) 0 0;place-self:stretch;margin:0;display:grid;place-items:center;min-height:0;height:auto;max-width:none;width:auto;background:none;border:0;padding:0}
+#menu .lobbyCharacter:before,#menu .lobbyCharacter h3{display:none}
+#menu .lobbyCharacter #lobbyPreviewHome{position:absolute;left:50%;transform:translateX(-50%);top:0;width:min(40vw,63vh);height:92%;padding:0;min-height:0;display:block}
+#menu #lobbyPreviewHome:before{content:"";position:absolute;inset:auto -4% -1.1%;height:8%;background:radial-gradient(ellipse,#080501de 0%,#08050288 28%,transparent 66%);transform:rotate(-2deg)}
+#menu #lobbyPreviewHome canvas{position:relative;display:block;width:100%;height:100%;filter:drop-shadow(0 2px 5px #1109038a)}
+#menu .lobbyCharacter [data-lobby-tab=characters]{position:absolute;left:40%;width:20%;height:85%;background:transparent;border:0;padding:0;margin:0;color:transparent;cursor:pointer}
+#menu .lobbyCharacter [data-lobby-tab=characters]>*{opacity:0}
+#menu #lobbyStatusSlot{position:absolute;right:1.6vw;bottom:3vh;max-width:29vw;z-index:2}
+#menu[data-ready=true] #lobbyStatusSlot:not(.error){display:none}
+#menu .cinematicLobby .lobbyActions{position:absolute;top:max(11.1vh,calc(var(--modes) + 1.7vh));left:1.7vw;width:28.65vw;display:grid;grid-template-columns:1fr;gap:0;box-sizing:border-box;min-width:0;padding:0;border:0;background:transparent;z-index:4}
+#menu .cinematicLobby :is(#perspectives,.lobbyModes){box-sizing:border-box;width:100%;display:grid;grid-template-columns:1fr 1fr;gap:0;flex-wrap:nowrap;background:#070707e8;border-radius:.7vw;padding:0;margin:0}
+#menu .cinematicLobby #perspectives{height:5.2vh;margin-bottom:1.7vh}
+#menu .cinematicLobby :is(#perspectives,.lobbyModes) button{display:flex;align-items:center;justify-content:center;gap:.52vw;background:#070708ed;color:#fafafa;font:710 clamp(14px,1.65vw,34px)/1 var(--cond);border:1px solid transparent;border-radius:.66vw;min-height:0;min-width:0;padding:0;cursor:pointer;margin:0}
+#menu .cinematicLobby :is(#perspectives,.lobbyModes) button[aria-pressed=true]{color:var(--yellow);border-color:#e6c637;background:#080704;box-shadow:inset 0 0 .9vw #f9c60091,0 0 .65vw #e6bc004f}
+#menu .cinematicLobby #arenaCard+.lobbyModes{height:6.7vh;gap:.25vw;margin:3.2vh 0}
+#menu .cinematicLobby .lobbyModes svg{width:2.7vw;height:2vw}
+#menu #arenaCard{background:#070706df;padding:0 .25vw 1.9vh;display:flex;flex-direction:column;align-items:center;border:0;width:100%;border-radius:.6vw;box-sizing:border-box;text-align:center;gap:0;margin:0}
+#menu #chooseArena{padding:0;margin:0;display:flex;align-items:center;justify-content:center;gap:.3vw;height:6.2vh;background:transparent;border:0;font:700 clamp(13px,1.6vw,30px)/1 var(--cond);color:white;cursor:pointer}
+#chooseArena svg{width:1em;height:1em;color:var(--yellow)}
+#arenaCard .arenaImage{width:100%;height:13.1vh;background:#050401;display:grid;grid-template-columns:14% 72% 14%;border-radius:.72vw;border:2px solid #e9c522;box-shadow:0 0 .7vw #ffc80063,inset 0 0 .72vw #ffc80080;overflow:hidden;box-sizing:border-box}
+#arenaCard .arenaImage button{display:grid;place-items:center;background:transparent;border:0;border-radius:0;padding:0;margin:0;height:100%;width:100%;min-height:0;min-width:0;cursor:pointer;color:var(--yellow);font-size:clamp(15px,1.65vw,30px)}
+#arenaCard #lobbyMapArt{mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);overflow:hidden;position:relative}
+#arenaCard #lobbyMapArt img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#menu #lobbyMapName{font:690 clamp(13px,1.64vw,32px)/1 var(--cond);color:white;letter-spacing:0;margin:1.5vh 0 1.1vh;text-transform:uppercase}
+#mapDots{display:flex;gap:.32vw}#mapDots i{background:#343332;height:.95vh;width:1.4vw;border-radius:2vh}#mapDots i.current{background:var(--yellow);box-shadow:0 0 9px #ffcd004a}
+#menu .cinematicLobby #playBtn{width:100%;height:8.8vh;padding:0;margin:0;display:flex;align-items:center;justify-content:center;gap:1.25vw;background:var(--yellow);border-radius:.7vw;color:#040300;font:870 clamp(19px,3vw,60px)/1 var(--cond);box-shadow:0 5px 20px #19130070}
+#menu .cinematicLobby #playBtn svg{height:.88em;width:.88em}
+#menu [data-lobby-panel=home] button:hover,#menu #gameModes button:hover{filter:brightness(1.25);text-shadow:0 0 .6em #ffda0052}
+#menu button:focus-visible{outline:2px solid white;outline-offset:-3px}
+#menu #lobbyModeHint{position:absolute;top:101%;margin:0;color:#fff;background:#090907b0;font:500 14px/1.4 var(--cond);padding:6px}
+#menu.preparing #lobbyModeHint{display:none}
+#loadingMatch{position:fixed;bottom:2.5vh;left:1.7vw;display:grid;align-items:center;grid-template-columns:auto 1fr auto;gap:.9em;width:max-content;max-width:min(94vw,550px);box-sizing:border-box;background:#090907d6;border:1px solid #dfb4328c;border-radius:7px;color:white;font:570 clamp(13px,1.14vw,21px)/1.15 var(--cond);padding:.55em .8em}
+#loadingMatch time{font-variant-numeric:tabular-nums;color:var(--yellow);font-size:1.26em}
+#loadingMatch button{background:#16140d;border:1px solid #d8b709;border-radius:4px;color:#ffd300;font:inherit;cursor:pointer;padding:.48em .82em;margin:0}
+#rivalLink{grid-column:1/-1;overflow-wrap:anywhere}#rivalLink a{color:var(--yellow)}
+@media(max-width:920px){#menu #fzNav button{padding:0 .65vw}#lineTime,#lobbyCoins{display:none}#menu .lobbyNav button:not(.lobbySettingsGear){font-size:10px;padding:4px}}
+@media(max-width:700px){#menu .lobbyBrand,#lobbyNews{display:none}#menu .lobbyHeader{flex-wrap:nowrap}#menu .cinematicLobby .lobbyActions{width:36vw}#menu .lobbyCharacter #lobbyPreviewHome{left:65%;width:62vw}#menu #gameModes{gap:1vw}#menu #gameModes button{font-size:2.5vw}#menu #fzNav{max-width:78vw;overflow:auto}}

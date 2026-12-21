@@ -8,6 +8,7 @@
 window.FORTZONE_SKINS = {
   shirt: [
     {id:'original',label:'Verde oliva',colors:[0x526248,0x7f8d70]},
+    {id:'vanguard',label:'Vanguarda FZ',colors:[0x070708,0xffc02a]},
     {id:'sand',label:'Areia',colors:[0xad946f,0x806e51]},
     {id:'blue',label:'Azul tático',colors:[0x3b596e,0x8095a1]},
     {id:'graphite',label:'Grafite',colors:[0x4b4c50,0x7a7c83]},
@@ -16,6 +17,7 @@ window.FORTZONE_SKINS = {
   ],
   pants: [
     {id:'original',label:'Verde escuro',colors:[0x343a34,0x28322a]},
+    {id:'vanguard',label:'Vanguarda FZ',colors:[0x060606,0xffc02a]},
     {id:'sand',label:'Areia',colors:[0x988361,0x746143]},
     {id:'black',label:'Preto',colors:[0x292c30,0x191b1f]},
     {id:'tactical',label:'Operação Noturna',colors:[0x262b30,0x414a52]},
@@ -23,6 +25,7 @@ window.FORTZONE_SKINS = {
   ],
   gloves: [
     {id:'original',label:'Preto',colors:[0x24282a,0x3a4043,0x151a1c]},
+    {id:'vanguard',label:'Vanguarda FZ',colors:[0x181819,0xffc02a]},
     {id:'tactical',label:'Operação Noturna',colors:[0x292e34,0x48535b,0x161a20]},
     {id:'forest',label:'Verde',colors:[0x46523c,0x647452,0x232b21]},
     {id:'sand',label:'Areia',colors:[0x947655,0xb19a78,0x4c4132]},
@@ -30,6 +33,7 @@ window.FORTZONE_SKINS = {
   ],
   boots: [
     {id:'original',label:'Preto',colors:[0x24292a,0x111516,0x393e3e]},
+    {id:'vanguard',label:'Vanguarda FZ',colors:[0x050505,0xffc02a]},
     {id:'tactical',label:'Operação Noturna',colors:[0x252b31,0x151a1e,0x414c54]},
     {id:'forest',label:'Verde',colors:[0x48523b,0x20271e,0x677350]},
     {id:'sand',label:'Areia',colors:[0x9d825f,0x52422d,0xbb9e72]},

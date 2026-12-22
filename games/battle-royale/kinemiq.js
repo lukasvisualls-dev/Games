@@ -194,7 +194,8 @@ const KinemIQ=(()=>{
    const chest=pos(rig.spine),prop=gunMount.children[0];
    if(priorHeld!==prop){raise=1;priorHeld=prop;}
    raise*=Math.exp(-dt*10);
-   const armed=o.weapon&&!climb&&!swim&&!chute&&!fall&&!o.emote;
+   const castActive=!!o.cast;
+   const armed=o.weapon&&!castActive&&!climb&&!swim&&!chute&&!fall&&!o.emote;
    const weight=smooth('arm',!!armed,21),ads=smooth('aim',!!(o.aim&&armed),19);
    const reload=clamp(1-(o.reload||0)/1.3,0,1),mag=s(reload,0,.17)*(1-s(reload,.8,1));
    const recoil=o.recoil||0,cast=o.cast,wrap=cast?.item?.id==='bandagem';
@@ -216,7 +217,9 @@ const KinemIQ=(()=>{
     if(o.emote&&o.emote!=='dance'&&(i||['hands','flex'].includes(o.emote))){
      const pulse=Math.sin((o.gestureTime??time)*8);
      aim(chest.clone().add(V(sign*(o.emote==='wave'?.28+.13*pulse:.34),o.emote==='halt'?0:.37+.08*pulse,o.emote==='signal'?.47:.18)));
-     curl=o.emote==='flex'||o.emote==='rally'?.95:.08;
+     if(o.emote==='signal')aim(chest.clone().add(V(sign*.18,.095,.73)));
+     if(o.emote==='rally')aim(chest.clone().add(V(sign*.25,.26+.12*pulse,.32-.18*pulse)));
+     curl=o.emote==='signal'?[.5,.04,.95,.95,.95]:o.emote==='flex'?.5+.45*pulse:o.emote==='rally'?.53:.08;
     }
     if(weight>.001){
      aim(chest.clone().add(V(i?-.154:.055,.015+.162*ads-.121*run-.15*raise+.018*step*walk+.04*recoil,

@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: fortzone-kiq-72
+  group: fortzone-kiq-72-${{ github.sha }}
   cancel-in-progress: false
 jobs:
   validar:
@@ -45,8 +45,6 @@ jobs:
           npm install --no-save playwright@1.62.1
           npx playwright install --with-deps chromium
           node scripts/test-costa-72.cjs battle-package
-      - name: Testar convite e duas janelas locais
-        run: node scripts/test-rivals-72.cjs battle-package
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -56,6 +54,8 @@ jobs:
             lobby.jpg
             inventario.jpg
             treino.jpg
+      - name: Testar convite e duas janelas locais
+        run: node scripts/test-rivals-72.cjs battle-package
       - name: Verificar armas e animações
         run: |
           node scripts/test-ledge-70.cjs battle-package

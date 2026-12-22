@@ -1201,7 +1201,8 @@ function applyViewFrame(group,hands,pose,o,cam,it){
 function updateFirstPersonView(dt=.016){
  const p=game.player,swimming=game.mapId==='costa'&&p.pos.y<-.87,visible=p.alive&&p.phase==='playing'&&(p.firstPerson||standardAiming())&&!sniperAiming()&&!BattleVehicles.current(p);
  if(!visible){if(game.fpView)game.fpView.group.visible=false;return;}
- const it=swimming?null:p.visualItem(),key=it?it.kind+':'+(it.typeId??it.id??it.name)+':'+(it.attachments||0)+':'+(it.rarity?.idx??'')+':'+((p.cosmetics?.weaponSkin||'original')+(p.cosmetics?.weaponPaint||'')):'unarmed';
+ const climbing=p.char.kiq&&(p.traversal||p.remoteLedge);
+ const it=swimming||climbing?null:p.visualItem(),key=it?it.kind+':'+(it.typeId??it.id??it.name)+':'+(it.attachments||0)+':'+(it.rarity?.idx??'')+':'+((p.cosmetics?.weaponSkin||'original')+(p.cosmetics?.weaponPaint||'')):'unarmed';
  const appearance=JSON.stringify([p.characterId,p.cosmetics?.clothesMask,p.cosmetics?.shirtSkin,p.cosmetics?.glovesSkin,p.cosmetics?.appearance]);
  const viewKey=key+appearance;
  if(!game.fpView||game.fpView.key!==viewKey){
@@ -1226,7 +1227,7 @@ function updateFirstPersonView(dt=.016){
  }
  const {group,hands,motion}=game.fpView;
  group.visible=true;group.position.copy(camera.position);group.quaternion.copy(camera.quaternion);
- const opt={dt,swimming,cast:visibleCast(p),prone:p.prone,crouch:p.crouching,air:!p.onGround,vy:p.vy,ledge:p.ledge,kiq:p.char?.kiq,stridePhase:p.char?.stridePhase,pickup:p.onGround&&!p.prone?Math.sin(Math.PI*(p.pickupT||0)/.52):0,aim:standardAiming(),moving:p.walking,running:p.running,guard:p.fistGuard&&p.canGuard(),
+ const opt={dt,swimming,cast:visibleCast(p),prone:p.prone,crouch:p.crouching,air:!p.onGround,vy:p.vy,ledge:p.ledge||p.remoteLedge,kiq:p.char?.kiq,stridePhase:p.char?.stridePhase,pickup:p.onGround&&!p.prone?Math.sin(Math.PI*(p.pickupT||0)/.52):0,aim:standardAiming(),moving:p.walking,running:p.running,guard:p.fistGuard&&p.canGuard(),
   swing:p.swingT,punch:p.punchT,punchSide:p.punchSide,weapon:it?.kind==='weapon',reload:it?.kind==='weapon'?it.reload:0,fov:FortzoneSettings.get('fpp')};
  const kick=it?.kind==='weapon'&&it.typeId!=='besta'?Math.max(0,1-(performance.now()-(p.shotAt??-1e6))/135):0;
  const pose=battleViewPose(motion,opt);
@@ -1428,34 +1429,40 @@ const quickWheel=(()=>{
  const wheel=document.createElement('div');wheel.id='quickWheel';wheel.hidden=true;
  document.getElementById('hud').append(wheel);
  const label=document.createElement('strong');wheel.append(label);
- let owner=null,x=0,y=0,choice=-1,entries=[];
+ let owner=null,x=0,y=0,choice=-1,entries=[],key='KeyZ';
  const allowed=()=>game?.player?.alive&&game.player.phase==='playing'&&!invOpen&&!bigMapOpen&&!game.matchEnded&&!game.victory&&!matchPreparing;
  function close(commit=false){
-  const entry=entries[choice],p=owner;
+  const entry=entries[choice]||(key==='KeyN'?{gesture:owner?.cosmetics?.emote||'dance'}:null),p=owner;
   owner=null;wheel.hidden=true;choice=-1;entries=[];
   if(!commit||!entry||!allowed()||game.player!==p)return;
-  if(entry.slot!==undefined)input.slotQueued=entry.slot;
+  if(entry.gesture){
+   if(p.playEmote(entry.gesture)&&friendBattle?.role==='guest')friendBattle.sendEmote();
+  }
+  else if(entry.slot!==undefined)input.slotQueued=entry.slot;
   else if(entry.stat)useQuickHeal(entry.stat);
   else if(entry.bag)toggleInventory();
   else applyInventoryAction({kind:"unarmed"});
  }
  function point(){
-  choice=Math.hypot(x,y)<14?-1:(Math.round(Math.atan2(x,-y)*3/Math.PI)+6)%6;
+  choice=Math.hypot(x,y)<14?-1:(Math.round(Math.atan2(x,-y)*entries.length/(2*Math.PI))+entries.length)%entries.length;
   entries.forEach((e,i)=>e.node.classList.toggle('selected',i===choice));
-  label.textContent=entries[choice]?.name||'Cancelar';
+  label.textContent=entries[choice]?.name||(key==='KeyN'?'Gesto favorito':'Cancelar');
  }
  window.addEventListener('keydown',e=>{
-  if(owner&&e.code!=='KeyZ')close();
-  if(e.code!=='KeyZ'||e.repeat||window.captureBind||Object.values(binds).includes(e.code)||!allowed())return;
+  if(owner&&e.code!==key)close();
+  const gestures=e.code==='KeyN'&&game?.player?.char?.kiq&&game.player.onGround&&!BattleVehicles.current(game.player)&&document.getElementById('matchOptionsPanel').hidden;
+  if((!gestures&&e.code!=='KeyZ')||e.repeat||window.captureBind||Object.values(binds).includes(e.code)||!allowed())return;
+  key=e.code;if(gestures)e.stopImmediatePropagation();
   e.preventDefault();owner=game.player;x=y=0;input.mouseDown=false;releaseSniper();BattleEvents.aim(false);
   const count=stat=>owner.slots.reduce((n,w)=>n+(w?.kind==='heal'&&w.stat===stat?w.usesLeft:0),0);
-  entries=[{slot:0,name:owner.slots[0]?.name||'Arma 1'},{slot:1,name:owner.slots[1]?.name||'Arma 2'},{stat:'shield',name:'Escudo ×'+count('shield')},{bag:true,name:'Mochila'},{stat:'hp',name:'Cura ×'+count('hp')},{name:'Mãos livres'}];
-  wheel.replaceChildren(label);entries.forEach((e,i)=>{const n=e.node=document.createElement('span');n.textContent=e.name;n.style.left=50+36*Math.sin(i*Math.PI/3)+'%';n.style.top=50-36*Math.cos(i*Math.PI/3)+'%';wheel.append(n);});
+  const names={dance:'Dança',wave:'Acenar',hands:'Vitória',signal:'Apontar',halt:'Alto',rally:'Venha',flex:'Punhos'};
+  entries=gestures?Object.entries(names).map(([gesture,name])=>({gesture,name})):[{slot:0,name:owner.slots[0]?.name||'Arma 1'},{slot:1,name:owner.slots[1]?.name||'Arma 2'},{stat:'shield',name:'Escudo ×'+count('shield')},{bag:true,name:'Mochila'},{stat:'hp',name:'Cura ×'+count('hp')},{name:'Mãos livres'}];
+  wheel.replaceChildren(label);entries.forEach((e,i)=>{const n=e.node=document.createElement('span');n.textContent=e.name;n.style.left=50+36*Math.sin(i*2*Math.PI/entries.length)+'%';n.style.top=50-36*Math.cos(i*2*Math.PI/entries.length)+'%';wheel.append(n);});
   wheel.hidden=false;point();
  },true);
  window.addEventListener('mousemove',e=>{if(!owner)return;e.stopImmediatePropagation();x+=e.movementX;y+=e.movementY;const k=Math.max(1,Math.hypot(x,y)/90);x/=k;y/=k;point();},true);
  window.addEventListener('mousedown',e=>{if(owner){e.stopImmediatePropagation();close();}},true);
- window.addEventListener('keyup',e=>{if(owner&&e.code==='KeyZ')close(true);},true);
+ window.addEventListener('keyup',e=>{if(owner&&e.code===key)close(true);},true);
  window.addEventListener('blur',()=>close());
  return ()=>{if(owner&&(!allowed()||game.player!==owner))close();};
 })();

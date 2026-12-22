@@ -81,7 +81,7 @@ const server=http.createServer((req,res)=>{
    for(const {x,y,z} of cargo){
      const from=new THREE.Vector3(x-1.96,0,z);
      from.y=groundAt(from.x,z,y);
-     const path=planLedge({pos:from},Math.PI/2,game.worldColliders,groundAt);
+     const path=planLedge({pos:from,char:hero.char},Math.PI/2,game.worldColliders,groundAt);
      if(path?.kind==='climb'&&Math.abs(path.sample(1).y-y-2.7)<.05)climbs++;
    }
    console.log('Escaladas',climbs,cargo.length);
@@ -147,15 +147,71 @@ const server=http.createServer((req,res)=>{
    }
    renderer.render(scene,camera);
    const pair=renderer.domElement.toDataURL('image/jpeg',.92);
+   let worstGrip=0,weaponChecks=0;
+   const vector=b=>b.getWorldPosition(new THREE.Vector3());
+   for(const [i,c] of cast.entries()){
+    const id=c.characterId;
+    for(let n=0;n<5;n++){c.setCosmetics({...OperatorKit.defaults(id),...OperatorKit.outfit(id,n)});c.animate({dt:1/60});}
+    c.setCosmetics(OperatorKit.defaults(id));
+    for(const {id:type} of WEAPON_TYPES){
+     const item=makeWeapon(type,RARITIES[0]),prop=buildGunMesh(item);
+     c.gunMount.add(prop);
+     for(const p of [{},{aim:true},{aim:true,recoil:.95},{reload:.72},{crouch:true},{prone:true}]){
+      c.animate({weapon:true,dt:.05,...p});
+      const grip=prop.getObjectByName('FZ_grip');
+      if(grip){
+       const palm=vector(c.rig.R.hand).lerp(vector(c.fingerBones.R[2][0].bone),.62);
+       worstGrip=Math.max(worstGrip,palm.distanceTo(vector(grip)));
+      }
+      if(c.bones.some(b=>!Number.isFinite(vector(b).y)))throw Error(type+' pose');
+     }
+     if(['akm','m24','vector','revolver'].includes(type)){
+      const group=new THREE.Group(),fp=buildGunMesh(item);group.add(fp);
+      const h=FortzoneModels.viewHands(group,fp,item,OperatorKit.defaults(id),id);
+      for(const opt of [{},{pose:{ads:1}},{reload:.55},{moving:true,running:true},{crouch:true},{pickup:.95}]){
+       h.animate({dt:1/60,kiq:true,weapon:true,...opt});
+       if(!h.contacts||![h.contacts.L,h.contacts.R].every(s=>Number.isFinite(s.wrist.length())))throw Error('FPP '+type);
+      }
+     }
+     c.gunMount.remove(prop);weaponChecks++;
+    }
+   }
+   if(!Number.isFinite(worstGrip)||worstGrip>.025||weaponChecks!==88)throw Error('Empunhadura '+[weaponChecks,worstGrip]);
+   const samples=[];
+   for(const [j,opt] of [{moving:true},{moving:true,running:true},{crouch:true,weapon:true,aim:true},{grounded:false,vy:3},{emote:'dance'},{prone:true,moving:true}].entries()){
+    for(const [k,c] of cast.entries()){
+     c.group.rotation.y=k?-.68:1.21;
+     c.gunMount.clear();
+     if(opt.weapon)c.gunMount.add(buildGunMesh(makeWeapon(k?'m24':'akm',RARITIES[0])));
+     for(let i=0;i< (j===3?12:32);i++)c.animate({dt:1/30,preview:true,...opt});
+    }
+    renderer.render(scene,camera);samples.push(renderer.domElement.toDataURL('image/jpeg',.9));
+   }
    renderer.dispose();
-   return {pair,preview,diagnostics,worst,report,climbs,map:game.mapId,guns:game.rangeWeapons.length,targets:game.rangeTargets.length,cars:game.trainingCars?.length,bots:game.bots.map(b=>b.characterId)};
+   return {samples,weaponChecks,worstGrip,pair,preview,diagnostics,worst,report,climbs,map:game.mapId,guns:game.rangeWeapons.length,targets:game.rangeTargets.length,cars:game.trainingCars?.length,bots:game.bots.map(b=>b.characterId)};
   });
+  state.samples.forEach((v,i)=>fs.writeFileSync('principal-'+['passo','corrida','mira','salto','danca','rastejo'][i]+'.jpg',Buffer.from(v.split(',')[1],'base64')));delete state.samples;
   fs.writeFileSync('principal.jpg',Buffer.from(state.pair.split(',')[1],'base64'));delete state.pair;
   fs.writeFileSync('lobby.jpg',Buffer.from(state.preview.split(',')[1],'base64'));delete state.preview;
   console.log('::notice::'+JSON.stringify(state));
   assert.equal(state.diagnostics.failed,0);assert.equal(state.diagnostics.stuck,0);assert(state.worst<.02);assert.equal(state.map,'costa');assert.equal(state.guns,44);assert.equal(state.targets,3);
   assert(state.cars>0);assert.equal(state.report.length,4);assert(state.report.every(r=>r[1]===95));
   assert(state.bots.every(id=>state.report.some(r=>r[0]===id)));
+  await page.evaluate(()=>{
+   const p=game.player;
+   if(!p.onGround||p.phase!=='playing')throw Error('Treino sem apoio');
+   p.firstPerson=true;updateFirstPersonView(.016);
+   if(!game.fpView?.group.visible||game.fpView.hands.actor.characterId!==p.characterId)throw Error('FPP');
+   p.firstPerson=false;updateFirstPersonView(.016);
+   if(game.fpView.group.visible)throw Error('TPP');
+   window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyN'}));
+   const wheel=document.querySelector('#quickWheel');
+   if(wheel.hidden||wheel.querySelectorAll('span').length!==7)throw Error('Menu de gestos');
+   window.dispatchEvent(new MouseEvent('mousemove',{movementY:-70}));
+   window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyN'}));
+   if(!wheel.hidden||p.currentGesture!=='dance')throw Error('Seleção da dança');
+   p.emoteUntil=0;
+  });
   await page.screenshot({path:'treino.jpg',quality:84,timeout:150000});
   await page.evaluate(()=>{
    const p=game.player;

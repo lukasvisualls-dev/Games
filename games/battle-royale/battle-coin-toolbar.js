@@ -38,27 +38,15 @@
   source=document.querySelector('[data-n-game-hud]');
   const host=locate();
   compactToolbar(host);
-  if(!host){if(source)fallback(source);else removeDock();return;}
+  if(!host){removeDock();if(source)source.style.visibility='hidden';return;}
   if(hostDoc!==host.doc||hostFrame!==host.frame){
    observer?.disconnect();removeDock();hostDoc=host.doc;hostFrame=host.frame;
    observer=new hostDoc.defaultView.MutationObserver(()=>{if(!hostFrame.isConnected)cleanup();});
    observer.observe(hostDoc.body,{childList:true,subtree:true});
   }
-  if(!source){removeDock();return;}
-  if(!dock||!dock.isConnected){
-   dock=hostDoc.createElement('span');dock.dataset.battleCoinDock='';
-   dock.setAttribute('role','status');dock.setAttribute('aria-label','Moedas N coletadas nesta partida');
-   dock.style.cssText='position:fixed;z-index:3;box-sizing:border-box;pointer-events:none;white-space:nowrap;border:1px solid #edc64b70;border-radius:9px;background:#070b12;color:#ffda68;padding:7px 11px;font:600 12px system-ui;visibility:hidden';
-   host.frame.parentElement.append(dock);
-  }
-  const text=source.textContent.trim();if(dock.textContent!==text)dock.textContent=text;
-  const buttonRect=host.button.getBoundingClientRect(),barRect=host.toolbar.getBoundingClientRect(),size=dock.getBoundingClientRect();
-  const occupied=Math.max(barRect.left,...Array.from(host.toolbar.children).filter(el=>el!==host.button&&el.getBoundingClientRect().right<=buttonRect.left+.5).map(el=>el.getBoundingClientRect().right));
-  const left=buttonRect.left-size.width-12,top=buttonRect.top+(buttonRect.height-size.height)/2;
-  // On compact windows do not cover the balance or any existing controls.
-  if(!buttonRect.width||left<occupied+8||top<barRect.top||top+size.height>barRect.bottom){fallback(source);return;}
-  dock.style.left=left+'px';dock.style.top=top+'px';dock.style.visibility='visible';
-  source.style.visibility='hidden';
+  removeDock();
+  if(source)source.style.visibility='hidden'; // keep the real bridge counter and rewards intact
+
  }
  timer=setInterval(layout,200);layout();
  window.addEventListener('pagehide',cleanup,{once:true});

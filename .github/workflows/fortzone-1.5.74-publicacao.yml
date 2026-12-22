@@ -1,0 +1,130 @@
+name: FORTZONE 1.5.74 - validação e publicação JARVIS
+on:
+  push:
+    branches: [fortzone-1.5.74-candidato]
+permissions:
+  contents: read
+concurrency: fortzone-official-release
+jobs:
+  validar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Montar sobre a versão oficial
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download fortzone-1.5.73 -p battle-royale.zip
+          echo 'e1da1d47975d47b6e21d55ae848269311f44dc3d4b7f081f6b4d215ef67cbf41  battle-royale.zip' | sha256sum -c -
+          unzip -q battle-royale.zip -d battle-package
+          for f in kinemiq.js player.js game.js bots.js operator-gear.js operator-surface.js fortzone-models.js audio.js menu.js battle-coin-toolbar.js friend-multiplayer.js multiplayer.json index.html; do
+            cp "games/battle-royale/$f" battle-package/
+          done
+          cp games/battle-royale/assets/kiq/README.md battle-package/assets/kiq/
+          for f in battle-package/*.js; do node --check "$f"; done
+          python - <<'PY'
+          import zipfile,hashlib,pathlib
+          with zipfile.ZipFile('battle-royale.zip') as z:
+            for n in z.namelist():
+              if n.startswith('assets/operators/') and not n.endswith('/'):
+                assert hashlib.sha256(z.read(n)).digest()==hashlib.sha256((pathlib.Path('battle-package')/n).read_bytes()).digest(), n
+          PY
+          node scripts/test-kiq.cjs battle-package
+          node scripts/test-posture-73.cjs battle-package
+          node scripts/test-contact-74.cjs battle-package
+          node scripts/test-ledge-70.cjs battle-package
+          node scripts/test-arsenal-67.cjs battle-package
+          node scripts/test-fortzone-movement-63.cjs battle-package
+      - name: Instalar Chromium
+        run: |
+          npm install --no-save playwright@1.62.1
+          npx playwright install --with-deps chromium
+      - name: Validar Costa, armas e personagens
+        run: node scripts/test-costa-72.cjs battle-package
+      - name: Validar superfície e mergulho
+        run: node scripts/test-swim-73.cjs battle-package
+      - name: Validar convite local
+        run: node scripts/test-rivals-72.cjs battle-package
+      - name: Gerar pacote
+        run: |
+          set -euo pipefail
+          mkdir candidate
+          (cd battle-package && zip -qr ../candidate/battle-royale.zip .)
+          git archive --format=zip -o candidate/fortzone-source.zip HEAD games/battle-royale scripts .github/workflows RELATORIO-1.5.74-RC1.md
+          cp principal*.jpg candidate/
+          cp battle-package/assets/kiq/README.md candidate/LEIA-ME.md
+          cd candidate
+          unzip -tq fortzone-source.zip
+          unzip -tq battle-royale.zip
+          sha256sum fortzone-source.zip > SHA256-source.txt
+          sha256sum battle-royale.zip > SHA256.txt
+          cat SHA256*.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FORTZONE-1.5.74-candidato
+          path: candidate/
+  publicar:
+    needs: validar
+    if: github.repository == 'lukasvisualls-dev/Games'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: FORTZONE-1.5.74-candidato
+          path: out
+      - name: Verificar candidato e preparar catálogo
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$REPO/git/ref/heads/fortzone-1.5.74-candidato" --jq .object.sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" = fortzone-1.5.73
+          cd out
+          sha256sum -c SHA256.txt
+          sha256sum -c SHA256-source.txt
+          unzip -tq battle-royale.zip
+          unzip -tq fortzone-source.zip
+          unzip -p battle-royale.zip multiplayer.json | jq -e '.version=="1.5.74" and .bots==75'
+          gh release download fortzone-1.5.73 -R "$REPO" -p 'catalog*.json'
+          gh api "repos/$REPO/contents/catalog-v3.json?ref=main" > ../base.json
+          jq -r .content ../base.json | base64 -d | cmp - catalog-v3.json
+          python - <<'PY'
+          import json,pathlib,hashlib
+          p=pathlib.Path('catalog-v3.json')
+          data=json.loads(p.read_text())
+          item=data['games']['battle-royale']
+          assert item['version']=='1.5.73' and item['sha256']=='e1da1d47975d47b6e21d55ae848269311f44dc3d4b7f081f6b4d215ef67cbf41'
+          size=pathlib.Path('battle-royale.zip').stat().st_size
+          digest=pathlib.Path('SHA256.txt').read_text().split()[0]
+          item.update(version='1.5.74',url='https://github.com/lukasvisualls-dev/Games/releases/download/fortzone-1.5.74/battle-royale.zip',size=size,sha256=digest)
+          p.write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n')
+          PY
+      - name: Publicar e sincronizar JARVIS
+        run: |
+          set -euo pipefail
+          gh release create fortzone-1.5.74 -R "$REPO" --draft --target "$GITHUB_SHA" --title 'FORTZONE 1.5.74 · Ajustes do Principal e áudio' --notes 'Quinto personagem masculino e feminino: cadência, apoio dos pés, agachamento, rastejo, inclinação lateral, subida, mãos, calçados e LOD dos bots revisados. Recuperação do áudio WebAudio no multiplayer por interação do jogador e remoção do contador flutuante N sem alterar recompensas. Quatro modelos anteriores preservados. Testes locais e CI; teste de áudio e multiplayer entre computadores em redes distintas e realismo visual adicional permanecem pendentes. Atualize ambos os clientes. Consulte LEIA-ME.md.' out/*
+          id=$(gh api "repos/$REPO/releases?per_page=30" --jq '.[]|select(.draft and .tag_name=="fortzone-1.5.74")|.id')
+          gh api "repos/$REPO/releases/$id" | python -c 'import sys,json,hashlib,pathlib
+          files={f.name:"sha256:"+hashlib.sha256(f.read_bytes()).hexdigest() for f in pathlib.Path("out").iterdir()}
+          assert {a["name"]:a["digest"] for a in json.load(sys.stdin)["assets"]}==files'
+          test "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" = fortzone-1.5.73
+          gh api -X PATCH "repos/$REPO/releases/$id" -F draft=false -F prerelease=false -f make_latest=true --jq .html_url
+          for t in 2 4 8 16; do
+            sleep "$t"
+            gh release download fortzone-1.5.74 -R "$REPO" -D verify --clobber -p battle-royale.zip -p catalog-v3.json && break
+          done
+          (cd verify && sha256sum -c ../out/SHA256.txt)
+          cmp verify/catalog-v3.json out/catalog-v3.json
+          gh api -X PUT "repos/$REPO/contents/catalog-v3.json" -f branch=main -f sha="$(jq -r .sha base.json)" -f message="Atualizar FORTZONE para 1.5.74 no JARVIS Games" -f content="$(base64 -w0 out/catalog-v3.json)" --jq .commit.sha
+          gh api "repos/$REPO/contents/catalog-v3.json?ref=main" --jq .content | base64 -d | cmp - out/catalog-v3.json

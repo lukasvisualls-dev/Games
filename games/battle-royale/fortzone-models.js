@@ -200,10 +200,10 @@ function viewHands(group,held,item,prefs,characterId){
   if(o.ledge)wrist.lerp(V(sign*.18,-.102,-.51),o.ledge.weight);
   // Keep a forward strike in the lower half of the lens even at full reach.
   wrist.y-=.132*strike;
-  const forward=V(-sign*((o.kiq?.40:.57)-.14*blend),(o.kiq?.35:.58)+.19*blend+.28*strike,-.65-.54*strike);
+  const forward=V(-sign*((o.kiq?.28:.57)-.14*blend),(o.kiq?.20:.58)+.19*blend+.28*strike,-.65-.54*strike);
   const inward=V(-sign*.86,-.57,mix(-.48,.05,blend));
-  const curl=relaxed(sign,Number(!!o.running),step).map((v,i)=>mix(v,i===0?.93:1,blend));
-  return socket(wrist,forward,inward,curl,forward.clone(),strike>0,1-blend);
+  const curl=relaxed(sign,Number(!!o.running),step).map((v,i)=>mix(o.kiq?v*.74:v,i===0?.93:1,blend));
+  return socket(wrist,forward,inward,curl,forward.clone(),strike>0,(o.kiq?.58:1)*(1-blend));
  }
  function equip(o,pose){
   const p=weapon&&o.reload>0?T.MathUtils.clamp(1-o.reload/1.3,0,1):0;

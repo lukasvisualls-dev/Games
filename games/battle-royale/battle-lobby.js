@@ -28,7 +28,7 @@
   for(const sel of [emoteChoice,motionChoice])sel.add(new Option(label,key));
  }
  function syncActor(){
-  const external=!!OperatorKit.roster[pref.characterId];
+  const external=!!OperatorKit.models[pref.characterId];
   for(const sel of [emoteChoice,motionChoice])for(const option of sel.options)if(['signal','halt','rally','flex'].includes(option.value))option.hidden=option.disabled=!external;
   if(!external&&['signal','halt','rally','flex'].includes(pref.emote))pref.emote='wave';
   emoteChoice.value=pref.emote;motionChoice.value='idle';kitSync();wardrobe.sync();
@@ -130,7 +130,20 @@
 
  function mapArtURL(id){return id==='costa'?FortzoneCoast.thumbnail():'assets/map-previews/'+id+'.webp';}
  function mapThumbnail(id){const safe=Object.hasOwn(BATTLE_MAPS,id)?id:'costa';return '<img src="'+mapArtURL(safe)+'" alt="'+BATTLE_MAPS[safe].name+'" decoding="async">';}
- const selected=()=>{document.querySelectorAll('[data-map-id]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mapId===pref.mapId)));document.querySelectorAll('[data-character-id]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.characterId===pref.characterId)));const map=BATTLE_MAPS[pref.mapId];document.getElementById('mapDots').replaceChildren(...mapIds.map(id=>{const dot=document.createElement('i');dot.classList.toggle('current',id===pref.mapId);return dot;}));const art=document.getElementById('lobbyMapArt');art.className='mapArt map-'+pref.mapId;art.style.setProperty('--map-color',map.color);art.innerHTML=mapThumbnail(art.className.split('map-').pop());document.getElementById('lobbyMapName').textContent=map.name;document.getElementById('lobbyMapSize').textContent=map.size>=1000?(map.size/1000)+' × '+(map.size/1000)+' km':map.size+' × '+map.size+' m';document.getElementById('lobbyCharacterName').textContent=BATTLE_CHARACTERS[pref.characterId].name;BattleProfile.applyBackground();};
+ const variants=document.createElement('div');
+ variants.className='kiqVariants';variants.setAttribute('role','group');variants.setAttribute('aria-label','Variante do personagem principal');
+ document.getElementById('characterChoices').after(variants);
+ let mainId=OperatorKit.variants[pref.characterId]?pref.characterId:'soldier-kiqm';
+ let mainChoice;
+ for(const id of Object.keys(OperatorKit.variants)){
+  const option=document.createElement('button');option.type='button';option.textContent=id.endsWith('m')?'Masculino':'Feminino';option.dataset.variant=id;
+  option.onclick=()=>{mainId=id;mainChoice.click();};variants.append(option);
+ }
+ const selected=()=>{
+  variants.hidden=!OperatorKit.variants[pref.characterId];
+  for(const b of variants.children)b.setAttribute('aria-pressed',String(b.dataset.variant===pref.characterId));
+  mainChoice.dataset.characterId=mainId;
+  document.querySelectorAll('[data-map-id]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mapId===pref.mapId)));document.querySelectorAll('[data-character-id]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.characterId===pref.characterId)));const map=BATTLE_MAPS[pref.mapId];document.getElementById('mapDots').replaceChildren(...mapIds.map(id=>{const dot=document.createElement('i');dot.classList.toggle('current',id===pref.mapId);return dot;}));const art=document.getElementById('lobbyMapArt');art.className='mapArt map-'+pref.mapId;art.style.setProperty('--map-color',map.color);art.innerHTML=mapThumbnail(art.className.split('map-').pop());document.getElementById('lobbyMapName').textContent=map.name;document.getElementById('lobbyMapSize').textContent=map.size>=1000?(map.size/1000)+' × '+(map.size/1000)+' km':map.size+' × '+map.size+' m';document.getElementById('lobbyCharacterName').textContent=BATTLE_CHARACTERS[pref.characterId].name;BattleProfile.applyBackground();};
  for(const [id,map]of Object.entries(BATTLE_MAPS)){
   const b=document.createElement('button');b.type='button';b.className='mapCard';b.dataset.mapId=id;
   const art=document.createElement('div');art.className='mapArt map-'+id;art.style.setProperty('--map-color',map.color);art.innerHTML=mapThumbnail(art.className.split('map-').pop());
@@ -140,14 +153,17 @@
    catch(e){status.textContent='Falha ao carregar os cenários. Tente novamente ou selecione outro mapa.';console.warn(e);}finally{busy=false;refreshPlay();}
   });
  }
- for(const [id,c]of Object.entries(BATTLE_CHARACTERS)){
+ for(const [slot,c]of Object.entries(BATTLE_CHARACTERS)){
+  if(slot==='soldier-kiqf')continue;
+  const id=slot;
   const b=document.createElement('button');b.type='button';b.className='characterChoice';b.dataset.characterId=id;b.textContent=c.name;b.title=c.description;document.getElementById('characterChoices').append(b);
-   b.addEventListener('click',()=>{if(id.startsWith('soldier-')&&!BattleAssets.realism[id]){status.textContent='Arquivo original indisponível';return;}remember();
+   if(OperatorKit.variants[slot]){mainChoice=b;b.textContent='Principal · Experimental';b.classList.add('kiqMain');}
+   b.addEventListener('click',()=>{const id=b===mainChoice?mainId:slot;if(id.startsWith('soldier-')&&!BattleAssets.realism[id]){status.textContent='Arquivo original indisponível';return;}remember();
    if(id!==pref.characterId){
     const next=looks[id]||battleCosmetics({...OperatorKit.defaults(id),weaponSkin:pref.weaponSkin,gliderSkin:pref.gliderSkin,vehicleSkin:pref.vehicleSkin});
     Object.assign(pref,next,{characterId:id});for(const k of ['weaponSkin','gliderSkin','vehicleSkin'])document.getElementById(k).value=pref[k];
    }
-   cosmeticPreview.value='character';editor.reset();syncActor();save();selected();showCharacter();status.textContent=c.description+' · seleção salva';});
+   cosmeticPreview.value='character';editor.reset();syncActor();save();selected();showCharacter();status.textContent=BATTLE_CHARACTERS[id].description+' · seleção salva';});
  }
  let previewRevision=0;
  async function showCharacter(){
@@ -182,7 +198,7 @@
   if(preview)return;for(const entry of WEAPON_TYPES)document.getElementById('weaponPreviewOptions').append(new Option(entry.name,'preview:'+entry.id));const cv=document.getElementById('characterPreview'),r=new THREE.WebGLRenderer({canvas:cv,alpha:true,antialias:true});r.outputEncoding=THREE.sRGBEncoding;r.setPixelRatio(Math.min(devicePixelRatio,1.5));r.setSize(260,290,false);
   const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,260/290,.1,30);cam.position.set(2.6,1.65,4.9);cam.lookAt(0,1.09,0);const fill=new THREE.HemisphereLight(0xffecd4,0x756450,.53),light=new THREE.DirectionalLight(0xffd2a7,1.03),edge=new THREE.DirectionalLight(0xffb553,1.82);light.position.set(4,4,2.8);edge.position.set(-4,3,-3);scene.add(fill,light,edge);preview={scene,cam,renderer:r,character:null};showCharacter();
   let orbit=.12,drag=null;cv.addEventListener('pointerdown',e=>{if(tab!=='characters')return;drag={x:e.clientX,id:e.pointerId};cv.setPointerCapture(e.pointerId);});cv.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;orbit+=(e.clientX-drag.x)*.012;drag.x=e.clientX;});for(const event of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(event,()=>{drag=null;});
-  let previous=0;function frame(t){requestAnimationFrame(frame);if(document.hidden||menu.classList.contains('hidden')||!['home','characters'].includes(tab)||t-previous<16)return;const rect=cv.getBoundingClientRect();if(rect.width<=0||rect.height<=0)return;const w=Math.round(rect.width),h=Math.round(rect.height),sizeChanged=preview.width!==w||preview.height!==h;const dt=Math.min(.1,(t-previous)/1000);previous=t;const action=tab==='characters'?document.getElementById('previewMotion').value:'idle';if(preview.asset){preview.asset.rotation.y=orbit;if(!drag)orbit+=dt*.6;}if(preview.character){preview.character.group.rotation.y=tab==='home'?.10:orbit;preview.character.group.position.y=action==='jump'?Math.abs(Math.sin(t/440))*.65:0;preview.character.gunMount.visible=action==='aim';}preview.character?.animate?.({moving:['walk','run','crouch-walk','crawl'].includes(action),running:action==='run',crouch:action.startsWith('crouch'),grounded:action!=='jump',vy:action==='jump'?3*Math.cos((t/440)%Math.PI):0,dt,lobbyPose:tab==='home',cross:tab==='home',weapon:action==='aim',prone:['prone','crawl','side','kick'].includes(action),lean:action==='lean'?1:action==='side'?-1:0,kickT:action==='kick'?Math.max(0,1.06-(t/1000)%2.2):0,kickSide:1,lookYaw:action==='free'?1.85*Math.sin(t/850):0,emote:OperatorMotion.gestures.includes(action)?action:null});const zoom=tab==='characters'&&editor.face()&&preview.character;
+  let previous=0;function frame(t){requestAnimationFrame(frame);if(document.hidden||menu.classList.contains('hidden')||!['home','characters'].includes(tab)||t-previous<16)return;const rect=cv.getBoundingClientRect();if(rect.width<=0||rect.height<=0)return;const w=Math.round(rect.width),h=Math.round(rect.height),sizeChanged=preview.width!==w||preview.height!==h;const dt=Math.min(.1,(t-previous)/1000);previous=t;const action=tab==='characters'?document.getElementById('previewMotion').value:'idle';if(preview.asset){preview.asset.rotation.y=orbit;if(!drag)orbit+=dt*.6;}if(preview.character){preview.character.group.rotation.y=tab==='home'?.10:orbit;preview.character.group.position.y=action==='jump'?Math.abs(Math.sin(t/440))*.65:0;preview.character.gunMount.visible=action==='aim';}preview.character?.animate?.({preview:true,moving:['walk','run','crouch-walk','crawl'].includes(action),running:action==='run',crouch:action.startsWith('crouch'),grounded:action!=='jump',vy:action==='jump'?3*Math.cos((t/440)%Math.PI):0,dt,lobbyPose:tab==='home',cross:tab==='home',weapon:action==='aim',prone:['prone','crawl','side','kick'].includes(action),lean:action==='lean'?1:action==='side'?-1:0,kickT:action==='kick'?Math.max(0,1.06-(t/1000)%2.2):0,kickSide:1,lookYaw:action==='free'?1.85*Math.sin(t/850):0,emote:OperatorMotion.gestures.includes(action)?action:null});const zoom=tab==='characters'&&editor.face()&&preview.character;
   if(tab==='home'){cam.position.set(.05,1.15,3.68);cam.lookAt(0,1.074,0);}else if(zoom){
    const c=preview.character;c.group.updateMatrixWorld(true);
    const center=c.rig.head.getWorldPosition(new THREE.Vector3());center.y+=c.source?.093:.055;
@@ -194,7 +210,7 @@
   }else{cam.position.set(2.6,1.65,4.9);cam.lookAt(0,1.09,0);}
   if(sizeChanged){preview.width=w;preview.height=h;r.setPixelRatio(Math.min(devicePixelRatio,1.5,Math.sqrt(500000/(w*h))));r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();}r.render(scene,cam);preview.dirty=false;}requestAnimationFrame(frame);
  }};
- const credit=document.createElement('p');credit.textContent='Caio, Ren, Lia e Nara · Microsoft Rocketbox, © 2020 Microsoft · MIT · assets/operators/LICENSE.txt';document.getElementById('assetCreditsText').append(credit);
+ const credit=document.createElement('p');credit.textContent='Principal · movimentos KinemIQ / Quaternius CC0 · malhas Microsoft Rocketbox MIT. Caio, Ren, Lia e Nara · Microsoft Rocketbox, © 2020 Microsoft · MIT · assets/operators/LICENSE.txt';document.getElementById('assetCreditsText').append(credit);
  for(const [value,name] of [['free','Visão livre'],['lean','Inclinar'],['prone','Deitar'],['crawl','Rastejar'],['side','De lado'],['kick','Chute deitado']])motionChoice.append(new Option(name,value));
  FortzoneSettings.initLobby();selected();setTab('home');
  fetch('assets/credits.json').then(r=>r.json()).then(credits=>{const box=document.getElementById('assetCreditsText');for(const c of credits){const p=document.createElement('p');p.textContent=c.title+' — '+c.author+' · '+c.license+' · '+(c.source||'Original JARVIS')+' · Posicionado/redimensionado; malhas agrupadas e texturas reduzidas em memória.';box.append(p);}}).catch(()=>{});

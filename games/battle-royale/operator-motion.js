@@ -388,6 +388,10 @@ const OperatorMotion=(()=>{
     a.uniforms.effort.value=limit(effort||0,0,1);
    }};
   setCosmetics(OperatorKit.defaults(id));
+  if(!view&&OperatorKit.variants[id]){
+   return KinemIQ.bind(result,{by,points,scale,pos,orient,setWorld,reach,alignWrist,digits,
+    faceStep(dt,run,wave,air,land){time+=dt;face(dt,run,wave,air,land,true);}});
+  }
   if(view)result.viewPose=viewPose;
   else animate();
   return result;

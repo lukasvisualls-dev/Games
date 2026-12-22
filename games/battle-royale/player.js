@@ -815,7 +815,7 @@ class Player {
       }else{
         this.pos.copy(q);this.onGround=t===1;
         const weight=THREE.MathUtils.smoothstep(t,0,.12)*(1-THREE.MathUtils.smoothstep(t,.24,.48));
-        this.ledge={weight,kind:v.kind,y:v.edge.top-q.y,z:v.lip-Math.hypot(q.x-v.from.x,q.z-v.from.z)};
+        this.ledge={t,weight,kind:v.kind,y:v.edge.top-q.y,z:v.lip-Math.hypot(q.x-v.from.x,q.z-v.from.z)};
         if(this.onGround)this.traversal=this.ledge=null;
       }
       this.syncMesh(false,dt);return;
@@ -969,8 +969,8 @@ class Player {
     if(emote)this.char.gunMount.visible=false;
     this.updateHeldVisual(dt);
     this.pickupT=Math.max(0,(this.pickupT||0)-dt);
-    if(this.traversal)this.char.gunMount.visible=false;
-    this.char.animate?.({swimPitch:this.swimPitch,cast:this.healing||this.remoteCast,ledge:this.ledge,pickup:!this.prone&&this.onGround&&!this.traversal?Math.sin(Math.PI*this.pickupT/.52):0,lookYaw:this.lookYaw,lookPitch:this.lookPitch,turn,lean:this.lean,
+    if(this.traversal||this.remoteLedge)this.char.gunMount.visible=false;
+    this.char.animate?.({swimPitch:this.swimPitch,cast:this.healing||this.remoteCast,ledge:this.ledge||this.remoteLedge,recoil:Math.max(0,1-(performance.now()-(this.shotAt??-1e5))/140),aim:this.friendRemote?!!input.remoteScope:(typeof scopeHeld!=='undefined'&&scopeHeld),pickup:!this.prone&&this.onGround&&!this.traversal?Math.sin(Math.PI*this.pickupT/.52):0,lookYaw:this.lookYaw,lookPitch:this.lookPitch,turn,lean:this.lean,
       rollT:this.rollT,rollDir:this.rollDir,kickT:this.kickT,kickSide:this.kickSide,launchT:this.launchT,
       floor:this.onGround&&!swimming?floor:null,swimming,moving:walking&&!this.rollT&&!this.kickT,running:this.running,grounded:this.onGround,vy:this.vy,dt,phase:this.phase,airBoost:this.airBoost,airMoving:this.airMoving,pitch:game.camPitch,crouch:this.crouching,swing:this.swingT,guard:this.fistGuard&&this.canGuard(),punch:this.punchT,punchSide:this.punchSide,weapon:!emote&&(this.visualItem()?.kind==='weapon'||BattleEvents.equipped(this)),heldKind:this.visualItem()?.kind,reload:this.weapon?.reload||0,prone:this.prone,emote});
 

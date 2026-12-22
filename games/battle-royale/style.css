@@ -812,3 +812,9 @@ html.fortzone-mouse-locked,html.fortzone-mouse-locked #game,html.fortzone-mouse-
 #hud .seatIcon:after{content:'';position:absolute;left:1px;top:-2px;width:5px;height:5px;border-radius:2px;background:currentColor}
 #hud:has(> #inventory:not(.hidden)) > :not(#inventory,#invItemMenu,#matchOptionsPanel,#overlay){visibility:hidden!important}
 #hud #inventory{background:linear-gradient(100deg,rgba(10,17,22,.95),rgba(22,33,38,.83) 56%,rgba(10,18,24,.95))}
+
+#menu .wardrobeOptions #characterChoices{grid-template-columns:repeat(4,minmax(0,1fr))}
+#menu .characterChoice.kiqMain{grid-column:1/-1;letter-spacing:.06em;text-transform:uppercase}
+#menu .kiqVariants:not([hidden]){display:flex;gap:3px;background:#090e12;padding:3px;border:1px solid #ffffff24;border-radius:5px}
+#menu .kiqVariants button{flex:1;border:none;color:#c2cbd2;border-radius:3px;background:transparent;font:650 14px Condensed;cursor:pointer;padding:6px}
+#menu .kiqVariants button[aria-pressed=true]{background:#ffd300;color:#161509}

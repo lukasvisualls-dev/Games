@@ -6,6 +6,12 @@ const OperatorKit=(()=>{
   'soldier-lia':{file:'lia',name:'Lia',description:'Feminino · patrulha',hair:'original',looks:['Vanguarda','Horizonte','Pista livre','Noite polar','Operação cobre']},
   'soldier-nara':{file:'nara',name:'Nara',description:'Feminino · resgate',hair:'blond',looks:['Dunas','Orla','Neblina','Comando','Black Neon']}
  };
+ // A single selectable slot, two immutable model IDs on disk and on the wire.
+ const variants={
+  'soldier-kiqm':{file:'kiqm',name:'Principal',description:'Experimental · Masculino',hair:'brown',looks:['Oliva','Arena','Trilha','Alpino','Urbano']},
+  'soldier-kiqf':{file:'kiqf',name:'Principal',description:'Experimental · Feminino',hair:'brown',looks:['Oliva','Arena','Trilha','Alpino','Urbano']}
+ };
+ const models={...variants,...roster};
  const sets={
   shirt:['Blusas','Patrulha|Floresta|Expedição|Motociclista|Resgate|Alpina|Urbana|Pulso'],
   pants:['Calças','Cargo|Mata|Deserto|Couro|Oficina|Neve|Jeans|Circuito'],
@@ -32,15 +38,15 @@ const OperatorKit=(()=>{
  function get(k,v){return rows[k]?.find(r=>r.id===v);}
  function validate(p,out){for(const k of extra)out[k+'Skin']=get(k,p?.[k+'Skin'])?.id||'';return out;}
  function outfit(id,n){
-  const actor=roster[id],a=Object.keys(roster).indexOf(id);
-  const i=[[0,1,2,5,4],[3,4,6,0,1],[6,2,4,5,3],[2,6,5,1,7]][a][n],pick=(type,offset=0)=>type+(1+(i+offset)%8);
-  const summer=n===(a===3?1:2),head=a>=2?['band','hat','cap','band','cap'][n]:['cap','hat','cap','hat','cap'][n];
+  const a=Object.hasOwn(variants,id)?(id.endsWith("f")?5:4):Object.keys(roster).indexOf(id);
+  const i=[[0,1,2,5,4],[3,4,6,0,1],[6,2,4,5,3],[2,6,5,1,7],[1,2,0,5,6],[1,2,0,5,6]][a][n],pick=(type,offset=0)=>type+(1+(i+offset)%8);
+  const summer=n===(a===3?1:2),head=a>=2&&a!==4?['band','hat','cap','band','cap'][n]:['cap','hat','cap','hat','cap'][n];
   return {clothesMask:15,shirtSkin:pick('shirt'),pantsSkin:pick(summer?'shorts':'pants',n===0&&a===1?5:n===0&&a===3?0:a%2),bootsSkin:pick(summer?(a===2?'shoes':'slides'):n===1?'shoes':'boots'),glovesSkin:pick('gloves',n===0?(8-i):a),
    headwearSkin:n?pick(head):'',maskSkin:n===3?pick('mask'):'',glassesSkin:n===1||n===4?pick('glasses'):'',
-   earringsSkin:a>=2?pick('earrings',a):'',makeupSkin:a>=2?pick('makeup',1):''};
+   earringsSkin:a>=2&&a!==4?pick('earrings',a):'',makeupSkin:a>=2&&a!==4?pick('makeup',1):''};
  }
  function defaults(id){
-  const a=roster[id];return a?{...outfit(id,0),hairSkin:a.hair,appearance:'',emote:'signal'}:{};
+  const a=models[id];return a?{...outfit(id,0),hairSkin:a.hair,appearance:id==='soldier-kiqm'?fortzoneEncode({beard:45,cheeks:16,shoulder:24}):'',emote:variants[id]?'dance':'signal'}:{};
  }
  function mount(pref,changed){
   const root=document.createElement('section');root.className='operator-kit';
@@ -58,7 +64,7 @@ const OperatorKit=(()=>{
    opts.append(l);
   }
   function sync(){
-   const actor=roster[pref.characterId];root.hidden=!actor;if(!actor)return;
+   const actor=models[pref.characterId];root.hidden=!actor;if(!actor)return;
    root.querySelector('strong').textContent=actor.name+' · 5 conjuntos';
    looks.replaceChildren();
    actor.looks.forEach((title,n)=>{
@@ -83,5 +89,5 @@ const OperatorKit=(()=>{
   }
   return sync;
  }
- return {roster,defaults,rows,validate,get,mount,outfit,extra};
+ return {roster,models,variants,defaults,rows,validate,get,mount,outfit,extra};
 })();

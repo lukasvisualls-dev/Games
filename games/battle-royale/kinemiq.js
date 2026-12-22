@@ -1,0 +1,245 @@
+// KinemIQ v1 CC0. Samples are joint positions in Y-up millimetres plus ten
+// finger flexions. World translation belongs exclusively to the collision solver.
+const KinemIQ=(()=>{
+ const T=THREE,V=(...v)=>new T.Vector3(...v),Q=()=>new T.Quaternion(),{clamp,lerp,smoothstep:s}=T.MathUtils;
+ const X=V(1,0,0),Y=V(0,1,0),Z=V(0,0,1);
+ let clips;
+ function install(bank){
+  if(bank.fps!==30||bank.keys.length!==27||Object.keys(bank.clips).length!==35)throw Error('Pacote de animação incompatível');
+  for(const rows of Object.values(bank.clips)){
+   if(rows.length<2||rows.some(r=>r.length!==91||!r.every(Number.isFinite)))throw Error('Amostra inválida');
+  }
+  clips=bank.clips;
+ }
+ async function load(){
+  const r=await fetch('assets/kiq/motion.gz');
+  if(!r.ok)throw Error('Movimentos ausentes');
+  const data=await r.arrayBuffer();
+  const stream=new Blob([data]).stream();
+  install(await new Response(new Uint8Array(data)[0]===31?stream.pipeThrough(new DecompressionStream('gzip')):stream).json());
+ }
+ function bind(actor,tools){
+  const {by,points,scale,pos,orient,setWorld,reach,alignWrist,digits,faceStep}=tools;
+  const {model,rig,group,gunMount}=actor;
+  const legs=['L','R'].map((key,i)=>{
+   const r=rig[key],l=r.calf.position.length(),m=r.foot.position.length();
+   return {key,i,r,l,m,sign:i?-1:1,rest:points[key+' Foot'],offset:7+i*10};
+  });
+  const pose=new Float32Array(91),last=V(),blend={},anchor=[null,null];
+  const at=i=>V(pose[3*i],pose[3*i+1],pose[3*i+2]);
+  const diff=(a,b)=>at(a).sub(at(b));
+  const cycle=(name,time)=>time*30/(clips[name].length-1);
+  // Align the displacement of each sample to its hip, preserving bob and lateral sway.
+  function sample(name,t,w=1,loop=true){
+   if(w<=0)return;
+   const frames=clips[name],end=frames.length-1,u=(loop?t-Math.floor(t):clamp(t,0,1))*end;
+   const a=frames[Math.floor(u)],b=frames[Math.ceil(u)],f=u%1;
+   const x=lerp(frames[0][0],frames[end][0],u/end),z=lerp(a[2],b[2],f);
+   for(let i=0;i<91;i++){
+    const v=lerp(a[i],b[i],f);
+    pose[i]=lerp(pose[i],i>=81?v*.01:(v-(i%3===0?x:i%3===2?z:0))*.001,w);
+   }
+  }
+  let time=0,phase=0,airTime=0,land=2,wasAir=false,ready=false,priorYaw=0,priorHeld=null,raise=0;
+  actor.kiq=true;actor.nativeClips=Object.keys(clips);
+  actor.animate=function(o={}){
+   const dt=clamp(o.dt??1/60,0,.1),smooth=(k,value,rate=15)=>blend[k]=lerp(blend[k]??+value,+value,dt?1-Math.exp(-dt*rate):1);
+   time+=dt;
+   const delta=group.position.clone().sub(last).applyQuaternion(group.quaternion.clone().invert());
+   const travel=Math.hypot(delta.x,delta.z),yaw=group.rotation.y;
+   const spin=ready?Math.atan2(Math.sin(yaw-priorYaw),Math.cos(yaw-priorYaw)):0;
+   priorYaw=yaw;last.copy(group.position);
+   const climb=o.ledge,swim=!!o.swimming,chute=o.phase==='glider'||o.phase==='parachute',fall=o.phase==='freefall';
+   const air=o.grounded===false&&!swim&&!chute&&!fall&&!climb;
+   const ground=!air&&!climb&&!swim&&!chute&&!fall&&!o.seated;
+   const preview=!!o.preview||!dt,actual=ready&&travel<1.8&&dt>0&&!preview;
+   const meters=actual?travel/dt:o.moving?(o.running?9:o.crouch?1.35:1.7):0;
+   const moving=ground&&!!o.moving&&meters>.035;
+   const speed=smooth('velocity',moving?meters:0,12);
+   const walk=smooth('walk',moving,17),duck=smooth('duck',!!o.crouch&&!o.prone,12),low=smooth('flat',!!o.prone&&ground,8);
+   const run=s(speed,2.4,5.8),sprint=s(speed,7,9.9);
+   const side=smooth('side',moving&&actual?delta.x/travel:0),forward=smooth('forward',moving&&actual?delta.z/travel:1);
+   const reverse=forward<-.25?-1:1;
+   const turn=smooth('turn',clamp(spin/Math.max(.015,dt),-3,3),12);
+   const stride=lerp(lerp(1.356,lerp(5.217,5.67,sprint),run),1.563,duck)*scale;
+   const rate=clamp(meters/stride,.37,duck>.5?1.62:2.07);
+   if(moving)phase=(phase+reverse*dt*rate+1)%1;
+   actor.stridePhase=phase*Math.PI*2+Math.PI/2;
+   const step=Math.sin(actor.stridePhase);
+   if(air&&!wasAir)airTime=0;
+   if(!air&&wasAir)land=0;
+   airTime+=dt;land+=dt;wasAir=air;
+   sample('Idle_relaxed',cycle('Idle_relaxed',time));
+   sample('Walk_forwards',phase,walk);
+   sample('Run_jog_forwards',phase,run*walk);
+   sample('Run_sprint',phase,sprint*walk);
+   sample('Idle_crouching',cycle('Idle_crouching',time),duck);
+   sample('Walk_crouched_forwards',phase,duck*walk);
+   const jump=smooth('jump',air,23),landing=ground&&!o.launchT?1-s(land,.10,.36):0;
+   if(o.launchT)sample('Jump_take_off',0,s(.105-o.launchT,0,.105),false);
+   if(jump>.001){
+    sample('Jump_take_off',airTime/.62,jump,false);
+    sample('Jump_in_the_air',cycle('Jump_in_the_air',airTime),jump*s(airTime,.1,.34));
+   }
+   if(landing)sample('Jump_landing',land/.39,landing*.74,false);
+   const t=clamp(climb?.t??0,0,1);
+   if(climb)sample('Move_climb_up_1_m',t,1-s(t,.79,1),false);
+   const seat=smooth('seat',!!o.seated,22);
+   if(seat)sample('Idle_sitting',cycle('Idle_sitting',time),seat);
+   const dance=smooth('dance',o.emote==='dance',10);
+   sample('Action_dance',cycle('Action_dance',time),dance);
+   const punch=o.punch?1-o.punch/.32:0;
+   if(punch)sample(o.punchSide===1?'Punch_cross_right_2':'Punch_jab_left_2',punch,Math.sin(Math.PI*punch),false);
+   const pick=o.pickup||0;
+   const down=low*(1-seat),lean=o.lean||0,angle=clamp(o.pitch||0,-1.12,1.14);
+   const bank=down*(o.rollT?-(o.rollDir||1)*Math.PI*2*s(1-o.rollT/.84,0,1):-lean*1.14);
+   const hips=by.Pelvis;
+   for(const bone of actor.bones)bone.quaternion.identity();
+   const height=lerp(points.Pelvis.y+(pose[1]-.91)*.88,.15,down);
+   hips.position.set(.77*pose[0],height-pick*(.31-.24*duck),points.Pelvis.z-.095*duck-.09*pick);
+   if(climb)hips.position.y=points.Pelvis.y-.29*Math.sin(Math.PI*t);
+   if(swim)hips.position.y=.59;
+   if(seat)hips.position.y=lerp(hips.position.y,.74,seat);
+   const hipAxis=diff(7,17),shoulderAxis=diff(11,21);
+   const torso=diff(4,0),bend=clamp(Math.atan2(torso.z,torso.y),-.42,1.25);
+   const twist=-Math.atan2(hipAxis.z,hipAxis.x);
+   hips.rotation.set(swim?(o.moving?1.31:.53)+(o.swimPitch||0):1.49*down,
+    twist*(1-down)+.23*side*walk+.054*turn,bank+Math.atan2(hipAxis.y,hipAxis.x)*(1-down),'ZXY');
+   by.Waist.rotation.z=-.226*lean*(1-down);
+   by.Lumbar.rotation.z=-.175*lean*(1-down);
+   const chestYaw=-Math.atan2(shoulderAxis.z,shoulderAxis.x);
+   const chestBend=bend*(1-down)-.21*down+.83*pick-.19*angle+.31*(climb?.weight||0);
+   for(const b of [by.Spine,by.Spine1,by.Spine2]){
+    b.rotation.set(chestBend/3,(chestYaw-twist+(o.lookYaw||0)*.43+(o.turn||0)*.42)/3,
+     (Math.atan2(shoulderAxis.y,shoulderAxis.x)-.24*lean-.045*turn)*(1-down)/3);
+   }
+   const head=diff(6,5);
+   by.Neck.rotation.x=-.29*chestBend-.19*angle;
+   by.Head.rotation.set(.48*Math.atan2(head.z,head.y)-.42*chestBend-.51*angle-.78*down-.52*(o.lookPitch||0),.52*(o.lookYaw||0),0);
+   // Solve the feet in actor space. Plant contact is held in world X/Z through
+   // stance and released on swing, abrupt turns, teleports and support changes.
+   let sink=0;
+   for(const leg of legs){
+    const {key,r,rest,offset:k,l,m,sign,i}=leg;
+    const foot=at(k+2),toe=at(k+3),front=foot.z;
+    const lift=Math.max(0,Math.min(foot.y-.096,toe.y-.018));
+    const pitch=clamp(Math.atan2(foot.y-toe.y,toe.z-foot.z)-.46,-.54,1.25);
+    const goal=V(rest.x+(foot.x-sign*.114)*.83+side*reverse*front*.71,
+     rest.y+lift*.91+Math.max(.126*Math.sin(pitch),-.066*Math.sin(pitch)),
+     rest.z+front*Math.max(.27,Math.abs(forward))*.91+.036);
+    if(climb){
+     const lead=i?1:.54;
+     goal.y=rest.y+lead*.49*Math.sin(t*Math.PI);goal.z=.35*lead*Math.sin(t*Math.PI);
+    }
+    if(!moving&&ground)goal.y+=Math.min(.096,Math.abs(turn)*.035)*Math.max(0,Math.sin(13*time)*sign);
+    if(fall||chute||swim){
+     const beat=Math.sin(time*(swim?7:2.8))*sign;
+     goal.set(sign*.145,hips.position.y-.71+.08*beat,(chute?.19:-.23)+.16*beat);
+    }
+    if(seat)goal.lerp(V(sign*.19,.15,.47),seat);
+    goal.lerp(V(sign*(.145+.07*Math.max(0,step*sign)),.118+.116*Math.max(0,sign*step)*walk,.01-.775+.19*sign*step*walk),down);
+    const lock=ground&&moving&&lift<.037&&down<.1&&Math.abs(turn)<1.7&&!preview;
+    if(lock){
+     const point=goal.clone().multiplyScalar(scale).applyQuaternion(group.quaternion).add(group.position);
+     if(!anchor[i])anchor[i]=point.clone();
+     const off=anchor[i].clone().sub(point);off.y=0;
+     goal.add(off.applyQuaternion(group.quaternion.clone().invert()).divideScalar(scale).clampLength(0,.125));
+    }else anchor[i]=null;
+    const floor=(x,z)=>clamp((o.floor?.(x*scale,z*scale)||0)/scale,-.29,.29);
+    if(ground)goal.y+=floor(goal.x,goal.z);
+    leg.pitch=pitch-Math.atan2(floor(goal.x,goal.z+.118)-floor(goal.x,goal.z-.075),.193)*(1-down);
+    leg.goal=goal;
+    const root=pos(r.thigh);
+    const drop=Math.sqrt(Math.max(0,(l+m-.002)**2-(root.x-goal.x)**2-(root.z-goal.z)**2));
+    if(ground&&down<.1)sink=Math.max(sink,root.y-goal.y-drop);
+   }
+   hips.position.y-=Math.min(.23,sink);
+   for(const {r,sign,l,m,goal,pitch,offset:k} of legs){
+    const root=pos(r.thigh),dir=goal.clone().sub(root),len=clamp(dir.length(),Math.abs(l-m)+.001,l+m-.0001);
+    dir.normalize();
+    const pole=V(sign*(.12+.31*duck+.39*down)+.34*side,-down,1-down).projectOnPlane(dir).normalize();
+    const along=(l*l-m*m+len*len)/(2*len);
+    const knee=root.addScaledVector(dir,along).addScaledVector(pole,Math.sqrt(Math.max(0,l*l-along*along)));
+    orient(r.thigh,r.calf,knee);orient(r.calf,r.foot,goal);
+    setWorld(r.foot,Q().setFromEuler(new T.Euler(lerp(pitch,1.48,down),.1*sign+.18*side,sign*down*.94)));
+    r.toe.rotation.x=-Math.max(0,pitch)*.55;
+   }
+   const chest=pos(rig.spine),prop=gunMount.children[0];
+   if(priorHeld!==prop){raise=1;priorHeld=prop;}
+   raise*=Math.exp(-dt*10);
+   const armed=o.weapon&&!climb&&!swim&&!chute&&!fall&&!o.emote;
+   const weight=smooth('arm',!!armed,21),ads=smooth('aim',!!(o.aim&&armed),19);
+   const reload=clamp(1-(o.reload||0)/1.3,0,1),mag=s(reload,0,.17)*(1-s(reload,.8,1));
+   const recoil=o.recoil||0,cast=o.cast,wrap=cast?.item?.id==='bandagem';
+   if(typeof poseBandage==='function')poseBandage(rig.L,cast,false);
+   const heal=cast?clamp(1-cast.left/(cast.total||cast.item.castTime||1),0,1):0;
+   for(const {key,r,offset:k,sign,i} of legs){
+    const upper=pos(r.upper),arm=diff(k+5,k+4).normalize(),fore=diff(k+6,k+5).normalize();
+    const elbow=upper.clone().addScaledVector(arm,r.fore.position.length());
+    const target=elbow.clone().addScaledVector(fore,r.hand.position.length());
+    const palm=diff(k+7,k+6).normalize();
+    let curl=Array.from(pose.slice(81+i*5,86+i*5)),normal=palm.clone().cross(diff(k+8,k+9)).multiplyScalar(sign).normalize();
+    let control=0;
+    const aim=(v,w=1)=>{target.lerp(v,w);control=Math.max(control,w);};
+    if(o.guard&&!punch)aim(chest.clone().add(V(sign*.18,.16,.31)));
+    if(down)aim(V(sign*.23,.084+.082*Math.max(0,sign*step)*walk,chest.z+.35-sign*.18*step*walk),down);
+    if(chute||fall)aim(chute?V(sign*.27,1.72/scale,.17):V(sign*.53,1.34,.24));
+    if(swim){const stroke=time*5.1+i*Math.PI;aim(V(sign*.3,.61+.23*Math.sin(stroke),chest.z+.52*Math.cos(stroke)));}
+    if(seat&&!o.passenger)aim(V(sign*.215,1.18+sign*.09*(o.steer||0),.39),seat);
+    if(o.emote&&o.emote!=='dance'&&(i||['hands','flex'].includes(o.emote))){
+     const pulse=Math.sin(time*8);
+     aim(chest.clone().add(V(sign*(o.emote==='wave'?.28+.13*pulse:.34),o.emote==='halt'?0:.37+.08*pulse,o.emote==='signal'?.47:.18)));
+     curl=o.emote==='flex'||o.emote==='rally'?.95:.08;
+    }
+    if(weight>.001){
+     aim(chest.clone().add(V(i?-.154:.055,.015+.162*ads-.121*run-.15*raise+.018*step*walk+.04*recoil,
+       (i?.322:.59)-.098*sprint-.039*recoil)),weight);
+     curl=i?[.83,.39,.96,.95,.94]:.72;
+    }
+    if(cast){
+     aim(chest.clone().add(wrap?V(sign*.14,.01,.32):V(sign*.085,.19*Math.sin(Math.PI*heal),.32)));
+     curl=.44;
+    }
+    if(climb){aim(V(sign*.222,climb.y+.043,climb.z-.065).divideScalar(scale),climb.weight);curl=.25;}
+    if(pick&&!i)aim(V(.12,.16,.4),pick);
+    if(control>.001){
+     const axis=reach(key,sign,target,down);
+     alignWrist(key,axis,V(-sign,-.35,.03),armed?V(i?.09:-.41,i?.9:.4,1):axis.clone());
+    }else{
+     orient(r.upper,r.fore,elbow);orient(r.fore,r.hand,target);
+     alignWrist(key,fore,normal,palm);
+    }
+    digits(key,curl,dt,!!armed);
+   }
+   const hand=pos(rig.R.hand).lerp(pos(actor.fingerBones.R[2][0].bone),.62);
+   if(wrap){
+    const a=pos(rig.L.fore),b=pos(rig.L.hand),axis=b.clone().sub(a).normalize();
+    const radius=Y.clone().projectOnPlane(axis).normalize().applyAxisAngle(axis,heal*Math.PI*4);
+    hand.copy(a.lerp(b,.46+.34*heal)).addScaledVector(radius,.088);
+    const dir=reach('R',-1,hand.clone().addScaledVector(radius,.048),down);
+    alignWrist('R',dir,radius.negate(),axis);
+   }
+   gunMount.position.copy(hand.multiplyScalar(scale));
+   gunMount.rotation.set(-angle-.062*recoil+.31*sprint*(1-ads)+.4*raise,-.21*sprint*(1-ads),.065*step*walk);
+   if(prop&&armed){
+    prop.updateMatrix();
+    const socket=p=>p.clone().applyMatrix4(prop.matrix).applyQuaternion(gunMount.quaternion);
+    const grip=prop.getObjectByName('FZ_grip'),support=prop.getObjectByName('FZ_support');
+    if(grip)gunMount.position.sub(socket(grip.position));
+    const second=support?.position||V(0,0,.23),load=prop.userData.heldMotion?.socket;
+    const target=socket(second).lerp(load?socket(load):V(-.12,-.17,.16),mag).add(gunMount.position).divideScalar(scale);
+    if(!prop.userData.melee&&!pick){
+     const dir=reach('L',1,target.add(V(.039,-.064,-.066)),down);
+     alignWrist('L',dir,V(-1,.27,.22),V(-.34,.54,1));
+    }
+   }
+   actor.updateTwists();
+   faceStep(dt,run,step*walk,jump,landing);
+   actor.animationState=climb?climb.kind:swim?'swim':chute?'glider':fall?'freefall':o.seated?'seated':o.emote|| (cast?'heal':pick?'pickup':air?'jump':landing?'landing':o.prone?(moving?'crawl':'prone'):o.crouch?(moving?'crouch-walk':'crouch'):moving?(sprint>.5?'sprint':run>.5?'run':'walk'):armed?'aim':'idle');
+   group.updateMatrixWorld(true);ready=true;
+  };
+  actor.animate({dt:0});
+  return actor;
+ }
+ return {load,install,bind};
+})();

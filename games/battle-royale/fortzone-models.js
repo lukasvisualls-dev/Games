@@ -149,7 +149,7 @@ function magazineTrack(held){
 }
 function viewHands(group,held,item,prefs,characterId){
  const h=new T.Group();h.userData.viewHands=true;group.add(h);
- const actor=OperatorMotion.create(Object.hasOwn(OperatorKit.roster,characterId)?characterId:'soldier-caio',true);
+ const actor=OperatorMotion.create(Object.hasOwn(OperatorKit.models,characterId)?characterId:'soldier-caio',true);
  const smooth=T.MathUtils.smoothstep,mix=T.MathUtils.lerp;
  actor.setCosmetics(prefs);actor.group.position.y=-1.54;actor.group.rotation.y=Math.PI;
  h.add(actor.group);h.actor=actor;
@@ -269,10 +269,11 @@ function viewHands(group,held,item,prefs,characterId){
  }
  h.animate=(o={})=>{
   const dt=T.MathUtils.clamp(o.dt??0,0,.1);time+=dt;
-  h.step=(h.step||0)+dt*(o.prone?5:o.crouch?7:o.running?14:9);o.step=h.step;
+  h.step=o.stridePhase??(h.step||0)+dt*(o.prone?5:o.crouch?7:o.running?14:9);o.step=h.step;
   h.stroke=(h.stroke||0)+dt*(o.moving?o.running?5.95:4.42:2.05);o.stroke=h.stroke;
   guard=mix(guard,Number(!item&&!!o.guard),dt?1-Math.exp(-27*dt):1);
   const sockets=item?equip(o,o.pose||{}):{R:free('R',1,o,guard),L:free('L',-1,o,guard)};
+  if(o.kiq&&o.pickup&&!o.cast&&!o.reload)sockets.L.wrist.lerp(V(-.074,-.244,-.59),o.pickup);
   if(o.cast&&item?.kind==='heal'){
    const t=T.MathUtils.clamp(1-o.cast.left/(o.cast.total||item.castTime),0,1),act=Math.sin(t*Math.PI),a=4*Math.PI*t;
    const wrap=item.id==='bandagem',drink=item.stat==='shield';

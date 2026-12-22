@@ -22,7 +22,7 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
   if(i[0]==='h'&&HEAL_TYPES.some(h=>h.id===i[1])&&Number.isInteger(i[2])&&i[2]>=0&&i[2]<=3)return {...makeHeal(i[1]),usesLeft:i[2]};
   return null;
  };
- const entityOut=(p,yaw,pitch=0)=>({pose:[p.lookYaw,p.lookPitch,p.lean,p.rollT,p.rollDir,p.kickT,p.kickSide,p.kickYaw,p.launchT],p:p.pos.toArray(),pitch:clamp(Number.isFinite(pitch)?pitch:0,-1.15,1.3),vy:p.vy||0,airMoving:!!p.airMoving,airBoost:!!p.airBoost,airTilt:p.airTilt||0,onGround:p.onGround===true,yaw,hp:p.hp,shield:p.shield,alive:p.alive,phase:p.phase,gliderCut:p.gliderCut===true,crouching:p.crouching,prone:!!p.prone,running:!!p.running,walking:!!p.walking,matchStats:BattleResults.wire(p),feedback:BattleResults.feedbackWire(p),guard:!!p.fistGuard,shotSeq:p.shotSeq||0,punch:Math.max(0,p.punchT||0),swing:p.swingT||0,punchSide:p.punchSide||0,cast:p.healing?[p.healing.item.id,p.healing.left]:null,events:BattleEvents.wirePlayer(p),coins:p.nCoinCollected,vehicle:p.vehicleId,seat:p.vehicleSeat,bag:p.backpackLevel,armor:[itemOut(p.armor?.helmet),itemOut(p.armor?.vest)],slots:p.slots?.map(itemOut),slot:p.activeSlot??-1,cosmetics:battleCosmetics(p.cosmetics),emoteMs:Math.max(0,Math.min(4000,Math.round((p.emoteUntil||0)-performance.now())))});
+ const entityOut=(p,yaw,pitch=0)=>({mantle:p.ledge?[p.ledge.t,p.ledge.weight,p.ledge.y,p.ledge.z,p.ledge.kind==="vault"?1:0]:null,pickup:p.pickupT||0,pose:[p.lookYaw,p.lookPitch,p.lean,p.rollT,p.rollDir,p.kickT,p.kickSide,p.kickYaw,p.launchT],p:p.pos.toArray(),pitch:clamp(Number.isFinite(pitch)?pitch:0,-1.15,1.3),vy:p.vy||0,airMoving:!!p.airMoving,airBoost:!!p.airBoost,airTilt:p.airTilt||0,onGround:p.onGround===true,yaw,hp:p.hp,shield:p.shield,alive:p.alive,phase:p.phase,gliderCut:p.gliderCut===true,crouching:p.crouching,prone:!!p.prone,running:!!p.running,walking:!!p.walking,matchStats:BattleResults.wire(p),feedback:BattleResults.feedbackWire(p),guard:!!p.fistGuard,shotSeq:p.shotSeq||0,punch:Math.max(0,p.punchT||0),swing:p.swingT||0,punchSide:p.punchSide||0,cast:p.healing?[p.healing.item.id,p.healing.left]:null,events:BattleEvents.wirePlayer(p),coins:p.nCoinCollected,vehicle:p.vehicleId,seat:p.vehicleSeat,bag:p.backpackLevel,armor:[itemOut(p.armor?.helmet),itemOut(p.armor?.vest)],slots:p.slots?.map(itemOut),slot:p.activeSlot??-1,cosmetics:battleCosmetics(p.cosmetics),emoteMs:Math.max(0,Math.min(4000,Math.round((p.emoteUntil||0)-performance.now())))});
  const round=(v,n=100)=>Math.round(v*n)/n;
  const botOut=b=>[round(b.pos.x),round(b.pos.y),round(b.pos.z),round(b.yaw,1000),round(b.hp,10),round(b.shield,10),b.alive?1:0,['bus','air','playing'].indexOf(b.phase)];
  const entityIn=(p,v)=>{
@@ -46,6 +46,11 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
   if(!BattleResults.receive(p,v.matchStats)||!BattleEvents.readPlayer(p,v.events)||v.feedback!==undefined&&!BattleResults.feedbackReceive(p,v.feedback))return false;
   if(p instanceof Player){if(heldBefore!==JSON.stringify([p.events.equipped,p.events.grenade]))p.refreshHeld();if(p.events.throwSeq>throwBefore)p.swingT=.4;}
   p.nCoinCollected=v.coins;p.running=v.running===true;p.walking=v.walking===true;p.airMoving=v.airMoving===true;p.airBoost=v.airBoost===true;
+  if(p.char.kiq){
+   const m=v.mantle;
+   p.remoteLedge=finite(m,5,5)?{t:clamp(m[0],0,1),weight:clamp(m[1],0,1),y:m[2],z:m[3],kind:m[4]?'vault':'climb'}:null;
+   p.pickupT=Number.isFinite(v.pickup)?clamp(v.pickup,0,.52):0;
+  }
   p.pos.fromArray(v.p);p.hp=clamp(v.hp,0,100);p.shield=clamp(v.shield,0,100);p.alive=v.alive===true;p.phase=v.phase;if(p!==local){p.mesh.rotation.x=p.phase==='freefall'?clamp(Number(v.airTilt)||0,0,2.05):0;p.mesh.rotation.z=0;}p.gliderCut=v.gliderCut===true&&v.phase==='freefall';p.crouching=v.crouching===true;p.prone=v.prone===true&&p.phase==='playing';p.mesh.visible=p.shadow.visible=p.alive;
   if(Number.isFinite(v.vy))p.vy=clamp(v.vy,-50,20);p.onGround=v.onGround===true;
   if(p instanceof Player){
@@ -234,7 +239,7 @@ window.JarvisFriendMultiplayer=(()=>{
   let loadJob=null;
   function status(s){message.textContent=s;if(loadJob)window.MatchLoad.status(loadJob,s);}
   status('Carregando o FORTZONE neste computador…');
-  const content=22;
+  const content=23;
   let phase='boot',settings,profile,engine,ownsScene=false,started=false;
   let world=null,worldAt=0,remoteReady=false,localReady=false,stalled=false;
   let lastSignal=0,lastFrame=0,lastFallback=0,lastWasFallback=false,worldCheck=0,frameBusy=false;

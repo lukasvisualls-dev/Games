@@ -1,0 +1,23 @@
+{
+  "author": "Microsoft",
+  "version": "0943055db6ec570bcef9f2c8b41c9e5467c808f9",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "license": "MIT",
+  "attribution": "Copyright (c) 2020 Microsoft \u00b7 LICENSE.txt",
+  "files": {
+    "Assets/Avatars/Adults/Female_Adult_03/Export/Female_Adult_03_facial.fbx": "918c3de818a49b58d21e6106ffe8622c5fe84e518f2fd172a36db2fe89146901",
+    "Assets/Avatars/Adults/Female_Adult_03/Textures/f003_body_color.tga": "fc22fd6bd6686d5638bab7d24cdb435d180e6065325796b41b1966f047843e2c",
+    "Assets/Avatars/Adults/Female_Adult_03/Textures/f003_body_normal.tga": "32dcbdb41b263b0286313bb1ff3bce05dd45e177080aefe4da9f42aa64af4993",
+    "Assets/Avatars/Adults/Female_Adult_03/Textures/f003_head_color.tga": "4c45609d3385a5358378424f72615637e061ff56c66343a71045adc04b7a27df",
+    "Assets/Avatars/Adults/Female_Adult_03/Textures/f003_head_normal.tga": "8b42537bb2d57cb5255b71072a424a0385e5c799af0e0fcfb5d8adefd7290aeb",
+    "Assets/Avatars/Adults/Female_Adult_03/Textures/f003_opacity_color.tga": "31c5ae34c355c71aef8ec8c67ece37009f385a1081db378df5e7987158aec523",
+    "Assets/Avatars/Adults/Male_Adult_03/Export/Male_Adult_03_facial.fbx": "88aedb2f47ce68dab7ddaf1f53f6357290dc4edb69fc26e3d5fa27d18ee0785a",
+    "Assets/Avatars/Adults/Male_Adult_03/Textures/m004_body_color.tga": "13686c52f5a8552a7263545f22d79aeef7269112f8b48fc1e7864a13de0b045b",
+    "Assets/Avatars/Adults/Male_Adult_03/Textures/m004_body_normal.tga": "27cba209d0091dc9865a08f0e5e8cf9521c673c68fddbdf9feca9a3dd2f14b05",
+    "Assets/Avatars/Adults/Male_Adult_03/Textures/m004_head_color.tga": "96130ef4c94702d8ee6004ce7d1c48f4b5fb6383ad70410f7316ff4031b031e4",
+    "Assets/Avatars/Adults/Male_Adult_03/Textures/m004_head_normal.tga": "bd2b02627b56103f33e8c74b5ac1ac6f32fd396884869dcb6d3d2bcca5173a6a",
+    "Assets/Avatars/Adults/Male_Adult_03/Textures/m004_opacity_color.tga": "7b7255ae4042577edbf3dff253b2a32231db6fe281cd8781306d9e26fcf9d03a",
+    "Assets/Avatars/Professions/Sports_Female_02/Export/Sports_Female_02_facial.fbx": "fd210811a60683342573b75a51bcd4e152ae023bab073bc78c70286c88863aa5",
+    "Assets/Avatars/Professions/Sports_Male_01/Export/Sports_Male_01_facial.fbx": "b0e262262fef3d4fee50189ec34ec1bc73e053c42d65fca81cf0c3674742de06"
+  }
+}

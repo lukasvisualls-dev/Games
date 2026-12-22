@@ -11,7 +11,7 @@ const OperatorSurface=(()=>{
    map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=4;
    shared[name]=map;
   }));
-  await Promise.all(Object.entries(OperatorKit.roster).map(async([id,{file}])=>{
+  await Promise.all(Object.entries(OperatorKit.models).map(async([id,{file}])=>{
    const response=await fetch(base+file+'.bin');
    if(!response.ok)throw Error('Malha ausente · '+file);
    const data=await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).json();

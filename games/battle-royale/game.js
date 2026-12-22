@@ -1170,7 +1170,7 @@ document.getElementById('invClose').addEventListener('click',()=>{if(invOpen)tog
 // Cosmetic viewmodel motion only: does not change hit detection, inventory or network rules.
 function battleViewPose(state,opt={}){
  const dt=Math.max(0,Math.min(.1,opt.dt??.016)),smooth=(v,target,speed)=>v+(target-v)*(1-Math.exp(-dt*speed));
- state.ads=smooth(state.ads??0,opt.aim?1:0,22);state.raise=smooth(state.raise??1,0,13);state.step=(state.step??0)+dt*(opt.running?12:7);state.move=smooth(state.move??0,opt.moving?1:0,9);
+ state.ads=smooth(state.ads??0,opt.aim?1:0,22);state.raise=smooth(state.raise??1,0,13);state.step=opt.stridePhase??(state.step??0)+dt*(opt.running?12:7);state.move=smooth(state.move??0,opt.moving?1:0,9);
  const progress=opt.reload>0?clamp(1-opt.reload/1.3,0,1):0;
  const turn=THREE.MathUtils.smoothstep(progress,0,.2)*(1-THREE.MathUtils.smoothstep(progress,.82,1));
  const move=state.move*(1-state.ads*.92),bob=Math.sin(state.step)*move;
@@ -1226,7 +1226,7 @@ function updateFirstPersonView(dt=.016){
  }
  const {group,hands,motion}=game.fpView;
  group.visible=true;group.position.copy(camera.position);group.quaternion.copy(camera.quaternion);
- const opt={dt,swimming,cast:visibleCast(p),prone:p.prone,crouch:p.crouching,air:!p.onGround,vy:p.vy,ledge:p.ledge,aim:standardAiming(),moving:p.walking,running:p.running,guard:p.fistGuard&&p.canGuard(),
+ const opt={dt,swimming,cast:visibleCast(p),prone:p.prone,crouch:p.crouching,air:!p.onGround,vy:p.vy,ledge:p.ledge,kiq:p.char?.kiq,stridePhase:p.char?.stridePhase,pickup:p.onGround&&!p.prone?Math.sin(Math.PI*(p.pickupT||0)/.52):0,aim:standardAiming(),moving:p.walking,running:p.running,guard:p.fistGuard&&p.canGuard(),
   swing:p.swingT,punch:p.punchT,punchSide:p.punchSide,weapon:it?.kind==='weapon',reload:it?.kind==='weapon'?it.reload:0,fov:FortzoneSettings.get('fpp')};
  const kick=it?.kind==='weapon'&&it.typeId!=='besta'?Math.max(0,1-(performance.now()-(p.shotAt??-1e6))/135):0;
  const pose=battleViewPose(motion,opt);

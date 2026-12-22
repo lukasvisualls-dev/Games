@@ -171,8 +171,8 @@ function makeNameTag(name) {
   const c = cv.getContext('2d');
   const tex = new THREE.CanvasTexture(cv);
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
-  sprite.scale.set(2.6, 0.65, 1);
-  sprite.position.y = 2.85;
+  sprite.scale.set(1.75, 0.44, 1);
+  sprite.position.y = 2.45;
 
   let lastFrac = -1;
   function redraw(frac) {
@@ -281,6 +281,20 @@ function updateContactShadow(entity,ground,yaw=0){
 // Weapon slots are reserved; storage combines the backpack tier and intact vest.
 function battleInventoryCapacity(bag,vest){return BATTLE_BAG_CAPACITY[bag]+([0,2,5,6][vest]||0);}
 // Sweep along the facing direction, then validate a complete capsule path.
+// Shared clearance for the primary actor: sample upper body, not only the camera.
+function primaryLeanLimit(p,side,yaw,list,solid){
+ if(!side)return 0;
+ const prone=!!p.prone,extent=prone?.13:.23,r=prone?.13:.18;
+ const heights=prone?[.32,.46]:p.crouching?[.90,1.27]:[1.32,1.68];
+ const ux=Math.cos(yaw),uz=-Math.sin(yaw);
+ let safe=0;
+ for(let n=1;n<=6;n++){
+  const k=n/6,x=p.pos.x+ux*side*extent*k,z=p.pos.z+uz*side*extent*k;
+  if(heights.some(h=>solid(x,z,p.pos.y+h,r)||nearbyColliders(list,x,z,r).some(a=>!a.removed&&!a.supportOnly&&p.pos.y+h>=((a.bottom??-Infinity)-r)&&p.pos.y+h<coastContact(a,x,z,r)+r&&circleRectOverlapXZ(x,z,r,a))))break;
+  safe=k;
+ }
+ return side*safe;
+}
 function planLedge(p,yaw,list,ground){
  const x=Math.sin(yaw),z=Math.cos(yaw),from=p.pos.clone();
  const at=d=>from.clone().addScaledVector(new THREE.Vector3(x,0,z),d);
@@ -311,8 +325,8 @@ function planLedge(p,yaw,list,ground){
   if(primary){
    // Reach the rim first, clear it vertically, then transfer weight onto the deck.
    const advance=Math.max(0,lip-.54),peak=top+(vault?.16:0);
-   const q=at(advance*smooth(t,0,.25)+(dist-advance)*smooth(t,.54,.98));
-   q.y=from.y+(peak-from.y)*smooth(t,0,.58)+(end.y-peak)*smooth(t,.84,1);
+   const q=at(advance*smooth(t,0,.25)+(dist-advance)*smooth(t,.49,.98));
+   q.y=from.y+(peak-from.y)*smooth(t,0,.54)+(end.y-peak)*smooth(t,.74,1);
    return q;
   }
   const d=dist*smooth(t,rise>2?.43:.35,.88),q=at(d),peak=top+.13;
@@ -654,7 +668,10 @@ class Player {
       const step=(distance(this.rollT)-before)*this.rollDir;
       resolveMovement3D(this,Math.cos(game.camYaw)*step,-Math.sin(game.camYaw)*step,game.frameColliders);
     }
-    this.lean=approach(this.lean,this.rollT||this.kickT?0:side,11);
+    const requested=this.rollT||this.kickT?0:side;
+    const safe=this.char.kiq?primaryLeanLimit(this,requested,game.camYaw,game.frameColliders||game.worldColliders,(x,z,y,r)=>BattleAssets.solidAt(x,z,y,r)):requested;
+    this.lean=approach(this.lean,safe,11);
+    if(this.char.kiq&&requested&&Math.abs(this.lean)>Math.abs(safe))this.lean=safe;
     this.eyeHeight=approach(this.eyeHeight,this.prone?.52:this.crouching?1.2:1.55,this.prone?6:8);
     if(input.kickQueued&&this.canKick()&&!this.kickT&&!this.rollT){
       this.kickT=1.06;this.kickSide=Math.abs(this.lean)>.1?Math.sign(this.lean):-this.kickSide;this.kickYaw=game.camYaw;
@@ -974,6 +991,7 @@ class Player {
     const delta=Math.atan2(Math.sin(angle-this.bodyYaw),Math.cos(angle-this.bodyYaw));
     this.bodyYaw=angle-clamp(delta*Math.exp(-dt*(this.prone?6:13)),-.72,.72);
     this.mesh.rotation.y=this.bodyYaw;
+    if(this.char.kiq&&this.phase==='playing'){this.mesh.rotation.x=0;this.mesh.rotation.z=0;}
     const turn=angle-this.bodyYaw;
     const floor=(x,z)=>{
       const c=Math.cos(this.bodyYaw),s=Math.sin(this.bodyYaw);

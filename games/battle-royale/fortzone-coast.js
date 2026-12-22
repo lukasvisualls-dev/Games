@@ -69,7 +69,13 @@ window.FortzoneCoast=(()=>{
   return g;
  }
  function height(x,z){
-  const y=terrain(x,z);
+  let y=terrain(x,z);
+  if(x<-2000&&x>-2200&&z<-1650&&z>-1850){
+   const fade=smooth((Math.max(Math.abs(x+2100),Math.abs(z+1750))-45)/55);
+   y=209+(y-209)*fade;
+  }
+  const pond=Math.hypot((x+1300)/97,(z+300)/68);
+  if(pond<1.9)y=-4.6+(y+4.6)*smooth((pond-.56)/1.34);
   if(y<=1.45||Math.abs(x)>4000||Math.abs(z)>4000)return y;
   const d=roadDistance(x,z);
   if(d>=160)return y;
@@ -717,7 +723,7 @@ window.FortzoneCoast=(()=>{
    if(wild.mines.some(b=>Math.abs(pos.x-b.x)<2.96&&Math.abs(pos.z-b.z)<b.half))return 'stepMine';
    if(roadDistance(pos.x,pos.z)<5)return 'stepRoad';
    if(urban.buildings.some(h=>Math.abs(h.x-pos.x)<h.width/2&&Math.abs(h.z-pos.z)<h.depth/2&&pos.y>=h.y-.05))return 'stepWood';
-   return 'stepGrass';
+   return wild.inBrush(pos.x,pos.z)?'stepBrush':'stepGrass';
   }
   const frustum=new THREE.Frustum(),projection=new THREE.Matrix4();
   function cull(view){

@@ -18,6 +18,7 @@ function buildCoastDistricts(env){
   }
  }
  function occupied(x,z){return grid.get(cell(x,z))?.some(b=>Math.abs(x-b.x)<b.w&&Math.abs(z-b.z)<b.d);}
+ reserve(-2100,-1750,35,28);reserve(-1300,-236,9,14);
  if(game?.training)reserve(0,0,124,88);
  function rural(w,d,nearRoad=false){
   for(let i=0;i<40000;i++){
@@ -68,6 +69,12 @@ function buildCoastDistricts(env){
  place('factory',20,industrial);place('apartments',60,civic);
  place('workshop',30,industrial);place('shop',80,civic);place('warehouse',80,industrial);
  place('house',850);
+ for(const d of districts){
+  const n=d.c.type==='village'?5:2;
+  for(const site of d.slots.splice(0,n)){
+   Object.assign(site,{kind:'house',serial:850+site.city*8+d.used.length});d.used.push(site);reserve(site.x,site.z,9.1,9.8);
+  }
+ }
  const residential=[],special=[];
  for(const {c,used} of districts){
   addBattleLocationLabel(env.scene,c.name,c.x,c.z,21);
@@ -82,6 +89,8 @@ function buildCoastDistricts(env){
     const x=X+1.5,z=c.z+row*47;
     if(roadDistance(x,z)<4||Math.abs(ground(x,z)-7)>.02)continue;
     piece(mats[6],x,7.017,z,3.01,.042,5.4);
+    if(c.type!=='village'&&Math.floor((X-a)/3)%2===0)piece(0xe1d8aa,x,7.044,z,2.06,.009,.101);
+    if(c.type==='village')for(const side of S)piece(mats[2],x,7.016,z+side*3.76,3,.034,1.4);
     for(const side of S)if(roadDistance(x,z+side*3.1)>7)piece(0x777465,x,7.038,z+side*3.1,2.98,.08,.79);
     reserve(x,z,1.6,4);
    }
@@ -357,9 +366,40 @@ function buildCoastDistricts(env){
   const h=houses.at(-1);Object.assign(h,{kind:'house',city:site.city,classic:true,f:1});buildings.push(h);
  }
  for(const site of residential)if(!classic.includes(site))building(site);
- for(let i=0;i<150;i++)building({...rural(9,9,i%3===0),kind:'cabin',serial:i});
+ for(let i=0;i<166;i++)building({...rural(9,9,i%3===0),kind:'cabin',serial:i});
  for(const s of special)building(s);
- for(let i=0;i<40;i++)building({...rural(10,10,true),kind:'barn',serial:i});
+ for(let i=0;i<46;i++)building({...rural(10,10,true),kind:'barn',serial:i});
+ building({x:-2115,z:-1750,y:209,kind:'barn',serial:46,f:1});
+ building({x:-2086,z:-1750,y:209,kind:'cabin',serial:167,f:1});
+ const cylinder=new THREE.CylinderGeometry(1,1,1,24);
+ const stationLight=new THREE.MeshBasicMaterial({color:0xffedca});
+ const cap=new THREE.CylinderGeometry(.2,1,1,24);
+ function fence(x,z){
+  const y=ground(x,z);
+  for(let k=-2;k<=2;k++)piece(oak,x+k*2,y+.55,z,.12,1.12,.14);
+  for(const h of [.44,.97])piece(oak,x,y+h,z,8,.115,.09);
+  solid(x,y,z,8.12,1.1,.145,{fence:true});
+ }
+ fence(-2086,-1737);
+ for(const b of buildings){
+  if(b.kind==='cabin'&&b.model%3===0)fence(b.x,b.z-7);
+  if(b.kind==='warehouse'||b.kind==='factory'){
+   const x=b.x+4.5,z=b.z,y=b.y+6.65;
+   piece(slate,x,y,z,3.45,.22,3.45);
+   for(const k of S)for(const f of S)piece(slate,x+k*1.5,y-.58,z+f*1.5,.15,1.2,.15);
+   piece(metal[b.city%6],x,y+1.23,z,1.51,2.28,1.51,0,0,0,cylinder);
+   for(const t of [.25,1.25,2.28])piece(trim,x,y+t,z,1.54,.068,1.54,0,0,0,cylinder);
+   piece(slate,x,y+2.58,z,1.6,.49,1.6,0,0,0,cap);
+   solid(x,y,z,3,2.82,3);
+  }
+ }
+ // Culvert opening onto the water. The grated end is at the actual bank.
+ const tube=new THREE.CylinderGeometry(1,1,1,32,1,true);
+ piece(mats[2],-1300,.32,-236,1.53,9,1.53,Math.PI/2,0,0,tube);
+ for(const k of S){piece(mats[7],-1300+k*1.55,.32,-236,.32,2.8,9);solid(-1300+k*1.55,-1.08,-236,.32,2.8,9);}
+ for(let k=-4;k<=4;k++)piece(slate,-1300+k*.31,.32,-237,.064,2*Math.sqrt(2.25-(k*.31)**2),.065);
+ solid(-1300,-1.15,-237,2.98,2.98,.08);
+ solid(-1300,1.64,-236,2.8,.22,9);
  // Corrugated, traversable cargo units. Open leaves swing away from the centre.
  for(let i=0;i<300;i++){
   const city=[1,5,6,9,11,15,23,24][i%8],c=towns[city];
@@ -396,6 +436,9 @@ function buildCoastDistricts(env){
   piece(mats[6],x,y-.085,z,17,.12,20);
   piece(finish,x,y+4.18,z,14,.42,8);
   piece(trim,x,y+3.96,z,13.86,.085,7.85);
+  piece(metal[0],x,y+4.12,z+f*4.02,14,.25,.1);
+  for(const a of [-4,0,4])piece(stationLight,x+a,y+3.9,z,1.7,.055,.32);
+  for(const a of [-2,2])piece(0xe9c46a,x+a,y-.018,z,.1,.012,8.4);
   s.pumps=[];s.store=true;s.style=idx%8;
   const forecourt=FleetArt.station(s.style);forecourt.position.set(x,y,z);forecourt.rotation.y=f>0?0:Math.PI;
   s.art=forecourt;env.scene.add(forecourt);
@@ -433,6 +476,11 @@ function buildCoastDistricts(env){
  // Rural planted rows follow the actual terrain, with ragged edges.
  for(let i=0;i<10;i++){
   const {x,z}=rural(16,12,true);details.farms++;
+  for(const dx of [-10,-4,7]){
+   const X=x+dx,Z=z+dx*.5,Y=ground(X,Z);
+   piece(0xb69a58,X,Y+.73,Z,.77,1.46,.77,Math.PI/2,0,0,cylinder);
+   solid(X,Y,Z,1.42,1.46,1.46);
+  }
   for(let row=-10;row<=10;row++){
    const Z=z+row*.87;
    for(let j=-18;j<=18;j++){

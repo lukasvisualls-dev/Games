@@ -580,6 +580,7 @@ const BattleVehicles=(()=>{
      fit={y:Math.max(y,groundY),pitch:v.airborne?-dy*.024:0,roll:v.airborne?steer*.28:0};
     }
    }
+   if(!fit&&!v.watercraft){v.speed=0;break;}
    if(!fit||!footprint(v,x,z,yaw,fit.y,game.frameColliders,fit)){
     if(Math.abs(v.speed)>5){const force=Math.abs(v.speed);signal(v,'crash');damage(v,Math.round(force*1.5));}
     v.speed=0;break;

@@ -55,7 +55,7 @@ function buildCostaCamp(env,buildings,shutter){
  });
  // Three firing lanes, cover, backstop and slalom west of the garages.
  block(wall,105,0,0,.5,4.1,23);
- for(const s of [-1,1])block(wall,72,0,s*11,66,2,.22);
+ for(const s of [-1,1])block(wall,81,0,s*11,48,2,.22);
  for(const [i,x] of [26,50,95].entries()){
   piece(slate,x,y+.06,7*(i-1),.28,.12,6.5);
   block(oak,15,0,7*(i-1),.48,.91,3.2);

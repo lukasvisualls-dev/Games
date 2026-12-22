@@ -242,13 +242,13 @@ function populateCoast(env,urban){
  const fir=scatter(pine(),pineMat,480);
  const palettes=[0x7f9c69,0x67895d,0xb19856,0x949a55,0x9b633e,0x668b5c,0x8fa767];
  let firs=0;
- for(let i=0;i<1400;i++){
-  const {x:X,z:Z}=point((x,y,z)=>y>4&&free(x,z,3));
-  const n=25+Math.floor(random()*56),radius=54+random()*113;
+ for(let i=0;i<1650;i++){
+  const {x:X,z:Z}=point((x,y,z)=>y>(i%5===0?62:4)&&free(x,z,3));
+  const n=34+Math.floor(random()*63),radius=39+random()*83;
   for(let j=0;j<n;j++){
    const x=X+(random()+random()-1)*radius,z=Z+(random()+random()-1)*radius,y=g(x,z);
    if(y<3.8||!free(x,z,1.25))continue;
-   if(random()<(y>39?.57:.21)){
+   if(random()<(y>39?.75:.21)){
     const h=8+random()*10,w=h*(.82+random()*.45);
     fir(x,y-.29,z,w,h,w,random()*TAU,palettes[i%3]);
     solid(x,y-.32,z,w*.047,h*.69,w*.047,{tree:true});details.trees++;firs++;
@@ -256,7 +256,7 @@ function populateCoast(env,urban){
     const spot=tree(x,z);if(spot)spot.tint=palettes[(i+(j%7===0?1:0))%7];
    }
   }
-  if(details.trees>=62000)break;
+  if(details.trees>=76500)break;
  }
  details.pines=firs;
  // Field plants are generated in deterministic 12 m ground cells. They never
@@ -323,28 +323,30 @@ function populateCoast(env,urban){
    bush(x,g(x,z)-.13,z,h*1.28,h,h*1.34,k,palettes[(j+k%2)%7]);details.shrubs++;
   }
  }
- const grass=new THREE.InstancedMesh(plant(false),shrub,15360),flowers=new THREE.InstancedMesh(plant(true),shrub,1600);
+ const grass=new THREE.InstancedMesh(plant(false),shrub,20250),flowers=new THREE.InstancedMesh(plant(true),shrub,1600);
  for(const m of [grass,flowers]){m.frustumCulled=false;m.receiveShadow=true;m.name='Costa · prado';scene.add(m);}
  const pigment=new THREE.Color(),dummy=new THREE.Object3D();
  const flowerColors=[0xf4e7b3,0xffc743,0xf37268,0xcc99fe];
+ const brush=new Set(),brushCell=(x,z)=>Math.floor(x*1.5)+16384*Math.floor(z*1.5);
  let lastX,lastZ;
  streams.push(p=>{
   const ix=Math.floor(p.x/12),iz=Math.floor(p.z/12);
   if(p.high){grass.visible=flowers.visible=false;lastX=null;return;}
   if(ix===lastX&&iz===lastZ)return;
-  grass.visible=flowers.visible=true;lastX=ix;lastZ=iz;grass.count=flowers.count=0;
+  brush.clear();grass.visible=flowers.visible=true;lastX=ix;lastZ=iz;grass.count=flowers.count=0;
   for(let a=ix-4;a<=ix+4;a++)for(let b=iz-4;b<=iz+4;b++){
    let seed=(Math.imul(a,49157)^Math.imul(b,73856093))>>>0;
    const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-   const max=70+rand()*115,base=.18+rand()*.46,bloom=rand()>.6,tone=flowerColors[Math.floor(rand()*4)];
+   const max=125+rand()*122,base=.29+rand()*.53,bloom=rand()>.6,tone=flowerColors[Math.floor(rand()*4)];
    for(let k=0;k<max;k++){
     const X=(a+rand())*12,Z=(b+rand())*12,h=base*(.48+rand()),y=g(X,Z);
     if(y<2.6||occupied(X,Z)||roadDistance(X,Z)<5.46)continue;
     const m=bloom&&k%7===0?flowers:grass;
     if(m.count>=m.instanceMatrix.count)continue;
+    if(h>.41)brush.add(brushCell(X,Z));
     dummy.position.set(X,y-.032,Z);dummy.rotation.y=k*2.1;dummy.scale.set(.93,h,.93);dummy.updateMatrix();
     m.setMatrixAt(m.count,dummy.matrix);
-    m.setColorAt(m.count++,pigment.setHex(m===flowers?tone:(k%2?0x9eaf74:0xbbba75)));
+    m.setColorAt(m.count++,pigment.setHex(m===flowers?tone:(k%2?0x83ab5c:0x9cb864)));
    }
   }
   for(const m of [grass,flowers]){m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;}
@@ -390,5 +392,5 @@ function populateCoast(env,urban){
   clock.value=t;wet.value=rain;
   moss.roughness=.94-.46*rain;granite.roughness=.93-.49*rain;brine.roughness=.42-.25*rain;
  }
- return {mines,boulders,coast,update,crown};
+ return {mines,boulders,coast,update,crown,inBrush:(x,z)=>brush.has(brushCell(x,z))};
 }

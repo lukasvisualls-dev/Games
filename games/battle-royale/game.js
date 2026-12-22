@@ -1259,7 +1259,7 @@ function updateCamera() {
   const right=new THREE.Vector3().crossVectors(f,UP).normalize();
   p.eyeShift=0;
   if(foot&&p.lean){
-   const shift=p.lean*(p.prone?.16:.34),check=target.clone();
+   const shift=p.lean*(p.char?.kiq?(p.prone?.13:.23):(p.prone?.16:.34)),check=target.clone();
    for(let n=1;n<=5;n++){
     check.set(p.pos.x+Math.cos(game.camYaw)*shift*n/5,target.y,p.pos.z-Math.sin(game.camYaw)*shift*n/5);
     if(BattleAssets.solidAt(check.x,check.z,check.y,.11)||nearbyColliders(game.worldColliders,check.x,check.z,.11).some(a=>!a.removed&&!a.supportOnly&&check.y<coastContact(a,check.x,check.z,.11)&&check.y>=(a.bottom??-Infinity)&&circleRectOverlapXZ(check.x,check.z,.11,a)))break;
@@ -1271,12 +1271,12 @@ function updateCamera() {
     camera.position.copy(center).add(flightCameraOffset(heading,game.flightView));
     camera.lookAt(center);p.mesh.visible=false;return;
   }
-  if(sniperAiming()||standardAiming()){if(localView)p.mesh.visible=false;camera.position.copy(target);camera.lookAt(target.clone().addScaledVector(f,10));if(foot)camera.rotateZ((p.lean||0)*.235);return;}
+  if(sniperAiming()||standardAiming()){if(localView)p.mesh.visible=false;camera.position.copy(target);camera.lookAt(target.clone().addScaledVector(f,10));if(foot)camera.rotateZ((p.lean||0)*(p.char?.kiq?(p.prone?.09:.12):.235));return;}
   if(p.phase==='playing'&&(vehicle?p.vehicleFirstPerson:p.firstPerson)){
     if(localView)p.mesh.visible=false;
     if(vehicle?.layout)target.copy(vehicle.model.localToWorld(new THREE.Vector3(...vehicle.layout[p.vehicleSeat]).add(new THREE.Vector3(0,.684,.11))));
     else if(vehicle)target.copy(vehicle.group.localToWorld(new THREE.Vector3(0,vehicle.height*.88,vehicle.length*.54)));
-    camera.position.copy(target);camera.lookAt(target.clone().addScaledVector(f,10));if(foot)camera.rotateZ((p.lean||0)*.235);return;
+    camera.position.copy(target);camera.lookAt(target.clone().addScaledVector(f,10));if(foot)camera.rotateZ((p.lean||0)*(p.char?.kiq?(p.prone?.09:.12):.235));return;
   }
   p.mesh.visible=p.alive;
 
@@ -1826,12 +1826,12 @@ function updateBattleLOD(){
  const rain=game.training?0:BattleEvents.weatherAt(t).rain;
  for(const a of friendBattle?.humans||[game.player])a.char?.setWeather?.(rain,a.running?1:0);
  game.fpView?.hands?.actor?.setWeather?.(rain,game.player.running?1:0);
- for(let i=0;i<game.bots.length;i++){const b=game.bots[i],distance=b.pos.distanceToSquared(p),far=b.alive&&b.phase!=='bus'&&distance>100*100;
+ for(let i=0;i<game.bots.length;i++){const b=game.bots[i],distance=b.pos.distanceToSquared(p),far=b.alive&&b.phase!=='bus'&&distance>(b.detailedCharacter?165:145)**2;
   if(b.alive&&b.phase!=='bus'&&!far){b.ensureAppearance();b.char?.setWeather?.(rain,b.running?1:0);}b.mesh.visible=b.alive&&b.phase!=='bus'&&!far;b.shadow.visible=b.mesh.visible&&!(game.mapId==='costa'&&b.pos.y<-.87)&&b.phase==='playing'&&b.shadow.userData.contactVisible===true;b.tag.sprite.visible=distance<45*45;
   if(far){
-   const crouch=b.crouchTime>0?.72:1;
-   botLODPosition.set(b.pos.x,b.pos.y+.98*crouch,b.pos.z);
-   botLODScale.set(1,crouch,1);botLODRotation.setFromAxisAngle(UP,b.mesh.rotation.y);matrix.compose(botLODPosition,botLODRotation,botLODScale);
+   const prone=!!b.prone,crouch=!prone&&b.crouchTime>0?.67:1;
+   botLODPosition.set(b.pos.x,b.pos.y+(prone?.24:.98*crouch),b.pos.z);
+   botLODScale.set(1,crouch,1);botLODRotation.setFromEuler(new THREE.Euler(prone?Math.PI/2:0,b.mesh.rotation.y,0,'YXZ'));matrix.compose(botLODPosition,botLODRotation,botLODScale);
   }else matrix.makeScale(0,0,0);game.botLOD.setMatrixAt(i,matrix);
  }
  game.botLOD.instanceMatrix.needsUpdate=true;

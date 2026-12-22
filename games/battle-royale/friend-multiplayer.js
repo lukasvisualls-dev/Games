@@ -243,7 +243,7 @@ window.JarvisFriendMultiplayer=(()=>{
   let loadJob=null;
   function status(s){message.textContent=s;if(loadJob)window.MatchLoad.status(loadJob,s);}
   status('Carregando o FORTZONE neste computador…');
-  const content=26;
+  const content=27;
   let phase='boot',settings,profile,engine,ownsScene=false,started=false;
   let world=null,worldAt=0,remoteReady=false,localReady=false,stalled=false;
   let lastSignal=0,lastFrame=0,lastFallback=0,lastWasFallback=false,worldCheck=0,frameBusy=false;

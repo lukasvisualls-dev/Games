@@ -142,8 +142,9 @@
   // então ela começa no primeiro clique/tecla dentro do menu
   function ensureLobbyMusic() {
     if (menuEl.classList.contains('hidden')) return;
-    AudioSys.init();
-    AudioSys.setVolume(parseFloat(localStorage.getItem('br3d_vol')) || 0.7);
+    void AudioSys.unlock();
+    const saved=localStorage.getItem('br3d_vol');
+    AudioSys.setVolume(saved===null||!Number.isFinite(Number(saved))?.7:Math.max(0,Math.min(1,Number(saved))));
     AudioSys.startLobbyMusic();
   }
   menuEl.addEventListener('pointerdown', ensureLobbyMusic);
@@ -234,7 +235,7 @@
   async function play(mode){
     if(current){cancel();return;}
     if(matchPreparing||friendBattle||!battleBridgeCompatible()||playBtn.disabled)return;
-    AudioSys.init();AudioSys.stopLobbyMusic();window.fzMatchMode=mode;
+    void AudioSys.unlock();AudioSys.stopLobbyMusic();window.fzMatchMode=mode;
     if(window.fzTeam==='duo'&&mode!=='training'){waitRival();return;}
     const controller=new AbortController(),{signal}=controller;
     const job=begin('Preparando partida…',()=>controller.abort());

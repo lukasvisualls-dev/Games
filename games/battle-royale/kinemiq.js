@@ -40,7 +40,7 @@ const KinemIQ=(()=>{
     pose[i]=lerp(pose[i],i>=81?v*.01:(v-(i%3===0?x:i%3===2?z:0))*.001,w);
    }
   }
-  let time=0,phase=0,airTime=0,land=2,wasAir=false,ready=false,priorYaw=0,priorHeld=null,raise=0;
+  let gettingUp=1,wasDown=false,time=0,phase=0,airTime=0,land=2,wasAir=false,ready=false,priorYaw=0,priorHeld=null,raise=0;
   actor.kiq=true;actor.nativeClips=Object.keys(clips);
   actor.animate=function(o={}){
    const dt=clamp(o.dt??1/60,0,.1),smooth=(k,value,rate=15)=>blend[k]=lerp(blend[k]??+value,+value,dt?1-Math.exp(-dt*rate):1);
@@ -75,6 +75,13 @@ const KinemIQ=(()=>{
    sample('Run_sprint',phase,sprint*walk);
    sample('Idle_crouching',cycle('Idle_crouching',time),duck);
    sample('Walk_crouched_forwards',phase,duck*walk);
+   if(wasDown&&!o.prone&&ground)gettingUp=.41;
+   gettingUp+=dt*1.34;wasDown=!!o.prone;
+   if(ground&&gettingUp<1&&!o.prone){
+    const w=.48*s(gettingUp,.41,.56)*(1-s(gettingUp,.69,.97));
+    sample('Move_get_up_from_the_ground',gettingUp,w,false);
+   }
+   if(o.lobbyPose)sample('Idle_arms_folded_waiting',cycle('Idle_arms_folded_waiting',time),1);
    const jump=smooth('jump',air,23),landing=ground&&!o.launchT?1-s(land,.10,.36):0;
    if(o.launchT)sample('Jump_take_off',0,s(.105-o.launchT,0,.105),false);
    if(jump>.001){
@@ -87,7 +94,7 @@ const KinemIQ=(()=>{
    const seat=smooth('seat',!!o.seated,22);
    if(seat)sample('Idle_sitting',cycle('Idle_sitting',time),seat);
    const dance=smooth('dance',o.emote==='dance',10);
-   sample('Action_dance',cycle('Action_dance',time),dance);
+   sample('Action_dance',cycle('Action_dance',o.gestureTime??time),dance);
    const punch=o.punch?1-o.punch/.32:0;
    if(punch)sample(o.punchSide===1?'Punch_cross_right_2':'Punch_jab_left_2',punch,Math.sin(Math.PI*punch),false);
    const pick=o.pickup||0;
@@ -99,6 +106,7 @@ const KinemIQ=(()=>{
    hips.position.set(.77*pose[0],height-pick*(.31-.24*duck),points.Pelvis.z-.095*duck-.09*pick);
    if(climb)hips.position.y=points.Pelvis.y-.29*Math.sin(Math.PI*t);
    if(swim)hips.position.y=.59;
+   if(ground&&o.kickT)hips.position.y+=.08*Math.sin(Math.PI*o.kickT/1.06);
    if(seat)hips.position.y=lerp(hips.position.y,.74,seat);
    const hipAxis=diff(7,17),shoulderAxis=diff(11,21);
    const torso=diff(4,0),bend=clamp(Math.atan2(torso.z,torso.y),-.42,1.25);
@@ -118,12 +126,27 @@ const KinemIQ=(()=>{
    by.Head.rotation.set(.48*Math.atan2(head.z,head.y)-.42*chestBend-.51*angle-.78*down-.52*(o.lookPitch||0),.52*(o.lookYaw||0),0);
    // Solve the feet in actor space. Plant contact is held in world X/Z through
    // stance and released on swing, abrupt turns, teleports and support changes.
+   if(climb&&climb.weight){
+    // Intersect both reach spheres with the vertical line through the pelvis.
+    let bottom=-Infinity,top=Infinity;
+    for(const {r,sign} of legs){
+     const d=V(sign*.222,climb.y+.043,climb.z-.065).divideScalar(scale).sub(pos(r.upper));
+     const reach=r.fore.position.length()+r.hand.position.length()-.008;
+     const half=Math.sqrt(Math.max(0,reach*reach-d.x*d.x-d.z*d.z));
+     bottom=Math.max(bottom,d.y-half);top=Math.min(top,d.y+half);
+    }
+    hips.position.y+=clamp(0,bottom,top)*climb.weight;
+   }
    let sink=0;
    for(const leg of legs){
     const {key,r,rest,offset:k,l,m,sign,i}=leg;
     const foot=at(k+2),toe=at(k+3),front=foot.z;
-    const lift=Math.max(0,Math.min(foot.y-.096,toe.y-.018));
-    const pitch=clamp(Math.atan2(foot.y-toe.y,toe.z-foot.z)-.46,-.54,1.25);
+    const velocity=(front-(leg.lastFront??front))/Math.max(dt,.001);
+    leg.lastFront=front;
+    const early=1-s(-velocity/Math.max(.1,speed),.18,.48),late=s(-front,.39,.64);
+    const release=walk*(1-down)*Math.max(early,run*late);
+    const lift=Math.max(.077*release,0,Math.min(foot.y-.124,toe.y-.046));
+    const pitch=clamp(Math.atan2(foot.y-toe.y,toe.z-foot.z)-.46,-.54,1.25)*(ground?s(lift,0,.078):1);
     const goal=V(rest.x+(foot.x-sign*.114)*.83+side*reverse*front*.71,
      rest.y+lift*.91+Math.max(.126*Math.sin(pitch),-.066*Math.sin(pitch)),
      rest.z+front*Math.max(.27,Math.abs(forward))*.91+.036);
@@ -138,12 +161,16 @@ const KinemIQ=(()=>{
     }
     if(seat)goal.lerp(V(sign*.19,.15,.47),seat);
     goal.lerp(V(sign*(.145+.07*Math.max(0,step*sign)),.118+.116*Math.max(0,sign*step)*walk,.01-.775+.19*sign*step*walk),down);
-    const lock=ground&&moving&&lift<.037&&down<.1&&Math.abs(turn)<1.7&&!preview;
+    if(o.kickT&&sign===(o.kickSide||1)){
+     const kick=Math.sin(Math.PI*clamp(o.kickT/1.06,0,1));
+     goal.lerp(V(.43*sign,.31+kick*.48,-.06),kick);
+    }
+    const lock=ground&&moving&&lift<.047&&down<.1&&Math.abs(turn)<1.7&&!preview;
     if(lock){
      const point=goal.clone().multiplyScalar(scale).applyQuaternion(group.quaternion).add(group.position);
      if(!anchor[i])anchor[i]=point.clone();
      const off=anchor[i].clone().sub(point);off.y=0;
-     goal.add(off.applyQuaternion(group.quaternion.clone().invert()).divideScalar(scale).clampLength(0,.125));
+     goal.add(off.applyQuaternion(group.quaternion.clone().invert()).divideScalar(scale).clampLength(0,.32));
     }else anchor[i]=null;
     const floor=(x,z)=>clamp((o.floor?.(x*scale,z*scale)||0)/scale,-.29,.29);
     if(ground)goal.y+=floor(goal.x,goal.z);
@@ -187,7 +214,7 @@ const KinemIQ=(()=>{
     if(swim){const stroke=time*5.1+i*Math.PI;aim(V(sign*.3,.61+.23*Math.sin(stroke),chest.z+.52*Math.cos(stroke)));}
     if(seat&&!o.passenger)aim(V(sign*.215,1.18+sign*.09*(o.steer||0),.39),seat);
     if(o.emote&&o.emote!=='dance'&&(i||['hands','flex'].includes(o.emote))){
-     const pulse=Math.sin(time*8);
+     const pulse=Math.sin((o.gestureTime??time)*8);
      aim(chest.clone().add(V(sign*(o.emote==='wave'?.28+.13*pulse:.34),o.emote==='halt'?0:.37+.08*pulse,o.emote==='signal'?.47:.18)));
      curl=o.emote==='flex'||o.emote==='rally'?.95:.08;
     }

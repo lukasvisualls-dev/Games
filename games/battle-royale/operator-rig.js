@@ -133,7 +133,7 @@ const OperatorRig=(()=>{
      if(tri.every(i=>Math.abs(rows[i][0])>.305&&rows[i][1]>.815&&wristDistance(...rows[i])>-.178))ix.push(...tri);}
     g.setIndex(ix);
    }else g.setIndex(index);
-   if((view||data.file?.startsWith('kiq'))&&typeof FortzoneHuman!=='undefined'){
+   if(part==='body'&&(view||data.file?.startsWith('kiq'))&&typeof FortzoneHuman!=='undefined'){
     const {inward,radial}=palms.L;
     FortzoneHuman.nails(g,mats.body,[0,1,2,3,4].map(i=>{
      const key='L Finger'+i,base=points[key+'2'];

@@ -19,11 +19,11 @@ for(const [id,{file}] of Object.entries(kit.variants)){
  for(let j=0;j<5;j++)c.setCosmetics({...kit.defaults(id),...kit.outfit(id,j)});
  for(const opts of [{},{crouch:true},{running:true},{prone:true},{grounded:false,phase:'glider'},{grounded:false,phase:'freefall'},{swimming:true},{seated:true},{guard:true},{emote:'dance'},{pickup:.9},{grounded:false,vy:3},{},{}])for(let i=0;i<30;i++)tick(opts);
  const start=performance.now();
- for(const speed of [1.7,6.5,10.075,3.25]){
+ for(const speed of [1.7,6.5,10.075,1.55]){
   let maxSlide=0,contact=0,min=100,prior,priorY;
   for(let j=0;j<8;j++)for(let i=0;i<75;i++){
    c.group.position.addScaledVector(V(Math.sin(j*Math.PI/4),0,Math.cos(j*Math.PI/4)),speed*dt);
-   tick({moving:true,crouch:speed===3.25,running:speed>7,floor:(x,z)=>j===0?0:-z*.12});
+   tick({moving:true,crouch:speed===1.55,running:speed>7,floor:(x,z)=>j===0?0:-z*.12});
    const foot=pos(r.L.foot),sole=foot.y-data.landmarks['L Foot'][1]*c.model.scale.y;
    if(i>20&&j===0){
     min=Math.min(min,sole);
@@ -31,11 +31,27 @@ for(const [id,{file}] of Object.entries(kit.variants)){
    }
    prior=foot;priorY=sole;
   }
+  assert(min<.012&&min>-.015&&contact>=4&&maxSlide<.04);
   console.log(speed,'min',min.toFixed(3),'drift/frame',maxSlide.toFixed(3),'contact',contact);
  }
  console.log('ms/frame (including pose assertions)',(performance.now()-start)/2400);
- for(let i=0;i<=60;i++){
-  const t=i/60;
-  tick({ledge:{t,kind:'climb',weight:Math.sin(t*Math.PI),y:2.7*(1-t),z:.5-t},grounded:false});
+ const build=fs.readFileSync(root+'/build.js','utf8'),player=fs.readFileSync(root+'/player.js','utf8');
+ const plan=vm.runInNewContext('const treeColliderIndexes=new WeakMap();'+build.slice(build.indexOf('function nearbyColliders'),build.indexOf('function prepareWorldCollisionIndex'))+build.match(/function circleRectOverlapXZ[^]*?\n}/)[0]+player.slice(player.indexOf('function planLedge'),player.indexOf('class Player {'))+';planLedge',{THREE,clamp:THREE.MathUtils.clamp,game:{vehicles:[{speed:0}]}});
+ for(const [kind,top,width,extra] of [['contêiner',2.7,4,{cargoRoof:true}],['telhado',2.3,2,{}],['rocha',1.6,3,{rock:true,surfaceY:()=>1.6}],['carro',1.65,3,{vehicleId:0}],['muro',1.1,.25,{}],['janela',.88,.15,{}]]){
+  const box={...extra,minZ:.62,maxZ:.62+width,minX:-2,maxX:2,top};
+  const p={char:c,pos:V()},land=width>1?top:0;
+  const v=plan(p,0,[box],()=>land);assert(v,kind);
+  let miss=0,hold=0;
+  for(let j=0;j<=80;j++){
+   const t=j/80,q=v.sample(t),weight=THREE.MathUtils.smoothstep(t,0,.16)*(1-THREE.MathUtils.smoothstep(t,.30,.49));
+   c.group.position.copy(q);tick({ledge:{t,weight,kind:v.kind,y:top-q.y,z:v.lip-q.z},grounded:false});
+   if(weight>.999){
+    hold++;
+    for(const k of ['L','R'])miss=Math.max(miss,pos(r[k].hand).distanceTo(V((k==='L'?1:-1)*.222,top+.043,v.lip-.065)));
+   }
+  }
+  console.log(kind,miss.toFixed(3));
+  assert(miss<.015&&hold>5&&Math.abs(c.group.position.y-land)<1e-6);
+  assert.equal(plan(p,0,[box,{...box,bottom:top+.2,top:top+2,maxZ:4}],()=>land),null);
  }
 }

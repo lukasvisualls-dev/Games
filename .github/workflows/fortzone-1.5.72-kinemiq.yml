@@ -45,6 +45,8 @@ jobs:
           npm install --no-save playwright@1.62.1
           npx playwright install --with-deps chromium
           node scripts/test-costa-72.cjs battle-package
+      - name: Testar convite e duas janelas locais
+        run: node scripts/test-rivals-72.cjs battle-package
       - uses: actions/upload-artifact@v4
         if: always()
         with:

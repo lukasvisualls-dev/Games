@@ -291,24 +291,39 @@ function planLedge(p,yaw,list,ground){
   edge=obstacles.find(a=>(a.bottom??-Infinity)<from.y+2.05&&a.top>from.y+.56&&circleRectOverlapXZ(q.x,q.z,.02,a));
   if(edge){lip=d;break;}
  }
- if(!edge||edge.vehicleId!=null||edge.surfaceY||edge.top-from.y>(edge.cargoRoof?3.06:1.92))return null;
- const rise=edge.top-from.y;
+ const primary=!!p.char?.kiq;
+ if(!edge)return null;
+ const car=edge.vehicleId!=null;
+ if(car&&(!primary||Math.abs(game.vehicles[edge.vehicleId]?.speed??Infinity)>.05))return null;
+ if(edge.surfaceY&&!(primary&&(edge.rock||edge.mineRoof||edge.coastRock)))return null;
+ const surface=q=>edge.surfaceY?edge.surfaceY(clamp(q.x,edge.minX,edge.maxX),clamp(q.z,edge.minZ,edge.maxZ)):edge.top;
+ const top=surface(at(lip+.57));
+ if(!Number.isFinite(top)||top-from.y<.56||top-from.y>(primary||edge.cargoRoof?3.06:1.92))return null;
+ const rise=top-from.y;
  let exit=lip;
  while(exit<lip+1.25&&circleRectOverlapXZ(from.x+x*exit,from.z+z*exit,.02,edge))exit+=.05;
- const vault=rise<=1.22&&exit<lip+1.25;
+ const vault=!car&&rise<=1.22&&exit<lip+1.25;
  const dist=vault?exit+.58:lip+.57,end=at(dist);
- end.y=ground(end.x,end.z,edge.top);
- if(!Number.isFinite(end.y)||end.y<from.y-.65||end.y>edge.top+.08||(!vault&&Math.abs(end.y-edge.top)>.08))return null;
+ end.y=ground(end.x,end.z,top);
+ if(!Number.isFinite(end.y)||end.y<from.y-.65||end.y>top+.08||(!vault&&Math.abs(end.y-top)>.08))return null;
  const smooth=THREE.MathUtils.smoothstep;
  function sample(t){
-  const d=dist*smooth(t,rise>2?.43:.35,.88),q=at(d),peak=edge.top+.13;
+  if(primary){
+   // Reach the rim first, clear it vertically, then transfer weight onto the deck.
+   const advance=Math.max(0,lip-.54),peak=top+(vault?.16:0);
+   const q=at(advance*smooth(t,0,.25)+(dist-advance)*smooth(t,.54,.98));
+   q.y=from.y+(peak-from.y)*smooth(t,0,.58)+(end.y-peak)*smooth(t,.84,1);
+   return q;
+  }
+  const d=dist*smooth(t,rise>2?.43:.35,.88),q=at(d),peak=top+.13;
   q.y=from.y+(peak-from.y)*smooth(t,.06,.47)+(end.y-peak)*smooth(t,.78,1);
   return q;
  }
- const blocked=q=>obstacles.some(a=>!a.removed&&a!==edge&&q.y<a.top-.03&&(a.bottom??-Infinity)<q.y+2&&circleRectOverlapXZ(q.x,q.z,.5,a));
+ const centre=car?[edge.minX,edge.minZ]:null;
+ const blocked=q=>(car&&(Math.abs(edge.minX-centre[0])+Math.abs(edge.minZ-centre[1])>.06||Math.abs(edge.top-top)>.06))||obstacles.some(a=>!a.removed&&a!==edge&&q.y<a.top-.03&&(a.bottom??-Infinity)<q.y+2&&circleRectOverlapXZ(q.x,q.z,.5,a));
  for(let i=0;i<=32;i++)if(blocked(sample(i/32)))return null;
- if(vault&&end.y<edge.top-.03&&circleRectOverlapXZ(end.x,end.z,.5,edge))return null;
- return {sample,blocked,edge,from,yaw,lip,time:0,duration:vault?.68:rise>2?1.32:1.02,kind:vault?'vault':'climb'};
+ if(vault&&end.y<top-.03&&circleRectOverlapXZ(end.x,end.z,.5,edge))return null;
+ return {sample,blocked,edge,top,from,yaw,lip,time:0,duration:vault?.68:rise>2?1.32:1.02,kind:vault?'vault':'climb'};
 }
 class Player {
   constructor(scene, x, y, z, characterId='soldier-caio') {
@@ -383,7 +398,7 @@ class Player {
   }
 
   setCosmetics(value){const next=battleCosmetics(value),old=this.cosmetics||{};if(Object.keys(next).every(k=>next[k]===old[k]))return false;this.cosmetics=next;this.char.setCosmetics?.(next);this.refreshArmor();if(old.weaponSkin!==next.weaponSkin||old.weaponPaint!==next.weaponPaint)this.refreshHeld();if(this.glider&&old.gliderSkin!==next.gliderSkin){this.mesh.remove(this.glider);disposeScene(this.glider);this.glider=makeGlider(0x3fa7ff,next.gliderSkin);this.mesh.add(this.glider);}return true;}
-  playEmote(){if(!this.alive||this.phase!=='playing'||!this.onGround||this.crouching||this.walking||this.running||this.vehicleId>=0||!this.characterId.startsWith('soldier-'))return false;this.emoteUntil=performance.now()+4000;return true;}
+  playEmote(choice){if(!this.alive||this.phase!=='playing'||!this.onGround||this.crouching||this.walking||this.running||this.vehicleId>=0||!this.characterId.startsWith('soldier-'))return false;this.currentGesture=this.char.kiq&&OperatorMotion.gestures.includes(choice)?choice:this.cosmetics?.emote;this.emoteUntil=performance.now()+4000;return true;}
   visualItem(){
     const cast=this.healing||(!this.cancelCastPending&&this.remoteCast);
     if(cast?.item)return cast.item.kind?cast.item:{...cast.item,kind:'heal'};
@@ -814,8 +829,8 @@ class Player {
         this.pos.copy(v.from);this.traversal=this.ledge=null;this.onGround=false;
       }else{
         this.pos.copy(q);this.onGround=t===1;
-        const weight=THREE.MathUtils.smoothstep(t,0,.12)*(1-THREE.MathUtils.smoothstep(t,.24,.48));
-        this.ledge={t,weight,kind:v.kind,y:v.edge.top-q.y,z:v.lip-Math.hypot(q.x-v.from.x,q.z-v.from.z)};
+        const weight=this.char.kiq?THREE.MathUtils.smoothstep(t,0,.16)*(1-THREE.MathUtils.smoothstep(t,.30,.49)):THREE.MathUtils.smoothstep(t,0,.12)*(1-THREE.MathUtils.smoothstep(t,.24,.48));
+        this.ledge={t,weight,kind:v.kind,y:(v.top??v.edge.top)-q.y,z:v.lip-Math.hypot(q.x-v.from.x,q.z-v.from.z)};
         if(this.onGround)this.traversal=this.ledge=null;
       }
       this.syncMesh(false,dt);return;
@@ -832,7 +847,7 @@ class Player {
     this.running = !this.prone&&!this.crouching&&heldBind('sprint')&&!!hasMove&&!invOpen;
     if(afloat)this.prone=this.crouching=false;
     this.tickPose(dt,predictionOnly);
-    const targetSpeed=afloat?(this.running?4.4:2.85):this.prone?this.speed*.24:this.crouching?this.speed*.5:this.running?this.speed*1.55:this.speed;
+    const targetSpeed=afloat?(this.running?4.4:2.85):this.prone?this.speed*.24:this.crouching?(this.char.kiq?1.55:this.speed*.5):this.running?this.speed*1.55:this.char.kiq&&input.keys.KeyC&&!Object.values(binds).includes('KeyC')?1.7:this.speed;
     this.moveBlend+=(targetSpeed-this.moveBlend)*(1-Math.exp(-dt*12));
     const speed=this.moveBlend;
 
@@ -964,13 +979,13 @@ class Player {
     this.mesh.scale.y=1;
     this.height=this.phase==='playing'?(this.prone?.68:this.crouching?1.45:2):2;this.radius=this.phase==='playing'&&this.prone?1.06:.5;
 
-    const emote=this.phase==='playing'&&!walking&&!this.running&&this.onGround&&!this.crouching&&!this.prone&&(!input.mouseDown||this!==game.player)&&performance.now()<(this.emoteUntil||0)?this.cosmetics?.emote:null;
+    const emote=this.phase==='playing'&&!walking&&!this.running&&this.onGround&&!this.crouching&&!this.prone&&(!input.mouseDown||this!==game.player)&&performance.now()<(this.emoteUntil||0)?(this.char.kiq&&this.currentGesture||this.cosmetics?.emote):null;
     if(!emote)this.emoteUntil=0;
     if(emote)this.char.gunMount.visible=false;
     this.updateHeldVisual(dt);
     this.pickupT=Math.max(0,(this.pickupT||0)-dt);
     if(this.traversal||this.remoteLedge)this.char.gunMount.visible=false;
-    this.char.animate?.({swimPitch:this.swimPitch,cast:this.healing||this.remoteCast,ledge:this.ledge||this.remoteLedge,recoil:Math.max(0,1-(performance.now()-(this.shotAt??-1e5))/140),aim:this.friendRemote?!!input.remoteScope:(typeof scopeHeld!=='undefined'&&scopeHeld),pickup:!this.prone&&this.onGround&&!this.traversal?Math.sin(Math.PI*this.pickupT/.52):0,lookYaw:this.lookYaw,lookPitch:this.lookPitch,turn,lean:this.lean,
+    this.char.animate?.({gestureTime:emote?4-(this.emoteUntil-performance.now())/1000:0,swimPitch:this.swimPitch,cast:this.healing||this.remoteCast,ledge:this.ledge||this.remoteLedge,recoil:Math.max(0,1-(performance.now()-(this.shotAt??-1e5))/140),aim:this.friendRemote?(this.char.kiq&&this.remoteAiming!==undefined?this.remoteAiming:!!input.remoteScope):(typeof scopeHeld!=='undefined'&&scopeHeld),pickup:!this.prone&&this.onGround&&!this.traversal?Math.sin(Math.PI*this.pickupT/.52):0,lookYaw:this.lookYaw,lookPitch:this.lookPitch,turn,lean:this.lean,
       rollT:this.rollT,rollDir:this.rollDir,kickT:this.kickT,kickSide:this.kickSide,launchT:this.launchT,
       floor:this.onGround&&!swimming?floor:null,swimming,moving:walking&&!this.rollT&&!this.kickT,running:this.running,grounded:this.onGround,vy:this.vy,dt,phase:this.phase,airBoost:this.airBoost,airMoving:this.airMoving,pitch:game.camPitch,crouch:this.crouching,swing:this.swingT,guard:this.fistGuard&&this.canGuard(),punch:this.punchT,punchSide:this.punchSide,weapon:!emote&&(this.visualItem()?.kind==='weapon'||BattleEvents.equipped(this)),heldKind:this.visualItem()?.kind,reload:this.weapon?.reload||0,prone:this.prone,emote});
 

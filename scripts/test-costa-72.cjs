@@ -138,7 +138,7 @@ const server=http.createServer((req,res)=>{
    renderer.render(scene,camera);
    const preview=renderer.domElement.toDataURL('image/jpeg',.86);for(const c of scene.children)if(!c.isLight)c.visible=false;
    if(!hero.char.kiq)throw Error('Personagem incorreto no treino');
-   camera.fov=24;camera.aspect=1.1;camera.position.y=.98;camera.lookAt(0,.98,0);camera.updateProjectionMatrix();
+   camera.fov=28;camera.aspect=1.1;camera.position.y=1.075;camera.lookAt(0,1.075,0);camera.updateProjectionMatrix();
    renderer.setSize(1056,960);
    const cast=[];
    for(const id of Object.keys(OperatorKit.variants)){

@@ -20,10 +20,13 @@ const server=http.createServer((req,res)=>{
   for(const p of both){
    p.setDefaultTimeout(140000);
    p.on('pageerror',e=>{errors.push(e.message);console.error(e.stack)});
-   p.on('console',m=>{if(m.type()==='error')console.error(m.text().slice(0,300));});
+   p.on('console',m=>{if(m.type()==='error'||m.text().startsWith('TEST '))console.error(m.text().slice(0,300));});
   }
   await host.goto('http://127.0.0.1:'+server.address().port);
   await host.waitForFunction(()=>window.__jarvisGameReady&&!document.querySelector('#playBtn').disabled);
+  // Render coverage is in test-costa. Avoid software GPU stalls that pause the
+  // host for longer than the 500 ms input lease in this network test.
+  await host.evaluate(()=>{renderer.render=()=>{};});
   const url=await host.evaluate(()=>{
    document.querySelector('[data-lobby-mode=duo]').click();document.querySelector('#playBtn').click();
    return document.querySelector('#rivalLink a')?.href;
@@ -32,6 +35,12 @@ const server=http.createServer((req,res)=>{
   await host.waitForTimeout(550);
   await guest.addInitScript(()=>localStorage.setItem('br3d_setup',JSON.stringify({mapId:'costa',characterId:'soldier-kiqf',emote:'dance'})));
   await guest.goto(url);
+  await guest.waitForFunction(()=>window.__jarvisGameReady);
+  await guest.evaluate(()=>{renderer.render=()=>{};});
+  for(const p of both)await p.evaluate(()=>setInterval(()=>{
+   const d=window.__jarvisFriendDebug;
+   console.log('TEST '+JSON.stringify([document.querySelector('#fortzoneNetwork p')?.textContent,d?.characters,matchPreparing,d?.own.phase,d?.remote.phase,d?.lastState,friendBattle?.humans.map(h=>h.char.animationState)]));
+  },4500));
   await Promise.all(both.map(p=>p.waitForFunction(()=>window.__jarvisFriendDebug&&!matchPreparing&&friendBattle&&document.querySelector('#menu').classList.contains('hidden'),null,{polling:250})));
   await guest.waitForFunction(()=>window.__jarvisFriendDebug.lastState>0,null,{polling:200});
   for(const p of both){

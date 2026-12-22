@@ -41,7 +41,7 @@ const OperatorKit=(()=>{
   const a=Object.hasOwn(variants,id)?(id.endsWith("f")?5:4):Object.keys(roster).indexOf(id);
   const i=[[0,1,2,5,4],[3,4,6,0,1],[6,2,4,5,3],[2,6,5,1,7],[1,2,0,5,6],[1,2,0,5,6]][a][n],pick=(type,offset=0)=>type+(1+(i+offset)%8);
   const summer=n===(a===3?1:2),head=a>=2&&a!==4?['band','hat','cap','band','cap'][n]:['cap','hat','cap','hat','cap'][n];
-  return {clothesMask:15,shirtSkin:pick('shirt'),pantsSkin:pick(summer?'shorts':'pants',n===0&&a===1?5:n===0&&a===3?0:a%2),bootsSkin:pick(summer?(a===2?'shoes':'slides'):n===1?'shoes':'boots'),glovesSkin:pick('gloves',n===0?(8-i):a),
+  return {clothesMask:15,shirtSkin:pick('shirt'),pantsSkin:a>=4&&n===0?'pants1':pick(summer?'shorts':'pants',n===0&&a===1?5:n===0&&a===3?0:a%2),bootsSkin:a>=4&&n===0?'boots1':pick(summer?(a===2?'shoes':'slides'):n===1?'shoes':'boots'),glovesSkin:pick('gloves',n===0?(8-i):a),
    headwearSkin:n?pick(head):'',maskSkin:n===3?pick('mask'):'',glassesSkin:n===1||n===4?pick('glasses'):'',
    earringsSkin:a>=2&&a!==4?pick('earrings',a):'',makeupSkin:a>=2&&a!==4?pick('makeup',1):''};
  }

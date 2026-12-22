@@ -339,7 +339,7 @@ window.JarvisFriendMultiplayer=(()=>{
    let seed=Array.from(String(room)).reduce((v,c)=>Math.imul(v^c.charCodeAt(0),16777619),2166136261)>>>0;
    const roomSeed=seed;
    const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-   for(const cache of [_texCache,_clothCache,_structTex])for(const k of Object.keys(cache)){cache[k].dispose();delete cache[k];}
+   for(const cache of [_texCache,_clothCache])for(const k of Object.keys(cache)){cache[k].dispose();delete cache[k];}
    // Yield between batches without changing Math.random for unrelated tasks.
    while(!stopped()){
     const original=Math.random,until=performance.now()+14;

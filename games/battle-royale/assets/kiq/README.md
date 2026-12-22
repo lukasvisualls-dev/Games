@@ -1,0 +1,39 @@
+# FORTZONE 1.5.72 · Principal experimental
+
+No Vestiário, escolha **Principal** e depois **Masculino** ou **Feminino**. São as variantes `soldier-kiqm` e `soldier-kiqf` de um espaço. Cada uma guarda seu visual. Uma instalação sem preferência começa no masculino. Um perfil com Caio, Ren, Lia ou Nara mantém a seleção. Os quatro personagens conservam seus IDs, malhas e controlador. A distribuição dos bots continua usando esses quatro modelos.
+
+## Em campo
+
+Use WASD para se deslocar. Segure C para caminhar devagar e Shift para correr em velocidade máxima. Ctrl agacha, X deita e Espaço salta ou transpõe o obstáculo à frente se houver apoio e espaço para sair. Durante a escalada, a arma sai da vista sem sair do inventário. O apoio em veículos só começa com o veículo parado. A subida é cancelada se ele se deslocar. V alterna a câmera. Toque em N para o gesto favorito ou segure N, mova o mouse e solte para escolher um dos sete gestos. Uma atribuição personalizada em C ou N tem precedência.
+
+O convite de Rivais exige as duas instalações atualizadas. O protocolo JARVIS permanece em 1 e a versão interna de conteúdo passa a 24. O anfitrião valida movimento e ações. A rede transmite estado e fase da escalada, postura, coleta, mira, gesto e tempo restante. Cada cliente calcula os ossos localmente. O teste automatizado usa a opção de convite para segunda janela no servidor HTTP local. A ponte nativa de amigos, dois PCs e a rede externa exigem teste separado.
+
+## Origem e créditos
+
+- [KinemIQ v1.0](https://github.com/Kinemiq/free-game-animations/releases/tag/v1.0). Animações da Universal Animation Library de Quaternius, retargeting e exportação por KinemIQ. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). CC0.json registra URL do pacote, versão, autor, licença e SHA256 do ZIP e de cada GLB. As 35 sequências foram convertidas com Blender. O manequim foi inspecionado para o esqueleto de referência. O jogo não depende do estúdio online. O catálogo de 460 itens tem termos variados e não foi incorporado em bloco.
+- [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9), © 2020 Microsoft, MIT. Consulte ../operators/LICENSE.txt e ../operators/kiq-lock.json. O manifesto traz repositório, revisão e SHA256 de cada FBX e textura. A URL de cada entrada é https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/ seguida da revisão, barra e caminho. Adult_03 masculino e feminino, com superfícies complementares Sports_Male_01 e Sports_Female_02. Os materiais usam mapas de cor e normal, rugosidade, detalhes da pele, tecidos e luvas. Cabelo, acessórios e roupas usam o sistema modular do jogo. Alguns acabamentos são máscaras sobre a malha. Não há simulação de tecido ou cabelo fio a fio.
+
+## Movimento e limites
+
+O manequim de origem tem 66 ossos. O rig ativo de cada operador nesta base expõe 95 ossos de deformação. Não foi encontrada uma exigência de 120 ossos no carregador ou nos pacotes de rede. O personagem principal usa o rig de 95 com controlador independente. As posições de 27 marcos e a flexão de dez dedos são amostradas a 30 Hz, em espaço Y para cima. O exportador converte metros em milímetros. A pose de referência e os comprimentos dos segmentos vêm de cada FBX. O deslocamento horizontal é controlado pela física. A pose de braços e pernas é reconstruída por direção de segmento, com correção de contato e de torção.
+
+O controlador usa diretamente clipes de repouso, braços cruzados, marcha, corrida, sprint, agachamento, salto, aterrissagem, subida, recuperação, assento, socos e dança. Deslocamentos laterais e para trás adaptam as passadas. Rastejo, rolamento lateral, nado, mergulho, paraquedas, coleta, gestos adicionais e interação com equipamento recebem poses e ajustes calculados no jogo. A dança importada é Action_dance. Nem todas as sequências importadas têm uma ação jogável. Os assentos usam a entrada e a saída do veículo já existentes e transição de postura. O encaixe pode variar nas extremidades de terreno irregular ou entre acessórios. Não há garantia de contato perfeito em toda combinação. Nenhum recurso de jogos de referência foi importado.
+
+## Reproduzir
+
+O fluxo .github/workflows/fortzone-1.5.72-kinemiq.yml monta o jogo sobre o pacote oficial 1.5.71 verificado. O ZIP de fontes inclui esse fluxo, os scripts e os arquivos do jogo mantidos pelo Git. Texturas e malhas geradas e a base de recursos estão no ZIP jogável. Para abrir localmente, extraia o ZIP jogável, inicie `python -m http.server 8080 --bind 127.0.0.1` nessa pasta e acesse http://127.0.0.1:8080 em um navegador com WebGL2.
+
+Para refazer o banco, baixe o arquivo indicado por CC0.json como input/motion.zip e execute na raiz das fontes:
+
+```sh
+blender -b --factory-startup -t 2 --python-exit-code 1 -P scripts/bake-kinemiq.py -- input/motion.zip games/battle-royale/assets/kiq
+python3 scripts/kiq-models.py human battle-package/assets/operators
+node scripts/test-kiq.cjs battle-package
+node scripts/test-costa-72.cjs battle-package
+node scripts/test-rivals-72.cjs battle-package
+node scripts/test-ledge-70.cjs battle-package
+node scripts/test-arsenal-67.cjs battle-package
+node scripts/test-fortzone-movement-63.cjs battle-package
+```
+
+Use Blender com NumPy, Python com Pillow, Node 22 e Playwright com Chromium, conforme o fluxo. A pasta human recebe os arquivos originais do manifesto. Os testes registram os contatos, deslocamento do pé por quadro de apoio, custo de atualização da pose, colisões, câmera, empunhadura e entrada na sala. O custo da pose em Node não é uma medida de FPS em uma GPU real.

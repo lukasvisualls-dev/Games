@@ -101,9 +101,10 @@ const KinemIQ=(()=>{
    const down=low*(1-seat),lean=o.lean||0,angle=clamp(o.pitch||0,-1.12,1.14);
    const bank=down*(o.rollT?-(o.rollDir||1)*Math.PI*2*s(1-o.rollT/.84,0,1):-lean*1.14);
    const hips=by.Pelvis;
+   model.position.y=0;
    for(const bone of actor.bones)bone.quaternion.identity();
    const height=lerp(points.Pelvis.y+(pose[1]-.91)*.88,.15,down);
-   hips.position.set(.77*pose[0],height-pick*(.31-.24*duck),points.Pelvis.z-.095*duck-.09*pick);
+   hips.position.set(.77*pose[0],height-pick*((actor.characterId.endsWith('f')?.649:.565)-.39*duck),points.Pelvis.z-.095*duck-.09*pick);
    if(climb)hips.position.y=points.Pelvis.y-.29*Math.sin(Math.PI*t);
    if(swim)hips.position.y=.59;
    if(ground&&o.kickT)hips.position.y+=.08*Math.sin(Math.PI*o.kickT/1.06);
@@ -116,7 +117,7 @@ const KinemIQ=(()=>{
    by.Waist.rotation.z=-.226*lean*(1-down);
    by.Lumbar.rotation.z=-.175*lean*(1-down);
    const chestYaw=-Math.atan2(shoulderAxis.z,shoulderAxis.x);
-   const chestBend=bend*(1-down)-.21*down+.83*pick-.19*angle+.31*(climb?.weight||0);
+   const chestBend=bend*(1-down)-.21*down +1.16*pick-.19*angle+.31*(climb?.weight||0);
    for(const b of [by.Spine,by.Spine1,by.Spine2]){
     b.rotation.set(chestBend/3,(chestYaw-twist+(o.lookYaw||0)*.43+(o.turn||0)*.42)/3,
      (Math.atan2(shoulderAxis.y,shoulderAxis.x)-.24*lean-.045*turn)*(1-down)/3);
@@ -160,7 +161,7 @@ const KinemIQ=(()=>{
      goal.set(sign*.145,hips.position.y-.71+.08*beat,(chute?.19:-.23)+.16*beat);
     }
     if(seat)goal.lerp(V(sign*.19,.15,.47),seat);
-    goal.lerp(V(sign*(.145+.07*Math.max(0,step*sign)),.118+.116*Math.max(0,sign*step)*walk,.01-.775+.19*sign*step*walk),down);
+    goal.lerp(V(sign*(.145+.07*Math.max(0,step*sign)),.197+.116*Math.max(0,sign*step)*walk,.01-.775+.19*sign*step*walk),down);
     if(o.kickT&&sign===(o.kickSide||1)){
      const kick=Math.sin(Math.PI*clamp(o.kickT/1.06,0,1));
      goal.lerp(V(.43*sign,.31+kick*.48,-.06),kick);
@@ -184,7 +185,7 @@ const KinemIQ=(()=>{
    for(const {r,sign,l,m,goal,pitch,offset:k} of legs){
     const root=pos(r.thigh),dir=goal.clone().sub(root),len=clamp(dir.length(),Math.abs(l-m)+.001,l+m-.0001);
     dir.normalize();
-    const pole=V(sign*(.12+.31*duck+.39*down)+.34*side,-down,1-down).projectOnPlane(dir).normalize();
+    const pole=V(sign*(.12+.31*duck+1.25*down)+.34*side,-.23*down,1-down).projectOnPlane(dir).normalize();
     const along=(l*l-m*m+len*len)/(2*len);
     const knee=root.addScaledVector(dir,along).addScaledVector(pole,Math.sqrt(Math.max(0,l*l-along*along)));
     orient(r.thigh,r.calf,knee);orient(r.calf,r.foot,goal);
@@ -231,7 +232,7 @@ const KinemIQ=(()=>{
      curl=.44;
     }
     if(climb){aim(V(sign*.222,climb.y+.043,climb.z-.065).divideScalar(scale),climb.weight);curl=.25;}
-    if(pick&&!i)aim(V(.12,.16,.4),pick);
+    if(pick&&!i)aim(V(.14,.12,.51),pick);
     if(control>.001){
      const axis=reach(key,sign,target,down);
      alignWrist(key,axis,V(-sign,-.35,.03),armed?V(i?.09:-.41,i?.9:.4,1):axis.clone());
@@ -264,6 +265,21 @@ const KinemIQ=(()=>{
     }
    }
    actor.updateTwists();
+   if(ground&&down>.04){
+    // Account for hair, soles, knees and forearms while rolling or crawling.
+    group.updateMatrixWorld(true);
+    const inv=group.matrixWorld.clone().invert(),v=V();
+    let floor=Infinity;
+    for(const mesh of Object.values(actor.surfaces)){
+     if(!mesh.visible||!mesh.isSkinnedMesh)continue;
+     const p=mesh.geometry.attributes.position,m=inv.clone().multiply(mesh.matrixWorld);
+     for(let j=0,di=Math.max(1,Math.floor(p.count/300));j<p.count;j+=di){
+      mesh.boneTransform(j,v.fromBufferAttribute(p,j));floor=Math.min(floor,v.applyMatrix4(m).y);
+     }
+    }
+    model.position.y=clamp(.015-floor,0,.5)*s(down,.04,.77);
+    gunMount.position.y+=model.position.y;
+   }
    faceStep(dt,run,step*walk,jump,landing);
    actor.animationState=climb?climb.kind:swim?'swim':chute?'glider':fall?'freefall':o.seated?'seated':o.emote|| (cast?'heal':pick?'pickup':air?'jump':landing?'landing':o.prone?(moving?'crawl':'prone'):o.crouch?(moving?'crouch-walk':'crouch'):moving?(sprint>.5?'sprint':run>.5?'run':'walk'):armed?'aim':'idle');
    group.updateMatrixWorld(true);ready=true;

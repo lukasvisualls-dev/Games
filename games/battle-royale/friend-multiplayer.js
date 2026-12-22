@@ -422,7 +422,7 @@ window.JarvisFriendMultiplayer=(()=>{
     if(window.MatchLoad){
      loadJob=window.MatchLoad.join(()=>exit.click());
      if(!loadJob)return fail('Já existe uma partida em preparação.');
-     panel.style.display='none';AudioSys.stopLobbyMusic();
+     panel.style.display='none';void AudioSys.unlock();AudioSys.stopLobbyMusic();
     }
     profile={content,mapId:pref.mapId,characterId:pref.characterId,cosmetics:battleCosmetics(pref)};
     phase='join';status('Aguardando o outro computador conectar…');signal();

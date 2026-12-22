@@ -30,7 +30,7 @@ jobs:
           cp games/battle-royale/*.js games/battle-royale/index.html games/battle-royale/style.css games/battle-royale/multiplayer.json battle-package/
           cp -r games/battle-royale/assets/kiq battle-package/assets/
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends blender python3-pil
+          sudo apt-get install -y --no-install-recommends blender python3-pil python3-numpy
           mkdir human
           base=https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/$(jq -r .version scripts/kiq-lock.json)
           jq -r '.files|keys[]' scripts/kiq-lock.json | while read -r asset; do

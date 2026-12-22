@@ -270,7 +270,7 @@ const OperatorMotion=(()=>{
      const apply=Math.sin(t*Math.PI),wrap=h?.item?.id==='bandagem',bottle=h?.item?.stat==='shield';
      const arc=t*4*Math.PI;
      target=right?V(-.19+.23*apply,y-.19+apply*(bottle?.43:wrap?.05+.097*Math.cos(arc):.14),z+.34+(wrap?.105*Math.sin(arc):bottle?-.16*apply:0)):
-      V(.018,y-.135,z+.44);
+      wrap?V(-.089,y-.074,z+.317):V(.018,y-.135,z+.44);
      grip=right?.67:.24;
     }
     else if(grenade&&right){target=V(-.305,y+.085,z+.321);grip=[.66,.51,.55,.59,.62];}
@@ -293,7 +293,7 @@ const OperatorMotion=(()=>{
     if(opt.cross)grip=right?[.18,.16,.19,.21,.24]:[.15,.10,.12,.15,.19];
     if(opt.ledge)grip=.32*opt.ledge.weight;
     if(!state[side])state[side]=target.clone();
-    state[side].lerp(target,dt?1-Math.exp(-dt*(strike?39:21)):1);
+    state[side].lerp(target,dt&&opt.cast?.item?.id!=="bandagem"?1-Math.exp(-dt*(strike?39:21)):1);
     const axis=reach(side,sign,state[side],low);
     if(guard){
      const k=opt.punchSide===(right?1:2)?strike:0;
@@ -306,11 +306,24 @@ const OperatorMotion=(()=>{
     }
     digits(side,grip,dt,guard&&strike>0);
    }
+   // Fit the roll relative to the solved forearm, including sleeves and body scale.
+   let gauze=null;
+   if(heal&&opt.cast?.item?.id==='bandagem'&&!view){
+    const t=limit(1-opt.cast.left/(opt.cast.total||opt.cast.item.castTime),0,1);
+    const L=rig.L,e=pos(L.fore),axis=pos(L.hand).sub(e),length=axis.length();
+    const middle=e.addScaledVector(axis,.455+.37*t);
+    axis.normalize();
+    const radial=V(0,1,0).projectOnPlane(axis).normalize().applyAxisAngle(axis,t*4*Math.PI);
+    const wrist=middle.clone().addScaledVector(radial,.129).addScaledVector(axis,.072);
+    const right=reach('R',-1,wrist,low);
+    gauze=middle.addScaledVector(radial,length*.221+.044/scale);
+    alignWrist('R',right,radial.clone().negate(),axis.clone().negate());
+   }
    updateTwists();
    if(!view){
     face(dt,run,wave,air+Number(dive),landing,detail);
     const palm=s=>pos(rig[s].hand).lerp(pos(fingers[s][2][0].bone),.62);
-    const center=palm('R');if(heal)center.add(V(0,.016,.022));
+    const center=gauze||palm('R');if(heal&&!gauze)center.add(V(0,.016,.022));
     if(grenade)center.addScaledVector(a.palms.R.inward.clone().applyQuaternion(orientation(rig.R.hand)),.034);
     gunMount.position.copy(center.multiplyScalar(scale));
     gunMount.quaternion.setFromUnitVectors(V(0,0,1),opt.lobbyPose?V(.87,-.4,.31).normalize():V(0,Math.sin(pitch),Math.cos(pitch)));

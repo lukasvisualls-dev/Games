@@ -278,8 +278,21 @@ function viewHands(group,held,item,prefs,characterId){
    const wrap=item.id==='bandagem',drink=item.stat==='shield';
    const point=V(.16-.19*act,-.17+(drink?.21*act:wrap?.096*Math.cos(a):.08*act),-.385+(drink?.16*act:wrap?.086*Math.sin(a):0));
    held.position.copy(point);held.rotation.set(drink?1.12*act:0,0,wrap?1.57:.27);
-   if(wrap)held.scale.set(.85-t*.37,.85,.85-t*.37);
+
    sockets.R.wrist.copy(point).add(V(.068,-.029,.045));sockets.L.wrist.set(-.013,-.185,-.463);
+   if(wrap){
+    const L=sockets.L,R=sockets.R,len=actor.rig.L.hand.position.length();
+    L.axis.set(1,.16,-.29).normalize();L.facing.copy(L.axis);L.normal.set(0,-1,0);
+    L.wrist.set(.055,-.133,-.475);
+    const radial=V(0,1,0).projectOnPlane(L.axis).normalize().applyAxisAngle(L.axis,a);
+    const center=L.wrist.clone().addScaledVector(L.axis,(-.545+.37*t)*len);
+    held.scale.set(.85-t*.37,.85,.85-t*.37);
+    held.quaternion.setFromUnitVectors(V(0,1,0),L.axis);
+    held.position.copy(center).addScaledVector(radial,.221*len+.042*held.scale.x);
+    R.wrist.copy(center).addScaledVector(radial,.124).addScaledVector(L.axis,.095);
+    R.facing.copy(L.axis).negate();R.normal.copy(radial).negate();
+    R.axis.set(-.65,.11,-.8).normalize();
+   }
   }
   h.contacts=sockets;
   actor.viewPose(sockets,dt,o.cast);

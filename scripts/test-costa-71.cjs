@@ -13,7 +13,7 @@ const server=http.createServer((req,res)=>{
  try{
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
   browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
-  const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
+  const page=await browser.newPage({viewport:{width:1280,height:800}}),errors=[];
   page.on('pageerror', e=>{errors.push(e.message);console.error(e.stack)});
   page.on('console',msg=>{if(msg.type()==='error'&&/Shader Error|VALIDATE_STATUS|ReferenceError/.test(msg.text())){errors.push(msg.text().slice(0,300));console.error(msg.text().slice(0,400));}});
   await page.goto('http://127.0.0.1:'+server.address().port);
@@ -93,6 +93,17 @@ const server=http.createServer((req,res)=>{
     if(a.distanceTo(pos(c.rig.spine))<.08||q.angleTo(waist.quaternion)<.2)throw Error('Cintura '+id);
     c.animate({heldKind:'heal',cast:{item:makeHeal('bandagem'),left:1,total:2},dt:.02});
     if(c.rig.L.wrap?.geometry.drawRange.count!==864)throw Error('Faixa '+id);
+    const band=makeHeal('bandagem'),first=FortzoneModels.viewHands(new THREE.Group(),buildHealMesh(band,true),band,OperatorKit.defaults(id),id);
+    for(let n=0;n<=120;n++){
+     const cast={item:band,total:2.5,left:2.5*(1-n/120)};
+     c.animate({heldKind:'heal',cast,dt:1/48});first.animate({cast,dt:1/48});
+     for(const actor of [c,first.actor]){
+      const left=actor.rig.L,hand=pos(actor.rig.R.hand);
+      const line=new THREE.Line3(pos(left.fore),pos(left.hand));
+      const distance=line.closestPointToPoint(hand,true,new THREE.Vector3()).distanceTo(hand);
+      if(!(distance>.10))throw Error('Distância da faixa '+[id,n,distance]);
+     }
+    }
     for(const options of [{phase:'glider',grounded:false},{phase:'freefall',grounded:false},{moving:true},{running:true,moving:true},{crouch:true},{prone:true,moving:true},{grounded:false,ledge:{kind:'climb',weight:1,y:1.35,z:.55}}]){
      c.animate({...options,dt:0});
      if(c.bones.some(b=>!Number.isFinite(pos(b).length())))throw Error('Pose '+id);
@@ -125,6 +136,7 @@ const server=http.createServer((req,res)=>{
    toggleInventory(false);
   });
   await page.screenshot({path:'inventario.jpg',quality:84,timeout:150000});
+  await page.evaluate(()=>{matchPreparing=true;});
   await page.reload({waitUntil:"domcontentloaded",timeout:150000});
   await page.waitForFunction(()=>window.__jarvisGameReady===true,null,{timeout:150000});
   const solo=await page.evaluate(async()=>{

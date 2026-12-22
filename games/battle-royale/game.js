@@ -417,7 +417,7 @@ function* buildMatchSteps(options={}) {
     if(i>0&&i%8===0)yield `Preparando adversários ${i}/${BATTLE_BOTS}`;
     game.bots.push(new Bot(scene, i, 0.10 + i/BATTLE_BOTS*.78 + Math.random()*.01,landingSites[i],outfitSeed));
   }
-  game.botLOD=new THREE.InstancedMesh(new THREE.CapsuleGeometry(.35,1.4,3,5),new THREE.MeshLambertMaterial({color:0xffffff}),BATTLE_BOTS);game.botLOD.frustumCulled=false;
+  game.botLOD=new THREE.InstancedMesh(buildDistantOperatorGeometry(),new THREE.MeshLambertMaterial({color:0xffffff}),BATTLE_BOTS);game.botLOD.frustumCulled=false;
   const empty=new THREE.Matrix4().makeScale(0,0,0);game.bots.forEach((b,i)=>{game.botLOD.setColorAt(i,new THREE.Color(b.colorHex));game.botLOD.setMatrixAt(i,empty);});game.botLOD.count=game.bots.length;scene.add(game.botLOD);
 
   yield 'Distribuindo itens';
@@ -723,9 +723,9 @@ function damageEntity(ent, dmg, source, fx = true, weaponId='other', head=false,
   if (!ent.alive||game.training&&ent===game.player) return;
   if(source===ent||game.matchEnded||friendBattle?.role==='guest')return;
   const before=Math.max(0,ent.hp)+Math.max(0,ent.shield||0);
-  if(source!=='storm'&&ent.armorDamage)dmg=ent.armorDamage(dmg,head);
+  if(source!=='storm'&&source!=='drowning'&&ent.armorDamage)dmg=ent.armorDamage(dmg,head);
   // escudo azul absorve o dano primeiro (a tempestade ignora escudo)
-  if (source !== 'storm' && (ent.shield || 0) > 0) {
+  if (source !== 'storm' && source !== 'drowning' && (ent.shield || 0) > 0) {
     const absorbed = Math.min(ent.shield, dmg);
     ent.shield -= absorbed;
     dmg -= absorbed;
@@ -748,7 +748,7 @@ function damageEntity(ent, dmg, source, fx = true, weaponId='other', head=false,
     addKillfeed(
       source === 'storm'
         ? `☠️ A tempestade eliminou ${ent.name}`
-        : `⚔️ ${source.name} eliminou ${ent.name}`
+        : source==='drowning'?`🌊 ${ent.name} se afogou`: `⚔️ ${source.name} eliminou ${ent.name}`
     );
     const own=friendBattle?.role==='host'?friendBattle.humans[0]:game.player;
     if (ent === own) {
@@ -1251,7 +1251,8 @@ function updateCamera() {
   if(BattleEvents.spectatorCamera())return;
   const p = game.player;
   const vehicle=BattleVehicles.current(p),localView=!p.friendRemote;
-  const foot=p.phase==='playing'&&!vehicle,camH=foot?(p.eyeHeight??1.55):1.55;
+  const foot=p.phase==='playing'&&!vehicle,swimming=foot&&p.char?.kiq&&game.mapId==='costa'&&p.pos.y<-.87;
+  const camH=swimming?1.22:foot?(p.eyeHeight??1.55):1.55;
   const target = vehicle?vehicle.group.position.clone().add(new THREE.Vector3(0,vehicle.height+.3,0)):new THREE.Vector3(p.pos.x, p.pos.y + camH, p.pos.z);
   const orbit=!vehicle&&p.phase!=='bus';
   const f=forwardVec(game.camYaw+(orbit?p.lookYaw||0:0),clamp(game.camPitch+(orbit?p.lookPitch||0:0),-1.22,1.35));
@@ -1303,6 +1304,12 @@ function updateCamera() {
   }
   const minY=cameraGround(camPos.x,camPos.z)+.18;
   if(camPos.y<minY)camPos.y=minY;
+  // Keep the over-water camera above the waves; during a dive follow below
+  // the surface while maintaining terrain clearance.
+  if(swimming){
+    if(p.pos.y>=-1.50)camPos.y=Math.max(.40,camPos.y);
+    else if(minY<-.20)camPos.y=Math.max(minY,Math.min(camPos.y,-.20));
+  }
 
   // Shorten the third-person camera near obstacles without changing its mode.
   if(p.phase==='playing'&&camPos.distanceTo(target)<(close?.86:1.35)){
@@ -1340,7 +1347,10 @@ function positionalAmbience(p){
  if(!own)for(const v of game.vehicles||[]){if(v.destroyed||Math.abs(v.speed)<.2)continue;const a=AudioSys.spatial('vehicle',v.group.position);if(a&&a.gain>vehicleGain){audible=v;vehicle=v.speed;vehicleGain=a.gain;motorPan=a.pan;}}
  const now=performance.now();if(now-positionalStepAt>350){
   positionalStepAt=now;
-  if(!own&&p.alive&&p.phase==='playing'&&p.walking&&p.onGround&&game.world?.stepSound)AudioSys.play(game.world.stepSound(p.pos),p.pos);
+  if(!own&&p.alive&&p.phase==='playing'&&p.walking&&p.onGround&&game.world?.stepSound){
+   AudioSys.play(p.char?.kiq&&game.mapId==='costa'&&p.pos.y<-.87?(p.pos.y<-1.5?'stepDive':'stepSwim'):game.world.stepSound(p.pos),p.pos);
+   if(p.char?.kiq&&game.mapId==='costa'&&p.pos.y<-.87&&p.pos.y>-1.50)spawnParticles(p.pos.x,.04,p.pos.z,0xd2eff7,3,1.5);
+  }
   for(const other of [...game.bots,...(friendBattle?.humans||[])])if(other!==p&&other.alive&&other.phase==='playing'&&other.walking&&other.pos.distanceToSquared(p.pos)<1225)AudioSys.play(game.world?.stepSound?.(other.pos)||'steps',other.pos);}
  return {vehicle,motorPan,maxSpeed:audible?.max||(audible?.watercraft?24:32),continuous:!!(audible?.glider||audible?.watercraft||audible?.type==="scooter"),vehicleGain:vehicleGain*(own&&p.vehicleFirstPerson?.71:1),hz:audible?.hz,boost:audible?.boost};
 }
@@ -1544,6 +1554,8 @@ function updateWorldProximity(){
 function updateHUD() {
   syncGameMouse();
   const p = game.player;
+  const oxygen=document.getElementById('swimOxygen');
+  if(oxygen){oxygen.hidden=!(p.alive&&p.char?.kiq&&p.phase==='playing'&&game.mapId==='costa'&&p.pos.y<-1.50);oxygen.textContent='Oxigênio '+Math.ceil(p.oxygen??100)+'%';}
   BattleVehicles.updatePaint(friendBattle?.humans||[p]);
   BattleResults.updateNotice(p);BattleResults.renderFeedback(p);BattleEvents.hud();if(friendBattle&&(game.victory||!p.alive)){game.playerPlacement=p.matchStats?.placement||game.playerPlacement||1;jarvisRecordBattle(game.victory&&p.alive);}
   if(bigMapOpen&&(game.victory||!p.alive)){bigMapOpen=false;el.bigMap.classList.add('hidden');}
@@ -1768,6 +1780,9 @@ function frame(now) {
     if(lastGraphicsScene!==game.scene||now-lastGraphics>10000){lastGraphics=now;lastGraphicsScene=game.scene;FortzoneSettings.applyScene(game.scene);}
     const far=6500*FortzoneSettings.get('distance')/100;if(camera.far!==far){camera.far=far;camera.updateProjectionMatrix();}
     renderSniper(dt);updateFirstPersonView(dt);
+    if(game.mapId==='costa'&&camera.position.y<-.16&&game.scene.fog){
+      game.scene.fog.color.set(0x245762);game.scene.fog.near=1.2;game.scene.fog.far=27;renderer.setClearColor(0x245762);
+    }
     camera.updateMatrixWorld();positionDriverPanel();renderer.render(game.scene, camera);
   }
   BattlePerformance.sample(now,elapsed,!!game&&!matchPreparing);
@@ -1775,7 +1790,26 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
-const botLODMatrix=new THREE.Matrix4();
+// Keep a recognizably human silhouette even when the full skinned rig is culled.
+function buildDistantOperatorGeometry(){
+ const vertices=[],normals=[];
+ const part=(g,x,y,z,rx=0,rz=0)=>{
+  g.rotateX(rx);g.rotateZ(rz);g.translate(x,y,z);
+  const q=g.index?g.toNonIndexed():g;
+  vertices.push(...q.attributes.position.array);normals.push(...q.attributes.normal.array);
+  if(q!==g)q.dispose();g.dispose();
+ };
+ part(new THREE.SphereGeometry(.13,7,5),0,.70,0);
+ part(new THREE.BoxGeometry(.40,.49,.23),0,.29,0);
+ part(new THREE.BoxGeometry(.31,.22,.22),0,-.06,0);
+ for(const k of [-1,1]){
+  part(new THREE.CapsuleGeometry(.078,.39,2,5),k*.245,.20,0,0,k*.16);
+  part(new THREE.CapsuleGeometry(.093,.61,2,5),k*.115,-.49,0,0,k*.035);
+  part(new THREE.BoxGeometry(.17,.12,.28),k*.115,-.91,.055);
+ }
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));g.computeBoundingSphere();return g;
+}
+const botLODMatrix=new THREE.Matrix4(),botLODPosition=new THREE.Vector3(),botLODScale=new THREE.Vector3(),botLODRotation=new THREE.Quaternion();
 function updateBattleLOD(){
  if(!game?.botLOD)return;const matrix=botLODMatrix,p=game.events?.spectator&&game.events.target?.alive?game.events.target.pos:game.player.pos;
  const t=game.events?.time||0;
@@ -1794,7 +1828,11 @@ function updateBattleLOD(){
  game.fpView?.hands?.actor?.setWeather?.(rain,game.player.running?1:0);
  for(let i=0;i<game.bots.length;i++){const b=game.bots[i],distance=b.pos.distanceToSquared(p),far=b.alive&&b.phase!=='bus'&&distance>100*100;
   if(b.alive&&b.phase!=='bus'&&!far){b.ensureAppearance();b.char?.setWeather?.(rain,b.running?1:0);}b.mesh.visible=b.alive&&b.phase!=='bus'&&!far;b.shadow.visible=b.mesh.visible&&!(game.mapId==='costa'&&b.pos.y<-.87)&&b.phase==='playing'&&b.shadow.userData.contactVisible===true;b.tag.sprite.visible=distance<45*45;
-  if(far)matrix.makeTranslation(b.pos.x,b.pos.y+1.05,b.pos.z);else matrix.makeScale(0,0,0);game.botLOD.setMatrixAt(i,matrix);
+  if(far){
+   const crouch=b.crouchTime>0?.72:1;
+   botLODPosition.set(b.pos.x,b.pos.y+.98*crouch,b.pos.z);
+   botLODScale.set(1,crouch,1);botLODRotation.setFromAxisAngle(UP,b.mesh.rotation.y);matrix.compose(botLODPosition,botLODRotation,botLODScale);
+  }else matrix.makeScale(0,0,0);game.botLOD.setMatrixAt(i,matrix);
  }
  game.botLOD.instanceMatrix.needsUpdate=true;
  if(game.mapId==='serra')for(const object of game.scene.children)if(object.userData.sceneryCenter){const c=object.userData.sceneryCenter;object.visible=Math.hypot(c.x-p.x,c.z-p.z)<500;}

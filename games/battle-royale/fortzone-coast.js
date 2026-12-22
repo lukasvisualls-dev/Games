@@ -275,7 +275,7 @@ window.FortzoneCoast=(()=>{
   const p=sea.attributes.position,depth=new Float32Array(p.count);
   for(let i=0;i<p.count;i++)depth[i]=-arenaMeshHeight(p.getX(i),p.getZ(i));
   sea.setAttribute('depthM',new THREE.BufferAttribute(depth,1));
-  const water=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{clock:{value:0},storm:{value:0}},
+  const water=new THREE.ShaderMaterial({side:THREE.DoubleSide,transparent:true,depthWrite:false,uniforms:{clock:{value:0},storm:{value:0}},
    vertexShader:`uniform float clock,storm;attribute float depthM;varying vec3 w;varying float d;
    void main(){w=position;d=depthM;w.y+=(.075+.05*storm)*(sin(.11*w.x+clock)+sin(.079*w.z-clock*.83));gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
    fragmentShader:`uniform float clock,storm;varying vec3 w;varying float d;
@@ -288,7 +288,8 @@ window.FortzoneCoast=(()=>{
     vec3 col=mix(vec3(.14,.46,.46),vec3(.026,.17,.24),smoothstep(.1,5.,d));
     col=mix(col,vec3(.56,.78,.92),f*.81)+sun*.66;
     float foam=1.-smoothstep(.025,.55,d+.09*n*ripple+.15*swell);col=mix(col,vec3(.9,.98,1.),foam*.86);
-    gl_FragColor=vec4(col*(1.-.25*storm),.65+smoothstep(.1,4.,d)*.3);
+    if(cameraPosition.y<-.12){col=mix(vec3(.09,.34,.38),col,.30);gl_FragColor=vec4(col,.42);}
+    else gl_FragColor=vec4(col*(1.-.25*storm),.55+smoothstep(.1,4.,d)*.27);
    }`});
   sectors(scene,sea,water,'Costa · oceano',true);
   return water;

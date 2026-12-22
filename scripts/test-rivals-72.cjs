@@ -14,7 +14,7 @@ const server=http.createServer((req,res)=>{
  let browser;
  try {
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
-  browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']});
+  browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_BIN?{executablePath:process.env.CHROMIUM_BIN}:{}),args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']});
   const ctx=await browser.newContext({viewport:{width:800,height:540}});
   const host=await ctx.newPage(),guest=await ctx.newPage(),both=[host,guest],errors=[];
   for(const p of both){

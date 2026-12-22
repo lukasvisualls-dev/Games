@@ -241,6 +241,8 @@ const AudioSys = (() => {
       case 'doorOpen': t('triangle',173,265,.27,.045);b(.093,'bandpass',1250,.09,.085);break;
       case 'doorShut': b(.18,'lowpass',510,.17,.16);t('sine',116,59,.13,.08);break;
       case 'surf': b(1.6,'lowpass',530,.1,1.46);b(.86,'bandpass',2600,.023,.81);break;
+      case 'stepSwim': b(.32,'bandpass',870,.075,.29);b(.22,'highpass',2300,.035,.16);break;
+      case 'stepDive': b(.24,'lowpass',390,.045,.21);t('sine',220,110,.12,.045);break;
       case 'stepWater': b(.24,'bandpass',1150,.09,.2);b(.13,'highpass',3100,.02,.12);break;
       case 'stepWood': t('sine',195,110,.105,.036);b(.1,'bandpass',820,.053,.075);break;
       case 'stepSteel': b(.057,'highpass',2740,.028,.045);t('sine',364,153,.246,.039);break;

@@ -865,6 +865,12 @@ class Player {
       this.pos.y=ground;this.vy=0;
       this.swimPitch=-this.diveVelocity*.145;
     }else{this.diveVelocity=0;this.swimPitch=0;}
+    if(this.char.kiq&&!predictionOnly){
+      const underwater=afloat&&this.pos.y<-1.50;
+      this.oxygen=clamp((this.oxygen??100)+dt*(underwater?-4:28),0,100);
+      if(underwater&&this.oxygen===0)damageEntity(this,dt*8,'drowning',false);
+      if(!this.alive)return;
+    }
     this.vy -= 22 * dt;
     const nextY=this.pos.y+this.vy*dt;
     if(this.vy>0){
@@ -985,7 +991,7 @@ class Player {
     this.updateHeldVisual(dt);
     this.pickupT=Math.max(0,(this.pickupT||0)-dt);
     if(this.traversal||this.remoteLedge)this.char.gunMount.visible=false;
-    this.char.animate?.({gestureTime:emote?4-(this.emoteUntil-performance.now())/1000:0,swimPitch:this.swimPitch,cast:this.healing||this.remoteCast,ledge:this.ledge||this.remoteLedge,recoil:Math.max(0,1-(performance.now()-(this.shotAt??-1e5))/140),aim:this.friendRemote?(this.char.kiq&&this.remoteAiming!==undefined?this.remoteAiming:!!input.remoteScope):(typeof scopeHeld!=='undefined'&&scopeHeld),pickup:!this.prone&&this.onGround&&!this.traversal?Math.sin(Math.PI*this.pickupT/.52):0,lookYaw:this.lookYaw,lookPitch:this.lookPitch,turn,lean:this.lean,
+    this.char.animate?.({gestureTime:emote?4-(this.emoteUntil-performance.now())/1000:0,swimPitch:this.swimPitch,submerged:swimming&&this.pos.y<-1.55,cast:this.healing||this.remoteCast,ledge:this.ledge||this.remoteLedge,recoil:Math.max(0,1-(performance.now()-(this.shotAt??-1e5))/140),aim:this.friendRemote?(this.char.kiq&&this.remoteAiming!==undefined?this.remoteAiming:!!input.remoteScope):(typeof scopeHeld!=='undefined'&&scopeHeld),pickup:!this.prone&&this.onGround&&!this.traversal?Math.sin(Math.PI*this.pickupT/.52):0,lookYaw:this.lookYaw,lookPitch:this.lookPitch,turn,lean:this.lean,
       rollT:this.rollT,rollDir:this.rollDir,kickT:this.kickT,kickSide:this.kickSide,launchT:this.launchT,
       floor:this.onGround&&!swimming?floor:null,swimming,moving:walking&&!this.rollT&&!this.kickT,running:this.running,grounded:this.onGround,vy:this.vy,dt,phase:this.phase,airBoost:this.airBoost,airMoving:this.airMoving,pitch:game.camPitch,crouch:this.crouching,swing:this.swingT,guard:this.fistGuard&&this.canGuard(),punch:this.punchT,punchSide:this.punchSide,weapon:!emote&&(this.visualItem()?.kind==='weapon'||BattleEvents.equipped(this)),heldKind:this.visualItem()?.kind,reload:this.weapon?.reload||0,prone:this.prone,emote});
 

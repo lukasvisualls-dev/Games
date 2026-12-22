@@ -37,3 +37,9 @@ node scripts/test-fortzone-movement-63.cjs battle-package
 ```
 
 Use Blender com NumPy, Python com Pillow, Node 22 e Playwright com Chromium, conforme o fluxo. A pasta human recebe os arquivos originais do manifesto. Os testes registram os contatos, deslocamento do pé por quadro de apoio, custo de atualização da pose, colisões, câmera, empunhadura e entrada na sala. O custo da pose em Node não é uma medida de FPS em uma GPU real.
+
+## Revisão 1.5.73
+
+As duas variantes do quinto personagem continuam com os 35 clipes CC0, as mesmas malhas e o rig de 95 ossos. O controlador restringe a torção de quadril, coluna e braços, reduz a elevação dos joelhos, corrige a postura no ar sem estender os braços em T e reorganiza os apoios no rastejo. As quatro malhas anteriores não foram substituídas. O nado de superfície usa postura horizontal em movimento e sustentação em repouso; o mergulho altera o eixo do corpo e a câmera. A água é visível dos dois lados e a visão submersa tem neblina própria. O som de nado e mergulho foi separado dos passos. Use Espaço para subir e Ctrl para mergulhar na água. Há 25 segundos de fôlego e perda de vida após esgotamento (exceto o jogador no treinamento). A versão interna de conteúdo é 25; atualize os dois clientes.
+
+Os testes adicionais são scripts/test-posture-73.cjs e scripts/test-swim-73.cjs. As poses de nado e rastejo são adaptações procedurais, não novas capturas. Testes de regressão não garantem ausência de deslizamento em todos os terrenos ou equivalência visual a outro jogo. Não há novos modelos faciais, roupas ou materiais nesta revisão.

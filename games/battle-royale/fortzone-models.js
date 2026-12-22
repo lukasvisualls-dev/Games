@@ -188,7 +188,7 @@ function viewHands(group,held,item,prefs,characterId){
   const wrist=V(sign*mix(.195,.146,blend)-sign*.075*strike,
    mix(-.168,-.152,blend)+breath+.009*step+.018*strike,
    mix(-.348,-.298,blend)-.21*strike-.012*step);
-  const stride=o.running?.074:.037;
+  const stride=o.kiq?(o.running?.046:.022):o.running?.074:.037;
   wrist.y+=stride*step-(o.crouch?.036:0)-(o.prone?.039:0);
   wrist.z-=stride*step+(o.prone?.073:0);
   if(o.air){wrist.y+=.043*Math.tanh((o.vy||0)/4);wrist.x+=sign*.033;}
@@ -200,7 +200,7 @@ function viewHands(group,held,item,prefs,characterId){
   if(o.ledge)wrist.lerp(V(sign*.18,-.102,-.51),o.ledge.weight);
   // Keep a forward strike in the lower half of the lens even at full reach.
   wrist.y-=.132*strike;
-  const forward=V(-sign*(.57-.14*blend),.58+.19*blend+.28*strike,-.55-.54*strike);
+  const forward=V(-sign*((o.kiq?.40:.57)-.14*blend),(o.kiq?.35:.58)+.19*blend+.28*strike,-.65-.54*strike);
   const inward=V(-sign*.86,-.57,mix(-.48,.05,blend));
   const curl=relaxed(sign,Number(!!o.running),step).map((v,i)=>mix(v,i===0?.93:1,blend));
   return socket(wrist,forward,inward,curl,forward.clone(),strike>0,1-blend);

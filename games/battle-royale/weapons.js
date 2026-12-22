@@ -756,6 +756,18 @@ class Pickup {
     if (!this.group) this.materialize();
     if(!this.group.parent) this.scene.add(this.group);
     this.group.visible = true;
+    if(this.onDisplay){
+      if(!this.placed){
+        const gun=this.item.kind==='weapon',s=this.spin;
+        if(this.detail){this.detail.visible=true;this.proxy.visible=false;}
+        s.rotation.set(0,gun?Math.PI/2:0,gun?Math.PI/2:0,'YXZ');
+        s.scale.setScalar(gun?1.14:1.55);
+        const box=new THREE.Box3().setFromObject(s,true),mid=box.getCenter(new THREE.Vector3());
+        s.position.x+=this.x-mid.x;s.position.y+=this.baseY-box.min.y+.006;s.position.z+=this.z-mid.z;
+        this.placed=true;
+      }
+      return;
+    }
     this.rarityRing.visible = d2 <= 25;
     if(this.detail){const near=d2<1024;this.detail.visible=near;this.proxy.visible=!near;}
     const fade = d2<=1225 ? 1 : Math.max(0,(40-Math.sqrt(d2))/5);

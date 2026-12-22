@@ -86,7 +86,7 @@ class Bot {
   armorDamage(damage,head){const k=head?'helmet':'vest',a=this.armor[k];if(!a||a.durability<=0)return damage;const absorbed=Math.min(a.durability,damage*[0,.2,.35,.5][a.level]);a.durability-=absorbed;if(a.durability<=0)this.refreshArmor();return damage-absorbed;}
   wants(it,airdrop=false){
    if(!it)return false;
-   if(it.kind==='ammo')return this.weapon?.typeId===it.id&&(this.rounds||0)+it.usesLeft<=AMMO_STACK&&(this.rounds||0)<60;
+   if(it.kind==='ammo')return compatibleAmmo(this.weapon?.typeId,it.id)&&(this.rounds||0)+it.usesLeft<=AMMO_STACK&&(this.rounds||0)<60;
    if(it.kind==='weapon')return weaponClass(it)!=='melee'&&it.typeId!=='flare'&&(!this.weapon||airdrop&&it.rarity?.idx>(this.lootWeapon?.rarity?.idx??-1));
    if(it.kind==='backpack')return airdrop&&it.level>(this.backpackLevel||0);
    if(it.kind==='heal'){
@@ -98,7 +98,7 @@ class Bot {
    if(['helmet','vest'].includes(it.kind))return it.durability>0&&(!this.armor[it.kind]||this.armor[it.kind].durability<=0||airdrop&&it.level>this.armor[it.kind].level);
    return it.kind==='grenade'&&it.id!==0&&this.grenade===null;
   }
-  collect(pk){if(!this.wants(pk.item,pk.airdrop)||!game.pickups.includes(pk)||Math.hypot(pk.x-this.pos.x,pk.z-this.pos.z)>2.6||Math.abs(pk.baseY-this.pos.y)>2.2)return false;
+  collect(pk){if(pk.onDisplay||!this.wants(pk.item,pk.airdrop)||!game.pickups.includes(pk)||Math.hypot(pk.x-this.pos.x,pk.z-this.pos.z)>2.6||Math.abs(pk.baseY-this.pos.y)>2.2)return false;
    const it=pk.item,discard=old=>{if(old)spawnPickup(game,this.pos.x+.45,this.pos.z,old,this.pos.y);};
    if(it.kind==='ammo'){this.rounds=(this.rounds||0)+it.usesLeft;}
    else if(it.kind==='weapon'){
@@ -110,7 +110,7 @@ class Bot {
    pk.remove(game.scene);game.pickups.splice(game.pickups.indexOf(pk),1);this.lootTarget=null;return true;
   }
   chooseLoot(){
-   let best=null,score=Infinity;for(const pk of game.pickups){if(pk.airdrop&&pk.item.kind!=='ammo'||!this.wants(pk.item,pk.airdrop))continue;const d=Math.hypot(pk.x-this.pos.x,pk.z-this.pos.z);if(d<2.6&&Math.abs(pk.baseY-this.pos.y)>2.2)continue;const priority=pk.item.kind==='ammo'?.018:pk.item.kind==='weapon'&&!this.weapon ? .1:pk.item.id==='bandagem'?.65:1;const n=d*priority+Math.abs(pk.baseY-this.pos.y)*3;if(n<score){score=n;best=pk;}}
+   let best=null,score=Infinity;for(const pk of game.pickups){if(pk.onDisplay||pk.airdrop&&pk.item.kind!=='ammo'||!this.wants(pk.item,pk.airdrop))continue;const d=Math.hypot(pk.x-this.pos.x,pk.z-this.pos.z);if(d<2.6&&Math.abs(pk.baseY-this.pos.y)>2.2)continue;const priority=pk.item.kind==='ammo'?.018:pk.item.kind==='weapon'&&!this.weapon ? .1:pk.item.id==='bandagem'?.65:1;const n=d*priority+Math.abs(pk.baseY-this.pos.y)*3;if(n<score){score=n;best=pk;}}
    return best;
   }
   healStep(dt){

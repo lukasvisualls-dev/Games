@@ -22,6 +22,32 @@ const server=http.createServer((req,res)=>{
    await window.startMatchResponsive({training:true,mapId:'costa',characterId:'soldier-lia'},()=>{});
    for(const name of ["litoral","viga"])await BattleVehicles.previewVehicle(name,"original");
    const hero=game.player;
+   document.getElementById('menu').classList.add('hidden');
+   const w=game.world;
+   if(game.trainingCars?.length!==14||Math.hypot(hero.pos.x,hero.pos.z)>1||game.rangeAmmo.length!==34)throw Error('Treino '+[game.trainingCars?.length,hero.pos.x,hero.pos.z,game.rangeAmmo.length]);
+   const failed=[],stuck=[];let stairs=0;
+   for(const h of w.houses)for(let j=1;j<h.storeys;j++){
+    const f=h.f,b=h.y+3.2*(j-1);
+    const probe={phase:'playing',pos:new THREE.Vector3(h.x+h.width/2-1,b,h.z+3.12*f),height:2,radius:.5,vy:0};
+    resolveMovement3D(probe,0,-6.2*f,w.colliders);
+    const top=probe.pos.y;
+    resolveMovement3D(probe,0,6.2*f,w.colliders);
+    if(top<b+3.1||Math.abs(probe.pos.y-b)>.11)failed.push([h.kind,h.classic,j,top-b,probe.pos.y-b,(probe.pos.z-h.z)*f]);stairs++;
+   }
+   for(const v of game.trainingCars)for(let z=-23;z<=-9;z+=.25){
+    if(!BattleVehicles.footprint(v,v.group.position.x,z,0,13.045,w.colliders)){stuck.push([v.id,z]);break;}
+   }
+   const garages=w.urban.buildings.filter(b=>b.door?.garage);
+   for(const h of garages){
+    const d=h.door;d.set(true);w.urban.animate(1);
+    if(!BattleVehicles.footprint(game.trainingCars[0],d.x,d.z,0,h.y+.05,w.colliders))stuck.push([h.kind,d.x,d.z]);
+    d.set(false);w.urban.animate(1);
+   }
+   const diagnostics={stairs,failed:failed.length,example:failed.slice(0,2),stuck:stuck.length,carsBlocked:stuck.slice(0,3),garages:garages.length,lights:w.lighting.count};
+   for(const pk of [...game.rangeWeapons,...game.rangeAmmo]){
+    pk.update(.02,0,new THREE.Vector3(pk.x,pk.baseY,pk.z));
+    if(Math.abs(new THREE.Box3().setFromObject(pk.spin,true).min.y-pk.baseY)>.02)throw Error('Bancada '+pk.item.name);
+   }
    const stash=hero.slots;
    hero.slots=[makeWeapon('akm',RARITIES[0]),makeWeapon('sks',RARITIES[0]),null,null,null,null,null,null,null];
    if(!hero.pickupItem(makeAmmo('m762',25))||!hero.pickupItem(makeAmmo('kar98',12))||reserveAmmo(hero,hero.slots[0])!==37||hero.slots[3])throw Error('Reserva compartilhada');
@@ -65,7 +91,9 @@ const server=http.createServer((req,res)=>{
     c.animate({lean:1,dt:0});const a=pos(c.rig.spine),q=waist.quaternion.clone();
     c.animate({lean:-1,dt:0});
     if(a.distanceTo(pos(c.rig.spine))<.08||q.angleTo(waist.quaternion)<.2)throw Error('Cintura '+id);
-    for(const options of [{moving:true},{running:true,moving:true},{crouch:true},{prone:true,moving:true},{grounded:false,ledge:{kind:'climb',weight:1,y:1.35,z:.55}}]){
+    c.animate({heldKind:'heal',cast:{item:makeHeal('bandagem'),left:1,total:2},dt:.02});
+    if(c.rig.L.wrap?.geometry.drawRange.count!==864)throw Error('Faixa '+id);
+    for(const options of [{phase:'glider',grounded:false},{phase:'freefall',grounded:false},{moving:true},{running:true,moving:true},{crouch:true},{prone:true,moving:true},{grounded:false,ledge:{kind:'climb',weight:1,y:1.35,z:.55}}]){
      c.animate({...options,dt:0});
      if(c.bones.some(b=>!Number.isFinite(pos(b).length())))throw Error('Pose '+id);
     }
@@ -82,13 +110,14 @@ const server=http.createServer((req,res)=>{
    }
    renderer.render(scene,camera);
    const preview=renderer.domElement.toDataURL('image/jpeg',.86);renderer.dispose();
-   return {preview,worst,report,climbs,map:game.mapId,guns:game.rangeWeapons.length,targets:game.rangeTargets.length,cars:game.trainingCars?.length,bots:game.bots.map(b=>b.characterId)};
+   return {preview,diagnostics,worst,report,climbs,map:game.mapId,guns:game.rangeWeapons.length,targets:game.rangeTargets.length,cars:game.trainingCars?.length,bots:game.bots.map(b=>b.characterId)};
   });
   fs.writeFileSync('lobby.jpg',Buffer.from(state.preview.split(',')[1],'base64'));delete state.preview;
   console.log('::notice::'+JSON.stringify(state));
-  assert(state.worst<.02);assert.equal(state.map,'costa');assert.equal(state.guns,44);assert.equal(state.targets,3);
+  assert.equal(state.diagnostics.failed,0);assert.equal(state.diagnostics.stuck,0);assert(state.worst<.02);assert.equal(state.map,'costa');assert.equal(state.guns,44);assert.equal(state.targets,3);
   assert(state.cars>0);assert.equal(state.report.length,4);assert(state.report.every(r=>r[1]===95));
   assert(state.bots.every(id=>state.report.some(r=>r[0]===id)));
+  await page.screenshot({path:'treino.jpg',quality:84,timeout:90000});
   await page.evaluate(()=>{
    const p=game.player;
    p.slots=[makeWeapon('akm',RARITIES[0]),makeWeapon('sks',RARITIES[0]),makeHeal('medkit'),makeHeal('mini'),makeHeal('bandagem'),makeHeal('escudo'),makeAmmo('akm',72),makeAmmo('scar'),makeAttachment('optic'),makeAttachment('suppressor')];

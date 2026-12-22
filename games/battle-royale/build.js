@@ -86,6 +86,7 @@ function resolveMovement3D(ent, dx, dz, colliders) {
     }
     // Allow an already overlapping capsule to escape, never enter a new solid.
     const penetration=(px,pz,py,a)=>{
+      if(a.removed||a.supportOnly||px<a.minX-ent.radius||px>a.maxX+ent.radius||pz<a.minZ-ent.radius||pz>a.maxZ+ent.radius)return 0;
       let top=a.mineRoof?coastContact(a,px,pz,ent.radius):a.rock&&a.surfaceY?a.surfaceY(Math.max(a.minX,Math.min(px,a.maxX)),Math.max(a.minZ,Math.min(pz,a.maxZ))):a.top;if(!Number.isFinite(top)){
        if(a.coastRock)top=coastContact(a,px,pz,ent.radius);
        if(a.mineRoof)return 0;

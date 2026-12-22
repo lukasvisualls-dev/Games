@@ -42,6 +42,7 @@ jobs:
           path: |
             lobby.jpg
             inventario.jpg
+            treino.jpg
       - name: Verificar armas e animações
         run: |
           node scripts/test-ledge-70.cjs battle-package

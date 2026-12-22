@@ -18,6 +18,7 @@ function buildCoastDistricts(env){
   }
  }
  function occupied(x,z){return grid.get(cell(x,z))?.some(b=>Math.abs(x-b.x)<b.w&&Math.abs(z-b.z)<b.d);}
+ if(game?.training)reserve(0,0,124,88);
  function rural(w,d,nearRoad=false){
   for(let i=0;i<40000;i++){
    const x=Math.round(random()*6500-3250),z=Math.round(random()*6170-3050);
@@ -145,6 +146,23 @@ function buildCoastDistricts(env){
   doors.push(d);return d;
  }
  function animate(dt){if(animations.size){for(const d of animations)d.tick(dt);invalidate();}}
+ // A single synchronized rolling shutter leaves the entire aisle clear.
+ function shutter(x,y,z,span,H,raised){
+  const barrier=solid(x,y,z,span,H,.15,{removed:raised});
+  const slats=[];
+  for(let j=0;j<12;j++)slats.push(piece(j===0?trim:metal[1],x,y+(j+.5)*H/12,z,span,H/12-.008,.135));
+  const d={x,y,z,garage:span/2,open:raised,angle:+raised,set(value){
+   if(value===this.open)return;
+   this.open=value;barrier.removed=value;animations.add(this);invalidate();
+   AudioSys.play(value?'doorOpen':'doorShut',this);
+  },tick(dt){
+   this.angle=Math.max(0,Math.min(1,this.angle+(this.open?1:-1)*dt*1.6));
+   const h=Math.max(.025,H*(1-this.angle));
+   slats.forEach((s,j)=>s.mat=mtx(x,y+H-h+(j+.5)*h/12,z,span,h*.082,.135));
+   if(this.angle===+this.open)animations.delete(this);
+  }};
+  d.tick(0);doors.push(d);return d;
+ }
  const counts={};
  function building(site){
   const {x,z,f,kind,serial:i,city=0}=site;
@@ -166,10 +184,10 @@ function buildCoastDistricts(env){
   }
   panel(rock,0,-.52,0,w*2+.24,.52,d*2+.24,true);
   draw(oak,0,.004,0,w*2,.018,d*2);
-  const opening=hall?3.8:1.62;
-  const entry=hall?3.8:2.42;
+  const opening=hall?5.8:1.62;
+  const entry=hall?4.05:2.42;
   if(hall){
-   for(const side of S){const leaf=gate(x+side*opening/4,y,front,f,opening/2,entry,frame,side);if(side<0)siteInfo.door=leaf;}
+   siteInfo.door=shutter(x,y,front,opening,entry,false);
   }else siteInfo.door=gate(x,y,front,f,opening,entry,frame);
   for(const side of S){
    draw(trim,side*(opening/2+.057),entry/2,d,.112,entry,.35);
@@ -322,10 +340,10 @@ function buildCoastDistricts(env){
     for(let k=0;k<3;k++)piece(trim,x+X,y+H+7-k,z-f*5,.92,.36,.92,0,0,0,stack);
    }
    if(barn||kind==='warehouse'){
-    panel(oak,-w+2.7,3,-1.45,5.35,.2,2*d-3,true);
-    for(let j=0;j<16;j++)panel(oak,-w+6.23,j*.2,3.8-j*.32,1.7,.2,.32,true);
-    panel(oak,-w+6.26,3,-2.18,1.95,.2,1.68,true);
-    lootSpots.push({x:x-w+3,z:z-f*2,y:y+3.23});
+    panel(oak,-w+1.25,3,-1.45,2.45,.2,2*d-3,true);
+    for(let j=0;j<16;j++)Object.assign(panel(oak,-w+3.38,j*.2,3.8-j*.32,1.7,.2,.323),{stair:true});
+    panel(oak,-w+3.38,3,-2.18,1.95,.2,1.68,true);
+    lootSpots.push({x:x-w+1.3,z:z-f*2,y:y+3.23});
    }
   }
   if(clinic)for(const a of S)draw(0xac332c,0,H-.81,d+.18,a>0?.31:1.46,a>0?1.46:.31,.08);
@@ -425,7 +443,8 @@ function buildCoastDistricts(env){
  }
  Object.assign(details,{counts,cargo:containers.length,service:stations.length,stores:stations.filter(s=>s.store).length});
  const byCell=new Map();
- for(const d of doors)for(const x of [-4,4])for(const z of [-4,4]){
+ if(game?.training)buildCostaCamp(env,buildings,shutter);
+ for(const d of doors)for(const x of [-4,0,4])for(const z of [-4,4]){
   const k=cell(d.x+x,d.z+z);
   if(!byCell.has(k))byCell.set(k,[]);
   if(!byCell.get(k).includes(d))byCell.get(k).push(d);

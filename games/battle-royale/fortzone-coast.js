@@ -650,6 +650,7 @@ window.FortzoneCoast=(()=>{
   const env={scene,towns,mountains,roads,random,roadDistance,piece,solid,prop,cottage,tree,wall,oak,tile,trim,slate,
    mats,wedge,mtx,doors,houses,details,lootSpots,streams,assets,models,water,visibility,invalidate:()=>{dirty=true;}};
   const urban=buildCoastDistricts(env),wild=populateCoast(env,urban);
+  const lighting=costaInteriors(env,urban);
   for(const {mat,geo,spots} of batches.values()){
    const small=geo===gutter;
    stream(geo,mat,spots,small?115:850,spots.length);
@@ -740,7 +741,7 @@ window.FortzoneCoast=(()=>{
    }
    const rain=training?0:BattleEvents.weatherAt(t).rain;
    urban.animate(Math.max(0,Math.min(.08,t-lastTick)));lastTick=t;
-   wild.update?.(p,t,rain);
+   wild.update?.(p,t,rain);lighting.update(p);
    water.uniforms.clock.value=t;water.uniforms.storm.value=rain;
    mats[6].roughness=.98-rain*.64;mats[4].roughness=.93-rain*.5;
    const ground=arenaMeshHeight(p.x,p.z),high=Number.isFinite(p.y)&&p.y>ground+85;
@@ -755,7 +756,7 @@ window.FortzoneCoast=(()=>{
    lx=p.x;lz=p.z;dirty=false;cull(view);
   }
   update(towns[0],0);
-  return {urban,wild,stepSound,dispose(){if(sun?.castShadow){sun.shadow.dispose();renderer.shadowMap.enabled=false;}},houses,doors,colliders,harvestables,chestSpots,lootSpots,roads,details,update};
+  return {urban,wild,lighting,stepSound,dispose(){if(sun?.castShadow){sun.shadow.dispose();renderer.shadowMap.enabled=false;}},houses,doors,colliders,harvestables,chestSpots,lootSpots,roads,details,update};
  }
  // The original hinged Poly Haven crate replaces the bright placeholder
  // for local chests. Keep the game's opening state and interaction bounds.

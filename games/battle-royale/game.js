@@ -390,6 +390,7 @@ function* buildMatchSteps(options={}) {
 
   yield 'Preparando terreno e colisões';
   options.rivalStage?.(1);
+  arenaHeightCache=null;
   const world = buildWorld(scene);
   yield 'Preparando veículos e recursos';
   game.mapId=activeMapId;game.world=world;
@@ -629,8 +630,9 @@ function updateProjectiles(dt) {
     game.rangeClock=(game.rangeClock||0)+dt;
     for(const [i,t] of (game.rangeTargets||[]).entries()){
       const q=t.mesh.position;
-      q.x=t.center+3*Math.sin(game.rangeClock*(1+i*.32)+i);
-      q.y=terrainHeight(q.x,q.z)+.86;
+      q.z=t.center+2.6*Math.sin(game.rangeClock*(1+i*.32)+i);
+      q.y=terrainHeight(q.x,q.z)+1.27;
+      t.mesh.material.emissive.setHex(t.flash>game.rangeClock?0x995018:0);
     }
   }
   for (let i = game.projectiles.length - 1; i >= 0; i--) {
@@ -655,7 +657,8 @@ function updateProjectiles(dt) {
 
       if(game.training&&p.owner===game.player&&game.rangeTargets?.some(t=>{
         const q=t.mesh.position;
-        return Math.abs(px-q.x)<.54&&Math.abs(py-q.y)<.86&&Math.abs(pz-q.z)<.14;
+        const hit=Math.abs(px-q.x)<.15&&Math.abs(py-q.y)<.85&&Math.abs(pz-q.z)<.53;
+        if(hit)t.flash=game.rangeClock+.13;return hit;
       })){
         recordImpact('metal',px,py,pz);addKillfeed('Alvo · '+Math.round(p.damage)+' de dano');dead=true;break;
       }
@@ -849,7 +852,7 @@ function updateInteraction() {
   }
   let bestD = 3;
   if(!input.pickupQueued&&game.world?.doors)for(const door of game.world.urban?.doorsAt(p.pos.x,p.pos.z)||game.world.doors){
-    const distance=Math.hypot(door.x-p.pos.x,door.z-p.pos.z);
+    const distance=Math.hypot(Math.max(0,Math.abs(door.x-p.pos.x)-(door.garage||0)),door.z-p.pos.z);
     if(distance<Math.min(2.3,bestD)&&Math.abs(p.pos.y-door.y)<1.7){bestD=distance;game.interactTarget={kind:'door',obj:door};}
   }
   for (const c of BattleEvents.interactionChests()) {
@@ -874,7 +877,8 @@ function updateInteraction() {
     if(input.interactQueued)p.usedInteract=true;
     if(t.kind==='door'){
       const d=t.obj;
-      if(!d.open||![p,...(friendBattle?.humans||[]),...game.bots].some(a=>a.alive&&Math.abs(a.pos.x-d.x)<1.08&&Math.abs(a.pos.z-d.z)<.58&&Math.abs(a.pos.y-d.y)<2))d.set(!d.open);
+      if(d.garage&&d.open&&game.vehicles.some(v=>{const a=v.collider;return !v.destroyed&&a.minX<=d.x+d.garage&&a.maxX>=d.x-d.garage&&a.minZ<d.z+.25&&a.maxZ>d.z-.25;}))return;
+      if(!d.open||![p,...(friendBattle?.humans||[]),...game.bots].some(a=>a.alive&&Math.abs(a.pos.x-d.x)<(d.garage?d.garage+.5:1.08)&&Math.abs(a.pos.z-d.z)<.58&&Math.abs(a.pos.y-d.y)<2))d.set(!d.open);
     }else if (t.kind === 'chest') {
       if(!BattleEvents.chest(p,t.obj)){input.pickupQueued=input.interactQueued=false;return;}
       spawnParticles(t.obj.x, t.obj.baseY + 1, t.obj.z, 0xffd94a, 12, 5);
@@ -1639,7 +1643,7 @@ function updateHUD() {
     const t = game.interactTarget;
     el.interactPrompt.classList.remove('hidden');
     el.interactPrompt.textContent =
-      t.kind==='door'?'['+keyName(binds.interact)+'] '+(t.obj.open?'Fechar porta':'Abrir porta'):
+      t.kind==='door'?'['+keyName(binds.interact)+'] '+(t.obj.garage?(t.obj.open?'Fechar portão':'Abrir portão'):(t.obj.open?'Fechar porta':'Abrir porta')):
       t.kind === 'chest'
         ? `[${keyName(binds.interact)}] ${BattleEvents.label(t.obj,p)}`
         : `[${keyName(binds.pickup)}] Pegar ${t.obj.item.icon || ''} ${t.obj.item.name}${t.obj.item.rarity ? ' (' + t.obj.item.rarity.name + ')' : ''}`;

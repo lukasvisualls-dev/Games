@@ -15,7 +15,10 @@ function selectBattleMap(){
   CITIES.splice(0,CITIES.length,...coast.towns);MOUNTAINS.splice(0,MOUNTAINS.length,...coast.mountains);
   MAP_ROADS=coast.roads;return;
  }
-function arenaBaseHeight(x,z){return FortzoneCoast.height(x,z);}
+function arenaBaseHeight(x,z){const y=FortzoneCoast.height(x,z);
+ if(typeof game==='undefined'||!game?.training)return y;
+ const t=Math.max(0,Math.min(1,Math.max(Math.abs(x)-120,Math.abs(z)-80)/85));
+ return 13+(y-13)*t*t*(3-2*t);}
 function arenaMeshHeight(x,z){
  const step=WORLD_SIZE/400,gx=(x+HALF_WORLD)/step,gz=(z+HALF_WORLD)/step,ix=Math.floor(gx),iz=Math.floor(gz),fx=gx-ix,fz=gz-iz,x0=ix*step-HALF_WORLD,z0=iz*step-HALF_WORLD;
  if(!arenaHeightCache)arenaHeightCache=new Float64Array(401*401).fill(NaN);

@@ -282,7 +282,7 @@ function viewHands(group,held,item,prefs,characterId){
    sockets.R.wrist.copy(point).add(V(.068,-.029,.045));sockets.L.wrist.set(-.013,-.185,-.463);
   }
   h.contacts=sockets;
-  actor.viewPose(sockets,dt);
+  actor.viewPose(sockets,dt,o.cast);
  };
  h.animate({dt:0});h.traverse(o=>{if(o.isMesh)o.renderOrder=1000;});
  return h;

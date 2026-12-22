@@ -103,11 +103,11 @@ const BattleMotion=(()=>{
    for(const {b,q,p} of memory){p.copy(b.position);q.copy(b.quaternion);}
    saved=true;elapsed+=dt;
    const blend=(k,target,rate=13)=>state[k]=mix(state[k]??Number(target),Number(target),dt?1-Math.exp(-dt*rate):1);
-   const walk=blend('walk',!!o.moving&&grounded),run=blend('run',!!o.running&&!!o.moving&&grounded&&!o.prone);
+   const walk=blend('walk',grounded&&(!!o.moving||strideLen>.001&&strideLen<1.8)),run=blend('run',!!o.running&&!!o.moving&&grounded&&!o.prone&&!o.crouch);
    const duck=blend('duck',!!o.crouch&&!o.prone),cross=blend('cross',!!o.cross,5.2);
    const forward=blend('forward',strideLen>.0001?delta.z/strideLen:1),strafe=blend('strafe',strideLen>.0001?delta.x/strideLen:0);
    const cadence=7.25+run*3.67-duck*1.45-flat*2.97;
-   const span=.345+.136*run-.112*duck-.154*flat;
+   const span=.34+.116*run-.096*duck-.127*flat;
    const advance=strideLen>.0001&&strideLen<2?Math.PI*strideLen/(2*span):dt*cadence;
    cycle=(cycle+(strideLen>.0001?Math.min(advance,dt*cadence*2.45):0)*walk)%(2*Math.PI);
    const phase=Math.sin(cycle)*walk,lean=o.lean||0,yaw=o.lookYaw||0,pitch=o.lookPitch||0,twist=o.turn||0;
@@ -148,19 +148,20 @@ const BattleMotion=(()=>{
     const stride=span*travel*walk,pitchFoot=(.22*Math.max(0,travel)**4-lift*(.29+.34*run))*forward*walk*(1-.6*duck);
     if(r.heel)r.heel.rotation.x=-pitchFoot*.21*(1-flat);
     const target=rest[key].ankle.clone();
-    target.x+=sign*(.009+.026*duck)+clamp(.66*stride*strafe,-.115,.115);
+    target.x+=sign*(.004+.012*duck)+clamp(.66*stride*strafe,-.115,.115);
     target.z+=stride*forward-.085*run;
-    target.y+=(o.floor?.(target.x,target.z)||0)+(.115+.137*run-.055*duck)*lift**1.5+.118*Math.abs(pitchFoot);
+    target.y+=(o.floor?.(target.x,target.z)||0)+(.105+.131*run-.032*duck)*lift**1.5+.118*Math.abs(pitchFoot);
     const origin=pos(r.thigh),knee=pos(r.calf),max=origin.distanceTo(knee)+knee.distanceTo(pos(r.foot))-.002;
     const pull=Math.max(0,-step)*1.22,kick=sign===o.kickSide?strike:0;
     const extension=(.985-.021*lateral-.09*kick)*max-(.34*wind+.15*pull+.055*supine)*(1-kick);
-    target.lerp(V(sign*(.154+.073*pull-.095*turned),mix(.144+.074*pull,.225-.31*kick,supine),origin.z-extension),flat);
+    target.lerp(V(sign*(.138+.047*pull-.095*turned),mix(.144+.074*pull,.225-.31*kick,supine),origin.z-extension),flat);
     sink=Math.max(sink,(origin.distanceTo(target)-max)*(1-flat));
-    legs.push({key,r,sign,target,pull,kick,pitchFoot});
+    const grade=o.floor?clamp(Math.atan((o.floor(target.x,target.z-.09)-o.floor(target.x,target.z+.09))/.18),-.47,.47):0;
+    legs.push({key,r,sign,target,pull,kick,pitchFoot:pitchFoot+grade*(1-lift)*(1-flat)});
    }
    model.position.y-=Math.min(.22,sink);
    for(const {key,r,sign,target,pull,kick,pitchFoot} of legs){
-    const knee=V(sign*(.125+.146*duck)+.18*strafe,0,1).lerp(V(sign*(1.45+.34*pull)*(1-.90*supine),-.22-1.25*supine,.28),flat);
+    const knee=V(sign*(.103+.083*duck)+.18*strafe,0,1).lerp(V(sign*(1.45+.34*pull)*(1-.90*supine),-.22-1.25*supine,.28),flat);
     solve(r.thigh,r.calf,r.foot,target,knee);
     const proneQ=rot(Z,sign*1.34*(1-supine)).multiply(rot(X,1.82-.45*supine-.36*kick));
     place(r.foot,rot(X,pitchFoot).multiply(rot(Y,sign*.065)).slerp(proneQ,flat).multiply(rest[key].q));

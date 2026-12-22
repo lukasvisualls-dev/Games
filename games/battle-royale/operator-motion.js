@@ -113,6 +113,7 @@ const OperatorMotion=(()=>{
    }
   }
   function animate(opt={}){
+   if(typeof poseBandage==="function")poseBandage(rig.L,opt.cast,false);
    const {moving=false,running=false,grounded=true,phase='playing',crouch=false,prone=false,swimming=false,seated=false,weapon=false,heldKind=null,guard=false,emote=null,detail=true}=opt;
    const dt=limit(opt.dt??0,0,.1),pitch=limit(opt.pitch||0,-1.13,1.23);
    time+=dt;
@@ -181,7 +182,7 @@ const OperatorMotion=(()=>{
     let hip=-.026-step*walk*(.33+.243*run)*(1-duck*.53)-.125*walk-.875*duck-.52*landing;
     let toe=liftFoot*.4*walk+run*Math.max(0,-step)*.38;
     if(air){const high=sign*Math.tanh((opt.vy||0)*.38);hip-=air*(.51+.367*high);knee+=air*(.76+.254*high);}
-    if(chute){hip=-.39+.13*sign+.078*Math.sin(2.4*time+sign);knee=.67+.14*sign+.065*Math.sin(2.4*time);}
+    if(chute){const sway=Math.sin(time*2.15+sign*.62);hip=-.36+.11*sign+.095*sway-(opt.airMoving?.12:0);knee=.64+.115*sign+.094*Math.sin(time*2.15+sign*.62-.6);}
     if(dive){hip=.065+.08*sign*Math.sin(time*2.8); knee=(opt.airBoost?.095:.33)+Math.sin(time*3.3+sign)*.055;}
     if(seated){hip=-1.38;knee=1.44;}
     if(low>0){hip=T.MathUtils.lerp(hip,.029-.048*wave*sign,low);knee=T.MathUtils.lerp(knee,.128+Math.max(0,sign*wave)*.27,low);}
@@ -246,7 +247,7 @@ const OperatorMotion=(()=>{
      const sweep=Math.sin(stroke),drive=Math.cos(stroke);
      target=V(sign*(.264+.14*Math.abs(sweep)),y-.037-(moving?.248:.08)*sweep,z+.082+(moving?.49:.184)*drive);
      dir=V(sign*.14,-.36-.46*drive,.85);grip=.085;
-    }else if(chute){target=V(sign*.23/scale,1.73/scale-.065,.095/scale);grip=.91;dir=V(0,1,.16);}
+    }else if(chute){target=V(sign*.23/scale,1.73/scale-.065+.012*Math.sin(time*2.15+sign),.095/scale);grip=.91;dir=V(0,1,.16);}
     else if(dive){const back=opt.airBoost?.85:opt.airMoving?.63:.04;target=V(sign*(.65-.3*back),y-.35*back,z-.18-.21*back+.054*Math.sin(time*3.1+sign));grip=.075;}
     else if(seated&&!heal){target=V(sign*.218,y+sign*.086*(opt.steer||0),z+.46);grip=.78;}
     else if(gesture){
@@ -348,7 +349,8 @@ const OperatorMotion=(()=>{
   }
   // First person is posed in metres in the camera frame. Position the hidden
   // elbow from the wrist and a constant bind length. No animated scaling.
-  function viewPose(sockets,dt){
+  function viewPose(sockets,dt,cast){
+   if(typeof poseBandage==='function')poseBandage(rig.L,cast,true);
    for(const [side,sign] of sides){
     const r=rig[side],socket=sockets[side];
     const turn=v=>V(-v.x,v.y,-v.z);

@@ -416,15 +416,15 @@ const BattleVehicles=(()=>{
    }
   }
   if(gameRef.training){
-   // Place one of each road vehicle in the northern test area.
+   // One bay per road model, facing the central apron.
    for(const [i,id] of first.entries()){
     const v=instantiate(id,vehicles.length,0);
-    for(let n=0;n<500;n++){
-     const x=(i-7)*13+((n%9)-4)*2,z=-2400+Math.floor(n/9)*11;
+    {
+     const x=(i<7?-27:27)+(i%7-3)*7,z=-23;
      const fit=groundFit(v,x,z,0,0,true);
      if(!fit||!footprint(v,x,z,0,fit.y,gameRef.worldColliders,fit))continue;
      setPose(v,x,z,0,fit);gameRef.scene.add(v.group);gameRef.worldColliders.push(v.collider);
-     vehicles.push(v);register(v);(gameRef.trainingCars??=[]).push(v);break;
+     vehicles.push(v);register(v);(gameRef.trainingCars??=[]).push(v);
     }
    }
   }

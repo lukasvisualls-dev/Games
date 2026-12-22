@@ -27,6 +27,8 @@ const server=http.createServer((req,res)=>{
   // Render coverage is in test-costa. Avoid software GPU stalls that pause the
   // host for longer than the 500 ms input lease in this network test.
   await host.evaluate(()=>{renderer.render=()=>{};});
+  await host.keyboard.press('Shift');
+  await host.waitForFunction(()=>AudioSys.state==='running');
   const url=await host.evaluate(()=>{
    document.querySelector('[data-lobby-mode=duo]').click();document.querySelector('#playBtn').click();
    return document.querySelector('#rivalLink a')?.href;
@@ -55,6 +57,13 @@ const server=http.createServer((req,res)=>{
    console.log('::notice::Rivais '+JSON.stringify(report));
    assert.deepEqual(report,[p===host?'host':'guest','costa',75,['soldier-kiqm','soldier-kiqf'],true]);
   }
+  // The guest follows an asynchronous invite. A real input must unlock audio.
+  await guest.keyboard.press('Shift');
+  for(const p of both){
+   await p.waitForFunction(()=>AudioSys.state==='running');
+   await p.evaluate(()=>AudioSys.play('pickup'));
+  }
+  console.log('::notice::Audio WebAudio ativo em anfitrião e convidado');
   // Deterministic deployment, then only use the real host/guest input path.
   await host.evaluate(()=>{
    for(const [i,h] of friendBattle.humans.entries()){

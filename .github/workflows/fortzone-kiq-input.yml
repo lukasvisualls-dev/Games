@@ -1,0 +1,19 @@
+name: FORTZONE - conferir pacote de movimento
+on:
+  push:
+    branches: [fortzone-1.5.72-kinemiq]
+    paths: [.github/workflows/fortzone-kiq-input.yml]
+permissions: {}
+jobs:
+  verificar:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          curl --fail --location --retry 3 https://github.com/Kinemiq/free-game-animations/releases/download/v1.0/KinemIQ_Free_Animations_CC0_GLB.zip -o motion.zip
+          echo '64ca5ab4a92c9da079c5e88ca509391b0a58a24ccf2a1307b16e2f0fc6b23ffc  motion.zip' | sha256sum -c -
+          unzip -t motion.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cc0-glb
+          path: motion.zip
+          retention-days: 2

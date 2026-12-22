@@ -372,7 +372,8 @@ class Bot {
   syncMesh(moving, dt) {
     this.mesh.position.copy(this.pos);
     this.mesh.rotation.y = this.yaw;
-    if(game?.player&&this.pos.distanceToSquared(game.player.pos)>100*100)return;
+    const viewer=game.events?.spectator&&game.events.target?.alive?game.events.target:game.player;
+    if(viewer&&this.pos.distanceToSquared(viewer.pos)>(this.detailedCharacter?165:145)**2)return;
     this.ensureAppearance();this.mesh.position.copy(this.pos);this.mesh.rotation.y=this.yaw;
     this.mesh.rotation.order='YXZ';const airTarget=this.phase==='air'?(this.glider?.10:1.48):0;this.mesh.rotation.x+=(airTarget-this.mesh.rotation.x)*(1-Math.exp(-Math.max(0,dt)*8));if(this.visualHeld!==(this.healing?.item||this.weapon))this.refreshHeld();this.char.gunMount.visible=this.phase==='playing'&&!!this.visualHeld;
     this.visualElapsed=(this.visualElapsed||0)+dt;
@@ -385,6 +386,7 @@ class Bot {
     animateGlider(this.glider,dt);
 
     updateContactShadow(this,groundAt(this.pos.x,this.pos.z,this.pos.y),this.yaw);
+    this.tag.sprite.position.y=this.prone?.92:this.crouchTime>0?1.93:2.45;
     this.tag.update(this.hp / this.maxHp);
 
     const f = Math.max(0, this.flash / 0.12) * 0.9;

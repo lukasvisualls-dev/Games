@@ -34,7 +34,7 @@ const OperatorSurface=(()=>{
  uniform float wetness, effort;
  uniform vec3 eyes, hairTint, skinTint, shirt, pants, gloves, boots, makeup, eyeTint;
  uniform vec4 trim, accentR, accentG, accentB;
- uniform float alphaHair, beard, freckle, make, summer, shoe, female;
+ uniform float alphaHair, beard, freckle, make, summer, shoe, female, primaryActor;
  float boxMask(vec2 p, vec2 size){return 1.-smoothstep(.91,1.06,length(p/size));}
  float noiseCell(vec2 p){p=floor(p);return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  vec3 fabric(vec3 tex,vec3 dye,float mode,vec3 accent,vec2 coord){
@@ -96,7 +96,7 @@ const OperatorSurface=(()=>{
  float back=-dot(offset,palmNormal);
  bool hand=x>.305&&w>-.054;
  bool glove=hand&&trim.z>=0.;
- bool leather=glove||(p.y<.188&&shoe<1.5);
+ bool leather=glove||(p.y<(primaryActor>.5?.216:.188)&&shoe<1.5);
  bool skin=false;
  float pad=0.,seam=0.;
  // Fetch before branching/discard so that derivatives and mips remain defined.
@@ -104,7 +104,7 @@ const OperatorSurface=(()=>{
  vec3 twill=texture2D(canvasMap,vOriginal*11.).rgb-.5;
  vec3 grain=texture2D(hideMap,vOriginal*12.).rgb-.5;
  float low=1.-step(mix(1.009,1.025,female),p.y);
- float ankle=shoe==1.?.12:.188;
+ float ankle=shoe==1.?.12:(primaryActor>.5?.216:.188);
  if(summer>0.&&p.y<summer&&p.y>ankle-.023)discard;
  if(shoe>1.5&&p.y<(summer>0.?summer:.17))discard;
  vec3 base=raw*skinTint;
@@ -121,6 +121,15 @@ const OperatorSurface=(()=>{
    }
   }
   if(trim.w>=0.&&p.y<.03)base=shoe==1.?vec3(.67):vec3(.018);
+  if(primaryActor>.5&&shoe<.5&&trim.w>=0.){
+   float edge=1.-smoothstep(.001,.0035,abs(p.y-.201));
+   float soleLine=1.-smoothstep(.001,.003,abs(p.y-.038));
+   float vamp=1.-smoothstep(.001,.003,abs(p.z-.115+.23*(p.y-.09)));
+   float tread=step(.56,fract(p.z*32.))*step(p.y,.025);
+   base*=1.-.42*edge-.36*soleLine-.16*vamp-.28*tread;
+   base*=.91+.18*grain.x;
+   seam+=edge*.4+vamp*.4;
+  }
  }else if(low>.5&&x<.33){
   base=fabric(raw,pants,trim.y,vec3(accentR.y,accentG.y,accentB.y),coord);
   if(trim.y>=0.){
@@ -230,7 +239,7 @@ const OperatorSurface=(()=>{
   return mat;
  }
  function materials(data,view){
-  const u={};for(const k of 'eyes hairTint skinTint shirt pants gloves boots makeup eyeTint trim accentR accentG accentB alphaHair beard freckle make summer shoe female'.split(' '))u[k]={value:0};
+  const u={};for(const k of 'eyes hairTint skinTint shirt pants gloves boots makeup eyeTint trim accentR accentG accentB alphaHair beard freckle make summer shoe female primaryActor'.split(' '))u[k]={value:0};
   for(const key of ['dermis','canvas','hide'])u[key+'Map']={value:data.images[key]};
   const point=name=>V(...data.landmarks['L '+name]);
   const wrist=point('Hand'),palm=point('Finger2').sub(wrist).normalize();
@@ -252,7 +261,7 @@ const OperatorSurface=(()=>{
    }
    u.trim.value=new T.Vector4(...modes);
    for(const ch of ['R','G','B'])u['accent'+ch].value=new T.Vector4(...accents.map(c=>c[ch.toLowerCase()]));
-   u.female.value=Number(data.sex==='female');u.eyes.value=V(0,...data.landmarks.LEye.slice(1));
+   u.primaryActor.value=Number(data.file?.startsWith("kiq"));u.female.value=Number(data.sex==='female');u.eyes.value=V(0,...data.landmarks.LEye.slice(1));
    const leg=OperatorKit.get('pants',p.pantsSkin),foot=OperatorKit.get('boots',p.bootsSkin);
    u.summer.value=modes[1]>=0&&leg?.type==='shorts'?.592+leg.i*.014:0;
    u.shoe.value=modes[3]<0?3:foot?.type==='slides'?2:foot?.type==='shoes'?1:0;

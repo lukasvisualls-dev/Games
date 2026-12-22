@@ -87,7 +87,7 @@ const OperatorGear=(()=>{
      if(cut.shoe===2){
       ell(pivot,f,0,-.103,.062,.066,.012,.151);
       for(const sign of [-1,1])tube(pivot,trim,[V(sign*.059,-.101,.072),V(sign*.043,-.047,.080),V(0,-.034,.125),V(0,-.074,.156)],.009);
-     }else if(!cut.shoe){
+     }else if(!cut.shoe&&!data.file?.startsWith("kiq")){
       const female=data.sex==='female',w=female?.055:.071;
       const cuff=mesh(pivot,new T.CylinderGeometry(w,w*1.03,.119,26),f,0,.019,.001);cuff.scale.z=1.16;
       tube(pivot,f,circle(0,.077,.001,w,0,w*1.16),.004);

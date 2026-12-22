@@ -11,7 +11,7 @@ assert.equal(Object.keys(kit.roster).length,4);
 for(const [id,{file}] of Object.entries(kit.variants)){
  const data=lib[id]=JSON.parse(zlib.gunzipSync(fs.readFileSync(root+'/assets/operators/'+file+'.bin')));data.file=file;data.images={};
  for(const key of ['body_color','body_normal','head_color','head_normal','hair'])data.images[key]=new THREE.Texture();
- const c=controller.create(id);assert.equal(c.nativeClips.length,35);
+ const c=controller.create(id);assert.equal(c.nativeClips.length,39);
  const dt=1/60;
  const tick=(o={})=>{c.animate({dt,...o});assert(c.bones.every(b=>Number.isFinite(pos(b).length()))&&Number.isFinite(c.gunMount.quaternion.length()),JSON.stringify(o));};
  const r=c.rig;

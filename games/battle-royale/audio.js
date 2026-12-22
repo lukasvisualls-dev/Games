@@ -17,6 +17,14 @@ const AudioSys = (() => {
     return buf;
   }
 
+  function unlock() {
+    try {
+      init();
+      if(ctx && ctx.state !== "running" && ctx.state !== "closed") return ctx.resume().catch(()=>{});
+    } catch (e) { console.warn("FORTZONE audio:", e.message); }
+    return Promise.resolve();
+  }
+
   function init() {
     if (ctx) return;
     ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -352,8 +360,11 @@ const AudioSys = (() => {
     if (master) master.gain.setTargetAtTime(v, ctx.currentTime, 0.05);
   }
 
+  // Browser autoplay may suspend audio when joining via an asynchronous invite.
+  // Retry on real input for both lobby and in-match, on host and guest.
+  for(const event of ["pointerdown","keydown","touchend"]) window.addEventListener(event,e=>{if(e.isTrusted && (!ctx || ctx.state!=="running"))void unlock();},{capture:true,passive:true});
   return {
-    init, play, reloadSound, shot, spatial, fleet, setAmbience, setVolume,
+    init, unlock, get state(){return ctx?.state || "uninitialized";}, play, reloadSound, shot, spatial, fleet, setAmbience, setVolume,
     startLobbyMusic, stopLobbyMusic,
     get volume() { return volume; },
   };

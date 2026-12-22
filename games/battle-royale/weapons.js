@@ -757,11 +757,13 @@ class Pickup {
     if(!this.group.parent) this.scene.add(this.group);
     this.group.visible = true;
     if(this.onDisplay){
+      if(this.detail){this.detail.visible=d2<144;this.proxy.visible=!this.detail.visible;}
       if(!this.placed){
         const gun=this.item.kind==='weapon',s=this.spin;
         if(this.detail){this.detail.visible=true;this.proxy.visible=false;}
         s.rotation.set(0,gun?Math.PI/2:0,gun?Math.PI/2:0,'YXZ');
         s.scale.setScalar(gun?1.14:1.55);
+        this.group.updateWorldMatrix(true,true);
         const box=new THREE.Box3().setFromObject(s,true),mid=box.getCenter(new THREE.Vector3());
         s.position.x+=this.x-mid.x;s.position.y+=this.baseY-box.min.y+.006;s.position.z+=this.z-mid.z;
         this.placed=true;

@@ -810,3 +810,5 @@ html.fortzone-mouse-locked,html.fortzone-mouse-locked #game,html.fortzone-mouse-
 #hud .steeringIcon:after{content:'';position:absolute;background:currentColor;bottom:0;left:44%;height:50%;width:2px}
 #hud .seatIcon:before{content:'';position:absolute;bottom:3px;left:2px;height:13px;width:13px;border-left:5px solid;border-bottom:4px solid;border-radius:4px;transform:skewX(11deg)}
 #hud .seatIcon:after{content:'';position:absolute;left:1px;top:-2px;width:5px;height:5px;border-radius:2px;background:currentColor}
+#hud:has(> #inventory:not(.hidden)) > :not(#inventory,#invItemMenu,#matchOptionsPanel,#overlay){visibility:hidden!important}
+#hud #inventory{background:linear-gradient(100deg,rgba(10,17,22,.95),rgba(22,33,38,.83) 56%,rgba(10,18,24,.95))}

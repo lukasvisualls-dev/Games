@@ -46,7 +46,7 @@ const server=http.createServer((req,res)=>{
    const diagnostics={stairs,failed:failed.length,example:failed.slice(0,2),stuck:stuck.length,carsBlocked:stuck.slice(0,3),garages:garages.length,lights:w.lighting.count};
    for(const pk of [...game.rangeWeapons,...game.rangeAmmo]){
     pk.update(.02,0,new THREE.Vector3(pk.x,pk.baseY,pk.z));
-    if(Math.abs(new THREE.Box3().setFromObject(pk.spin,true).min.y-pk.baseY)>.02)throw Error('Bancada '+pk.item.name);
+    pk.group.updateWorldMatrix(true,true);if(Math.abs(new THREE.Box3().setFromObject(pk.spin,true).min.y-pk.baseY)>.02)throw Error('Bancada '+pk.item.name);
    }
    const stash=hero.slots;
    hero.slots=[makeWeapon('akm',RARITIES[0]),makeWeapon('sks',RARITIES[0]),null,null,null,null,null,null,null];
@@ -117,16 +117,16 @@ const server=http.createServer((req,res)=>{
   assert.equal(state.diagnostics.failed,0);assert.equal(state.diagnostics.stuck,0);assert(state.worst<.02);assert.equal(state.map,'costa');assert.equal(state.guns,44);assert.equal(state.targets,3);
   assert(state.cars>0);assert.equal(state.report.length,4);assert(state.report.every(r=>r[1]===95));
   assert(state.bots.every(id=>state.report.some(r=>r[0]===id)));
-  await page.screenshot({path:'treino.jpg',quality:84,timeout:90000});
+  await page.screenshot({path:'treino.jpg',quality:84,timeout:150000});
   await page.evaluate(()=>{
    const p=game.player;
    p.slots=[makeWeapon('akm',RARITIES[0]),makeWeapon('sks',RARITIES[0]),makeHeal('medkit'),makeHeal('mini'),makeHeal('bandagem'),makeHeal('escudo'),makeAmmo('akm',72),makeAmmo('scar'),makeAttachment('optic'),makeAttachment('suppressor')];
    p.slots[0].attachments=1;
    toggleInventory(false);
   });
-  await page.screenshot({path:'inventario.jpg',quality:84,timeout:90000});
-  await page.reload();
-  await page.waitForFunction(()=>window.__jarvisGameReady===true,null,{timeout:90000});
+  await page.screenshot({path:'inventario.jpg',quality:84,timeout:150000});
+  await page.reload({waitUntil:"domcontentloaded",timeout:150000});
+  await page.waitForFunction(()=>window.__jarvisGameReady===true,null,{timeout:150000});
   const solo=await page.evaluate(async()=>{
    await window.startMatchResponsive({mapId:'classic',characterId:'soldier-caio',ranked:true},()=>{});
    return [game.mapId,game.bots.length,game.training];

@@ -877,7 +877,7 @@ function updateInteraction() {
     if(input.interactQueued)p.usedInteract=true;
     if(t.kind==='door'){
       const d=t.obj;
-      if(d.garage&&d.open&&game.vehicles.some(v=>{const a=v.collider;return !v.destroyed&&a.minX<=d.x+d.garage&&a.maxX>=d.x-d.garage&&a.minZ<d.z+.25&&a.maxZ>d.z-.25;}))return;
+      if(d.garage&&d.open&&game.vehicles.some(v=>{const a=v.collider;return !v.destroyed&&a.minX<=d.x+d.garage&&a.maxX>=d.x-d.garage&&a.minZ<d.z+.25&&a.maxZ>d.z-.25;})){input.interactQueued=false;return;}
       if(!d.open||![p,...(friendBattle?.humans||[]),...game.bots].some(a=>a.alive&&Math.abs(a.pos.x-d.x)<(d.garage?d.garage+.5:1.08)&&Math.abs(a.pos.z-d.z)<.58&&Math.abs(a.pos.y-d.y)<2))d.set(!d.open);
     }else if (t.kind === 'chest') {
       if(!BattleEvents.chest(p,t.obj)){input.pickupQueued=input.interactQueued=false;return;}
@@ -1280,11 +1280,11 @@ function updateCamera() {
 
   const close=foot&&p.pos.y>-.87;
   const low=clamp((1.15-camH)/.63,0,1);
-  const dist = vehicle?Math.max(6,vehicle.length*1.65):close?1.07+.98*low:p.phase==='playing'?3:8;
+  const dist = vehicle?Math.max(6,vehicle.length*1.65):close?1.39+.78*low:p.phase==='playing'?3:8;
   const camPos = target
     .clone()
     .addScaledVector(f, -dist)
-    .addScaledVector(right, close?.34+.14*low:.9)
+    .addScaledVector(right, close?.56+.1*low:.9)
     .add(new THREE.Vector3(0,close?.32+.22*low:.35,0));
 
   // Keep the camera on the player's side of solid surfaces, not above every roof.

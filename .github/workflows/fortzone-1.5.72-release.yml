@@ -1,0 +1,86 @@
+name: FORTZONE 1.5.72 - publicar Costa
+on:
+  push:
+    branches: [fortzone-1.5.72-kinemiq]
+    paths: ['.github/workflows/fortzone-1.5.72-release.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency: fortzone-official-release
+jobs:
+  publicar:
+    if: github.repository == 'lukasvisualls-dev/Games'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN_ID: '50981787714'
+      COMMIT: 'ab8f21d49547a8a1738f68bc572413d91d18ac23'
+      DIGEST: 'b1b2d8172ea7e9622d48a74106b8f57e150f8d2d9e68a851bfbbaccffc06868a'
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: FORTZONE-1.5.72-candidato
+          github-token: ${{ github.token }}
+          run-id: ${{ env.RUN_ID }}
+          path: out
+      - uses: actions/download-artifact@v4
+        with:
+          name: lobby
+          github-token: ${{ github.token }}
+          run-id: ${{ env.RUN_ID }}
+          path: out
+      - name: Conferir pacote e catálogo
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/actions/runs/$RUN_ID" | jq -e '.head_sha==env.COMMIT and .conclusion=="success" and .head_branch=="fortzone-1.5.72-kinemiq"'
+          cd out
+          echo '556a1c58a28d3aaf8e3f531b42bb3ba2c0b05aba5b530308b598291d94ec50b0  fortzone-source.zip' | sha256sum -c -
+          sha256sum -c SHA256-source.txt
+          unzip -tq fortzone-source.zip
+          unzip -p battle-royale.zip assets/kiq/README.md > LEIA-ME.md
+          test -s principal.jpg
+          test -s principal-lobby.jpg
+          echo "$DIGEST  battle-royale.zip" | sha256sum -c -
+          test "$(cat SHA256.txt)" = "$DIGEST  battle-royale.zip"
+          unzip -tq battle-royale.zip
+          unzip -p battle-royale.zip multiplayer.json | jq -e '.version=="1.5.72" and .bots==75'
+          test "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" = fortzone-1.5.71
+          gh release download fortzone-1.5.71 -R "$REPO" -p 'catalog*.json'
+          gh api "repos/$REPO/contents/catalog-v3.json?ref=main" > ../base.json
+          jq -r .content ../base.json | base64 -d | cmp - catalog-v3.json
+          python - <<'PY'
+          import json,os,pathlib
+          p=pathlib.Path('catalog-v3.json')
+          data=json.loads(p.read_text())
+          item=data['games']['battle-royale']
+          assert item['version']=='1.5.71' and item['sha256']=='525b66043158825e9cb9bf4ebe88c3b294cb1284837d859626fc830093b6ca49'
+          item.update(version='1.5.72',url='https://github.com/lukasvisualls-dev/Games/releases/download/fortzone-1.5.72/battle-royale.zip',size=os.stat('battle-royale.zip').st_size,sha256=os.environ['DIGEST'])
+          p.write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n')
+          PY
+      - name: Publicar e baixar novamente antes de sincronizar o JARVIS
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$REPO/git/ref/heads/fortzone-1.5.72-kinemiq" --jq .object.sha)" = "$GITHUB_SHA"
+          gh api "repos/$REPO/compare/$COMMIT...$GITHUB_SHA" | jq -e '[.files[].filename]==[".github/workflows/fortzone-1.5.72-release.yml"]'
+          gh release create fortzone-1.5.72 -R "$REPO" --draft --target "$GITHUB_SHA" --title 'FORTZONE 1.5.72 · Principal experimental' --notes 'No Vestiário, o quinto espaço reúne duas variantes do personagem principal. Perfis novos começam com ele, e a escolha salva de Caio, Ren, Lia ou Nara continua disponível. Movimento baseado no pacote KinemIQ v1.0 de Quaternius (CC0), com malhas Microsoft Rocketbox (MIT). Segure C para caminhar, use Espaço para transpor obstáculos e segure N para escolher entre sete gestos, incluindo uma dança. Corrigida a falha de carregamento da sala Rivais. Atualize os dois computadores.
+
+          Validação no Chromium com Costa Boreal, 88 combinações de personagem e arma, câmeras, 860 escadas, escalada e convite local entre duas janelas com 75 bots. A validação de rede foi local. O teste entre PCs em redes distintas continua pendente. Limitações da versão experimental, créditos e instruções no LEIA-ME.md. O instalador do JARVIS usa battle-royale.zip. Para conferir o código, use fortzone-source.zip.
+
+          [Execução de validação](https://github.com/lukasvisualls-dev/Games/actions/runs/50981787714)' out/*
+          id=$(gh api "repos/$REPO/releases?per_page=30" --jq '.[]|select(.draft and .tag_name=="fortzone-1.5.72")|.id')
+          gh api "repos/$REPO/releases/$id" | python -c 'import sys,json,hashlib,pathlib
+          files={f.name:"sha256:"+hashlib.sha256(f.read_bytes()).hexdigest() for f in pathlib.Path("out").iterdir()}
+          assert {a["name"]:a["digest"] for a in json.load(sys.stdin)["assets"]}==files'
+          test "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" = fortzone-1.5.71
+          gh api -X PATCH "repos/$REPO/releases/$id" -F draft=false -F prerelease=false -f make_latest=true --jq .html_url
+          for t in 2 4 8 16; do
+            sleep "$t"
+            gh release download fortzone-1.5.72 -R "$REPO" -D verify --clobber -p battle-royale.zip -p catalog-v3.json && break
+          done
+          (cd verify && sha256sum -c ../out/SHA256.txt)
+          cmp verify/catalog-v3.json out/catalog-v3.json
+          gh api -X PUT "repos/$REPO/contents/catalog-v3.json" -f branch=main -f sha="$(jq -r .sha base.json)" -f message="Atualizar FORTZONE para 1.5.72 no JARVIS Games" -f content="$(base64 -w0 out/catalog-v3.json)" --jq .commit.sha
+          gh api "repos/$REPO/contents/catalog-v3.json?ref=main" --jq .content | base64 -d | cmp - out/catalog-v3.json
+

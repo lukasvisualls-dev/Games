@@ -58,7 +58,7 @@ const FleetControls=(()=>{
   if(seated){node.textContent=text;return;}
   if(node.dataset.label===text&&node.querySelector('.fleetChoice'))return;
   node.dataset.label=text;
-  const [name,...choices]=text.split('\n');
+  const name='',choices=text.split('\n');
   node.replaceChildren(document.createTextNode(name));
   for(const choice of choices){
    const row=document.createElement('div'),key=document.createElement('kbd'),icon=document.createElement('i');

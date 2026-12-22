@@ -37,9 +37,8 @@ function arenaHeight(x,z){return arenaGroundBase(x,z);}
 function arenaRoadHeight(x,z){return arenaGroundBase(x,z)+.025;}
 
 function buildBattleMapTexture(){
- const cv=document.createElement('canvas');cv.width=cv.height=160;const ctx=cv.getContext('2d'),image=ctx.createImageData(160,160);
- for(let z=0;z<160;z++)for(let x=0;x<160;x++){const wx=(x/160-.5)*WORLD_SIZE,wz=(z/160-.5)*WORLD_SIZE,h=arenaBaseHeight(wx,wz),c=h<0?[45,99,125]:activeMapId==='serra'&&wx>0?[172,153,112]:h>50?[107,111,102]:[62,105,79],at=(z*160+x)*4;image.data.set([...c,255],at);}
- ctx.putImageData(image,0,0);const to=v=>(v/WORLD_SIZE+.5)*160;ctx.strokeStyle='#b3b29a';ctx.lineWidth=1;
- for(const {a,b}of MAP_ROADS){ctx.beginPath();ctx.moveTo(to(a.x),to(a.z));ctx.lineTo(to(b.x),to(b.z));ctx.stroke();}
+ const cv=document.createElement('canvas');cv.width=cv.height=512;const ctx=cv.getContext('2d'),image=ctx.createImageData(512,512);
+ for(let z=0;z<512;z++)for(let x=0;x<512;x++){const wx=(x/512-.5)*WORLD_SIZE,wz=(z/512-.5)*WORLD_SIZE,h=arenaBaseHeight(wx,wz),c=h<0?[32,63,70]:activeMapId==='serra'&&wx>0?[172,153,112]:h>50?[118,113,90]:[84,96,63],at=(z*512+x)*4;image.data.set([...c,255],at);}
+ ctx.putImageData(image,0,0);
  return cv;
 }

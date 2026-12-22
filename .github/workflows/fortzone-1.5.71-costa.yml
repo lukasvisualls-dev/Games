@@ -39,7 +39,9 @@ jobs:
         if: always()
         with:
           name: lobby
-          path: lobby.jpg
+          path: |
+            lobby.jpg
+            inventario.jpg
       - name: Verificar armas e animações
         run: |
           node scripts/test-ledge-70.cjs battle-package

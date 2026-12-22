@@ -9,18 +9,23 @@ const BattleTacticalMap=(()=>{
  const limit=()=>{tx=clamp(tx,S*(1-zoom),0);ty=clamp(ty,S*(1-zoom),0);};
  function reset(){match=null;base=null;zoom=1;tx=ty=0;waypoint=null;drag=null;lastDraw=-Infinity;}
  function terrain(){
-  const b=document.createElement('canvas');b.width=b.height=S;const c=b.getContext('2d'),N=320,img=c.createImageData(N,N);
+  const b=document.createElement('canvas');b.width=b.height=S;const c=b.getContext('2d'),N=512,img=c.createImageData(N,N);
   const height=(x,z)=>activeMapId==='classic'?terrainHeight(x,z):arenaMeshHeight(x,z);
   const heights=new Float32Array(N*N);
   for(let j=0;j<N;j++)for(let i=0;i<N;i++){const p=unproject((i+.5)*S/N,(j+.5)*S/N);heights[j*N+i]=height(p.x,p.z);}
   for(let j=0;j<N;j++)for(let i=0;i<N;i++){
    const k=j*N+i,h=heights[k],desert=activeMapId==='serra'&&i>N/2;
-   const col=h<0?[25,65,85]:h<3?[160,149,110]:h>70?[125,128,117]:desert?[159,143,105]:[73,113,81];
+   const col=h<0?[32,63,70]:h<3?[160,149,110]:h>70?[118,113,90]:desert?[159,143,105]:[84,96,63];
    const shade=h<0?0:clamp((heights[j*N+Math.max(0,i-1)]-h)*1.8,-23,23)+(Math.floor(h/8)%2?4:-4);
    img.data.set([col[0]+shade,col[1]+shade,col[2]+shade,255],k*4);
   }
   const temp=document.createElement('canvas');temp.width=temp.height=N;temp.getContext('2d').putImageData(img,0,0);c.drawImage(temp,0,0,S,S);
+  game.mapCanvas=temp;
   for(const {a,b} of MAP_ROADS){const p=project(a.x,a.z),q=project(b.x,b.z);c.beginPath();c.moveTo(p.x,p.y);c.lineTo(q.x,q.y);c.lineWidth=3.5;c.strokeStyle='#35434b';c.stroke();c.lineWidth=1;c.strokeStyle='#c4c5aa';c.stroke();}
+  for(const lane of game.world.urban?.lanes||[]){
+   const p=project(lane.a,lane.z),q=project(lane.b,lane.z);
+   c.strokeStyle='#cabf99';c.beginPath();c.moveTo(p.x,p.y);c.lineTo(q.x,q.y);c.stroke();
+  }
   for(const m of game.world.wild?.mines||[])if(m.kind==='mine'){
    const p=project(m.x,m.z);
    c.strokeStyle='#f3bf6f';c.lineWidth=2;c.beginPath();c.arc(p.x,p.y,4,Math.PI,2*Math.PI);c.stroke();
@@ -58,7 +63,7 @@ const BattleTacticalMap=(()=>{
   for(const m of BattleEvents.markers()){const v=dot(m.x,m.z,m.color,7);label(m.label,v.x,v.y-12,m.color,11);}
   const self=screen(position.x,position.z);
   if(waypoint){const w=screen(waypoint.x,waypoint.z);ctx.beginPath();ctx.moveTo(self.x,self.y);ctx.lineTo(w.x,w.y);ctx.setLineDash([6,5]);ctx.strokeStyle='#ffe17a';ctx.lineWidth=2;ctx.stroke();ctx.setLineDash([]);dot(waypoint.x,waypoint.z,'#ffe17a',8);label('DESTINO',w.x,w.y-13,'#ffe17a',11);}
-  if(p.alive){ctx.save();ctx.translate(self.x,self.y);const yaw=p.phase==='bus'?game.bus.group.rotation.y:game.camYaw;ctx.rotate(Math.PI-yaw);ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-23,-46);ctx.lineTo(23,-46);ctx.closePath();ctx.fillStyle='#5ae6ff30';ctx.fill();ctx.beginPath();ctx.arc(0,0,13+8*(now%1600)/1600,0,Math.PI*2);ctx.strokeStyle='rgba(100,235,255,'+(1-(now%1600)/1600)+')';ctx.lineWidth=2;ctx.stroke();ctx.beginPath();ctx.moveTo(0,-13);ctx.lineTo(9,10);ctx.lineTo(0,5);ctx.lineTo(-9,10);ctx.closePath();ctx.fillStyle='#84f1ff';ctx.fill();ctx.strokeStyle='#09394b';ctx.stroke();ctx.restore();label('VOCÊ',self.x,self.y+28,'#90f2ff');}
+  if(p.alive){ctx.save();ctx.translate(self.x,self.y);const yaw=p.phase==='bus'?game.bus.group.rotation.y:game.camYaw;ctx.rotate(Math.PI-yaw);ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-23,-46);ctx.lineTo(23,-46);ctx.closePath();ctx.fillStyle='#5ae6ff30';ctx.fill();ctx.beginPath();ctx.arc(0,0,13+8*(now%1600)/1600,0,Math.PI*2);ctx.strokeStyle='rgba(100,235,255,'+(1-(now%1600)/1600)+')';ctx.lineWidth=2;ctx.stroke();ctx.beginPath();ctx.moveTo(0,-13);ctx.lineTo(9,10);ctx.lineTo(0,5);ctx.lineTo(-9,10);ctx.closePath();ctx.fillStyle='#ffdc42';ctx.fill();ctx.strokeStyle='#09394b';ctx.stroke();ctx.restore();label('VOCÊ',self.x,self.y+28,'#ffdc42');}
   byId('tacMapName').textContent=ACTIVE_MAP.name;byId('tacAlive').textContent=livingEntities().length+' vivos';byId('tacZone').textContent=z.statusText();
   byId('tacGrid').textContent='Posição '+String.fromCharCode(65+clamp(Math.floor((position.x/HALF_WORLD*.5+.5)*8),0,7))+(1+clamp(Math.floor((position.z/HALF_WORLD*.5+.5)*8),0,7));
   byId('tacDestination').textContent=waypoint?'Destino · '+Math.round(Math.hypot(waypoint.x-position.x,waypoint.z-position.z)).toLocaleString('pt-BR')+' m':'Clique para marcar um destino';
@@ -75,5 +80,38 @@ const BattleTacticalMap=(()=>{
  cv.onpointermove=e=>{if(!drag)return;const p=point(e),dx=p.x-drag.x,dy=p.y-drag.y;if(Math.hypot(dx,dy)>5)drag.moved=true;if(drag.moved){tx=drag.tx+dx;ty=drag.ty+dy;limit();draw(true);}};
  cv.onpointerup=e=>{if(!drag)return;const p=point(e);if(!drag.moved){waypoint=unproject(clamp((p.x-tx)/zoom,0,S),clamp((p.y-ty)/zoom,0,S));if(game?.player?.alive)BattleEvents.request({kind:'ping',type:['destino','inimigo','loot','veiculo'][Number(byId('eventPingType').value)||0],...waypoint});draw(true);}drag=null;};
  cv.onpointercancel=()=>drag=null;
- return {draw,reset,get waypoint(){return waypoint;},get zoom(){return zoom;}};
+ function local(c){
+  if(match!==game){reset();match=game;base=terrain();}
+  const p=game.player,at=p.phase==='bus'?game.bus.group.position:p.pos;
+  const buildings=game.world.urban?.buildings||[],d=c.canvas.width,M=d/2;
+  const city=buildings.some(h=>Math.abs(h.x-at.x)<88&&Math.abs(h.z-at.z)<88);
+  const span=p.phase!=='playing'?1800:city?156:BattleVehicles.current(p)?430:275;
+  const k=d/span,X=x=>M+(x-at.x)*k,Z=z=>M+(z-at.z)*k;
+  c.save();c.fillStyle='#203f46';c.fillRect(0,0,d,d);
+  c.drawImage(game.mapCanvas,X(-HALF_WORLD),Z(-HALF_WORLD),WORLD_SIZE*k,WORLD_SIZE*k);
+  const line=(x,z,u,v,w,color)=>{c.lineWidth=w;c.strokeStyle=color;c.beginPath();c.moveTo(X(x),Z(z));c.lineTo(X(u),Z(v));c.stroke();};
+  for(const {a,b} of MAP_ROADS){line(a.x,a.z,b.x,b.z,10*k,'#3e4137');line(a.x,a.z,b.x,b.z,7*k,'#cbc2a5');}
+  for(const {a,b,z} of game.world.urban?.lanes||[])if(Math.abs(at.z-z)<span)line(a,z,b,z,5.5*k,'#b0a78d');
+  for(const b of game.world.wild?.boulders||[]){
+   if(Math.abs(b.cx-at.x)>span||Math.abs(b.cz-at.z)>span)continue;
+   c.fillStyle='#48483d';c.beginPath();c.ellipse(X(b.cx),Z(b.cz),k*(b.maxX-b.minX)*.38,k*(b.maxZ-b.minZ)*.38,0,0,Math.PI*2);c.fill();
+  }
+  for(const list of [buildings,game.world.urban?.containers||[]])for(const b of list){
+   if(Math.abs(b.x-at.x)>span||Math.abs(b.z-at.z)>span)continue;
+   const w=k*(b.width||2.62),h=k*(b.depth||6.15),x=X(b.x)-w/2,z=Z(b.z)-h/2;
+   c.fillStyle='#2b2b23';c.fillRect(x-1,z-1,w+3,h+4);c.fillStyle=b.width?'#d5ba87':'#899698';c.fillRect(x,z,w,h);
+   c.fillStyle='#0002';c.fillRect(x,z,w,h*.45);
+  }
+  for(const obj of game.chests)if(!obj.opened&&!obj.eventKind&&Math.abs(at.x-obj.x)<span&&Math.abs(at.z-obj.z)<span&&BattleEvents.visible(obj)){c.fillStyle='#ffe496';c.fillRect(X(obj.x)-3,Z(obj.z)-3,6,6);}
+  for(const m of BattleEvents.markers()){c.fillStyle=m.color;c.beginPath();c.arc(X(m.x),Z(m.z),9,0,7);c.fill();}
+  const zone=game.zone;
+  for(const [x,z,r,color] of [[zone.x,zone.z,zone.radius,'#bb8fe7'],[zone.targetX,zone.targetZ,zone.targetRadius,'#fbf8ea']]){
+   if(!(r>0)||!Number.isFinite(x+z+r))continue;c.beginPath();c.arc(X(x),Z(z),k*r,0,7);c.strokeStyle=color;c.lineWidth=3;c.stroke();
+  }
+  c.fillStyle='white';c.font='bold 21px sans-serif';c.textAlign='center';c.fillText('N',M,24);
+  c.translate(M,M);c.rotate(Math.PI-(p.phase==='bus'?game.bus.group.rotation.y:game.camYaw));
+  c.beginPath();c.moveTo(0,-21);c.lineTo(14,15);c.lineTo(0,9);c.lineTo(-14,15);c.closePath();c.fillStyle='#ffdc42';c.fill();c.lineWidth=3;c.strokeStyle='#312812';c.stroke();c.restore();
+ }
+ function overview(){zoom=1;tx=ty=0;draw(true);}
+ return {draw,reset,local,overview,get waypoint(){return waypoint;},get zoom(){return zoom;}};
 })();

@@ -4,15 +4,14 @@
  let dock=null, hostDoc=null, hostFrame=null, observer=null, source=null, timer=0;
  let compact=null;
  function compactToolbar(host){
-  const inWindow=host?.frame.parentElement?.dataset.jarvisGameActive==='battle-royale'
-   &&host.button.getAttribute('aria-label')==='Tela cheia';
+  const inWindow=host?.frame.parentElement?.dataset.jarvisGameActive==='battle-royale';
   if(compact&&(!inWindow||compact.parentElement!==host.frame.parentElement)){
    compact.remove();compact=null;
   }
   if(!inWindow||compact)return;
   // Limit this to the active game's viewport. Let tall controls set the height.
   compact=host.doc.createElement('style');
-  compact.textContent='[data-jarvis-game-active="battle-royale"]:not([data-game-expanded="true"]) > header.n-playing-toolbar:has(button[aria-label="Tela cheia"]){padding-block:1px!important;height:auto!important;min-height:40px!important;box-sizing:border-box;flex-shrink:0}';
+  compact.textContent='[data-jarvis-game-active="battle-royale"]:not([data-game-expanded="true"]) > header.n-playing-toolbar:has(button[aria-label="Tela cheia"]){padding-block:1px!important;height:auto!important;min-height:30px!important;box-sizing:border-box;flex-shrink:0}[data-jarvis-game-active="battle-royale"]>header.n-playing-toolbar:has(button[aria-label="Sair da tela cheia"]){display:none!important}[data-jarvis-game-active="battle-royale"]>header.n-playing-toolbar button{padding-block:3px!important;min-height:24px!important}';
   host.frame.parentElement.append(compact);
  }
  function removeDock(){dock?.remove();dock=null;}

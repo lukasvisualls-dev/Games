@@ -75,7 +75,8 @@ function resolveMovement3D(ent, dx, dz, colliders) {
     const p=ent.pos,oldY=p.y;
     const playing=ent.phase==='playing';
     const grounded=playing&&Math.abs(oldY-groundAt(p.x,p.z,oldY))<.24&&!(ent.vy>.1);
-    const nextGround=playing?groundAt(x,z,oldY):oldY;
+    let nextGround=playing?groundAt(x,z,oldY):oldY;
+    if(playing&&oldY<-1.12&&nextGround<=-1.12)nextGround=Math.max(oldY,Math.min(-1.12,terrainHeight(x,z)+.38));
     if(ent.phase==='playing'&&nextGround>oldY+.6+1e-6)return;
     const feet=grounded?Math.max(oldY,nextGround):oldY;
     if(activeMapId==='serra'){

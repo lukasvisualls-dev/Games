@@ -152,7 +152,7 @@ function toggleBigMap(recapture=true) {
   bigMapOpen = !bigMapOpen;
   el.bigMap.classList.toggle('hidden', !bigMapOpen);
   releaseSniper();input.keys={};input.kickQueued=false;input.vehicleAction=null;input.boostOn=false;input.punchQueued=false;input.mouseDown=false;input.pickupQueued=input.interactQueued=input.jumpQueued=input.cutGliderQueued=false;input.slotQueued=-1;
-  if(bigMapOpen){document.exitPointerLock();document.getElementById('lockHint').classList.add('hidden');BattleTacticalMap.draw(true);}
+  if(bigMapOpen){document.exitPointerLock();document.getElementById('lockHint').classList.add('hidden');BattleTacticalMap.overview();}
   else if(recapture)captureGameMouse();
   syncGameMouse();
 
@@ -393,7 +393,7 @@ function* buildMatchSteps(options={}) {
   const world = buildWorld(scene);
   yield 'Preparando veículos e recursos';
   game.mapId=activeMapId;game.world=world;
-  if(activeMapId!=='classic')game.mapCanvas=buildBattleMapTexture();
+  
   game.worldColliders = world.colliders;
   game.harvestables = world.harvestables;
   options.rivalStage?.(2);
@@ -1014,7 +1014,7 @@ const BattleInventoryArt=(()=>{
  function draw(){
   if(!invOpen||!avatar)return;const rect=cv.getBoundingClientRect();if(rect.width<1||rect.height<1)return;
   const d=Math.min(1.4,devicePixelRatio||1),w=Math.max(1,Math.round(rect.width*d)),h=Math.max(1,Math.round(rect.height*d));cv.width=w;cv.height=h;
-  const r=getRenderer(),cam=new THREE.PerspectiveCamera(35,w/h,.1,30);cam.position.set(0,1.48,Math.max(4.1,2.4/(w/h)));cam.lookAt(0,1.08,0);
+  const r=getRenderer(),cam=new THREE.PerspectiveCamera(35,w/h,.1,30);cam.position.set(0,1.48,Math.max(3.79,1.48/(w/h)));cam.lookAt(0,1.08,0);
   avatar.group.rotation.y=orbit;avatar.group.updateMatrixWorld(true);r.setSize(w,h,false);r.render(avatar.scene,cam);cv.getContext('2d').drawImage(r.domElement,0,0);
  }
  function sync(p){
@@ -1195,14 +1195,14 @@ function applyViewFrame(group,hands,pose,o,cam,it){
  group.scale.set(zoom,zoom,1);
 }
 function updateFirstPersonView(dt=.016){
- const p=game.player,visible=p.alive&&!(game.mapId==='costa'&&p.pos.y<-.87)&&p.phase==='playing'&&(p.firstPerson||standardAiming())&&!sniperAiming()&&!BattleVehicles.current(p);
+ const p=game.player,swimming=game.mapId==='costa'&&p.pos.y<-.87,visible=p.alive&&p.phase==='playing'&&(p.firstPerson||standardAiming())&&!sniperAiming()&&!BattleVehicles.current(p);
  if(!visible){if(game.fpView)game.fpView.group.visible=false;return;}
- const it=p.visualItem(),key=it?it.kind+':'+(it.typeId??it.id??it.name)+':'+(it.attachments||0)+':'+(it.rarity?.idx??'')+':'+((p.cosmetics?.weaponSkin||'original')+(p.cosmetics?.weaponPaint||'')):'unarmed';
+ const it=swimming?null:p.visualItem(),key=it?it.kind+':'+(it.typeId??it.id??it.name)+':'+(it.attachments||0)+':'+(it.rarity?.idx??'')+':'+((p.cosmetics?.weaponSkin||'original')+(p.cosmetics?.weaponPaint||'')):'unarmed';
  const appearance=JSON.stringify([p.characterId,p.cosmetics?.clothesMask,p.cosmetics?.shirtSkin,p.cosmetics?.glovesSkin,p.cosmetics?.appearance]);
  const viewKey=key+appearance;
  if(!game.fpView||game.fpView.key!==viewKey){
   if(game.fpView){game.scene.remove(game.fpView.group);disposeScene(game.fpView.group);}
-  const group=new THREE.Group(),held=it?(it.kind==='weapon'?buildGunMesh(it,p.cosmetics?.weaponSkin,true,p.cosmetics?.weaponPaint):buildItemMesh(it)):new THREE.Group();
+  const group=new THREE.Group(),held=it?(it.kind==='weapon'?buildGunMesh(it,p.cosmetics?.weaponSkin,true,p.cosmetics?.weaponPaint):it.kind==='heal'?buildHealMesh(it,true):buildItemMesh(it)):new THREE.Group();
   group.add(held);
   // Anatomical finger and forearm surfaces are positioned at the held visual model.
   // Own the viewmodel materials; imported weapon templates also serve world pickups.
@@ -1222,7 +1222,7 @@ function updateFirstPersonView(dt=.016){
  }
  const {group,hands,motion}=game.fpView;
  group.visible=true;group.position.copy(camera.position);group.quaternion.copy(camera.quaternion);
- const opt={dt,aim:standardAiming(),moving:p.walking,running:p.running,guard:p.fistGuard&&p.canGuard(),
+ const opt={dt,swimming,cast:visibleCast(p),prone:p.prone,crouch:p.crouching,air:!p.onGround,vy:p.vy,ledge:p.ledge,aim:standardAiming(),moving:p.walking,running:p.running,guard:p.fistGuard&&p.canGuard(),
   swing:p.swingT,punch:p.punchT,punchSide:p.punchSide,weapon:it?.kind==='weapon',reload:it?.kind==='weapon'?it.reload:0,fov:FortzoneSettings.get('fpp')};
  const kick=it?.kind==='weapon'&&it.typeId!=='besta'?Math.max(0,1-(performance.now()-(p.shotAt??-1e6))/135):0;
  const pose=battleViewPose(motion,opt);
@@ -1248,14 +1248,15 @@ function updateCamera() {
   const vehicle=BattleVehicles.current(p),localView=!p.friendRemote;
   const foot=p.phase==='playing'&&!vehicle,camH=foot?(p.eyeHeight??1.55):1.55;
   const target = vehicle?vehicle.group.position.clone().add(new THREE.Vector3(0,vehicle.height+.3,0)):new THREE.Vector3(p.pos.x, p.pos.y + camH, p.pos.z);
-  const f=forwardVec(game.camYaw+(foot?p.lookYaw||0:0),clamp(game.camPitch+(foot?p.lookPitch||0:0),-1.22,1.35));
+  const orbit=!vehicle&&p.phase!=='bus';
+  const f=forwardVec(game.camYaw+(orbit?p.lookYaw||0:0),clamp(game.camPitch+(orbit?p.lookPitch||0:0),-1.22,1.35));
   const right=new THREE.Vector3().crossVectors(f,UP).normalize();
   p.eyeShift=0;
   if(foot&&p.lean){
    const shift=p.lean*(p.prone?.16:.34),check=target.clone();
    for(let n=1;n<=5;n++){
     check.set(p.pos.x+Math.cos(game.camYaw)*shift*n/5,target.y,p.pos.z-Math.sin(game.camYaw)*shift*n/5);
-    if(BattleAssets.solidAt(check.x,check.z,check.y,.11)||nearbyColliders(game.worldColliders,check.x,check.z,.11).some(a=>!a.removed&&!a.supportOnly&&check.y<a.top&&check.y>=(a.bottom??-Infinity)&&circleRectOverlapXZ(check.x,check.z,.11,a)))break;
+    if(BattleAssets.solidAt(check.x,check.z,check.y,.11)||nearbyColliders(game.worldColliders,check.x,check.z,.11).some(a=>!a.removed&&!a.supportOnly&&check.y<coastContact(a,check.x,check.z,.11)&&check.y>=(a.bottom??-Infinity)&&circleRectOverlapXZ(check.x,check.z,.11,a)))break;
     target.copy(check);p.eyeShift=shift*n/5;
    }
   }
@@ -1264,12 +1265,12 @@ function updateCamera() {
     camera.position.copy(center).add(flightCameraOffset(heading,game.flightView));
     camera.lookAt(center);p.mesh.visible=false;return;
   }
-  if(sniperAiming()||standardAiming()){if(localView)p.mesh.visible=false;camera.position.copy(target);camera.lookAt(target.clone().addScaledVector(f,10));return;}
+  if(sniperAiming()||standardAiming()){if(localView)p.mesh.visible=false;camera.position.copy(target);camera.lookAt(target.clone().addScaledVector(f,10));if(foot)camera.rotateZ((p.lean||0)*.235);return;}
   if(p.phase==='playing'&&(vehicle?p.vehicleFirstPerson:p.firstPerson)){
     if(localView)p.mesh.visible=false;
     if(vehicle?.layout)target.copy(vehicle.model.localToWorld(new THREE.Vector3(...vehicle.layout[p.vehicleSeat]).add(new THREE.Vector3(0,.684,.11))));
     else if(vehicle)target.copy(vehicle.group.localToWorld(new THREE.Vector3(0,vehicle.height*.88,vehicle.length*.54)));
-    camera.position.copy(target);camera.lookAt(target.clone().addScaledVector(f,10));return;
+    camera.position.copy(target);camera.lookAt(target.clone().addScaledVector(f,10));if(foot)camera.rotateZ((p.lean||0)*.235);return;
   }
   p.mesh.visible=p.alive;
 
@@ -1286,7 +1287,7 @@ function updateCamera() {
   const cameraGround=(x,z)=>activeMapId==='serra'?arenaGroundBase(x,z):terrainHeight(x,z);
   const obstruction=(v)=>{
     if(v.y<cameraGround(v.x,v.z)+.18||BattleAssets.solidAt(v.x,v.z,v.y,.18))return true;
-    for(const a of nearbyColliders(game.worldColliders,v.x,v.z,.18))if(a.vehicleId!==p.vehicleId&&v.y<=a.top+.14&&(!Number.isFinite(a.bottom)||v.y>=a.bottom-.14)&&circleRectOverlapXZ(v.x,v.z,.18,a))return true;
+    for(const a of nearbyColliders(game.worldColliders,v.x,v.z,.18))if(a.vehicleId!==p.vehicleId&&v.y<=coastContact(a,v.x,v.z,.18)+.14&&(!Number.isFinite(a.bottom)||v.y>=a.bottom-.14)&&circleRectOverlapXZ(v.x,v.z,.18,a))return true;
     return false;
   };
   const delta=camPos.clone().sub(target),length=delta.length(),steps=Math.max(1,Math.ceil(length/.16));
@@ -1300,17 +1301,20 @@ function updateCamera() {
 
   // Shorten the third-person camera near obstacles without changing its mode.
   if(p.phase==='playing'&&camPos.distanceTo(target)<(close?.86:1.35)){
-    const candidates=[target.clone().addScaledVector(f,-1.65).add(new THREE.Vector3(0,.6,0)),target.clone().addScaledVector(right,1.5).add(new THREE.Vector3(0,.5,0)),target.clone().addScaledVector(right,-1.5).add(new THREE.Vector3(0,.5,0))];
+    const candidates=[];
+    for(const [depth,side,up] of [[.88,-.31,.26],[.72,.16,.51],[.65,-.44,.52],[.48,.64,.55],[.48,-.64,.55],[.26,0,1],[0,.74,.41],[0,-.74,.41],[0,0,.78]]){
+      candidates.push(target.clone().addScaledVector(f,-depth).addScaledVector(right,side).add(new THREE.Vector3(0,up,0)));
+    }
     for(const candidate of candidates){
       const ray=candidate.clone().sub(target),count=Math.ceil(ray.length()/.16);
       let clear=true;for(let i=1;i<=count;i++){if(obstruction(target.clone().addScaledVector(ray,i/count))){clear=false;break;}}
       if(clear){camPos.copy(candidate);break;}
     }
   }
-  // Occlusion may temporarily hide the local model, but never activates FPS.
-  if(localView)p.mesh.visible=p.alive&&camPos.distanceTo(target)>=.8;else p.mesh.visible=p.alive;
+  // Only explicit FPP/ADS paths hide the player.
+  p.mesh.visible=p.alive;
   camera.position.copy(camPos);
-  camera.lookAt(target.clone().addScaledVector(f, 10));
+  camera.lookAt(target.clone().addScaledVector(f,close&&camPos.distanceTo(target)<.87?1.4:10));
 }
 
 // The match ending is shared; the win is strictly personal.
@@ -1492,6 +1496,14 @@ const durabilityColor=value=>value<=25?'#ff4040':value<=60?'#ff9b32':'#49df72';
 function setHudText(node,value){if(node.textContent!==value)node.textContent=value;}
 let driverMode='fixed';try{if(localStorage.getItem('br3d_driver_panel')==='follow')driverMode='follow';}catch{}
 const driverProjection=new THREE.Vector3(),driverRight=new THREE.Vector3();
+document.getElementById('expandGame').onclick=async()=>{
+ try{
+  const host=window.frameElement?.parentElement?.querySelector('header.n-playing-toolbar button[aria-label*="tela cheia" i]');
+  if(host){host.click();return;}
+  if(document.fullscreenElement)await document.exitFullscreen();
+  else await document.documentElement.requestFullscreen();
+ }catch{addKillfeed('Tela cheia indisponível nesta janela');}
+};
 const driverPanelNode=document.getElementById('driverPanel');
 function positionDriverPanel(){
  const panel=driverPanelNode;
@@ -1617,7 +1629,8 @@ function updateHUD() {
   }
 
   const vehicle=p.phase==='playing'&&p.alive?BattleVehicles.current(p):null,driverPanel=document.getElementById('driverPanel');driverPanel.hidden=!vehicle||invOpen||bigMapOpen||game.matchEnded||game.victory;
-  if(!driverPanel.hidden){const speed=Math.round(Math.abs(vehicle.speed)*3.6),fuel=Math.ceil(vehicle.fuel);const put=(id,value)=>{const node=document.getElementById(id);if(node.textContent!==String(value))node.textContent=value;};put('driverName',vehicle.name+' · '+(p.vehicleSeat===0?'Motorista':'Passageiro '+(p.vehicleSeat+1)));put('driverSpeed',speed);put('driverFuelText',fuel+'%');document.getElementById('driverFuelBar').value=fuel;driverPanel.style.setProperty('--speed-angle',Math.min(360,speed/(vehicle.heavy?76:115)*360)+'deg');const kind=/tractor/.test(vehicle.id)?'tractor':/ambulance/.test(vehicle.id)?'ambulance':/truck|delivery|van/.test(vehicle.id)?'truck':'car';driverPanel.dataset.vehicle=kind;put('driverStatus',vehicle.boost?'BOOST':vehicle.filling?'Abastecendo':vehicle.tyres?'Pneu furado':fuel===0?'Sem combustível':vehicle.occupants.filter(Boolean).length+'/'+vehicle.seats+' lugares');}
+  if(!driverPanel.hidden){const speed=Math.round(Math.abs(vehicle.speed)*3.6),fuel=Math.ceil(vehicle.fuel);const put=(id,value)=>{const node=document.getElementById(id);if(node.textContent!==String(value))node.textContent=value;};put('driverName',vehicle.name+' · '+(p.vehicleSeat===0?'Motorista':'Passageiro '+(p.vehicleSeat+1)));put('driverSpeed',speed);put('driverFuelText',fuel+'%');document.getElementById('driverFuelBar').value=fuel;driverPanel.style.setProperty('--speed-angle',Math.min(360,speed/(vehicle.heavy?76:115)*360)+'deg');const kind=/tractor/.test(vehicle.id)?'tractor':/ambulance/.test(vehicle.id)?'ambulance':/truck|delivery|van/.test(vehicle.id)?'truck':'car';driverPanel.dataset.vehicle=kind;driverPanel.querySelector('.topCar').style.width=clamp(vehicle.width/vehicle.length*61,21,39)+'px';put('driverStatus',vehicle.boost?'BOOST':vehicle.filling?'Abastecendo':vehicle.tyres?'Pneu furado':fuel===0?'Sem combustível':vehicle.occupants.filter(Boolean).length+'/'+vehicle.seats+' lugares');}
+  document.getElementById('hudBag').style.visibility=vehicle?'hidden':'';
   const vehiclePrompt=p.phase==='playing'&&p.alive?BattleVehicles.prompt(p):null;
   el.interactPrompt.classList.toggle('fleetPrompt',!!vehiclePrompt&&!vehicle);
   if(visibleCast(p)){el.interactPrompt.classList.add('hidden');}
@@ -1713,7 +1726,7 @@ function drawMapOn(mm, S) {
 }
 
 function drawMinimap() {
-  drawMapOn(minimapCtx, 150);BattleEvents.mapDraw(minimapCtx,v=>(v+HALF_WORLD)/WORLD_SIZE*150,1);
+  BattleTacticalMap.local(minimapCtx);
   if (bigMapOpen) BattleTacticalMap.draw();
 }
 

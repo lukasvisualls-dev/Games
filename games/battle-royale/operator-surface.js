@@ -80,7 +80,7 @@ const OperatorSurface=(()=>{
  skin*=vec3(1.+.06*effort*cheeks,1.-.04*effort*cheeks,1.-.05*effort*cheeks);
  diffuseColor.rgb=mix(mix(skin,tintHair(raw),scalp),raw*eyeTint,eye)*(1.+.175*micro.z);
  float glossZone=front*(1.-smoothstep(.011,.034,a.x))*(1.-smoothstep(.06,.12,abs(p.y)));
- float materialRoughness=mix(.62-.09*glossZone-.10*lips-.08*effort+.13*micro.z,.24,eye);
+ float materialRoughness=mix(.61-.103*glossZone-.125*lips-.08*effort+.16*micro.z,.19,eye);
  materialRoughness=mix(materialRoughness,.73,scalp)-.21*wetness;
  vec2 fineNormal=micro.xy*.39;
  `;
@@ -203,7 +203,7 @@ const OperatorSurface=(()=>{
  }
  vec3 micro=skin?pores:(leather?grain:twill);
  float materialRoughness=skin?.61-.08*effort:(leather?.55-.15*pad+.13*seam:.83);
- materialRoughness+=.19*micro.z-.25*wetness;
+ materialRoughness+=.23*micro.z-(skin?.19:.27)*wetness;
  vec2 fineNormal=micro.xy*(skin?.38:leather?.82:.66);
  diffuseColor.rgb=base*(1.+(skin?.15:leather?.54:.37)*micro.z)*(1.-(skin?.03:.16)*wetness);
  `;

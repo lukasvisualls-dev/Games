@@ -158,7 +158,7 @@ window.FortzoneCoast=(()=>{
   const tasks=[...surfaces.map((id,i)=>async()=>{
    if(mats[i])return;
    const [map,normalMap,roughnessMap]=await Promise.all(['Diffuse','nor_gl','Rough'].map(k=>texture(id,k)));
-   mats[i]=new THREE.MeshStandardMaterial({map,normalMap,roughnessMap,normalScale:new THREE.Vector2(.7,.7),side:THREE.DoubleSide});
+   mats[i]=new THREE.MeshStandardMaterial({map,normalMap,roughnessMap,normalScale:new THREE.Vector2(...(i===7||i===8?[1.05,1.05]:[.79,.79])),side:THREE.DoubleSide});
   }),...files.map(id=>async()=>{
    if(models[id])return;
    let root=(await loader.loadAsync((id==='tree'?'assets/':path)+id+'.glb')).scene;
@@ -169,6 +169,11 @@ window.FortzoneCoast=(()=>{
    const parts=[];
    root.traverse(o=>{if(o.isMesh){
     const transform=new THREE.Matrix4().makeTranslation(-center.x,-box.min.y,-center.z).multiply(o.matrixWorld);
+    if(o.material?.isMeshStandardMaterial){
+     const metal=/stove|Barrel/.test(id);
+     o.material.roughness=metal?.46:/Bed|sofa|chair/.test(id)?.89:.68;
+     o.material.metalness=metal?.41:.025;
+    }
     parts.push({geometry:o.geometry,material:o.material,transform,name:o.name});
    }});
    models[id]={size,parts};

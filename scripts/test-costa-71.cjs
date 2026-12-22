@@ -15,6 +15,7 @@ const server=http.createServer((req,res)=>{
   browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
   page.on('pageerror', e=>{errors.push(e.message);console.error(e.stack)});
+  page.on('console',msg=>{if(msg.type()==='error'&&/Shader Error|VALIDATE_STATUS|ReferenceError/.test(msg.text())){errors.push(msg.text().slice(0,300));console.error(msg.text().slice(0,400));}});
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.waitForFunction(()=>window.__jarvisGameReady===true,null,{timeout:180000});
   const state=await page.evaluate(async()=>{
@@ -28,7 +29,23 @@ const server=http.createServer((req,res)=>{
    for(const it of [...hero.slots.filter(Boolean),makeAttachment('suppressor'),...HEAL_TYPES.map(h=>makeHeal(h.id))]){
     if(!BattleInventoryArt.renderItem(it).includes('data:image/png'))throw Error('Miniatura');
    }
+   hero.slots[3]=makeAttachment('suppressor');hero.slots[4]=makeHeal('medkit');hero.slots[5]=makeHeal('mini');
+   toggleInventory(false);drawMinimap();
+   if(!document.querySelector('#inventory .lootModel'))throw Error('Inventário sem imagem');
+   toggleInventory(false);toggleBigMap(false);toggleBigMap(false);
    hero.slots=stash;hero.refreshHeld();
+   const cargo=game.world.urban.containers;
+   let climbs=0;
+   for(const {x,y,z} of cargo){
+     const from=new THREE.Vector3(x-1.96,0,z);
+     from.y=groundAt(from.x,z,y);
+     const path=planLedge({pos:from},Math.PI/2,game.worldColliders,groundAt);
+     if(path?.kind==='climb'&&Math.abs(path.sample(1).y-y-2.7)<.05)climbs++;
+   }
+   console.log('Escaladas',climbs,cargo.length);
+   if(!climbs)throw Error('Sem acesso ao teto dos contêineres');
+   const car=game.vehicles.find(v=>v.wheels?.length>=4);
+   if(!car||!BattleVehicles.fitTerrain(car,[8,8.35,8,8,8],8)?.roll)throw Error('Suspensão');
    const report=[],scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(10,4, .01,10);
    const renderer=new THREE.WebGLRenderer({antialias:true});
    renderer.setSize(1024,256);renderer.outputEncoding=THREE.sRGBEncoding;
@@ -65,13 +82,20 @@ const server=http.createServer((req,res)=>{
    }
    renderer.render(scene,camera);
    const preview=renderer.domElement.toDataURL('image/jpeg',.86);renderer.dispose();
-   return {preview,worst,report,map:game.mapId,guns:game.rangeWeapons.length,targets:game.rangeTargets.length,cars:game.trainingCars?.length,bots:game.bots.map(b=>b.characterId)};
+   return {preview,worst,report,climbs,map:game.mapId,guns:game.rangeWeapons.length,targets:game.rangeTargets.length,cars:game.trainingCars?.length,bots:game.bots.map(b=>b.characterId)};
   });
   fs.writeFileSync('lobby.jpg',Buffer.from(state.preview.split(',')[1],'base64'));delete state.preview;
   console.log('::notice::'+JSON.stringify(state));
   assert(state.worst<.02);assert.equal(state.map,'costa');assert.equal(state.guns,44);assert.equal(state.targets,3);
   assert(state.cars>0);assert.equal(state.report.length,4);assert(state.report.every(r=>r[1]===95));
   assert(state.bots.every(id=>state.report.some(r=>r[0]===id)));
+  await page.evaluate(()=>{
+   const p=game.player;
+   p.slots=[makeWeapon('akm',RARITIES[0]),makeWeapon('sks',RARITIES[0]),makeHeal('medkit'),makeHeal('mini'),makeHeal('bandagem'),makeHeal('escudo'),makeAmmo('akm',72),makeAmmo('scar'),makeAttachment('optic'),makeAttachment('suppressor')];
+   p.slots[0].attachments=1;
+   toggleInventory(false);
+  });
+  await page.screenshot({path:'inventario.jpg',quality:84,timeout:90000});
   await page.reload();
   await page.waitForFunction(()=>window.__jarvisGameReady===true,null,{timeout:90000});
   const solo=await page.evaluate(async()=>{

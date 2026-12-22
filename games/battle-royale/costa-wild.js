@@ -12,6 +12,10 @@ function populateCoast(env,urban){
    shader.fragmentShader='uniform float wet;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
     #include <color_fragment>
     diffuseColor.rgb*=1.-.32*wet;
+    #ifdef USE_MAP
+     vec3 detail=texture2D(map,vec2(vUv.y*2.71,-vUv.x*2.71)).rgb;
+     diffuseColor.rgb*=.82+.42*dot(detail,vec3(.29,.58,.13));
+    #endif
    `);
   };
   return m;
@@ -76,7 +80,7 @@ function populateCoast(env,urban){
    for(let i=0;i<cross.length;i++){
     const [u,b]=cross[i];
     if(i)distance+=Math.hypot(u-cross[i-1][0],b-cross[i-1][1]);
-    v.push(x+u,Y+b,Z);uv.push(distance/7,Z/8);
+    v.push(x+u,Y+b,Z);uv.push(distance/4.65,Z/4.65);
     // End caps add vertices between strips, so indices must use the true ring offset.
     const k=start+i,prev=j===1?i:k-cross.length;
     if(i&&j)ix.push(prev-1,prev,k,prev-1,k,k-1);

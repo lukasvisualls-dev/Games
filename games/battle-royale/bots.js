@@ -81,7 +81,7 @@ class Bot {
     this.scene.remove(old);disposeScene(old);this.char=next;this.mesh=next.group;this.mesh.add(this.tag.sprite);if(glider)this.mesh.add(glider);
     this.scene.add(this.mesh);this.mesh.position.copy(this.pos);this.mesh.rotation.y=this.yaw;this.detailedCharacter=true;this.refreshHeld();this.refreshArmor();
   }
-  refreshHeld(){const mount=this.char.gunMount;for(const o of [...mount.children]){mount.remove(o);disposeScene(o);}const item=this.healing?.item||this.weapon;this.visualHeld=item;if(item)mount.add(item.kind==='weapon'?buildGunMesh(item,'original',false):buildItemMesh(item));mount.visible=this.phase==='playing';}
+  refreshHeld(){const mount=this.char.gunMount;for(const o of [...mount.children]){mount.remove(o);disposeScene(o);}const item=this.healing?.item||this.weapon;this.visualHeld=item;if(item)mount.add(item.kind==='weapon'?buildGunMesh(item,'original',false):item.kind==='heal'?buildHealMesh(item,true):buildItemMesh(item));mount.visible=this.phase==='playing';}
   refreshArmor(){for(const k of ['helmet','vest']){const mount=this.char[k+'Mount'];if(!mount)continue;for(const o of [...mount.children]){mount.remove(o);disposeScene(o);}if(this.armor[k]?.durability>0)attachCharacterEquipment(this.char,k,this.armor[k].level,this.cosmetics);else if(k==='helmet')this.char.setHelmet?.(0);}const pack=this.char.packMount;if(pack){for(const o of [...pack.children]){pack.remove(o);disposeScene(o);}if(this.backpackLevel)attachCharacterEquipment(this.char,'backpack',this.backpackLevel,this.cosmetics);}}
   armorDamage(damage,head){const k=head?'helmet':'vest',a=this.armor[k];if(!a||a.durability<=0)return damage;const absorbed=Math.min(a.durability,damage*[0,.2,.35,.5][a.level]);a.durability-=absorbed;if(a.durability<=0)this.refreshArmor();return damage-absorbed;}
   wants(it,airdrop=false){
@@ -381,7 +381,7 @@ class Bot {
     dt=this.visualElapsed;this.visualElapsed=0;
     const swimming=activeMapId==='costa'&&this.phase==='playing'&&this.pos.y<-.87;
     if(activeMapId==='costa'&&this.char.gunMount)this.char.gunMount.visible=!swimming&&this.phase==="playing"&&!!this.visualHeld;
-    this.char.animate?.({swimming,moving,prone:!!this.prone,lean:this.lean||0,running:moving&&this.crouchTime<=0&&this.target?.alive,dt,crouch:this.crouchTime>0,grounded:this.onGround,vy:this.vy,phase:this.phase==='air'?(this.glider?'glider':'freefall'):this.phase,weapon:!!this.weapon&&!this.healing,heldKind:this.healing?'heal':this.weapon?'weapon':null,detail:distance<35*35,airMoving:true,pitch:-.2});
+    this.char.animate?.({cast:this.healing,swimming,moving,prone:!!this.prone,lean:this.lean||0,running:moving&&this.crouchTime<=0&&this.target?.alive,dt,crouch:this.crouchTime>0,grounded:this.onGround,vy:this.vy,phase:this.phase==='air'?(this.glider?'glider':'freefall'):this.phase,weapon:!!this.weapon&&!this.healing,heldKind:this.healing?'heal':this.weapon?'weapon':null,detail:distance<35*35,airMoving:true,pitch:-.2});
     animateGlider(this.glider,dt);
 
     updateContactShadow(this,groundAt(this.pos.x,this.pos.z,this.pos.y),this.yaw);

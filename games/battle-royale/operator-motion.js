@@ -116,6 +116,7 @@ const OperatorMotion=(()=>{
    const {moving=false,running=false,grounded=true,phase='playing',crouch=false,prone=false,swimming=false,seated=false,weapon=false,heldKind=null,guard=false,emote=null,detail=true}=opt;
    const dt=limit(opt.dt??0,0,.1),pitch=limit(opt.pitch||0,-1.13,1.23);
    time+=dt;
+   state.stroke=(state.stroke||0)+dt*(moving?running?5.95:4.42:2.05);
    const lerp=(k,v,speed=15)=>state[k]=T.MathUtils.lerp(state[k]??0,Number(v),dt?1-Math.exp(-dt*speed):1);
    const chute=phase==='glider'||phase==='parachute',dive=phase==='freefall',flown=chute||dive;
    const stand=!flown&&!swimming&&!seated;
@@ -152,7 +153,7 @@ const OperatorMotion=(()=>{
    by.Pelvis.position.y+=-squat+walk*(.014+.015*run)*Math.cos(2*gait)-.045*air;
    by.Pelvis.position.x+=.026*Math.cos(gait)*walk+.006*breathe*(1-walk);
    by.Pelvis.position.z+=-.128*duck-.053*landing;
-   by.Pelvis.rotation.set(low*1.47+(swimming?1.10:0),-.105*wave*forward+.13*swivel+.12*sideStep,.038*walk*Math.cos(gait)-.08*sideStep);
+   by.Pelvis.rotation.set(low*1.47+(swimming?(moving?1.27:.51)+(opt.swimPitch||0):0),-.105*wave*forward+.13*swivel+.12*sideStep,.038*walk*Math.cos(gait)-.08*sideStep+(swimming?.16*Math.sin(state.stroke):0));
    if(low||swimming)by.Pelvis.position.y=T.MathUtils.lerp(by.Pelvis.position.y,swimming?.58:(data.sex==='female'?.114:.158),swimming?1:low);
    if(seated)by.Pelvis.position.y=.80;
    const lean=.038+.24*run+.305*duck+.178*landing+.05*walk+.16*air+.064*guardBlend;
@@ -179,12 +180,12 @@ const OperatorMotion=(()=>{
     let knee=.054+walk*(.15+.18*run+(.515+.52*run)*liftFoot**1.6)+1.49*duck+.98*landing;
     let hip=-.026-step*walk*(.33+.243*run)*(1-duck*.53)-.125*walk-.875*duck-.52*landing;
     let toe=liftFoot*.4*walk+run*Math.max(0,-step)*.38;
-    if(air){const high=sign*((opt.vy||0)>0?1:-1);hip-=air*(.51+.367*high);knee+=air*(.76+.254*high);}
+    if(air){const high=sign*Math.tanh((opt.vy||0)*.38);hip-=air*(.51+.367*high);knee+=air*(.76+.254*high);}
     if(chute){hip=-.39+.13*sign+.078*Math.sin(2.4*time+sign);knee=.67+.14*sign+.065*Math.sin(2.4*time);}
     if(dive){hip=.065+.08*sign*Math.sin(time*2.8); knee=(opt.airBoost?.095:.33)+Math.sin(time*3.3+sign)*.055;}
     if(seated){hip=-1.38;knee=1.44;}
     if(low>0){hip=T.MathUtils.lerp(hip,.029-.048*wave*sign,low);knee=T.MathUtils.lerp(knee,.128+Math.max(0,sign*wave)*.27,low);}
-    if(swimming){hip=.14*sign*Math.sin(time*6);knee=.29+.15*Math.cos(time*6)*sign;}
+    if(swimming){hip=.235*sign*Math.sin(state.stroke*2);knee=.27+.205*Math.cos(state.stroke*2)*sign;}
     r.thigh.rotation.set(hip,0,sign*(.033+.145*duck+(.117+.23*Math.max(0,step)*walk)*low));
     r.calf.rotation.x=knee;
     r.foot.rotation.set(-hip-knee+toe+air*.49+low*.11,sign*low*.52,-sign*.033);
@@ -236,9 +237,15 @@ const OperatorMotion=(()=>{
      target=V(sign*.233,1.306-.023*step+.005*breathe,.41-.04*step);
      grip=[.16,.11,.135,.166,.22].map(v=>v+.35*run);
     }
+    if(air>.001&&!weapon&&!heldKind&&!guard){
+     const rise=Math.tanh((opt.vy||0)*.38);
+     target.lerp(V(sign*(.29-.037*rise),y-.22+.085*rise+.06*sign,z+.16+.153*sign*rise),air);
+    }
     if(swimming){
-     const stroke=time*(moving?4.18:2.35)+sign*Math.PI*.5;
-     target=V(sign*(.32+.16*Math.sin(stroke)),y+.216*Math.sin(stroke),z+.147+.42*Math.cos(stroke));grip=.09;
+     const stroke=state.stroke+sign*Math.PI*.5;
+     const sweep=Math.sin(stroke),drive=Math.cos(stroke);
+     target=V(sign*(.264+.14*Math.abs(sweep)),y-.037-(moving?.248:.08)*sweep,z+.082+(moving?.49:.184)*drive);
+     dir=V(sign*.14,-.36-.46*drive,.85);grip=.085;
     }else if(chute){target=V(sign*.23/scale,1.73/scale-.065,.095/scale);grip=.91;dir=V(0,1,.16);}
     else if(dive){const back=opt.airBoost?.85:opt.airMoving?.63:.04;target=V(sign*(.65-.3*back),y-.35*back,z-.18-.21*back+.054*Math.sin(time*3.1+sign));grip=.075;}
     else if(seated&&!heal){target=V(sign*.218,y+sign*.086*(opt.steer||0),z+.46);grip=.78;}
@@ -257,7 +264,14 @@ const OperatorMotion=(()=>{
      target=view?V(sign*(.168-.094*k),1.412+.008*breathe+.060*k+.012*lead,.263+.032*lead+.17*k):
       V(sign*(.145-.093*k),y+.185+.039*lead-.04*k+.008*breathe,z+.205+.054*lead+.518*k);
      grip=1;
-    }else if(heal){target=V(sign*.098,y-.015+.025*Math.sin(6*time),z+.356);grip=.59;}
+    }else if(heal){
+     const h=opt.cast,t=h?limit(1-h.left/(h.total||h.item.castTime),0,1):0;
+     const apply=Math.sin(t*Math.PI),wrap=h?.item?.id==='bandagem',bottle=h?.item?.stat==='shield';
+     const arc=t*4*Math.PI;
+     target=right?V(-.19+.23*apply,y-.19+apply*(bottle?.43:wrap?.05+.097*Math.cos(arc):.14),z+.34+(wrap?.105*Math.sin(arc):bottle?-.16*apply:0)):
+      V(.018,y-.135,z+.44);
+     grip=right?.67:.24;
+    }
     else if(grenade&&right){target=V(-.305,y+.085,z+.321);grip=[.66,.51,.55,.59,.62];}
     else if(weapon){
      const aim=view?0:pitch;
@@ -295,7 +309,7 @@ const OperatorMotion=(()=>{
    if(!view){
     face(dt,run,wave,air+Number(dive),landing,detail);
     const palm=s=>pos(rig[s].hand).lerp(pos(fingers[s][2][0].bone),.62);
-    const center=palm('R');if(heal)center.lerp(palm('L'),.5);
+    const center=palm('R');if(heal)center.add(V(0,.016,.022));
     if(grenade)center.addScaledVector(a.palms.R.inward.clone().applyQuaternion(orientation(rig.R.hand)),.034);
     gunMount.position.copy(center.multiplyScalar(scale));
     gunMount.quaternion.setFromUnitVectors(V(0,0,1),opt.lobbyPose?V(.87,-.4,.31).normalize():V(0,Math.sin(pitch),Math.cos(pitch)));

@@ -602,7 +602,7 @@ class Player {
   }
 
   freeLookHeld(){
-    return this.phase==='playing'&&this.vehicleId<0&&this.alive&&!invOpen&&!bigMapOpen&&heldBind('freeLook');
+    return ['playing','glider','freefall'].includes(this.phase)&&this.vehicleId<0&&this.alive&&!invOpen&&!bigMapOpen&&heldBind('freeLook');
   }
   lookingAway(){
     return this.freeLookHeld()||Math.abs(this.lookYaw)+Math.abs(this.lookPitch)>.028;
@@ -620,7 +620,7 @@ class Player {
   }
   tickPose(dt,predict){
     const enabled=this.phase==='playing'&&this.vehicleId<0&&!invOpen&&!bigMapOpen&&!(activeMapId==='costa'&&this.pos.y<-.87);
-    const free=this.freeLookHeld()&&enabled,cap=(this.prone?85:115)*Math.PI/180;
+    const free=this.freeLookHeld(),cap=(this.prone?85:115)*Math.PI/180;
     if(!free)this.lookX=this.lookY=0;
     this.lookX=clamp(this.lookX,-cap,cap);
     const approach=(x,target,k)=>Math.abs(x-target)<.0005?target:x+(target-x)*(1-Math.exp(-dt*k));
@@ -749,6 +749,7 @@ class Player {
       return;
     }
 
+    if(this.phase==='glider'||this.phase==='freefall')this.tickPose(dt,predictionOnly);
     // ---------- SOLTAR PARAQUEDAS ----------
     if(input.cutGliderQueued){input.cutGliderQueued=false;this.cutGlider();}
     if(this.phase==='freefall'&&this.gliderCut){
@@ -840,7 +841,15 @@ class Player {
     }
 
     // gravidade / pulo (chão dinâmico: terreno, pisos, rampas, telhados)
-    const ground = groundAt(this.pos.x, this.pos.z, this.pos.y);
+    let ground = groundAt(this.pos.x, this.pos.z, this.pos.y);
+    if(afloat&&ground<-.87){
+      const floor=terrainHeight(this.pos.x,this.pos.z);
+      const vertical=Number(heldBind('jump'))-Number(heldBind('crouch'));
+      this.diveVelocity=((this.diveVelocity||0)-vertical*2.35)*Math.exp(-dt*10)+vertical*2.35;
+      ground=clamp(this.pos.y+this.diveVelocity*dt,Math.min(-1.12,floor+.38),-1.12);
+      this.pos.y=ground;this.vy=0;
+      this.swimPitch=-this.diveVelocity*.145;
+    }else{this.diveVelocity=0;this.swimPitch=0;}
     this.vy -= 22 * dt;
     const nextY=this.pos.y+this.vy*dt;
     if(this.vy>0){
@@ -948,7 +957,7 @@ class Player {
     const floor=(x,z)=>{
       const c=Math.cos(this.bodyYaw),s=Math.sin(this.bodyYaw);
       const h=groundAt(this.pos.x+c*x+s*z,this.pos.z-s*x+c*z,this.pos.y+.18)-this.pos.y;
-      return Number.isFinite(h)?clamp(h,-.22,.22):0;
+      return Number.isFinite(h)?clamp(h,-.32,.32):0;
     };
 
     // Physical crouch height, separate from articulated mesh pose.
@@ -961,7 +970,7 @@ class Player {
     this.updateHeldVisual(dt);
     this.pickupT=Math.max(0,(this.pickupT||0)-dt);
     if(this.traversal)this.char.gunMount.visible=false;
-    this.char.animate?.({ledge:this.ledge,pickup:!this.prone&&this.onGround&&!this.traversal?Math.sin(Math.PI*this.pickupT/.52):0,lookYaw:this.lookYaw,lookPitch:this.lookPitch,turn,lean:this.lean,
+    this.char.animate?.({swimPitch:this.swimPitch,cast:this.healing||this.remoteCast,ledge:this.ledge,pickup:!this.prone&&this.onGround&&!this.traversal?Math.sin(Math.PI*this.pickupT/.52):0,lookYaw:this.lookYaw,lookPitch:this.lookPitch,turn,lean:this.lean,
       rollT:this.rollT,rollDir:this.rollDir,kickT:this.kickT,kickSide:this.kickSide,launchT:this.launchT,
       floor:this.onGround&&!swimming?floor:null,swimming,moving:walking&&!this.rollT&&!this.kickT,running:this.running,grounded:this.onGround,vy:this.vy,dt,phase:this.phase,airBoost:this.airBoost,airMoving:this.airMoving,pitch:game.camPitch,crouch:this.crouching,swing:this.swingT,guard:this.fistGuard&&this.canGuard(),punch:this.punchT,punchSide:this.punchSide,weapon:!emote&&(this.visualItem()?.kind==='weapon'||BattleEvents.equipped(this)),heldKind:this.visualItem()?.kind,reload:this.weapon?.reload||0,prone:this.prone,emote});
 

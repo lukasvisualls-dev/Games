@@ -24,7 +24,7 @@ const FleetArt=(()=>{
  function mat(key){
   if(!mats[key]){
    const opt={vertexColors:true,side:T.DoubleSide,roughness:.87,metalness:.08};
-   if(key==='paint'||key==='steel')Object.assign(opt,textures,{metalness:key==='paint'?.24:.69,roughness:key==='paint'?.44:.66,normalScale:new T.Vector2(.44,.44)});
+   if(key==='paint'||key==='steel')Object.assign(opt,textures,{metalness:key==='paint'?.31:.74,roughness:key==='paint'?.35:.49,normalScale:new T.Vector2(.44,.44)});
    if(key==='glass')Object.assign(opt,{transparent:true,opacity:.26,depthWrite:false,roughness:.12});
    if(key==='light')Object.assign(opt,{emissive:0xffefa5,emissiveIntensity:1.1});
    mats[key]=new T.MeshStandardMaterial(opt);mats[key].name=key;

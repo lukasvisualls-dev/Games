@@ -183,11 +183,21 @@ function viewHands(group,held,item,prefs,characterId){
  function free(side,sign,o,blend){
   const p=1-T.MathUtils.clamp((o.punch||0)/.32,0,1);
   const strike=blend*(o.punchSide===(side==='R'?1:2)?smooth(p,0,.425)*(1-smooth(p,.5,1)):0);
-  const step=o.moving?Math.sin(time*(o.running?11:7))*sign:0;
+  const step=o.moving?Math.sin(o.step)*sign:0;
   const breath=.0016*Math.sin(1.92*time+.5*sign);
   const wrist=V(sign*mix(.195,.146,blend)-sign*.075*strike,
    mix(-.168,-.152,blend)+breath+.009*step+.018*strike,
    mix(-.348,-.298,blend)-.21*strike-.012*step);
+  const stride=o.running?.074:.037;
+  wrist.y+=stride*step-(o.crouch?.036:0)-(o.prone?.039:0);
+  wrist.z-=stride*step+(o.prone?.073:0);
+  if(o.air){wrist.y+=.043*Math.tanh((o.vy||0)/4);wrist.x+=sign*.033;}
+  if(o.swimming){
+   const angle=o.stroke+sign*Math.PI*.5;
+   wrist.set(sign*(.173+.085*Math.abs(Math.sin(angle))),-.15-.129*Math.sin(angle),-.405-.16*Math.cos(angle));
+   return socket(wrist,V(-sign*.19,-.15,-1),V(0,-1,.2),[.21,.06,.09,.12,.16],V(-sign*.4,.32,-1));
+  }
+  if(o.ledge)wrist.lerp(V(sign*.18,-.102,-.51),o.ledge.weight);
   // Keep a forward strike in the lower half of the lens even at full reach.
   wrist.y-=.132*strike;
   const forward=V(-sign*(.57-.14*blend),.58+.19*blend+.28*strike,-.55-.54*strike);
@@ -259,8 +269,18 @@ function viewHands(group,held,item,prefs,characterId){
  }
  h.animate=(o={})=>{
   const dt=T.MathUtils.clamp(o.dt??0,0,.1);time+=dt;
+  h.step=(h.step||0)+dt*(o.prone?5:o.crouch?7:o.running?14:9);o.step=h.step;
+  h.stroke=(h.stroke||0)+dt*(o.moving?o.running?5.95:4.42:2.05);o.stroke=h.stroke;
   guard=mix(guard,Number(!item&&!!o.guard),dt?1-Math.exp(-27*dt):1);
   const sockets=item?equip(o,o.pose||{}):{R:free('R',1,o,guard),L:free('L',-1,o,guard)};
+  if(o.cast&&item?.kind==='heal'){
+   const t=T.MathUtils.clamp(1-o.cast.left/(o.cast.total||item.castTime),0,1),act=Math.sin(t*Math.PI),a=4*Math.PI*t;
+   const wrap=item.id==='bandagem',drink=item.stat==='shield';
+   const point=V(.16-.19*act,-.17+(drink?.21*act:wrap?.096*Math.cos(a):.08*act),-.385+(drink?.16*act:wrap?.086*Math.sin(a):0));
+   held.position.copy(point);held.rotation.set(drink?1.12*act:0,0,wrap?1.57:.27);
+   if(wrap)held.scale.set(.85-t*.37,.85,.85-t*.37);
+   sockets.R.wrist.copy(point).add(V(.068,-.029,.045));sockets.L.wrist.set(-.013,-.185,-.463);
+  }
   h.contacts=sockets;
   actor.viewPose(sockets,dt);
  };

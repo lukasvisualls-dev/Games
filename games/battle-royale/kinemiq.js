@@ -223,8 +223,16 @@ const KinemIQ=(()=>{
      curl=o.emote==='signal'?[.5,.04,.95,.95,.95]:o.emote==='flex'?.5+.45*pulse:o.emote==='rally'?.53:.08;
     }
     if(weight>.001){
-     aim(chest.clone().add(V(i?-.154:.055,.015+.162*ads-.121*run-.15*raise+.018*step*walk+.04*recoil,
-       (i?.322:.59)-.098*sprint-.039*recoil)),weight);
+     const wrist=chest.clone().add(V(i?-.127:.055,-.016-.094*run-.15*raise+.018*step*walk+.04*recoil,
+       (i?.267:.49)-.08*sprint-.039*recoil));
+     if(i){
+      // Derive the rear grip from the actual eye, including crouch and prone.
+      // The sight sits above the barrel while the palm closes below it.
+      const sight=pos(by.REye).add(V(-.048,-.248+.018*recoil,.098-.038*recoil).applyAxisAngle(X,-angle).divideScalar(scale));
+      wrist.lerp(sight,Math.max(ads,down*.94,duck*.44));
+      wrist.y=Math.max(wrist.y,.098);
+     }
+     aim(wrist,weight);
      curl=i?[.83,.39,.96,.95,.94]:.72;
     }
     if(cast){
@@ -259,8 +267,9 @@ const KinemIQ=(()=>{
     if(grip)gunMount.position.sub(socket(grip.position));
     const second=support?.position||V(0,0,.23),load=prop.userData.heldMotion?.socket;
     const target=socket(second).lerp(load?socket(load):V(-.12,-.17,.16),mag).add(gunMount.position).divideScalar(scale);
-    if(!prop.userData.melee&&!pick){
-     const dir=reach('L',1,target.add(V(.039,-.064,-.066)),down);
+    if(!prop.userData.melee&&!pick&&weight>.001){
+     const wrist=pos(rig.L.hand).lerp(target.add(V(.039,-.054,-.063)),weight);
+     const dir=reach('L',1,wrist,down);
      alignWrist('L',dir,V(-1,.27,.22),V(-.34,.54,1));
     }
    }

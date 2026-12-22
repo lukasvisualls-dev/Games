@@ -33,10 +33,17 @@ const server=http.createServer((req,res)=>{
   });
   assert(url?.includes('#rival='));
   await host.waitForTimeout(550);
-  await guest.addInitScript(()=>localStorage.setItem('br3d_setup',JSON.stringify({mapId:'costa',characterId:'soldier-kiqf',emote:'dance'})));
-  await guest.goto(url);
+  // The local pair shares IndexedDB. Pick through the real wardrobe after
+  // restoration and before following the host's link.
+  await guest.goto(url.split('#')[0]);
   await guest.waitForFunction(()=>window.__jarvisGameReady);
-  await guest.evaluate(()=>{renderer.render=()=>{};});
+  await guest.evaluate(href=>{
+   document.querySelector('.kiqMain').click();
+   document.querySelector('[data-variant="soldier-kiqf"]').click();
+   if(battlePreferences().characterId!=='soldier-kiqf')throw Error('Perfil do convidado');
+   renderer.render=()=>{};
+   history.replaceState(null,'',href);window.joinLocalRival();
+  },url);
   for(const p of both)await p.evaluate(()=>setInterval(()=>{
    const d=window.__jarvisFriendDebug;
    console.log('TEST '+JSON.stringify([document.querySelector('#fortzoneNetwork p')?.textContent,d?.characters,matchPreparing,d?.own.phase,d?.remote.phase,d?.lastState,friendBattle?.humans.map(h=>h.char.animationState)]));

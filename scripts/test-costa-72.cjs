@@ -140,10 +140,24 @@ const server=http.createServer((req,res)=>{
    if(!hero.char.kiq)throw Error('Personagem incorreto no treino');
    camera.fov=28;camera.aspect=1.1;camera.position.y=1.075;camera.lookAt(0,1.075,0);camera.updateProjectionMatrix();
    renderer.setSize(1056,960);
+   scene.background=new THREE.Color(0x26333e);
+   scene.fog=new THREE.Fog(0x26333e,5.5,10);
+   const plane=new THREE.Mesh(new THREE.PlaneGeometry(22,22),new THREE.MeshStandardMaterial({color:0x394958,roughness:.92}));
+   plane.rotation.x=-Math.PI/2;plane.position.y=-.01;scene.add(plane);
+   const grid=new THREE.GridHelper(20,40,0x506270,0x506270);grid.position.y=-.005;scene.add(grid);
+   const rim=new THREE.DirectionalLight(0xc2e0ff,1.8);rim.position.set(-2,1,-3);scene.add(rim);
+   const contact=document.createElement('canvas');contact.width=contact.height=128;
+   const ctx=contact.getContext('2d'),grad=ctx.createRadialGradient(64,64,0,64,64,64);
+   grad.addColorStop(0,'rgba(0,0,0,.72)');grad.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=grad;ctx.fillRect(0,0,128,128);
+   const shadow=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(contact),transparent:true,depthWrite:false});
+   function shadowFor(c){
+    const s=new THREE.Mesh(new THREE.PlaneGeometry(1.12,.76),shadow);s.rotation.x=-Math.PI/2;
+    c.group.add(s);return s;
+   }
    const cast=[];
    for(const id of Object.keys(OperatorKit.variants)){
      const c=buildImportedCharacter(id);
-     c.animate({lobbyPose:true,dt:.03});c.group.position.x=cast.length?.49:-.49;scene.add(c.group);cast.push(c);
+     c.animate({lobbyPose:true,dt:.03});c.testShadow=shadowFor(c);c.group.position.x=cast.length?.49:-.49;scene.add(c.group);cast.push(c);
    }
    renderer.render(scene,camera);
    const pair=renderer.domElement.toDataURL('image/jpeg',.92);
@@ -178,13 +192,17 @@ const server=http.createServer((req,res)=>{
    }
    if(!Number.isFinite(worstGrip)||worstGrip>.025||weaponChecks!==88)throw Error('Empunhadura '+[weaponChecks,worstGrip]);
    const samples=[];
+   renderer.setSize(1440,860);camera.aspect=1440/860;camera.updateProjectionMatrix();
    for(const [j,opt] of [{moving:true},{moving:true,running:true},{crouch:true,weapon:true,aim:true},{grounded:false,vy:3},{emote:'dance'},{prone:true,moving:true}].entries()){
     for(const [k,c] of cast.entries()){
-     c.group.rotation.y=k?-.68:1.21;
+     c.group.position.x=k?.91:-.91;
+     c.group.rotation.y=(k?-1:1)*(j===5?.56:j===4?.27:j===2?.49:k?.69:1.07);
+     c.testShadow.visible=j!==3;c.testShadow.scale.y=j===5?2.6:1;
      c.gunMount.clear();
      if(opt.weapon)c.gunMount.add(buildGunMesh(makeWeapon(k?'m24':'akm',RARITIES[0])));
      for(let i=0;i< (j===3?12:32);i++)c.animate({dt:1/30,preview:true,...opt});
     }
+    camera.position.y=j===5?2.3:1.34;camera.lookAt(0,j===5?.4:j===2?.78:1.06,0);
     renderer.render(scene,camera);samples.push(renderer.domElement.toDataURL('image/jpeg',.9));
    }
    renderer.dispose();

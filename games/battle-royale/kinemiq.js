@@ -5,7 +5,7 @@ const KinemIQ=(()=>{
  const X=V(1,0,0),Y=V(0,1,0),Z=V(0,0,1);
  let clips;
  function install(bank){
-  if(bank.fps!==30||bank.keys.length!==27||Object.keys(bank.clips).length!==35)throw Error('Pacote de animação incompatível');
+  if(bank.fps!==30||bank.keys.length!==27||Object.keys(bank.clips).length!==39||!bank.clips.Reference_crouch_back)throw Error('Pacote de animação incompatível');
   for(const rows of Object.values(bank.clips)){
    if(rows.length<2||rows.some(r=>r.length!==91||!r.every(Number.isFinite)))throw Error('Amostra inválida');
   }
@@ -40,7 +40,7 @@ const KinemIQ=(()=>{
     pose[i]=lerp(pose[i],i>=81?v*.01:(v-(i%3===0?x:i%3===2?z:0))*.001,w);
    }
   }
-  let gettingUp=1,wasDown=false,time=0,phase=0,airTime=0,land=2,wasAir=false,ready=false,priorYaw=0,priorHeld=null,raise=0;
+  let gettingUp=1,wasDown=false,time=0,phase=0,airTime=0,land=2,wasAir=false,ready=false,priorYaw=0,priorHeld=null,raise=0,backwards=false,turnForward=1;
   actor.kiq=true;actor.nativeClips=Object.keys(clips);
   actor.animate=function(o={}){
    const dt=clamp(o.dt??1/60,0,.1),smooth=(k,value,rate=15)=>blend[k]=lerp(blend[k]??+value,+value,dt?1-Math.exp(-dt*rate):1);
@@ -62,21 +62,35 @@ const KinemIQ=(()=>{
    const swimTilt=lerp(.48,1.34,swimMove)+.19*dive+clamp(o.swimPitch||0,-.24,.24);
    const side=smooth('side',moving&&actual?delta.x/travel:0),forward=smooth('forward',moving&&actual?delta.z/travel:1);
    const reverse=forward<-.25?-1:1;
+   const back=smooth('back',forward<-.25,14);
+   const tactical=smooth('tactical',!!o.weapon&&!o.cast&&!o.emote&&!o.punch&&ground&&forward>-.25,12)*(1-duck)*(1-run);
+   if(ground&&moving&&duck<.2&&run<.2){
+    if(forward<-.6)backwards=true;
+    if(forward>.55&&backwards){turnForward=0;backwards=false;}
+   }else if(!ground||duck>.5||run>.5){backwards=false;turnForward=1;}
+   turnForward=Math.min(1,turnForward+dt/.72);
    const turn=smooth('turn',clamp(spin/Math.max(.015,dt),-3,3),12);
-   const stride=lerp(lerp(1.356,lerp(5.217,5.67,sprint),run),1.563,duck)*scale;
+   const stride=lerp(lerp(1.356,lerp(5.217,5.67,sprint),run),1.471,duck)*scale;
    const rate=clamp(speed/stride,.37,duck>.5?1.62:2.07);
    if(walk>.035)phase=(phase+reverse*dt*rate*walk+1)%1;
    actor.stridePhase=phase*Math.PI*2+Math.PI/2;
+   actor.referenceMotion=ground&&moving?(duck>.5?'Reference_crouch_back':run>.5?null:turnForward<1?'Reference_turn_forward':back>.5?'Reference_walk_back':tactical>.5?'Reference_swat_walk':'Walk_forwards'):null;
    const step=Math.sin(actor.stridePhase);
    if(air&&!wasAir)airTime=0;
    if(!air&&wasAir&&!climb)land=0;
    airTime+=dt;land+=dt;wasAir=air;
    sample('Idle_relaxed',cycle('Idle_relaxed',time));
    sample('Walk_forwards',phase,walk);
+   sample('Reference_swat_walk',phase,walk*tactical);
+   sample('Reference_walk_back',-phase,back*walk*(1-duck)*(1-run));
+   // A trimmed Mocap turn is applied in local space, never to the physical root.
+   if(turnForward<1)sample('Reference_turn_forward',turnForward,
+    .62*walk*(1-duck)*(1-run)*s(turnForward,0,.20)*(1-s(turnForward,.64,1)),false);
    sample('Run_jog_forwards',phase,run*walk);
    sample('Run_sprint',phase,sprint*walk);
    sample('Idle_crouching',cycle('Idle_crouching',time),duck);
-   sample('Walk_crouched_forwards',phase,duck*walk);
+   // The supplied clip moves backward. Reverse time for forward intent; preserve the backwards pose for reverse intent.
+   sample('Reference_crouch_back',-phase,duck*walk);
    if(wasDown&&!o.prone&&ground)gettingUp=.41;
    gettingUp+=dt*1.34;wasDown=!!o.prone;
    if(ground&&gettingUp<1&&!o.prone){
@@ -98,7 +112,7 @@ const KinemIQ=(()=>{
    const dance=smooth('dance',o.emote==='dance',10);
    sample('Action_dance',cycle('Action_dance',o.gestureTime??time),dance);
    const punch=o.punch?1-o.punch/.32:0;
-   if(punch)sample(o.punchSide===1?'Punch_cross_right_2':'Punch_jab_left_2',punch,Math.sin(Math.PI*punch),false);
+   if(punch)sample(o.punchSide===1?'Punch_cross_right_2':'Punch_jab_left_2',punch,s(punch,0,.15)*(1-s(punch,.80,1)),false);
    const pick=o.pickup||0;
    const down=low*(1-seat),lean=smooth('lean',clamp(o.lean||0,-1,1),19)*(1-Swim)*(1-jump)*(1-seat)*(climb?0:1),angle=clamp(o.pitch||0,-1.12,1.14);
    const bank=down*(o.rollT?-(o.rollDir||1)*Math.PI*2*s(1-o.rollT/.84,0,1):-lean*.28);
@@ -149,9 +163,9 @@ const KinemIQ=(()=>{
     const foot=at(k+2),toe=at(k+3),front=foot.z;
     const velocity=(front-(leg.lastFront??front))/Math.max(dt,.001);
     leg.lastFront=front;
-    const early=1-s(-velocity/Math.max(.1,speed),.18,.48),late=s(-front,.39,.64);
+    const early=1-s(-velocity*reverse/Math.max(.1,speed),.18,.48),late=s(-front,.39,.64);
     const release=walk*(1-down)*Math.max(early,run*late);
-    const lift=Math.max(.060*release,0,Math.min(foot.y-.124,toe.y-.046,duck>.5?.12:run>.5?.28:.18));
+    const lift=Math.max(.060*release,0,Math.min(foot.y-.124,toe.y-.046,duck>.5?.17:run>.5?.28:.23));
     const pitch=clamp(Math.atan2(foot.y-toe.y,toe.z-foot.z)-.46,-.40,.95)*(ground?s(lift,0,.078):1);
     const goal=V(rest.x+clamp((foot.x-sign*.114)*.44,-.075,.075)+side*reverse*front*.64,
      rest.y+lift*.91+Math.max(.126*Math.sin(pitch),-.066*Math.sin(pitch)),
@@ -181,7 +195,7 @@ const KinemIQ=(()=>{
      const point=goal.clone().multiplyScalar(scale).applyQuaternion(group.quaternion).add(group.position);
      if(!anchor[i])anchor[i]=point.clone();
      const off=anchor[i].clone().sub(point);off.y=0;
-     goal.add(off.applyQuaternion(group.quaternion.clone().invert()).divideScalar(scale).clampLength(0,.32));
+     goal.add(off.applyQuaternion(group.quaternion.clone().invert()).divideScalar(scale).clampLength(0,lerp(.18,.32,run)));
     }else anchor[i]=null;
     const floor=(x,z)=>clamp((o.floor?.(x*scale,z*scale)||0)/scale,-.29,.29);
     if(ground)goal.y+=floor(goal.x,goal.z);
@@ -191,11 +205,20 @@ const KinemIQ=(()=>{
     const drop=Math.sqrt(Math.max(0,(l+m-.002)**2-(root.x-goal.x)**2-(root.z-goal.z)**2));
     if(ground&&down<.1)sink=Math.max(sink,root.y-goal.y-drop);
    }
-   hips.position.y-=Math.min(.23,sink);
+   // Smooth pelvis compression/recovery so a released foot cannot cause a vertical snap.
+   if(ground&&down<.1)hips.position.y-=blend.sink=Math.max(Math.min(.23,sink),(blend.sink||0)*Math.exp(-dt*lerp(16,100,run)));
+   else blend.sink=0;
    for(const {r,sign,l,m,goal,pitch,offset:k} of legs){
     const root=pos(r.thigh),dir=goal.clone().sub(root),len=clamp(dir.length(),Math.abs(l-m)+.001,l+m-.0001);
     dir.normalize();
     const pole=V(sign*(.10+.10*duck+.37*down)+.15*side,-.22*down,1-down).lerp(V(sign*.05,-1,.12),Swim).projectOnPlane(dir).normalize();
+    // Recover the knee plane from the original motion, rather than forcing every step into the same synthetic bend.
+    if(ground&&down<.1&&!o.kickT){
+     const reference=diff(k+1,k).projectOnPlane(diff(k+2,k).normalize()).projectOnPlane(dir);
+     if(reference.lengthSq()>.0001&&reference.z>0){
+      pole.lerp(reference.normalize(),walk*(1-run)*.6).normalize();
+     }
+    }
     const along=(l*l-m*m+len*len)/(2*len);
     const knee=root.addScaledVector(dir,along).addScaledVector(pole,Math.sqrt(Math.max(0,l*l-along*along)));
     orient(r.thigh,r.calf,knee);orient(r.calf,r.foot,goal);
@@ -214,7 +237,7 @@ const KinemIQ=(()=>{
    const heal=cast?clamp(1-cast.left/(cast.total||cast.item.castTime||1),0,1):0;
    for(const {key,r,offset:k,sign,i} of legs){
     const upper=pos(r.upper),arm=diff(k+5,k+4).normalize(),fore=diff(k+6,k+5).normalize();
-    if(!climb&&!o.emote&&!punch&&ground){arm.x=clamp(arm.x,-.16,.16);arm.y=Math.min(arm.y,-.52);arm.normalize();}
+    if(!climb&&!o.emote&&!punch&&ground){const free=walk*(1-run);arm.x=clamp(arm.x,-.16-.13*free,.16+.13*free);arm.y=Math.min(arm.y,-.52+.19*free);arm.normalize();}
     const elbow=upper.clone().addScaledVector(arm,r.fore.position.length());
     const target=elbow.clone().addScaledVector(fore,r.hand.position.length());
     const palm=diff(k+7,k+6).normalize();

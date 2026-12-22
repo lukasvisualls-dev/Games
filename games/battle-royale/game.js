@@ -475,6 +475,7 @@ function startMatch(options={}){if(matchPreparing)return;for(const stage of buil
 window.startMatch = startMatch;
 window.startMatchResponsive=async(options,onStage=()=>{},signal)=>{
  if(matchPreparing)throw Error('Aguarde o carregamento anterior.');
+ void AudioSys.unlock();
  matchPreparing=true;
  const step=async label=>{
   onStage(label);

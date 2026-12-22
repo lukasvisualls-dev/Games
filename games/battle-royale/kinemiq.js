@@ -57,19 +57,19 @@ const KinemIQ=(()=>{
    const moving=ground&&!!o.moving&&meters>.035;
    const speed=smooth('velocity',moving?meters:0,12);
    const walk=smooth('walk',moving,17),duck=smooth('duck',!!o.crouch&&!o.prone,12),low=smooth('flat',!!o.prone&&ground,8);
-   const run=s(speed,2.8,6.4),sprint=s(speed,7.8,10.1);
+   const run=s(speed,2.8,6.4)*(1-duck),sprint=s(speed,7.8,10.1)*(1-duck);
    const Swim=smooth('swim',swim,8),stroke=time*(o.running?7.1:5.5),dive=smooth('dive',!!o.submerged,7),swimMove=smooth('swimMove',swim&&!!o.moving,9);
    const swimTilt=lerp(.48,1.34,swimMove)+.19*dive+clamp(o.swimPitch||0,-.24,.24);
    const side=smooth('side',moving&&actual?delta.x/travel:0),forward=smooth('forward',moving&&actual?delta.z/travel:1);
    const reverse=forward<-.25?-1:1;
    const turn=smooth('turn',clamp(spin/Math.max(.015,dt),-3,3),12);
    const stride=lerp(lerp(1.356,lerp(5.217,5.67,sprint),run),1.563,duck)*scale;
-   const rate=clamp(meters/stride,.37,duck>.5?1.62:2.07);
-   if(moving)phase=(phase+reverse*dt*rate+1)%1;
+   const rate=clamp(speed/stride,.37,duck>.5?1.62:2.07);
+   if(walk>.035)phase=(phase+reverse*dt*rate*walk+1)%1;
    actor.stridePhase=phase*Math.PI*2+Math.PI/2;
    const step=Math.sin(actor.stridePhase);
    if(air&&!wasAir)airTime=0;
-   if(!air&&wasAir)land=0;
+   if(!air&&wasAir&&!climb)land=0;
    airTime+=dt;land+=dt;wasAir=air;
    sample('Idle_relaxed',cycle('Idle_relaxed',time));
    sample('Walk_forwards',phase,walk);
@@ -100,14 +100,14 @@ const KinemIQ=(()=>{
    const punch=o.punch?1-o.punch/.32:0;
    if(punch)sample(o.punchSide===1?'Punch_cross_right_2':'Punch_jab_left_2',punch,Math.sin(Math.PI*punch),false);
    const pick=o.pickup||0;
-   const down=low*(1-seat),lean=o.lean||0,angle=clamp(o.pitch||0,-1.12,1.14);
-   const bank=down*(o.rollT?-(o.rollDir||1)*Math.PI*2*s(1-o.rollT/.84,0,1):-lean*1.14);
+   const down=low*(1-seat),lean=smooth('lean',clamp(o.lean||0,-1,1),19)*(1-Swim)*(1-jump)*(1-seat)*(climb?0:1),angle=clamp(o.pitch||0,-1.12,1.14);
+   const bank=down*(o.rollT?-(o.rollDir||1)*Math.PI*2*s(1-o.rollT/.84,0,1):-lean*.28);
    const hips=by.Pelvis;
    model.position.y=0;
    for(const bone of actor.bones)bone.quaternion.identity();
-   const height=lerp(points.Pelvis.y+(pose[1]-.91)*.88,.15,down);
-   hips.position.set(.77*pose[0],height-pick*((actor.characterId.endsWith('f')?.649:.565)-.39*duck),points.Pelvis.z-.095*duck-.09*pick);
-   if(climb)hips.position.y=points.Pelvis.y-.29*Math.sin(Math.PI*t);
+   const height=lerp(points.Pelvis.y+clamp((pose[1]-.91)*.72,-.32,.085),.16,down);
+   hips.position.set(.40*pose[0]+lean*.026*(1-down),height-pick*((actor.characterId.endsWith('f')?.54:.50)-.30*duck),points.Pelvis.z-.065*duck-.08*pick);
+   if(climb)hips.position.y=points.Pelvis.y-.32*Math.sin(Math.PI*t);
    if(Swim>.001){
     const floatHeight=lerp(.88,1.12,swimMove)/scale;
     hips.position.y=lerp(hips.position.y,floatHeight+.018*Math.sin(stroke*2),Swim);
@@ -117,15 +117,15 @@ const KinemIQ=(()=>{
    const hipAxis=diff(7,17),shoulderAxis=diff(11,21);
    const torso=diff(4,0),bend=clamp(Math.atan2(torso.z,torso.y),-.42,1.25);
    const twist=clamp(-Math.atan2(hipAxis.z,hipAxis.x),-.24,.24);
-   hips.rotation.set(lerp(1.49*down,swimTilt,Swim),
+   hips.rotation.set(lerp(1.53*down,swimTilt,Swim),
     (twist*(1-down)+.14*side*walk+.035*turn)*(1-Swim),bank+clamp(Math.atan2(hipAxis.y,hipAxis.x),-.10,.10)*(1-down)*(1-Swim)+.06*Swim*Math.sin(stroke),'ZXY');
-   by.Waist.rotation.z=-.226*lean*(1-down);
-   by.Lumbar.rotation.z=-.175*lean*(1-down);
+   by.Waist.rotation.z=-.065*lean*(1-down);
+   by.Lumbar.rotation.z=-.055*lean*(1-down);
    const chestYaw=clamp(-Math.atan2(shoulderAxis.z,shoulderAxis.x),-.31,.31);
    const chestBend=lerp(clamp(bend,-.12,.32)*(1-down)-.21*down+1.03*pick-.10*angle+.31*(climb?.weight||0),-.10,Swim);
    for(const b of [by.Spine,by.Spine1,by.Spine2]){
     b.rotation.set(chestBend/3,(chestYaw-twist+(o.lookYaw||0)*.43+(o.turn||0)*.42)/3,
-     (clamp(Math.atan2(shoulderAxis.y,shoulderAxis.x),-.13,.13)-.24*lean-.025*turn)*(1-down)*(1-Swim)/3);
+     (clamp(Math.atan2(shoulderAxis.y,shoulderAxis.x),-.13,.13)-.115*lean-.020*turn)*(1-down)*(1-Swim)/3);
    }
    const head=diff(6,5);
    by.Neck.rotation.x=-.29*chestBend-.19*angle;
@@ -152,13 +152,13 @@ const KinemIQ=(()=>{
     const early=1-s(-velocity/Math.max(.1,speed),.18,.48),late=s(-front,.39,.64);
     const release=walk*(1-down)*Math.max(early,run*late);
     const lift=Math.max(.060*release,0,Math.min(foot.y-.124,toe.y-.046,duck>.5?.12:run>.5?.28:.18));
-    const pitch=clamp(Math.atan2(foot.y-toe.y,toe.z-foot.z)-.46,-.54,1.25)*(ground?s(lift,0,.078):1);
-    const goal=V(rest.x+clamp((foot.x-sign*.114)*.65,-.14,.14)+side*reverse*front*.71,
+    const pitch=clamp(Math.atan2(foot.y-toe.y,toe.z-foot.z)-.46,-.40,.95)*(ground?s(lift,0,.078):1);
+    const goal=V(rest.x+clamp((foot.x-sign*.114)*.44,-.075,.075)+side*reverse*front*.64,
      rest.y+lift*.91+Math.max(.126*Math.sin(pitch),-.066*Math.sin(pitch)),
-     rest.z+front*Math.max(.27,Math.abs(forward))*.91+.036);
+     rest.z+front*Math.max(.27,Math.abs(forward))*.91*walk+.016);
     if(climb){
-     const lead=i?1:.54;
-     goal.y=rest.y+lead*.49*Math.sin(t*Math.PI);goal.z=.35*lead*Math.sin(t*Math.PI);
+     const lead=i?1:.65, tuck=s(t,.10,.45)*(1-s(t,.69,.97));
+     goal.y=rest.y+lead*.40*tuck;goal.z=rest.z+.32*lead*tuck;
     }
     if(!moving&&ground)goal.y+=Math.min(.096,Math.abs(turn)*.035)*Math.max(0,Math.sin(13*time)*sign);
     if(fall||chute){
@@ -171,7 +171,7 @@ const KinemIQ=(()=>{
      goal.lerp(V(sign*.13,hips.position.y-legLen*Math.cos(swimTilt)+.09*beat,-legLen*Math.sin(swimTilt)+.035*beat),Swim);
     }
     if(seat)goal.lerp(V(sign*.19,.15,.47),seat);
-    goal.lerp(V(sign*(.16+.065*Math.max(0,step*sign)),.11+.07*Math.max(0,sign*step)*walk,-.78+.17*sign*step*walk),down);
+    goal.lerp(V(sign*(.13+.028*Math.max(0,step*sign)),.105+.025*Math.max(0,sign*step)*walk,-.90+.075*sign*step*walk),down);
     if(o.kickT&&sign===(o.kickSide||1)){
      const kick=Math.sin(Math.PI*clamp(o.kickT/1.06,0,1));
      goal.lerp(V(.43*sign,.31+kick*.48,-.06),kick);
@@ -195,11 +195,11 @@ const KinemIQ=(()=>{
    for(const {r,sign,l,m,goal,pitch,offset:k} of legs){
     const root=pos(r.thigh),dir=goal.clone().sub(root),len=clamp(dir.length(),Math.abs(l-m)+.001,l+m-.0001);
     dir.normalize();
-    const pole=V(sign*(.10+.20*duck+1.05*down)+.25*side,-.23*down,1-down).lerp(V(sign*.05,-1,.12),Swim).projectOnPlane(dir).normalize();
+    const pole=V(sign*(.10+.10*duck+.37*down)+.15*side,-.22*down,1-down).lerp(V(sign*.05,-1,.12),Swim).projectOnPlane(dir).normalize();
     const along=(l*l-m*m+len*len)/(2*len);
     const knee=root.addScaledVector(dir,along).addScaledVector(pole,Math.sqrt(Math.max(0,l*l-along*along)));
     orient(r.thigh,r.calf,knee);orient(r.calf,r.foot,goal);
-    setWorld(r.foot,Q().setFromEuler(new T.Euler(lerp(lerp(pitch,1.25,down),swimTilt,Swim),(.1*sign+.12*side)*(1-Swim),sign*down*.7)));
+    setWorld(r.foot,Q().setFromEuler(new T.Euler(lerp(lerp(pitch,2.70,down),swimTilt,Swim),(.1*sign+.12*side)*(1-Swim),sign*down*.19)));
     r.toe.rotation.x=-Math.max(0,pitch)*.55;
    }
    const chest=pos(rig.spine),prop=gunMount.children[0];
@@ -214,7 +214,7 @@ const KinemIQ=(()=>{
    const heal=cast?clamp(1-cast.left/(cast.total||cast.item.castTime||1),0,1):0;
    for(const {key,r,offset:k,sign,i} of legs){
     const upper=pos(r.upper),arm=diff(k+5,k+4).normalize(),fore=diff(k+6,k+5).normalize();
-    if(!climb&&!o.emote&&!punch&&ground){arm.x=clamp(arm.x,-.23,.23);arm.y=Math.min(arm.y,-.40);arm.normalize();}
+    if(!climb&&!o.emote&&!punch&&ground){arm.x=clamp(arm.x,-.16,.16);arm.y=Math.min(arm.y,-.52);arm.normalize();}
     const elbow=upper.clone().addScaledVector(arm,r.fore.position.length());
     const target=elbow.clone().addScaledVector(fore,r.hand.position.length());
     const palm=diff(k+7,k+6).normalize();
@@ -222,7 +222,7 @@ const KinemIQ=(()=>{
     let control=0;
     const aim=(v,w=1)=>{target.lerp(v,w);control=Math.max(control,w);};
     if(o.guard&&!punch)aim(chest.clone().add(V(sign*.18,.16,.31)));
-    if(down)aim(V(sign*.23,.075+.075*Math.max(0,sign*step)*walk,chest.z+.35-sign*.18*step*walk),down);
+    if(down)aim(V(sign*.19,.095+.034*Math.max(0,sign*step)*walk,chest.z+.35-sign*.12*step*walk),down);
     if(jump>.001&&!climb&&!chute&&!fall){
      const swing=.13*Math.sin(Math.min(1,airTime/.6)*Math.PI)*sign;
      aim(chest.clone().add(V(sign*.21,-.25+.08*Math.sin(airTime*4),.24+swing)),jump);curl=.45;
@@ -252,14 +252,14 @@ const KinemIQ=(()=>{
       wrist.y=Math.max(wrist.y,.098);
      }
      aim(wrist,weight);
-     curl=i?[.83,.39,.96,.95,.94]:.72;
+     curl=i?[.72,.32,.86,.85,.83]:.64;
     }
     if(cast){
      aim(chest.clone().add(wrap?V(sign*.14,.01,.32):V(sign*.085,.19*Math.sin(Math.PI*heal),.32)));
      curl=.44;
     }
     if(climb){aim(V(sign*.222,climb.y+.043,climb.z-.065).divideScalar(scale),climb.weight);curl=.25;}
-    if(pick&&!i)aim(V(.14,.12,.51),pick);
+    if(pick&&!i)aim(V(.16,.095,.36),pick);
     if(control>.001){
      const axis=reach(key,sign,target,down);
      alignWrist(key,axis,V(-sign,-.35,.03),armed?V(i?.09:-.41,i?.9:.4,1):axis.clone());
@@ -278,7 +278,7 @@ const KinemIQ=(()=>{
     alignWrist('R',dir,radius.negate(),axis);
    }
    gunMount.position.copy(hand.multiplyScalar(scale));
-   gunMount.rotation.set(-angle-.062*recoil+.31*sprint*(1-ads)+.4*raise,-.21*sprint*(1-ads),.065*step*walk);
+   gunMount.rotation.set(-angle-.045*recoil+.24*sprint*(1-ads)+.27*raise,-.12*sprint*(1-ads),.028*step*walk-.105*lean);
    if(prop&&armed){
     prop.updateMatrix();
     const socket=p=>p.clone().applyMatrix4(prop.matrix).applyQuaternion(gunMount.quaternion);
@@ -297,15 +297,17 @@ const KinemIQ=(()=>{
     // Account for hair, soles, knees and forearms while rolling or crawling.
     group.updateMatrixWorld(true);
     const inv=group.matrixWorld.clone().invert(),v=V();
-    let floor=Infinity;
+    let floor=Infinity;const heights=new Map();
+    const terrainAt=(x,z)=>{const ix=Math.round(x*5),iz=Math.round(z*5),key=ix+":"+iz;if(!heights.has(key))heights.set(key,clamp(o.floor?.(ix/5,iz/5)||0,-.25,.25));return heights.get(key);};
     for(const mesh of Object.values(actor.surfaces)){
      if(!mesh.visible||!mesh.isSkinnedMesh)continue;
      const p=mesh.geometry.attributes.position,m=inv.clone().multiply(mesh.matrixWorld);
      for(let j=0,di=Math.max(1,Math.floor(p.count/300));j<p.count;j+=di){
-      mesh.boneTransform(j,v.fromBufferAttribute(p,j));floor=Math.min(floor,v.applyMatrix4(m).y);
+      mesh.boneTransform(j,v.fromBufferAttribute(p,j));v.applyMatrix4(m);
+      const terrain=terrainAt(v.x,v.z);floor=Math.min(floor,v.y-terrain);
      }
     }
-    model.position.y=clamp(.015-floor,0,.5)*s(down,.04,.77);
+    model.position.y=Number.isFinite(floor)?clamp(.012-floor,-.12,.28)*s(down,.15,.92):0;
     gunMount.position.y+=model.position.y;
    }
    faceStep(dt,run,step*walk,jump,landing);

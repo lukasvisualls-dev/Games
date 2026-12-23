@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FORTZONE</title>
+  <link rel="stylesheet" href="style.css">
+<style>#inventory .inventoryColumns{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.15fr) minmax(0,1.35fr)}#invNearby{display:grid;gap:6px;max-height:52vh;overflow:auto}#invNearby button{cursor:pointer;color:inherit;text-align:left} @media(max-width:850px){#inventory .inventoryColumns{grid-template-columns:repeat(2,minmax(0,1fr))}}</style><style>
+#inventory{background:#09172180;border-color:#9ab7bc70;backdrop-filter:none}
+#inventory #invSlots .invCell,#inventory #invEquipped .invCell,#inventory .armorTarget,#inventory .bagInfo{background:#101d2755;border-color:#a0b9c16b}
+#invNearby{scrollbar-width:thin;scrollbar-color:#41616e #101e29;align-content:start}
+#invNearby .nearbyItem{display:flex;align-items:center;gap:8px;min-width:0;width:100%;min-height:54px;padding:6px;background:#101e29;border:1px solid #385662;border-radius:5px;color:#e4f6ff;text-align:left;cursor:grab}
+#invNearby .nearbyItem:hover{border-color:#5ee9fa}
+#invNearby .nearbyItem .invIcon{display:flex;align-items:center;justify-content:center;width:44px;height:34px;flex:none}
+#invNearby .nearbyItem .invIcon svg{width:100%;height:100%}
+#invNearby .nearbyDetails{display:flex;flex-direction:column;min-width:0;gap:2px;line-height:1.2}
+#invNearby .nearbyDetails b{font-size:12px;overflow-wrap:anywhere}
+#invNearby .nearbyDetails small{font-size:10px;color:#a9c6d2}
+#invNearby .nearbyDetails small:empty{display:none}
+#inventory #invEquipped .invWeaponCard{display:grid;grid-template-columns:minmax(0,1fr) auto;height:auto;min-height:138px}
+.invAttachmentSlots{grid-column:1/-1;display:flex;gap:6px;justify-content:center}
+.invAttachmentSlot{display:grid;place-items:center;width:30px;height:30px;border:1px dashed #54717e;border-radius:4px;background:#08131c;color:#7c9ba8;font-size:16px!important}
+.invAttachmentSlot[data-filled=true]{border:1px solid #58d8eb;color:#9cf3ff;background:#163d48}
+</style><style>.invAttachmentSlot{position:relative}.invAttachmentSlot[data-filled=true]{cursor:grab}.attachmentRemove{display:none;position:absolute;bottom:100%;left:50%;transform:translateX(-50%);z-index:4;background:#142a36;color:#e4f6ff;border:1px solid #5bbdd0;border-radius:4px;padding:5px;font-size:11px;cursor:pointer}.invAttachmentSlot:hover .attachmentRemove,.invAttachmentSlot:focus-within .attachmentRemove{display:block}</style><style>
+/* Independent equipment HUD: no square around the backpack. */
+#combatDock #bottomLeft{grid-column:3;grid-row:3}
+#shieldRow,#healthRow{position:relative;min-height:48px}
+.hudArmorStatus{position:absolute;right:calc(100% + 8px);width:65px;display:flex;flex-direction:column;align-items:center;gap:1px;background:#050f1733;border:1px solid #91a3aa80;border-radius:6px;padding:2px;color:var(--dur-color,#a1aab0);font-size:10px;line-height:1;text-shadow:0 1px 3px #000}
+.hudArmorStatus img{width:40px;height:30px;object-fit:contain;filter:drop-shadow(0 1px 3px #000)}
+.hudArmorStatus img[data-empty=true],#hud>#hudBag img[data-empty=true]{filter:grayscale(1);opacity:.38}
+.hudArmorStatus i{display:block;width:52px;height:4px;background:#35434a;border-radius:2px;overflow:hidden}
+.hudArmorStatus em{display:block;height:100%;width:0;background:var(--dur-color)}
+.hudArmorStatus b{font-size:10px;white-space:nowrap}
+#hud>#hudBag{position:absolute;left:24px;bottom:24px;width:132px;height:auto;display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:auto;z-index:20;background:transparent;border:0;box-shadow:none;color:white;cursor:pointer;padding:0;text-shadow:0 1px 4px #000;font-family:inherit}
+#hud>#hudBag small{position:static;font-family:inherit;font-size:28px;font-weight:900;line-height:1;text-transform:uppercase}
+#hud>#hudBag img{width:108px;height:108px;margin-top:-8px;object-fit:contain;filter:drop-shadow(0 2px 4px #000)}
+#hud>#hudBag strong{font-size:15px}#hud>#hudBag span{font-size:12px;white-space:nowrap}
+#hud>#hudBag progress{width:112px;height:7px;accent-color:var(--bag-color,#58d9ec)}
+#hud>#hudBag [data-bag-free]{font-size:10px}
+#hud #driverPanel{bottom:220px;left:24px}
+#combatDock #throwableDock{position:absolute;left:calc(50% + var(--weapon-dock-width)/2 + 12px);bottom:0;transform:none;display:flex;flex-wrap:nowrap;width:max-content;gap:4px;grid-column:auto;grid-row:auto;justify-self:auto}
+#combatDock #throwableDock .throwableCard[data-empty=true]{display:none!important}
+#combatDock #throwableDock .throwableCard{width:57px;min-width:0}
+#inventory{background:rgba(9,20,29,.50)!important}
+#inventory .invGearStack progress{accent-color:var(--meter-color,#54e0b3)}
+@media(min-width:1301px) and (max-width:1699px){#combatDock #throwableDock{display:grid;grid-template-columns:repeat(2,57px);align-items:end}}
+@media(max-width:1300px){#combatDock #throwableDock{position:static;grid-row:1;grid-column:1/5;justify-self:end}#combatDock #hotbar{grid-row:2}#combatDock #bottomLeft{grid-row:3}}
+#hud:has(#throwableDock .throwableCard[data-empty=false]) #eventPingStatus{bottom:max(16px,var(--throwable-tutorial-clearance,16px))}
+@media(max-width:1100px){#eventPingStatus{max-height:max(72px,calc(100vh - var(--throwable-tutorial-clearance,16px) - 105px));overflow:auto;pointer-events:auto;scrollbar-width:thin}}
+@media(max-width:760px){#hud>#hudBag{left:7px;bottom:12px;width:88px}#hud>#hudBag small{font-size:22px}#hud>#hudBag img{width:66px;height:66px}#hud>#hudBag strong{font-size:12px}#hud>#hudBag span{font-size:10px}#hud>#hudBag progress{width:74px}#hud #driverPanel{left:7px;bottom:160px}#combatDock #bottomLeft{grid-column:2/5;padding-left:83px;min-height:148px;justify-content:flex-end}#combatDock .hudArmorStatus{width:54px;right:calc(100% + 4px)}#combatDock .hudArmorStatus i{width:44px}#combatDock #throwableDock .throwableCard{width:49px}#combatDock #throwableDock .throwableCard span{font-size:9px}#combatDock{transform:translateX(-50%)}}
+@media(max-height:520px){#hud>#hudBag{bottom:8px}#hud>#hudBag img{width:66px;height:66px}#hud>#hudBag small{font-size:22px}#hud #driverPanel{bottom:150px}}
+</style><style>#inventory .invAttachmentSlot{width:40px;height:40px}#inventory .invAttachmentSlot svg{width:32px;height:32px;display:block;pointer-events:none}#inventory .invAttachmentSlot[data-filled=false]{color:#718c9b}#inventory .invAttachmentSlot[data-filled=true]{color:#a4f4ff}</style><style>
+#arsenalPaint:not([hidden]){display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin:6px auto;font-size:11px}
+#arsenalPaint label{display:flex;gap:3px;align-items:center}
+#arsenalPaint input{width:25px;height:24px;background:none;border:0;cursor:pointer;padding:0}
+#arsenalPaint button{background:#162a36;color:#caeaf1;border:1px solid #54717e;border-radius:5px;padding:4px}
+#partNotice{position:fixed;left:50%;top:12%;transform:translateX(-50%);z-index:50000;background:#102431;color:#ffd571;border:1px solid #dbac52;padding:10px 16px;border-radius:6px;pointer-events:none}
+#crosshair:is(.sight-dot,.sight-holo) :is(.ch,.circ){display:none}
+#crosshair:is(.sight-dot,.sight-holo) .dot{width:4px;height:4px;background:#ff422d;box-shadow:0 0 5px #ff3920}
+#crosshair.sight-holo:after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:29px;height:29px;border:1.5px solid #ff432a;border-radius:50%;box-shadow:0 0 3px #f53821}
+#inventory .invAttachmentSlots{max-width:141px;flex-wrap:wrap}
+#inventory .invAttachmentSlots:has(:nth-child(4)) .invAttachmentSlot{width:29px;height:29px}
+#inventory .invAttachmentSlots:has(:nth-child(4)) svg{width:23px;height:23px}
+#inventory .slotAmmo[hidden]{display:none}
+</style><link rel="stylesheet" href="hangar.css"><style>
+#hud #eventPingStatus,#hud #controls{display:none!important}
+#hud #minimap{top:auto!important;bottom:14px!important;right:14px!important;width:clamp(114px,22vh,232px)!important;height:auto!important;border:1px solid #ddd9;border-radius:1px;box-shadow:0 2px 10px #0005}
+#hud #killfeed{top:58px}#expandGame{font:22px/1 system-ui;color:white;background:#10181866;border:1px solid #fff4;cursor:pointer;padding:3px 7px}
+#hud #driverPanel,#hud #interactPrompt.fleetPrompt,#hud .fleetChoice,#hud .fleetChoice kbd{color:#fff!important;background:none!important;box-shadow:none!important;backdrop-filter:none!important;border:none!important;text-shadow:0 2px 4px #111}
+#hud .fleetChoice{display:flex;align-items:center;gap:9px;margin:4px 0;padding:0;font:600 16px system-ui}
+#hud .fleetChoice kbd{font:bold 17px system-ui}
+#hud #driverPanel:not([hidden]){display:grid;grid-template-columns:40px 108px;grid-template-rows:36px 17px;gap:2px 8px;width:164px;align-items:center;filter:drop-shadow(0 1px 2px #000)}
+#hud .topCar{grid-row:1/3;height:54px;justify-self:center}
+#hud #driverPanel .driverDial{display:flex;align-items:baseline;gap:5px;background:none;width:auto;height:auto;border:0}
+#hud #driverPanel .driverDial:before,#hud #driverPanel .driverDial:after,#driverPanel .driverVehicle,#driverPanel .driverFuelLabel,#driverStatus,#driverFuelText{display:none!important}
+#hud #driverPanel .driverDial>*{position:static;transform:none;color:white}
+#hud #driverSpeed{font:700 34px/1 system-ui}
+#hud #driverPanel .driverFuel{display:flex;align-items:center;gap:6px}
+#driverPanel .driverFuel svg{width:15px;height:15px;stroke:white;fill:none}
+#hud #driverFuelBar{width:91px;height:6px;accent-color:white}
+#hud #driverFuelBar::-webkit-progress-value{background:white}
+.lootModel{display:block;object-fit:contain;width:100%;height:100%;pointer-events:none;filter:drop-shadow(0 2px 2px #0008)}
+#inventory .invIcon{display:block;width:76px;height:44px;flex:none}
+#inventory .invAttachmentSlot img{width:100%;height:100%}
+#hud #inventory{max-width:98vw;width:min(1660px,96vw);padding:16px 20px;border:0;border-radius:0;background:linear-gradient(90deg,#121715dc,#171b19ad 37%,#16191866 56%,#101511d9)!important}
+#inventory .inventoryColumns{grid-template-columns:1fr 1fr 1.52fr 1.42fr!important;gap:12px}
+#inventory .inventoryColumns h3{color:#f1ead9;letter-spacing:1px}
+#inventory .invAvatarLayout{grid-template-columns:27% 73%;gap:0}
+#hud #inventory #invCharacter{height:clamp(210px,63vh,740px);width:100%}
+#inventory #invNearby,#inventory #invSlots{max-height:64vh}
+@media(max-width:920px){#inventory .inventoryColumns{grid-template-columns:repeat(2,minmax(0,1fr))!important}#hud #inventory{max-height:92vh;overflow:auto}#hud #inventory #invCharacter{height:40vh}#hud #minimap{width:15vw!important}}
+</style><link rel="stylesheet" href="fz2.css"><style>
+#inventory #campoFiltro{background:#11212c;color:#e4e9ee;font:600 12px system-ui;width:100%;border:1px solid #426078;border-radius:3px;margin:4px 0 8px;padding:6px}
+#inventory #invNearby{max-height:56vh;overflow-y:auto;scrollbar-gutter:stable}
+#inventory #invNearby .campoDrop{border-left:3px solid #dbb36b;background:linear-gradient(105deg,#302a23,#101e29 80%)}
+#inventory #invNearby .campoDrop small:last-child{color:#ebca8d}
+#inventory #invNearby button:hover{background:#243f4e;border-color:#96ddeb}
+#inventory .invCell.active{box-shadow:inset 3px 0 #f3c565}
+</style><link rel="stylesheet" href="campo22.css">
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- HUD -->
+  <div id="hud"><output id="battlePerformance" hidden aria-label="Desempenho da partida"></output><div id="throwableImpact" hidden>Ponto previsto</div><div id="combatFeedback" aria-hidden="true"></div><div id="weatherStatus" hidden></div><div id="personalKillNotice" hidden aria-live="polite"><strong>ELIMINADO</strong><b id="personalKillName"></b><span id="personalKillMeta"></span><small id="personalKillTotal"></small></div>
+    <div id="crosshair">
+      <span class="circ"></span>
+      <span class="ch t"></span><span class="ch b"></span>
+      <span class="ch l"></span><span class="ch r"></span>
+      <span class="dot"></span>
+    </div>
+
+    <div id="sniperScope" class="hidden" aria-hidden="true"><svg class="sniperReticle" viewBox="0 0 400 400"><circle cx="200" cy="200" r="194" fill="none" stroke="#283238" stroke-width="10"/><circle cx="200" cy="200" r="187" fill="none" stroke="#77848a" stroke-width="1"/><g stroke="#101719" stroke-width="1.5" fill="none"><path d="M17 200H194M206 200H383M200 17V194M200 206V383"/><path d="M120 195V205M140 195V205M160 195V205M180 195V205M220 195V205M240 195V205M260 195V205M280 195V205M195 240H205M195 260H205M195 280H205M195 300H205"/></g><circle cx="200" cy="200" r="2" fill="#ec5656"/></svg><span class="sniperCaption">MIRA TELESCÓPICA</span></div>
+    <div id="eventCompass" hidden><canvas id="eventCompassScale" width="360" height="48" aria-hidden="true"></canvas></div><aside id="eventInfo" hidden aria-label="Contratos e missões"><div class="contractHeading"><span>◆ CONTRATOS</span><span id="contractState"></span></div><strong id="contractTitle">Busca por suprimentos</strong><div id="contractDescription">Abra 3 baús durante a partida.</div><div class="contractProgress"><progress id="contractProgress" max="3" value="0"></progress><b id="contractCount">0/3</b></div><div id="contractReward"></div><div id="contractAction"><button type="button" id="contractKey" aria-label="Aceitar contrato"><kbd id="contractKeyLetter">J</kbd><span id="contractButtonLabel">ACEITAR CONTRATO</span></button><span id="contractActionText" hidden></span></div><div id="contractKeyReward"></div></aside><div id="eventDropStatus" hidden></div><aside id="eventPingStatus" hidden aria-label="Granadas, marcação tática e controles"><section class="grenadeTutorial"><strong>GRANADAS ESPECIAIS</strong><div class="hudKeyRow"><kbd id="grenadeThrowKey">G</kbd><span>Equipar granada</span><kbd id="grenadeCycleKey">U</kbd><span>Trocar</span></div><small id="grenadeMode">G equipa · U troca</small></section><section class="pingTutorial"><strong>MARCAÇÃO TÁTICA</strong><div class="pingTutorialRow"><svg viewBox="0 0 34 48" width="30" height="42" aria-hidden="true"><rect x="3" y="2" width="28" height="44" rx="13" fill="#152b36" stroke="#82b4c4"/><path d="M3 20H31M17 2V20" stroke="#82b4c4"/><rect x="13" y="7" width="8" height="12" rx="4" fill="#52def4"/><path d="M15 11h4m-4 4h4" stroke="#163e50"/><circle cx="17" cy="13" r="9" fill="none" stroke="#52def4" stroke-dasharray="2 2"/></svg><div><span id="eventPingText"></span><small id="eventPingDetail"></small></div></div></section><div id="controls">
+      WASD mover · Shift correr · Ctrl agachar · clique esquerdo atirar · F pegar / cancelar cura · E abrir/interagir · V câmera · Espaço freio no veículo ·
+      TAB inventário · 1-2 armas · R recarregar · P reiniciar (Solo)
+    </div></aside><div id="grenadeFlash" aria-hidden="true"></div><div id="eventWorldMarkers" hidden aria-hidden="true"></div><div id="eventSpectateBar" hidden><span id="eventSpectateName"></span><button id="eventSpectateNext">Próximo</button><button id="eventSpectateBack">Resultados</button></div><div id="zoneStatus"></div>
+    <div id="matchTopRow"><div id="killsBox">◎ <span id="killsCount">0</span> Kills</div><div id="playersBox">👥 <span id="playersCount">4</span> vivos</div>
+    <button type="button" id="expandGame" aria-label="Tela cheia" title="Tela cheia">⛶</button><button type="button" id="matchOptionsBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l1 3 3 1 2 4-2 3v4l-4 2-3-2-3 2-4-2v-4l-2-3 2-4 3-1z"/><circle cx="12" cy="12" r="3"/></svg> OPÇÕES</button></div><div id="matchOptionsPanel" hidden><div data-options-menu><div class="pauseTitle">PARTIDA EM ANDAMENTO</div><button class="matchAction" data-resume><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg></span>CONTINUAR PARTIDA</button><button class="matchAction gold" data-settings><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l1 3 3 1 2 4-2 3v4l-4 2-3-2-3 2-4-2v-4l-2-3 2-4 3-1z"/><circle cx="12" cy="12" r="3"/></svg></span>CONFIGURAÇÕES</button><button class="matchAction" data-quit><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3H4v18h6M10 12h11m-5-5 5 5-5 5"/></svg></span><b data-quit-label>SAIR DA PARTIDA</b></button></div><div data-options-settings hidden><strong>CONFIGURAÇÕES</strong><div class="matchSettingsTabs"><button type="button" data-settings-tab="av" aria-pressed="true">VÍDEO E ÁUDIO</button><button type="button" data-settings-tab="keys" aria-pressed="false">CONTROLE DE TECLAS</button></div><div data-settings-page="av"><label>🔊 Volume<input type="range" min="0" max="100" data-setting="volMenu"></label><label>🖱 Sensibilidade<input type="range" min="25" max="200" data-setting="lobbySensitivity"></label><label>Qualidade de renderização</label><div class="matchQuality"><button type="button" data-quality="1">100%<small>Original</small></button><button type="button" data-quality="0.9">90%<small>Equilibrada</small></button><button type="button" data-quality="0.75">75%<small>Desempenho</small></button></div><label>Exibir velocímetro</label><div class="matchDriverMode"><button type="button" data-driver-mode="fixed">Fixo na esquerda</button><button type="button" data-driver-mode="follow">Acompanhar veículo</button></div><label>Exibir FPS e MS <input type="checkbox" data-setting="battlePerformanceToggle"></label></div><div data-settings-page="keys" hidden></div><button class="matchAction gold" data-back>APLICAR E VOLTAR</button></div><div data-options-quit hidden><strong>SAIR DA PARTIDA?</strong><p>Você retornará ao lobby.</p><p data-quit-status role="status"></p><button class="matchAction" data-confirm>CONFIRMAR SAÍDA</button><button class="matchAction gold" data-back>CANCELAR</button></div></div><canvas id="minimap" width="384" height="384"></canvas>
+    <div id="killfeed"></div>
+
+    <div id="driverPanel" hidden><svg class="topCar" viewBox="0 0 40 76" aria-hidden="true" stroke="white" fill="#181c2088" stroke-width="1.6"><path fill="white" d="M1 13h5v14H1zm33 0h5v14h-5zM1 51h5v14H1zm33 0h5v14h-5z"/><rect x="6" y="2" width="28" height="72" rx="7"/><path fill="#eee9" d="M9 17H31L28 28H12ZM12 50H28L31 61H9Z"/><path d="M9 27V51M31 27V51"/></svg><div class="driverDial"><strong id="driverSpeed">0</strong><small>KM/H</small></div><div class="driverInfo"><div class="driverVehicle"><svg viewBox="0 0 32 18" aria-hidden="true"><g data-icon="car"><path d="M3 12V8l5-1 4-5h10l5 6 3 2v5H3z"/><circle cx="9" cy="15" r="3"/><circle cx="24" cy="15" r="3"/></g><g data-icon="truck"><path d="M2 3h18v12H2zM20 7h6l4 5v3H20z"/><circle cx="8" cy="15" r="3"/><circle cx="25" cy="15" r="3"/></g><g data-icon="tractor"><path d="M8 2h10v10H8zM18 7h11v7H18z"/><circle cx="8" cy="13" r="5"/><circle cx="25" cy="14" r="3"/></g><g data-icon="ambulance"><path d="M2 3h18v12H2zM20 7h6l4 5v3H20z"/><path d="M8 9h6m-3-3v6" stroke="#ef8b85"/><circle cx="8" cy="15" r="3"/><circle cx="25" cy="15" r="3"/></g></svg><span id="driverName"></span></div><span class="driverFuelLabel">COMBUSTÍVEL</span><div class="driverFuel"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 14V2h8v12M2 7h8m0 2h2v4h2V6l-2-2M1 14h10"/></svg><progress id="driverFuelBar" max="100" value="100"></progress><span id="driverFuelText">100%</span></div></div><small id="driverStatus"></small></div><div id="hitConfirm" hidden aria-hidden="true">✕</div><button id="hudBag" type="button" title="Abrir mochila (TAB)" aria-label="Abrir mochila"><small>TAB</small><img class="gearModel" alt="" data-empty="true"><strong data-bag-label>Sem mochila</strong><span data-bag-count>0 / 3</span><progress max="3" value="0"></progress><span data-bag-free>3 livres</span></button><div id="combatDock"><div id="bottomLeft">
+      <div id="shieldRow"><div class="hudArmorStatus" id="hudArmor-helmet" data-empty="true"><img class="gearModel" alt="" data-empty="true"><b>Vazio</b><i><em></em></i></div>
+        <span class="hudLabel">🛡️</span>
+        <div id="shieldBar"><div id="shieldFill"></div></div>
+        <span id="shieldText">0</span>
+      </div>
+      <div id="swimOxygen" hidden style="text-align:center;color:#acf0ff;font-weight:700;background:#143440b0;border-radius:6px;padding:4px">Oxigênio 100%</div><div id="healthRow"><div class="hudArmorStatus" id="hudArmor-vest" data-empty="true"><img class="gearModel" alt="" data-empty="true"><b>Vazio</b><i><em></em></i></div>
+        <span class="hudLabel">❤️</span>
+        <div id="healthBar"><div id="healthFill"></div></div>
+        <span id="healthText">100</span>
+      </div>
+    </div>
+
+    <!-- 2 slots de armas -->
+    <div id="hotbar">
+      <div class="slot" id="slot0"></div>
+      <div class="slot" id="slot1"></div>
+          </div><div id="throwableDock" aria-label="Arremessáveis no inventário"><div class="throwableCard" data-throwable="0" data-empty="true" data-equipped="false"><svg viewBox="0 0 44 44" aria-hidden="true"><rect x="12" y="12" width="20" height="28" rx="4" fill="#81998e" stroke="#a3afa9"/><rect x="12" y="19" width="20" height="4" fill="#26343a"/><rect x="12" y="32" width="20" height="3" fill="#26343a"/><rect x="17" y="6" width="11" height="9" rx="2" fill="#a1adb5"/><path d="M27 8L33 13V24" fill="none" stroke="#bbc6cb" stroke-width="2"/><circle cx="13" cy="8" r="4" fill="none" stroke="#b0bec6" stroke-width="2"/></svg><b id="throwableCount0">×0</b><span>Smoke</span></div><div class="throwableCard" data-throwable="1" data-empty="true" data-equipped="false"><svg viewBox="0 0 44 44" aria-hidden="true"><rect x="12" y="12" width="20" height="28" rx="4" fill="#d1c7ac" stroke="#a3afa9"/><rect x="12" y="19" width="20" height="4" fill="#26343a"/><rect x="12" y="32" width="20" height="3" fill="#26343a"/><rect x="17" y="6" width="11" height="9" rx="2" fill="#a1adb5"/><path d="M27 8L33 13V24" fill="none" stroke="#bbc6cb" stroke-width="2"/><circle cx="13" cy="8" r="4" fill="none" stroke="#b0bec6" stroke-width="2"/></svg><b id="throwableCount1">×0</b><span>Flashbang</span></div><div class="throwableCard" data-throwable="3" data-empty="true" data-equipped="false"><svg viewBox="0 0 44 44" aria-hidden="true"><ellipse cx="22" cy="26" rx="12" ry="14" fill="#75834b" stroke="#a0ac9a"/><path d="M11 20H33M10 27H34M13 34H31M18 14V38M26 14V38" stroke="#384834" stroke-width="1.4"/><rect x="17" y="6" width="11" height="9" rx="2" fill="#a1adb5"/><path d="M27 8L33 13V24" fill="none" stroke="#bbc6cb" stroke-width="2"/><circle cx="13" cy="8" r="4" fill="none" stroke="#b0bec6" stroke-width="2"/></svg><b id="throwableCount3">×0</b><span>Explosiva</span></div><div class="throwableCard" data-throwable="2" data-empty="true" data-equipped="false"><svg viewBox="0 0 44 44" aria-hidden="true"><rect x="12" y="12" width="20" height="28" rx="4" fill="#c39258" stroke="#a3afa9"/><rect x="12" y="19" width="20" height="4" fill="#26343a"/><rect x="12" y="32" width="20" height="3" fill="#26343a"/><rect x="17" y="6" width="11" height="9" rx="2" fill="#a1adb5"/><path d="M27 8L33 13V24" fill="none" stroke="#bbc6cb" stroke-width="2"/><circle cx="13" cy="8" r="4" fill="none" stroke="#b0bec6" stroke-width="2"/></svg><b id="throwableCount2">×0</b><span>Distração</span></div></div>
+
+    </div>
+    <div id="healBar" class="hidden" aria-label="Consumível em uso"><div class="healCircle"><svg class="healRing" viewBox="0 0 140 140" aria-hidden="true"><circle cx="70" cy="70" r="67" fill="none" stroke="#ffffff30" stroke-width="3"/><circle id="healArc" cx="70" cy="70" r="67" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="0" transform="rotate(-90 70 70)"/></svg><div class="healContent"><span id="healIcon"></span><strong id="healName"></strong><b id="healTime"></b><small id="healStatus"></small></div></div><button type="button" id="healCancel"><kbd>F</kbd><span>Cancelar</span></button></div>
+
+    <!-- mapa grande (tecla M) -->
+    <div id="bigMap" class="hidden">
+      <header class="tacHeader"><div><small>JARVIS GAMES / FORTZONE</small><strong>MAPA TÁTICO</strong></div><button id="tacClose" type="button">Fechar <kbd>M</kbd></button></header>
+      <div class="tacInfo"><b id="tacMapName"></b><span id="tacAlive"></span><span id="tacZone"></span><span id="tacGrid"></span></div>
+      <div class="tacArea"><canvas id="bigMapCanvas" width="720" height="720" aria-label="Mapa tático interativo da partida"></canvas><div class="tacNorth">▲ N</div><div class="tacZoom"><button id="tacPlus" aria-label="Aproximar">+</button><button id="tacMinus" aria-label="Afastar">−</button><button id="tacCenter" title="Centralizar jogador" aria-label="Centralizar jogador">◎</button></div><span id="tacScale"></span></div>
+      <div class="tacLegend"><span class="tacSelf">▲ Você</span><span class="tacFriend">● Amigo</span><label><input type="checkbox" id="tacVehicles" checked> Veículos</label><label><input type="checkbox" id="tacCoins" checked> Moedas N</label><label><input type="checkbox" id="tacChests"> Baús</label><span class="tacStorm">◯ Tempestade</span><span>┄ Próxima zona</span></div>
+      <footer class="tacFooter"><div><b id="tacDestination">Clique para marcar um destino</b><small>Arraste para navegar · Scroll para ampliar</small></div><label>Tipo <select id="eventPingType"><option value="0">Destino</option><option value="1">Inimigo</option><option value="2">Loot</option><option value="3">Veículo</option></select></label><button id="tacClear">Limpar marcação</button></footer>
+    </div>
+    <div id="interactPrompt" class="hidden"></div>
+    <div id="flightReadout" hidden><span data-alt></span><span data-speed></span></div><div id="airPrompt" class="hidden"></div>
+    <button id="lockHint" type="button" class="hidden">🖱️ Clique para capturar o mouse e jogar</button>
+
+
+
+    <div id="vignette"></div>
+
+    <div id="overlay" class="hidden">
+      <h1 id="overlayTitle"></h1>
+      <p id="overlaySub"></p>
+      <div id="resultDetails" hidden>
+        <div id="resultMedal" aria-hidden="true">🏆</div><strong id="resultRank"></strong><p id="resultContext"></p>
+        <nav id="resultTabs" aria-label="Estatísticas da partida"><button data-result-tab="summary" aria-pressed="true">Resumo</button><button data-result-tab="combat" aria-pressed="false">Combate</button><button data-result-tab="rewards" aria-pressed="false">Recompensas</button></nav>
+        <div id="resultContent"></div><button id="eventSpectate" type="button" hidden>ASSISTIR PARTIDA</button><button id="resultReplay" type="button">JOGAR NOVAMENTE</button><p id="resultDuoHint" hidden>Use a central JARVIS Games para sair ou convidar novamente.</p>
+      </div><button id="menuBtn">VOLTAR AO LOBBY</button>
+    </div>
+
+    <!-- inventário (TAB): arraste para reordenar -->
+    <div id="invItemMenu" hidden></div><div id="inventory" class="hidden">
+      <h2 class="invRightTitle">🎒 INVENTÁRIO <button id="invClose" class="invClose" aria-label="Fechar inventário">×</button></h2>
+      
+      <div class="inventoryColumns"><section id="invNearPanel"><h3>AO REDOR</h3><select id="campoFiltro" aria-label="Filtrar itens próximos"><option value="">Todos os itens</option><option value="bot">Itens dos bots</option><option value="fit">Munição compatível</option><option value="armor">Proteção e mochila</option><option value="weapon">Armas e acessórios</option><option value="heal">Cura e escudo</option></select><div id="invNearby" aria-label="Itens próximos"></div><div class="nearDiscard">Solte aqui para descartar</div></section><section><h3>MOCHILA</h3><div id="invSlots"></div></section><section><h3>PERSONAGEM</h3><div class="invAvatarLayout"><div class="invGearStack"><div id="inv-helmet" class="armorTarget"></div><div id="inv-vest" class="armorTarget"></div><div id="bagInfo" class="bagInfo"><span aria-hidden="true">🎒</span><div><strong>Sem mochila</strong><br><small>0 / 3 espaços utilizados</small><progress max="3" value="0"></progress></div></div></div><div class="invAvatarView"><canvas id="invCharacter" aria-label="Personagem 3D selecionado"></canvas><small id="invAvatarName"></small><button type="button" id="invRotate" aria-label="Girar personagem 180 graus">↻ Girar</button></div></div></section><section><h3>ARMAS EQUIPADAS</h3><div id="invEquipped"></div></section></div>
+      <div class="volRow">🔊 Volume <input type="range" id="volInv" min="0" max="100" value="70"></div>
+      <p class="tip">Arraste para mover · solte em Proximidades ou fora para descartar · passe o mouse no equipamento para retirar · arraste o personagem para girar · TAB: fechar</p>
+    </div>
+  </div>
+
+  <!-- MENU INICIAL -->
+  <div id="menu">
+    <header class="lobbyHeader"><div class="lobbyBrand"><span>FORTZONE</span><small>ARENA DE SOBREVIVÊNCIA</small></div><div class="lobbyHeaderActions"><span class="lobbyVersion">FORTZONE 2.2</span><span id="lineTime"></span><button id="lobbyCoins" title="Moedas coletadas na última partida"><b>N</b> <span>0</span> ＋</button>
+      <button id="lobbyNews" title="Novidades" aria-label="Novidades"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M9 4a3 3 0 0 1 6 0c4 2 4 5 4 10l2 3v1H3v-1l2-3c0-5 0-8 4-10M9 20h6a3.1 3.1 0 0 1-6 0"/></svg></button><nav class="lobbyNav" aria-label="Navegação do jogo"><button type="button" data-lobby-tab="home" hidden>VOLTAR AO LOBBY</button><button type="button" class="lobbySettingsGear" data-lobby-tab="settings" aria-pressed="false" aria-label="Configurações" title="Configurações"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 1h4l.7 2.8 2.1.9L19.4 3 22 6l-1.5 2.3.8 2.1 2.7.6v3l-2.8.7-.9 2.1 1.5 2.3-2.8 2.8-2.3-1.5-2.1.9-.7 2.7h-4l-.7-2.7-2-.9-2.5 1.5L2 19l1.5-2.3-.8-2L0 14v-3l2.7-.6.8-2.1L2 6l2.7-3 2.5 1.7 2.1-.9zM8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0"/></svg></button></nav></div></header>
+
+    <div class="lobbyContent" data-lobby-panel="home">
+      
+      <div class="lobbyMain cinematicLobby"><div class="lobbyCharacter"><div id="lobbyPreviewHome"></div><h3 id="lobbyCharacterName"></h3><button type="button" class="lobbySecondary" data-lobby-tab="characters"><svg class="lobbyActionIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21v-2a8 8 0 0 1 16 0v2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>TROCAR PERSONAGEM</span></button><div id="lobbyStatusSlot"><p id="assetStatus" role="status">Preparando personagem…</p></div></div><div class="lobbyActions">
+
+<div class="lobbyCard" id="arenaCard">
+ <button id="chooseArena" data-lobby-tab="maps" type="button"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 1a8 8 0 0 0-8 8c0 6 8 14 8 14s8-8 8-14a8 8 0 0 0-8-8m0 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8"/></svg> MAPA</button>
+ <div class="arenaImage"><button type="button" id="prevMap" aria-label="Mapa anterior">❮</button>
+ <button type="button" id="lobbyMapArt" class="mapArt" aria-label="Ver próximo mapa"></button>
+ <button type="button" id="nextMap" aria-label="Próximo mapa">❯</button></div>
+ <h3 id="lobbyMapName"></h3><p hidden id="lobbyMapSize"></p><div id="mapDots"></div>
+</div>
+<div class="lobbyModes"><button type="button" data-lobby-mode="solo" aria-pressed="true"><svg class="lobbyActionIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21v-2a8 8 0 0 1 16 0v2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>SOLO</span></button><button type="button" data-lobby-mode="duo" aria-pressed="false"><svg class="lobbyActionIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3l15 15m-5 0 4-4m-2 6 4-4M20 3L5 18m5 0-4-4m2 6-4-4M4 3l5 1-4 4m15-5-5 1 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>RIVAIS</span></button></div><p id="lobbyModeHint" class="fixed" hidden>Para disputar a partida contra um amigo, use Jogar com amigo na central JARVIS Games.</p><button id="playBtn" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3L22 12 5 21Z" fill="currentColor"/></svg> JOGAR</button><div id="loadingMatch" hidden><time>00:00</time><span role="status"></span><button id="smallCancel">CANCELAR</button><div id="rivalLink" hidden></div></div></div></div>
+    </div>
+    <section class="lobbyContent" data-lobby-panel="profile" hidden><h2>MEU PERFIL · FORTZONE</h2><aside class="lobbyIntro" aria-label="Classificação pessoal"><div class="lobbyPersonal"><small>CLASSIFICAÇÃO PESSOAL</small><div id="profileMini"><span id="profileCardAvatar">◈</span><div><strong id="profileCardName">Jogador local</strong><small id="profileCardLevel">Nível 1 · 0 XP</small></div></div><button type="button" id="profileOpen" class="lobbySecondary" data-lobby-tab="profile">MEU PERFIL</button><p class="subtitle" id="eventRank"></p><p class="subtitle" id="jarvisBattleStats">0 partidas · 0 vitórias</p></div><p class="subtitle lobbyMatchInfo">6 mapas · 15 modos · Solo, equipe ou rivais</p></aside><div id="lobbyRankBadge" aria-label="Patente local"><svg viewBox="0 0 80 72" aria-hidden="true"><path class="rankWings" d="M30 48L6 17 25 24 39 42 55 24 74 17 50 48 40 60Z" fill="currentColor" opacity=".55"/><path d="M40 4L64 16V46L40 67 16 46V16Z" fill="#102331" stroke="currentColor" stroke-width="3"/><path d="M40 12L56 22V42L40 56 24 42V22Z" fill="currentColor" opacity=".22" stroke="currentColor"/><path class="rankCrown" d="M25 26L29 14 40 23 51 14 55 26 52 33H28Z" fill="currentColor"/><path d="M40 24L44 34 55 35 46 42 49 53 40 46 31 53 34 42 25 35 36 34Z" fill="currentColor"/></svg><span id="lobbyRankName">Bronze · 0 RP</span></div><details id="rankHistory"><summary>HISTÓRICO DA PARTIDA</summary><div id="rankHistoryRows"></div></details><details id="releaseNews" class="lobbyCard"><summary>NOVIDADES DO FORTZONE</summary><p><strong>2.1 CAMPO</strong> · Role para alternar armas. Na mochila, filtre itens de bots ou munição compatível. Confira os conjuntos Delta, Abismo, Óxido e Concreto no vestiário.</p><p><strong>2.0 ULTIMATE</strong> · Seis mapas, treze modos novos, céu e clima dinâmicos, recuo e balística, equipes com reanimação, bots com perfis e direção, trilha adaptativa, missões, maestria e novo HUD.</p><p><strong>1.5.76 RC7</strong> · Candidata para testes: apoio de pés, inclinação limitada por obstáculos, rastejo, escalada e acabamento do calçado do Principal.</p><p><strong>1.5.73</strong> · Personagem principal experimental com duas variantes e movimentos KinemIQ. Segure C para caminhar ou N para escolher um gesto. Seus personagens anteriores continuam disponíveis.</p><p><strong>1.5.71</strong> · Treino central com garagens e bancadas. Portões de enrolar, iluminação de interiores e vegetação. Munição compartilhada por calibre, mira direto do chão e inventário 3D.</p><p><strong>1.5.70</strong> · Novas cores para armas e veículos. A sinalizadora vermelha vem com um sinal separado. Restaure as cores de fábrica na prévia do vestiário.</p><p><strong>1.5.68</strong> · Visão livre com Alt, Q e E para inclinar, rolamento com Shift e Q ou E deitado, chute desarmado com os dois botões do mouse, cinco mapas no seletor do hangar e carregamento cancelável.</p><p><strong>1.5.67</strong> · Novo arsenal de 44 modelos. Pegue a arma e a caixa de 60 munições ao lado. Use a tecla de recarga (R por padrão) para carregar a arma. Confira as peças no vestiário. Arraste acessórios para a arma no inventário. Use a roda do mouse com a mira variável. Atualize os dois computadores para jogar Rivais.</p><p><strong>1.5.66</strong> · Costa Boreal ganhou bairros, minas, terraços, contêineres com portas duplas, florestas e rochas costeiras. Use E para abrir portas e F para pegar itens. Em Rivais, ambos precisam atualizar o jogo.</p><p><strong>1.5.63</strong> · Caio, Ren, Lia e Nara ganham texturas 2K, mais detalhes nas luvas, pele e tecidos, punhos articulados, passos direcionais e novos apoios ao rastejar.</p><p><strong>1.5.62</strong> · Caio, Ren, Lia e Nara chegam ao vestiário com movimentos táticos, quatro gestos, vinte conjuntos gratuitos e personalização de roupas e acessórios. Modelos Microsoft Rocketbox, licença MIT.</p><p><strong>1.5.61</strong> · Barra superior compacta em janela. Piscadas, movimento sutil da boca, respiração em repouso e mechas com movimento nos dois operadores. Revisão de punhos, costuras, reforços das luvas e dobras do uniforme.</p><p><strong>1.5.60</strong> · Rivais aguarda os dois computadores carregarem o mesmo mapa antes de iniciar. O anfitrião controla a partida. Uma tela de conexão mostra o progresso e permite sair da sala.</p><p><strong>1.5.59</strong> · revisão visual incremental das malhas originais: continuidade de camisa e calça, junções e tecidos com relevo, acabamento de luvas e botas, sombra articulada. Mantém o rig de 120 ossos. Passe de Temporada Gratuito reservado para uma atualização futura.</p><p><strong>1.5.58</strong> · nova deformação distribuída do antebraço, punho com volume preservado, mangas fora do limite visível da câmera, empunhadura e apoio dos arremessáveis revisados; camisa e luvas integradas à malha dos personagens e correção do contato dos pés com o chão.</p><p><strong>1.5.53</strong> · defesa com mãos livres, socos alternados, cura em veículos e contato da sola com o terreno.</p><p><strong>1.5.52</strong> · postura do lobby, apoio dos pés, queda livre, aterrissagem articulada, botas, punhos e atualização de animações por distância.</p><p><strong>1.5.51</strong> · mãos e antebraços anatômicos em primeira pessoa, cinco dedos articulados, ajustes de pegada, volume corporal e clipes de caminhada e corrida completos.</p><p><strong>1.5.40</strong> · postura natural ao correr e cabeça acompanha o olhar, sem alterar as dimensões do personagem.</p><p><strong>1.5.39</strong> · cura circular transparente, F cancela o consumível e contrato dourado.</p><p><strong>1.5.38</strong> · lobby, carreira, coleções e garagem. Segure Z e mova o mouse para usar a roda rápida. Cura animada, mira dinâmica e direção do dano.</p><p><strong>1.5.37</strong> · ajuste do nivelamento do naufrágio.</p><p><strong>1.5.36</strong> · remoção da colisão invisível no Escritório e saída liberada.</p><p><strong>1.5.35</strong> · pescoço proporcional, 46 ossos de deformação, dedos e luvas articulados nos dois operadores.</p><p><strong>1.5.34</strong> · mochila à esquerda, equipamento real no HUD, slots adicionais por colete, durabilidade e acessórios removíveis.</p><p><strong>1.5.33</strong> · anatomia contínua, roupas ajustáveis, 81 variantes de equipamentos, mãos em 3D e skins sincronizadas.</p><p><strong>1.5.28</strong> · remoção de mato e moitas adicionais, recuperação de sobreposição com paredes ao pousar e indicador compacto de FPS e tempo de quadro.</p><p><strong>1.5.27</strong> · inventário translúcido com personagem 3D, imagens dos equipamentos, guia visual de granadas e FPS por padrão.</p><p><strong>1.5.25</strong> · somente os dois soldados realistas no vestiário, remoção dos personagens antigos, neblina, chuva 3D e correção de orientação das mochilas.</p><p><strong>1.5.24</strong> · soldados realistas, equipamentos, prévias alternativas animadas, mira, recarga, clima, combustível e FPS. Armas alternativas somente para prévia; proteção visual fixa nos soldados Grab3D.</p><p><strong>1.5.23</strong> · nomes flutuantes sem caixas e vestiário ajustado.</p><p><strong>1.5.22</strong> · perfil, XP, operador, cosméticos e emotes.</p></details><p class="fixed">Perfil e temporada pessoal neste aparelho. Não representam ranking online nem alteram sua conta JARVIS.</p><div class="profileGrid"><article class="lobbyCard"><h3>Cartão de jogador</h3><label>Nick local <input id="profileNick" maxlength="24" placeholder="Seu nick"></label><label>Avatar <select id="profileAvatar"></select></label><label>Título <select id="profileTitles"></select></label><label>Fundo do lobby <select id="profileBackground"></select></label><button type="button" id="profileSave" class="lobbySecondary">SALVAR PERFIL</button></article><article class="lobbyCard"><h3>Experiência</h3><strong id="profileLevel"></strong><progress id="profileXp" max="500" value="0"></progress><p id="profileRank"></p><h3>Temporada pessoal mensal</h3><p id="profileSeason"></p><button type="button" id="profileSeasonClaim" class="lobbySecondary"></button></article><article class="lobbyCard"><h3>Eventos diários</h3><div id="profileDaily"></div></article><article class="lobbyCard"><h3>Galeria de troféus</h3><p id="profileAchievementCount"></p><div id="profileTrophies"></div></article></div><button type="button" class="lobbyConfirm" data-lobby-tab="home">VOLTAR AO LOBBY</button></section>
+    <div id="battleSetup" class="lobbyContent" data-lobby-panel="maps" hidden>
+      <section><h2>SELEÇÃO DE ARENA</h2><h1>Escolha seu mapa</h1><div id="mapChoices" role="group" aria-label="Mapa da partida"></div></section>
+      <details id="customRules" class="lobbyCard"><summary>PARTIDA PERSONALIZADA · SOLO</summary><div class="customRuleControls"><label>Adversários <select id="customBots"><option>10</option><option>25</option><option>50</option><option selected>75</option></select></label><label><input type="checkbox" id="customStorm" checked> Tempestade</label></div><p>Sem moedas N, XP, vitórias ou pontos de classificação. Use o mapa selecionado acima.</p><button type="button" id="customPlay" class="lobbySecondary" disabled>INICIAR PERSONALIZADA</button></details><button type="button" class="lobbyConfirm" data-lobby-tab="home">CONFIRMAR MAPA</button>
+    </div>
+    <section class="lobbyContent characterPanel" data-lobby-panel="characters" hidden><div class="wardrobeOptions"><h2>VESTIÁRIO</h2><h1>Seu personagem</h1><div id="wardrobeStatusSlot"></div><div id="characterChoices" role="group" aria-label="Personagem"></div><div id="cosmeticChoices" class="cosmeticChoices"><label>Skin de arma <select id="weaponSkin"></select></label><label>Skin de paraquedas <select id="gliderSkin"></select></label><label>Skin de veículo <select id="vehicleSkin"></select></label><label>Emote (N na partida) <select id="emoteChoice"><option value="wave">Acenar</option><option value="hands">Mãos ao alto</option><option value="dance">Dançar</option></select></label></div><div id="fortzoneWardrobe"></div><p class="fixed">Arraste a prévia para girar em 360°. Equipamentos e roupas são independentes. As skins não concedem proteção nem capacidade antes da coleta. Cosméticos sem alterar atributos; visíveis também ao amigo na partida. Emotes para os seis personagens; a tecla N respeita suas teclas personalizadas.</p><button type="button" class="lobbyConfirm" data-lobby-tab="home">EQUIPAR</button></div><div class="wardrobePreview"><label class="lobbyCamera">Testar animação <select id="previewMotion"><option value="idle">Parado</option><option value="walk">Andar</option><option value="run">Correr</option><option value="jump">Pular</option><option value="crouch">Agachar</option><option value="crouch-walk">Andar agachado</option><option value="aim">Mira</option><option value="hands">Levantar as mãos</option><option value="wave">Acenar</option><option value="dance">Dançar</option></select></label><label class="lobbyCamera">Prévia <select id="cosmeticPreview"><option value="character">Personagem</option><option value="weapon">Arma atual</option><optgroup label="Equipamentos" id="equipmentPreviewOptions"></optgroup><optgroup label="Arsenal · 44 modelos" id="weaponPreviewOptions"></optgroup><option value="glider">Paraquedas</option><option value="litoral">Litoral 1300</option><option value="viga">Viga 4x4</option></select></label><label class="lobbyCamera" id="previewClipLabel" hidden>Mira <select id="previewClip"></select></label><div id="arsenalPaint" hidden><label>Corpo <input type="color" value="#4c545b"></label><label>Pente <input type="color" value="#383e44"></label><label>Mira <input type="color" value="#2b3238"></label><button type="button">Restaurar cores das armas</button></div><div id="lobbyPreviewCharacters"><canvas id="characterPreview" width="260" height="290" aria-label="Prévia 3D do personagem"></canvas></div></div></section>
+    
+    <div class="lobbyContent" data-lobby-panel="settings" hidden>
+      <h2>CENTRAL DE CONFIGURAÇÕES</h2><h1>Configurações</h1>
+    <div id="menuPanels">
+      <div class="panel">
+        <h3>⌨️ Controles configuráveis</h3>
+        <div id="bindList"></div><p id="bindStatus" role="status" class="fixed"></p><button type="button" id="resetBinds" class="lobbySecondary">Restaurar controles padrão</button>
+        <h3 class="fixedControlsTitle">Queda e paraquedas</h3><div class="fixedControlsList"><div><span>Soltar paraquedas / pousar rápido</span><kbd>F</kbd></div></div><h3 class="fixedControlsTitle">Controles fixos</h3>
+        <div class="fixedControlsList">
+          <div><span>Movimentação</span><kbd>W A S D</kbd></div>
+          <div><span>Atirar</span><kbd>Mouse esquerdo</kbd></div>
+          <div><span>Mirar</span><kbd>Mouse direito</kbd></div><div><span>Reiniciar partida (Solo / treino)</span><kbd>P</kbd></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>🔊 Som</h3>
+        <label class="volRow">Volume <input type="range" id="volMenu" min="0" max="100" value="70"></label>
+        <p class="fixed">Vento, pássaros, tiros e passos — todos os sons são gerados em tempo real no navegador.</p>
+        <h3 style="margin-top:14px">◉ Câmera</h3><label class="lobbyCamera">Perspectiva inicial <select id="lobbyCamera"><option value="third">Terceira pessoa</option><option value="first">Primeira pessoa</option></select></label><label class="volRow">Sensibilidade <input id="lobbySensitivity" type="range" min="25" max="200" value="100"><output id="lobbySensitivityValue">100%</output></label><p class="fixed">O atalho de câmera pode ser alterado nos controles.</p>
+        <h3 style="margin-top:14px">Desempenho</h3><label class="volRow">Mostrar FPS e ms <input type="checkbox" id="battlePerformanceToggle"></label><label class="lobbyCamera">Resolução de renderização <select id="battleResolution"><option value="auto">Original</option><option value="1">100%</option><option value="0.9">90% (equilibrada)</option><option value="0.75">75% (leve)</option><option value="0.5">50% (PC fraco)</option></select></label><p class="fixed">Altera apenas a resolução 3D. Interface, controles e regras são preservados.</p><h3 style="margin-top:14px">🎮 Como jogar</h3>
+        <p class="fixed">
+          Pule do avião e use WASD para alcançar o destino. Olhe à frente para estender o voo ou para baixo para mergulhar. Use a tecla de pulo para abrir o paraquedas e planar mais longe. Pressione F durante o paraquedas aberto para soltá-lo e pousar rapidamente. Contratos e marcação tática usam os atalhos configuráveis ao lado. G equipa granada, U alterna o tipo enquanto equipada, botão direito mostra a trajetória e esquerdo arremessa. 1 e 2 equipam as armas coletadas. Miras, carregadores e empunhaduras são encontrados no loot e instalados pelo inventário (arrastar para uma arma ou menu de contexto). A recarga é automática ao esvaziar ou manual com R (configurável). Role a roda para trocar de arma ou ajustar o zoom na luneta variável. Pressione a roda do mouse ou B (se livre) para marcar; o atalho configurado também funciona. Apenas girar a roda não cria marcação. No mapa, clique para marcar e use Limpar marcação para remover. P reinicia a partida solo ou treinamento, sem reiniciar uma sala multiplayer. Cada espaço de arma mostra a munição atual e a capacidade do carregador, além da tecla de recarga. A reserva de munição é ilimitada. A patente é local, sem ranking online.
+        </p>
+        <h3 class="fixedControlsTitle">Inventário e equipamentos</h3>
+        <div class="fixedControlsList">
+          <div><span>Usar / descartar consumível</span><kbd>Passar o mouse</kbd></div>
+          <div><span>Mover / equipar item</span><kbd>Arrastar e soltar</kbd></div>
+          <div><span>Descartar no chão</span><kbd>Soltar fora da mochila</kbd></div>
+          <div><span>Capacete / colete / mochila</span><kbd>Coletar · automático</kbd></div>
+        </div>
+      </div>
+    </div>
+      <details id="assetCredits"><summary>Créditos dos modelos 3D</summary><div id="assetCreditsText"></div><p>Modelos fornecidos pelo usuário; movimentos adaptados para o jogo.</p><p>Veículos: Kenney Car Kit 3.1, CC0 1.0. Licença incluída em assets/vehicles/LICENSE_Kenney.txt.</p></details>
+      <button type="button" class="lobbyConfirm" data-lobby-tab="home">SALVAR CONFIGURAÇÕES</button>
+    </div>
+  </div>
+
+  <!-- Three.js (renderização 3D) — o código do jogo é JS puro -->
+  <script src="jarvis-progress.js" data-game="battle-royale"></script>
+  <script src="battle-coin-toolbar.js"></script>
+
+  <!-- Ordem importa: game.js integra tudo; menu.js liga os botões -->
+  <script src="friend-multiplayer.js"></script>
+  <script type="module">
+    await JarvisGameProgress.load(['engine/three.min.js','engine/battle-gltf.js','fortzone-skins.js','operator-kit.js','operator-surface.js','operator-rig.js','operator-gear.js','field-wrap.js','operator-motion.js','kinemiq.js','fortzone-models.js','fortzone-human.js','battle-assets.js','arena-content.js','fz2-maps.js','costa-districts.js','costa-wild.js','costa-camp.js','fz2-terrain.js','fortzone-coast.js','fortzone-settings.js','audio.js','world.js','arena-world.js','zone.js','weapons.js','build.js','fleet-models.js','fleet-controls.js','battle-vehicles.js','battle-coins.js','battle-motion.js','battle-results.js','battle-events.js','battle-profile.js','player.js','campo.js','bots.js','fz2-bots.js','game.js','fz2-render.js','fz2-weather.js','fz2-destroy.js','fz2-combat.js','fz2-fx.js','fz22-survival.js','fz2-modes.js','fz2-audio.js','fz2-hud.js','fz2-progress.js','battle-tactical-map.js','menu.js','fortzone-wardrobe.js','fortzone-editor.js','battle-lobby.js']);
+    window.JarvisFriendMultiplayer.loaded(window.__jarvisGameReady === true);window.joinLocalRival?.();
+  </script>
+<div id="partNotice" role="status" hidden></div></body>
+</html>

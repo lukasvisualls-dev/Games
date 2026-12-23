@@ -1,0 +1,48 @@
+name: FORTZONE 2.2 - validar candidata
+on:
+  push:
+    branches: [fortzone-2.2-exilio-candidata]
+permissions:
+  contents: read
+jobs:
+  verificar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Montar jogo com base na versão 1.5.76
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download fortzone-1.5.76 -p battle-royale.zip
+          echo '7a01e11b9661a9f5c312cad151f544deddbf0114218c35103970290341183a16  battle-royale.zip' | sha256sum -c -
+          mkdir -p fortzone-2.2/jogo
+          unzip -q battle-royale.zip -d fortzone-2.2/jogo
+          cp -a fortzone-2.2/overlay/. fortzone-2.2/jogo/
+          (cd fortzone-2.2/jogo && sha256sum --quiet -c ../manifest.txt)
+      - name: Validar regras e sobrevivência
+        run: |
+          cd fortzone-2.2
+          node testes/campo.cjs
+          node testes/survival22.cjs
+          node testes/caixas22.cjs
+          node testes/mapas.cjs
+      - name: Instalar Chromium
+        run: |
+          npm install --no-save playwright@1.62.1
+          npx playwright install --with-deps chromium
+      - name: Testar jogo no navegador
+        run: |
+          cd fortzone-2.2
+          FILTRO='^mapa |predefinições gráficas' node testes/testes.cjs
+      - name: Salvar relatório
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fortzone-2.2-testes
+          path: fortzone-2.2/testes/resultado.json
+          if-no-files-found: ignore

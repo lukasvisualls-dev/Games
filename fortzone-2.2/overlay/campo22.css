@@ -1,0 +1,75 @@
+/* FORTZONE / OPERACAO FRONTEIRA — layout independente de previews e controles */
+#menu{--fz22-accent:#e2b976;--fz22-panel:#111e24;--fz22-border:#46545b;--header:64px}
+#menu[data-lobby-tab]:not([data-lobby-tab=home]){background:radial-gradient(ellipse at 70% 25%,#2b383d 0%,#101c23 45%,#091117 100%);overflow:auto}
+#menu .lobbyHeader{background:#111a1e;border-bottom:1px solid #566269;gap:12px;padding:0 16px;min-height:54px}
+#menu #fzNav{flex:1;min-width:0;overflow:auto;gap:4px;scrollbar-width:thin}
+#menu #fzNav button{flex:none;min-width:max-content;border-radius:3px;background:none;border:0;border-bottom:2px solid transparent;font:700 clamp(12px,1.05vw,18px)/1 var(--cond);padding:0 10px}
+#menu #fzNav button.fzActive{background:#28373a;border-bottom-color:var(--fz22-accent);color:#f7dcae}
+#menu #fzNav button:hover{box-shadow:none;background:#34454b}
+#menu[data-lobby-tab=home]{background-image:linear-gradient(90deg,#10191ee8 0%,#10191e22 46%,#10191e33 100%),url(assets/hangar.webp);background-size:cover}
+#menu .cinematicLobby .lobbyActions{top:clamp(52px,8vh,82px);bottom:10px;width:clamp(245px,27vw,420px);gap:8px;align-content:start;overflow:auto;scrollbar-width:thin;padding:6px}
+#menu .cinematicLobby #perspectives,#menu .cinematicLobby .lobbyModes{margin:0;height:42px}
+#menu .cinematicLobby #arenaCard{margin:0}
+#menu .cinematicLobby #playBtn{height:54px;min-height:48px;background:var(--fz22-accent);border-radius:3px;font-size:28px}
+#menu .cinematicLobby #fz22ModeLabel{height:42px;min-height:42px;border:1px solid #957e59;background:#1e292d;color:#f8d9a4;text-align:left;padding:10px 14px;font-size:16px;font-weight:700}
+#menu .lobbyCharacter #lobbyPreviewHome{left:64%;width:min(53vw,66vh);height:96%}
+#menu .lobbyCharacter [data-lobby-tab=characters]{left:54%;width:20%}
+#menu[data-lobby-tab=characters] .characterPanel{width:calc(100% - 32px);max-width:1800px;height:calc(100dvh - var(--header) - 24px);min-height:460px;margin:12px auto;padding:0;display:grid;grid-template-columns:minmax(290px,35%) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:12px;background:transparent;border:none;align-items:stretch;box-sizing:border-box}
+#menu .characterPanel .wardrobeOptions{grid-column:1;grid-row:1;display:flex;min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain;align-self:stretch;background:var(--fz22-panel);padding:15px;border:1px solid var(--fz22-border);border-radius:6px;text-align:left}
+#menu .characterPanel .wardrobeOptions>*{flex-shrink:0;min-width:0}
+#menu .characterPanel .wardrobeOptions h1{font-size:clamp(24px,2.4vw,42px);color:#eee9e0}
+#menu .characterPanel .wardrobeOptions h2{color:var(--fz22-accent);font-size:13px}
+#menu .characterPanel .wardrobePreview{position:relative;top:auto;grid-column:2;grid-row:1;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto auto;min-height:0;align-self:stretch;gap:10px;padding:12px;border:1px solid var(--fz22-border);border-radius:6px;background:linear-gradient(145deg,#27363b70,#101c25d9);overflow:hidden}
+#menu .characterPanel #lobbyPreviewCharacters{grid-row:1;grid-column:1;position:relative;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden;background:radial-gradient(ellipse at 50% 85%,#7c745345 0%,#25394195 35%,#14242d 75%),linear-gradient(#1d2e36,#111b21);border:1px solid #42535c;border-radius:4px}
+#menu .characterPanel #characterPreview{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;display:block;object-fit:contain}
+#menu .fz22StageTools{grid-row:2;display:flex;gap:8px;align-items:end;flex-wrap:wrap;padding:7px 0;max-width:100%}
+#menu .fz22StageTools .lobbyCamera{flex:1 1 140px;min-width:0;margin:0;color:#bac7cb}
+#menu .fz22StageTools select{max-width:100%;min-width:0;font-size:13px;min-height:36px}
+#menu .fz22StageTools #arsenalPaint{display:flex;flex:1 1 100%;align-items:center;gap:10px;flex-wrap:wrap;overflow:visible}
+#menu #arsenalPaint input{width:36px;height:28px}
+#menu .fz22StageHint{grid-row:3;text-align:center;color:#bdc7ca;font-size:12px}
+#menu .characterPanel[data-workspace]:not([data-workspace=character]) :is(#characterChoices,.kiqVariants,#fortzoneWardrobe,.operator-kit,#fzEditor,#fz22GearNav,.wardrobeOptions>.fixed,.wardrobeOptions>.lobbyConfirm){display:none!important}
+#menu .characterPanel[data-workspace]:not([data-workspace=character]) .wardrobeOptions>div:has(>button[data-outfit]){display:none!important}
+#menu .characterPanel[data-workspace]:not([data-workspace=character]) #cosmeticChoices label{display:none}
+#menu .characterPanel[data-workspace=weapon] #cosmeticChoices label:has(#weaponSkin),#menu .characterPanel[data-workspace=vehicle] #cosmeticChoices label:has(#vehicleSkin),#menu .characterPanel[data-workspace=glider] #cosmeticChoices label:has(#gliderSkin){display:grid}
+#menu .characterPanel[data-workspace=character] #cosmeticChoices label:not(:has(#emoteChoice)){display:none}
+#menu .characterPanel[data-workspace]:not([data-workspace=character]) .fz22StageTools label:has(#previewMotion){display:none}
+#menu .characterPanel[data-wardrobe-page=all] .fz-gear,#menu .characterPanel[data-wardrobe-page=all] #fzEditor,#menu .characterPanel[data-wardrobe-page=gear] :is(.fz-clothes,#fzEditor,.operator-kit,.kiqVariants,#characterChoices),#menu .characterPanel[data-wardrobe-page=face] :is(#fortzoneWardrobe,.operator-kit){display:none!important}
+#menu #fz22GearNav,#menu .fzShortcuts{display:flex;gap:5px;flex-wrap:wrap;margin:0 0 4px}
+#menu #fz22GearNav button,#menu .fzShortcuts button{flex:1 1 auto;min-height:35px;width:auto;font-size:12px;background:#202e35;border:1px solid #4b5b62}
+#menu .fzShortcuts button.fzActive{color:#191b1c;background:var(--fz22-accent)}
+#menu #fz22Catalog{display:grid;gap:8px}
+#menu #fz22Search{width:100%;box-sizing:border-box;min-height:38px;background:#0c151b;color:#fff;border:1px solid #53636d;padding:8px;border-radius:3px}
+#menu #fz22CatalogItems{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-height:45vh;overflow:auto;padding:2px}
+#menu #fz22CatalogItems button{min-height:43px;padding:8px;text-align:left;font-size:13px;background:#22323b;border:1px solid #52636a;color:#eee;overflow-wrap:anywhere;width:100%}
+#menu #fz22CatalogItems button[aria-pressed=true]{color:#241d13;background:var(--fz22-accent);border-color:#ffe1a1}
+#menu #fzModes{background:linear-gradient(140deg,#18272efb,#091116fc);padding:clamp(18px,3vw,42px);gap:10px;grid-template-rows:auto minmax(0,1fr) auto}
+#menu #fzModes>div{overflow:auto;padding:0 5px 15px;min-height:0}
+#menu #fzModes .grid,#menu #fzModes h3,#menu #fzModes footer{zoom:1}
+#menu #fzModes .grid{grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:10px}
+#menu #fzModes .grid button{min-height:100px;font-size:14px;background:#24353d;border:1px solid #526269;border-radius:5px}
+#menu #fzModes .grid button[aria-pressed=true]{background:#f0c98d;color:#151a1b}
+#menu #fzModes h3{color:var(--fz22-accent);font-size:18px;margin:16px 0 8px}
+#menu #fzModes footer{background:#111c22;border-top:1px solid #4c5d65;padding:12px}
+#menu .fz22Rewards{width:min(1200px,96vw);display:grid;grid-template-columns:1fr 1fr;gap:24px;margin:20px auto;padding:24px;box-sizing:border-box;background:#16262ee8;text-align:left;min-height:60vh;border:1px solid #526269}
+.fz22RewardIntro{text-align:center;display:grid;justify-items:center;gap:12px}.fz22RewardIntro>p{max-width:440px;color:#c4cfd0}.fz22Crate{width:min(280px,58vw);height:160px;position:relative;border:5px solid #687367;background:repeating-linear-gradient(90deg,#55634e 0 29px,#3b473d 30px 33px);box-shadow:inset 0 0 0 8px #2e3932,0 20px 30px #0005;display:grid;place-items:center;border-radius:7px}.fz22Crate i{position:absolute;top:0;bottom:0;width:19px;background:#222c2a}.fz22Crate i:first-child{left:20px}.fz22Crate i:nth-child(2){right:20px}.fz22Crate b{font:900 56px var(--cond);color:#c4c7af}
+#fz22RewardCollection{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}#fz22RewardCollection article{background:#26353d;padding:12px;border:1px solid #50636b;display:grid;gap:8px}#fz22RewardCollection article span{height:84px;background:repeating-linear-gradient(145deg,var(--a) 0 28px,var(--b) 29px 34px,var(--a) 35px 60px);border-radius:3px}#fz22RewardCollection small{color:#d2ba96}
+#hud #inventory{box-sizing:border-box;width:min(1500px,96vw)!important;max-height:92vh!important;overflow:auto;padding:12px;background:#111e25f4;scrollbar-width:thin}
+#hud #inventory .inventoryColumns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr) minmax(0,1.3fr)!important;gap:10px}
+#hud #inventory .inventoryColumns>section{min-width:0;overflow:auto;max-height:60vh;background:#1e2d35a0;padding:8px;border:1px solid #52646d;border-radius:5px}
+#hud #inventory #invCharacter{max-width:100%;height:clamp(180px,36vh,420px)}
+#hud #inventory #invNearby{max-height:45vh}
+#fz22SurvivalHUD{position:absolute;top:110px;left:16px;width:205px;pointer-events:none;padding:9px 12px;color:#f5f1d9;background:#172521db;border-left:3px solid #d2b27a;font:600 12px system-ui;z-index:5}
+#fz22SurvivalHUD div{display:grid;grid-template-columns:52px 1fr;gap:5px;align-items:center;margin:4px 0}
+#fz22SurvivalHUD progress{width:100%;height:8px;accent-color:#d9b976}
+#fz22SurvivalBag{padding:10px;border:1px solid #56675f;margin-top:10px;background:#1c2c2b;color:#f5f1df;font-size:13px}
+#fz22SurvivalBag h3{margin:0 0 8px}#fz22SurvivalBag .fz22Actions{display:flex;flex-wrap:wrap;gap:5px}#fz22SurvivalBag button{padding:7px 10px;color:#fff;background:#2e4541;border:1px solid #607e74;border-radius:4px;cursor:pointer}
+#fz22SurvivalBag p{margin:5px 0}
+@media(max-width:900px){#menu .lobbyHeaderActions{gap:6px}#menu .lobbyBrand small,#menu #lineTime,#menu #lobbyCoins,#menu #lobbyNews{display:none}#menu[data-lobby-tab=characters] .characterPanel{grid-template-columns:minmax(0,1fr);grid-template-rows: minmax(300px,45vh) auto;height:auto;min-height:0}#menu .characterPanel .wardrobePreview{grid-column:1;grid-row:1}#menu .characterPanel .wardrobeOptions{grid-column:1;grid-row:2;overflow:visible}#menu .fz22Rewards{grid-template-columns:1fr}#hud #inventory .inventoryColumns{grid-template-columns:repeat(2,minmax(0,1fr))!important}#hud #inventory .inventoryColumns>section{max-height:none}}
+@media(max-height:600px){#menu{--header:50px}#menu .cinematicLobby .lobbyActions{top:42px;gap:4px}#menu .cinematicLobby #perspectives,#menu .cinematicLobby .lobbyModes,#menu .cinematicLobby #fz22ModeLabel{height:30px;min-height:30px}#menu .cinematicLobby #playBtn{height:42px;min-height:42px}#menu .cinematicLobby #arenaCard .arenaImage{height:18vh}}
+
+#menu .cinematicLobby #modeCard{width:100%;height:auto;min-height:46px;max-height:74px;margin:0;padding:8px 12px;background:#19272ce8;border:1px solid #826e4d;color:#f7dcae;border-radius:3px;text-align:left}
+#menu .cinematicLobby #modeCard span{font-size:16px}
+#menu .cinematicLobby #modeCard small{font-size:11px;line-height:1.2}
+#menu .characterPanel[data-workspace]:not([data-workspace=character]) .fzOutfitSlots,#menu .characterPanel[data-wardrobe-page=gear] .fzOutfitSlots,#menu .characterPanel[data-wardrobe-page=face] .fzOutfitSlots{display:none!important}
+#menu #fz22GearNav button[aria-pressed=true]{background:#e2b976;color:#1c262a}

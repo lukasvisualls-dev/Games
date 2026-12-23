@@ -58,3 +58,23 @@ jobs:
           path: |
             FORTZONE-2.2-candidata.zip
             FORTZONE-2.2-SHA256.txt
+  disponibilizar:
+    needs: verificar
+    if: github.repository == 'lukasvisualls-dev/Games'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: FORTZONE-2.2-candidata
+          path: out
+      - name: Publicar candidata no GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$REPO/git/ref/heads/fortzone-2.2-exilio-candidata" --jq .object.sha)" = "$GITHUB_SHA"
+          (cd out && sha256sum -c FORTZONE-2.2-SHA256.txt && unzip -tq FORTZONE-2.2-candidata.zip)
+          gh release create fortzone-2.2-exilio-candidata -R "$REPO" --target "$GITHUB_SHA" --prerelease --title 'FORTZONE 2.2 · Terras do Exílio — candidata' --notes 'Versão de teste com seis mapas, clima, sobrevivência offline, bots, lobby e recompensas. Safes ajustadas para 20 minutos e versão multiplayer separada. O teste entre computadores, a revisão visual e a compatibilidade completa com o inventário anterior continuam pendentes. O catálogo JARVIS permanece na versão oficial anterior.' out/*

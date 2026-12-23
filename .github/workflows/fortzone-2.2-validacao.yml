@@ -46,3 +46,15 @@ jobs:
           name: fortzone-2.2-testes
           path: fortzone-2.2/testes/resultado.json
           if-no-files-found: ignore
+      - name: Empacotar candidata para teste
+        run: |
+          cd fortzone-2.2/jogo
+          zip -qr ../../FORTZONE-2.2-candidata.zip .
+          cd ../..
+          sha256sum FORTZONE-2.2-candidata.zip > FORTZONE-2.2-SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FORTZONE-2.2-candidata
+          path: |
+            FORTZONE-2.2-candidata.zip
+            FORTZONE-2.2-SHA256.txt

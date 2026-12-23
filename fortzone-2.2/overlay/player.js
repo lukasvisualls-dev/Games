@@ -591,9 +591,12 @@ class Player {
       w.attachments&=~bit;w.ammo=Math.min(w.ammo,magazineSize(w));this.refreshHeld();return true;
     }else if(action.kind==='attach'){
       const part=this.slots[from],to=action.to,w=this.slots[to],bit=attachmentBit(part?.id);
-      if(part?.kind!=='attachment'||!Number.isInteger(to)||to<0||to>1||w?.kind!=='weapon'||!bit||w.attachments&bit)return false;
-      if(!validParts(w,w.attachments|bit))return false;
-      w.attachments|=bit;this.slots[from]=null;this.refreshHeld();return true;
+      if(part?.kind!=='attachment'||to!==this.activeSlot||!w||this.weapon!==w||!bit||(w.attachments&bit))return false;
+      const old=bit&opticMask?opticID(w.attachments):null;
+      const next=(old?w.attachments&~opticMask:w.attachments)|bit;
+      if(!validParts(w,next))return false;
+      this.slots[from]=old?makeAttachment(old):null;
+      w.attachments=next;this.refreshHeld();return true;
     }else if(action.kind==='equipArmor'){
       const item=this.slots[from];if(from<2||!item||!['helmet','vest'].includes(item.kind)||![1,2,3].includes(item.level)||!(item.durability>0))return false;
       const old=this.armor[item.kind];this.armor[item.kind]=item;this.slots[from]=old?.durability>0?old:null;this.healing=null;if(item.kind==='vest')this.resizeInventory();this.refreshArmor();return true;

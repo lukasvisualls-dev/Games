@@ -956,18 +956,28 @@ document.addEventListener('drop',e=>{
  clearInventoryDrag();if(valid)applyInventoryAction(gear?{kind:'dropEquipment',...gear}:{kind:'drop',from});
 });
 function inventorySignature(p){return JSON.stringify([p.backpackLevel,p.activeSlot,p.armor,p.slots.map(i=>i?[i.kind,i.name,i.usesLeft,i.durability,i.attachments]:null)]);}
+function itemNotice(text){
+ const msg=document.getElementById('partNotice');msg.textContent=text;msg.hidden=false;
+ clearTimeout(msg.timer);msg.timer=setTimeout(()=>msg.hidden=true,2300);
+}
+function partProblem(p,it,to){
+ const w=p.weapon,bit=attachmentBit(it.id);
+ if(!w||to!==p.activeSlot)return 'Segure a arma que vai receber o acessório.';
+ if(w.attachments&bit)return 'Esse acessório já está instalado.';
+ if(!validParts(w,(bit&opticMask?w.attachments&~opticMask:w.attachments)|bit))return it.name+' incompatível com '+w.name+'.';
+}
 function applyInventoryAction(action){
+ const p=game.player,part=p.slots[action.from];
  if(action.kind==='attach'){
-  const p=game.player,w=p.slots[action.to],part=p.slots[action.from];
-  if(part?.kind==='attachment'&&w?.kind==='weapon'&&!validParts(w,w.attachments|attachmentBit(part.id))){
-   const msg=document.getElementById('partNotice');
-   msg.textContent=(opticID(w.attachments)&&opticIDs.includes(part.id))?'Remova a mira atual antes de trocar.':part.name+' incompatível com '+w.name+'.';
-   msg.hidden=false;clearTimeout(msg.timer);msg.timer=setTimeout(()=>msg.hidden=true,2800);
-   return;
-  }
+  if(part?.kind!=='attachment')return;
+  const reason=partProblem(p,part,action.to);if(reason)return itemNotice(reason);
+ }
+ if(action.kind==='useHeal'&&part?.kind==='heal'){
+  if(p.healing)return itemNotice('Já está usando um item.');
+  if(p[part.stat]>=part.cap)return itemNotice('Limite de '+(part.stat==='hp'?'vida':'escudo')+' atingido.');
  }
  if(friendBattle?.role==='guest'){friendBattle.sendInventory(action);return;}
- if(game.player.inventoryAction(action))renderInventory();
+ if(game.player.inventoryAction(action)){if(invOpen&&action.kind==='useHeal')itemNotice('Usando '+part.name+' · '+part.castTime+' s');renderInventory();}
 }
 function useQuickHeal(stat){const p=game?.player;if(!p?.alive||p.phase!=='playing')return;const i=p.slots.findIndex(w=>w?.kind==='heal'&&w.stat===stat&&w.usesLeft>0&&(stat==='hp'?p.hp:p.shield)<w.cap);if(i>=0)applyInventoryAction({kind:'useHeal',from:i});}
 function attachmentArt(bit){
@@ -993,7 +1003,16 @@ function itemArt(it){
  else art='<rect x="57" y="7" width="46" height="38" rx="7" fill="#687b63" stroke="#a7baa3"/><rect x="65" y="27" width="30" height="12" rx="3" fill="#354a39"/>';
  return '<svg viewBox="0 0 160 48" aria-hidden="true">'+art+'</svg>';
 }
-function showItemMenu(e,i,it){const m=document.getElementById('invItemMenu');m.replaceChildren();const add=(label,action)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{m.hidden=true;if(game.player.slots[i]===it||friendBattle?.role==='guest')applyInventoryAction(action);};m.append(b);};if(it.kind==='heal')add('Usar',{kind:'useHeal',from:i});if(it.kind==='attachment'){add('Instalar na arma 1',{kind:'attach',from:i,to:0});add('Instalar na arma 2',{kind:'attach',from:i,to:1});}if(it.kind==='weapon'&&i>=2){add('Equipar no 1',{kind:'swap',from:i,to:0});add('Equipar no 2',{kind:'swap',from:i,to:1});}add('Descartar',{kind:'drop',from:i});m.hidden=false;m.style.left=Math.max(0,Math.min(e.clientX,innerWidth-m.offsetWidth-8))+'px';m.style.top=Math.max(0,Math.min(e.clientY,innerHeight-m.offsetHeight-8))+'px';}
+function showItemMenu(e,i,it){
+ const p=game.player;if(!invOpen||it!==p.slots[i])return;
+ if(it.kind==='heal')return applyInventoryAction({kind:'useHeal',from:i});
+ if(it.kind==='attachment')return applyInventoryAction({kind:'attach',from:i,to:p.activeSlot});
+ if(['helmet','vest'].includes(it.kind))return applyInventoryAction({kind:'equipArmor',from:i});
+ const m=document.getElementById('invItemMenu');m.replaceChildren();
+ const add=(label,action)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{m.hidden=true;if(p.slots[i]===it)applyInventoryAction(action);};m.append(b);};
+ if(it.kind==='weapon'&&i>=2)for(let j=0;j<2;j++)add('Equipar no '+(j+1),{kind:'swap',from:i,to:j});
+ add('Descartar',{kind:'drop',from:i});m.hidden=false;m.style.left=Math.max(0,Math.min(e.clientX,innerWidth-m.offsetWidth-8))+'px';m.style.top=Math.max(0,Math.min(e.clientY,innerHeight-m.offsetHeight-8))+'px';
+}
 let invPointer=null;
 function syncInventoryHover(){if(!invOpen||!invPointer)return;const cell=document.elementFromPoint(invPointer.x,invPointer.y)?.closest('#invSlots .invCell,#bagInfo,.armorTarget');for(const prev of el.inventory.querySelectorAll('.item-hover'))if(prev!==cell)prev.classList.remove('item-hover');if(cell)cell.classList.add('item-hover');}
 function trackInventoryPointer(e){if(!invOpen)return;invPointer={x:e.clientX,y:e.clientY};syncInventoryHover();}

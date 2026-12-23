@@ -167,6 +167,9 @@ function viewHands(group,held,item,prefs,characterId){
  const gripRadius=grenade?(item.id===3?.040:.035):short?.019:.018;
  const anchor=v=>v.clone().sub(grip).multiplyScalar(scale).applyQuaternion(held.quaternion).add(pivot);
  const pivot=V();
+ const lens=held.getObjectByName('Vidro');
+ const center=lens&&held.getObjectByName('Ponto')?held.worldToLocal(new T.Box3().setFromObject(lens).getCenter(V())):null;
+ if(center)held.traverse(m=>{if(m.name==='Ponto')m.visible=false;});
  h.cuff=.054;
  h.magazine=track;
  let time=0,guard=0;
@@ -183,12 +186,12 @@ function viewHands(group,held,item,prefs,characterId){
  function free(side,sign,o,blend){
   const p=1-T.MathUtils.clamp((o.punch||0)/.32,0,1);
   const strike=blend*(o.punchSide===(side==='R'?1:2)?smooth(p,0,.425)*(1-smooth(p,.5,1)):0);
-  const step=o.moving?Math.sin(o.step)*sign:0;
+  const step=(o.kiq?o.gait:+!!o.moving)*Math.sin(o.step)*sign;
   const breath=.0016*Math.sin(1.92*time+.5*sign);
   const wrist=V(sign*mix(.195,.146,blend)-sign*.075*strike,
    mix(-.168,-.152,blend)+breath+.009*step+.018*strike,
    mix(-.348,-.298,blend)-.21*strike-.012*step);
-  const stride=o.kiq?(o.running?.046:.022):o.running?.074:.037;
+  const stride=o.kiq?(.022+.017*o.pace):o.running?.074:.037;
   wrist.y+=stride*step-(o.crouch?.036:0)-(o.prone?.039:0);
   wrist.z-=stride*step+(o.prone?.073:0);
   if(o.air){wrist.y+=.043*Math.tanh((o.vy||0)/4);wrist.x+=sign*.033;}
@@ -202,8 +205,9 @@ function viewHands(group,held,item,prefs,characterId){
   wrist.y-=.132*strike;
   const forward=V(-sign*((o.kiq?.28:.57)-.14*blend),(o.kiq?.20:.58)+.19*blend+.28*strike,-.65-.54*strike);
   const inward=V(-sign*.86,-.57,mix(-.48,.05,blend));
-  const curl=relaxed(sign,Number(!!o.running),step).map((v,i)=>mix(o.kiq?v*.74:v,i===0?.93:1,blend));
-  return socket(wrist,forward,inward,curl,forward.clone(),strike>0,(o.kiq?.58:1)*(1-blend));
+  const close=Math.max(blend,h.runFist);
+  const curl=relaxed(sign,0,step).map((v,i)=>mix(o.kiq?v*.74:v,i===0?.93:1,close));
+  return socket(wrist,forward,inward,curl,forward.clone(),strike>0,(o.kiq?.58:1)*(1-close));
  }
  function equip(o,pose){
   const p=weapon&&o.reload>0?T.MathUtils.clamp(1-o.reload/1.3,0,1):0;
@@ -212,18 +216,31 @@ function viewHands(group,held,item,prefs,characterId){
   const contact=track?smooth(p,.02,.20)*(1-smooth(p,.8,.99)):0;
   const aim=weapon?(pose.ads||0)*(1-change):0;
   const tap=smooth(p,.75,.79)*(1-smooth(p,.79,.85));
-  const origin=grenade?V(.141,-.132,-.345):weapon?V(short?.132:.146,short?-.145:-.153,short?-.362:-.42):V(0,-.151,-.393);
+  const origin=grenade?V(.141,-.132,-.345):weapon?V(short?.132:.146,short?-.145:-.17,short?-.362:-.42):V(0,-.151,-.393);
   // Sight line and the visible backstrap share one reference point.
   const top=Number.isFinite(box.max.y)?(box.max.y-grip.y)*scale:.087;
   pivot.copy(origin).lerp(V(0,-top-.011,short?-.323:-.369),aim);
   pivot.lerp(V(.085,short?-.083:-.085,-.367),change);
+  // Interpolate the common weapon frame before computing either wrist.
+  const carry=weapon&&cls!=='melee'?(h.carry||0)*(1-aim)*(1-change):0;
+  if(weapon&&cls!=='melee'){
+   pivot.lerp(V(short?.045:-.051,short?-.172:-.198,short?-.34:-.336),carry);
+   pivot.x+=.006*Math.sin(o.step)*carry;
+   pivot.y+=.004*Math.cos(2*o.step)*carry;
+  }
   pivot.x+=pose.bob||0;pivot.y+=(pose.lift||0)+.005*tap;
   if(swing){pivot.x-=.166*swing;pivot.z-=.138*swing;pivot.y+=.054*swing;}
   const turn=new T.Quaternion().setFromEuler(new T.Euler(
-    (.067-.53*swing*(1-aim)+.21*change),(.061*(1-aim)+.93*change+.84*swing),-.77*change-.65*swing+(pose.tilt||0),'YXZ'));
+    ((short?-.12:-.235)*carry+.067*(center?1-aim:1)-.53*swing*(1-aim)+.21*change),((short?.67:1.12)*carry+.061*(1-aim)+.93*change+.84*swing),-.065*carry-.77*change-.65*swing+(pose.tilt||0),'YXZ'));
   held.quaternion.copy(turn).multiply(new T.Quaternion().setFromAxisAngle(V(0,1,0),Math.PI));
   if(cls==='melee'&&item.typeId!=='pan')held.rotateY(item.typeId==='karambit'?-1.17:-.78);
-  held.scale.setScalar(scale);held.position.copy(anchor(V()));
+  held.scale.setScalar(scale);
+  if(center&&aim>0){
+   const offset=anchor(center).sub(pivot);
+   pivot.x=mix(pivot.x,-offset.x,aim);
+   pivot.y=mix(pivot.y,-offset.y,aim);
+  }
+  held.position.copy(anchor(V()));
   const lowered=V(-.045,-.126,-.378).sub(pivot).applyQuaternion(held.quaternion.clone().invert()).divideScalar(scale).add(grip);
   const mag=track?anchor(track.move(p,lowered)):null;
   // The hand and the housing turn about the same point. Camera-space X is right.
@@ -247,7 +264,7 @@ function viewHands(group,held,item,prefs,characterId){
   const front=T.MathUtils.clamp(size.z*scale*.23,.083,.129);
   const mount=held.getObjectByName('FZ_support');
   const support=short?pivot.clone().add(offset(-.014,-.02,.024)):mount?anchor(mount.position):pivot.clone().add(offset(0,.037,-front));
-  const wrist=support.clone().add(offset(-.058,short?-.036:-.118,.052));
+  const wrist=support.clone().add(offset(-.058,short?-.036:-.118+.086*carry,.052));
   const facing=short?offset(.34,.26,-1):offset(.44,.81,-.54);
   const normal=short?offset(1,.25,.16):offset(.65,.74,.47);
   const curl=[.6,.51,.56,.63,.67];
@@ -269,9 +286,18 @@ function viewHands(group,held,item,prefs,characterId){
  }
  h.animate=(o={})=>{
   const dt=T.MathUtils.clamp(o.dt??0,0,.1);time+=dt;
+  if(o.kiq){
+   const sprint=o.running&&o.moving&&!o.air&&!o.crouch&&!o.prone&&!o.swimming&&!o.ledge&&!o.aim;
+   o.pace=h.pace=mix(h.pace||0,+!!sprint,1-Math.exp(-12*dt));
+   o.gait=h.gait=mix(h.gait||0,+!!o.moving,1-Math.exp(-15*dt));
+  }
   h.step=o.stridePhase??(h.step||0)+dt*(o.prone?5:o.crouch?7:o.running?14:9);o.step=h.step;
   h.stroke=(h.stroke||0)+dt*(o.moving?o.running?5.95:4.42:2.05);o.stroke=h.stroke;
-  guard=mix(guard,Number(!item&&!!o.guard),dt?1-Math.exp(-27*dt):1);
+  const sprintCarry=weapon&&o.moving&&o.running&&!o.aim&&!o.reload&&!o.crouch&&!o.prone&&!o.air&&!o.swimming&&!o.ledge&&!o.pickup;
+  h.carry=mix(h.carry||0,+!!sprintCarry,1-Math.exp(-(o.aim?32:15)*dt));
+  const runningFree=!item&&o.running&&o.moving&&!o.air&&!o.crouch&&!o.prone&&!o.swimming&&!o.ledge&&!o.pickup;
+  h.runFist=mix(h.runFist||0,+!!runningFree,1-Math.exp(-23*dt));
+  guard=mix(guard,Number(!item&&(!!o.guard||(!!o.kiq&&!!o.punch))),dt?1-Math.exp(-27*dt):1);
   const sockets=item?equip(o,o.pose||{}):{R:free('R',1,o,guard),L:free('L',-1,o,guard)};
   if(o.kiq&&o.pickup&&!o.cast&&!o.reload)sockets.L.wrist.lerp(V(-.074,-.244,-.59),o.pickup);
   if(o.cast&&item?.kind==='heal'){

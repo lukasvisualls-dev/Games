@@ -9,13 +9,13 @@ class Zone {
     // 5 safes: a primeira fecha bem devagar e cada uma seguinte fecha mais
     // rápido; a última fecha POR COMPLETO (raio 0 = tempestade toma tudo)
     this.phases = [
-      { wait: 45, shrink: 50, radius: 240, dps: 1 },
-      { wait: 30, shrink: 35, radius: 150, dps: 2 },
-      { wait: 22, shrink: 26, radius: 90,  dps: 4 },
-      { wait: 18, shrink: 18, radius: 45,  dps: 7 },
-      { wait: 14, shrink: 12, radius: 0,   dps: 12 },
+      {wait:210,shrink:150,radius:240,dps:.5},
+      {wait:165,shrink:135,radius:150,dps:1},
+      {wait:130,shrink:110,radius:90,dps:2},
+      {wait:95,shrink:85,radius:45,dps:6},
+      {wait:55,shrink:65,radius:0,dps:12}
     ];
-    if(activeMapId!=='classic')for(const p of this.phases){p.radius*=WORLD_SIZE/800;p.wait*=Math.sqrt(WORLD_SIZE/800);p.shrink*=Math.sqrt(WORLD_SIZE/800);}
+    if(activeMapId!=='classic')for(const p of this.phases)p.radius*=WORLD_SIZE/800;
     this.phaseIndex = 0;
     this.state = 'waiting'; // 'waiting' | 'shrinking' | 'done'
     this.timer = this.phases[0].wait;
@@ -72,7 +72,10 @@ class Zone {
 
   update(dt) {
     if (this.state === 'done') return;
-    this.timer -= dt;
+    if(!(dt>0))return;
+    const carry=Math.max(0,dt-this.timer);
+    this.timer=Math.max(0,this.timer-dt);
+    if(this.timer<1e-8)this.timer=0;
     const phase = this.phases[this.phaseIndex];
 
     if (this.state === 'waiting') {
@@ -104,6 +107,7 @@ class Zone {
         }
       }
     }
+    if(carry>0)this.update(carry);
   }
 
   // sincroniza as malhas 3D com o estado lógico
@@ -145,13 +149,12 @@ class Zone {
   contains(x, z) {
     const dx = x - this.x;
     const dz = z - this.z;
-    return dx * dx + dz * dz <= this.radius * this.radius;
+    return this.state!=='done' && dx * dx + dz * dz <= this.radius * this.radius;
   }
 
   statusText() {
-    if (this.state === 'waiting') return `🌀 Zona ${this.phaseIndex + 1}/5 encolhe em ${Math.ceil(this.timer)}s`;
-    if (this.state === 'shrinking') return '⚠️ A ZONA ESTÁ ENCOLHENDO!';
-    return '⛈️ A tempestade fechou tudo!';
+    const n=Math.ceil(this.timer),time=Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
+    if(this.state==='done')return 'Gás em toda a área';
+    return 'Safe '+(this.phaseIndex+1)+'/5 · '+(this.state==='waiting'?'fecha em ':'fechando · ')+time;
   }
 }
-

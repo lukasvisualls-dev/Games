@@ -312,6 +312,53 @@ const BattleEvents=(()=>{
  }
  positions.needsUpdate=true;
  }
+ function cloudLayer(e,weather,dark){
+  if(!e.clouds){
+   const bytes=new Uint8Array(256*256*4);
+   let seed=2091;
+   for(let i=0;i<bytes.length;i+=4){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    bytes[i]=bytes[i+1]=bytes[i+2]=seed>>>24;bytes[i+3]=255;
+   }
+   const noiseMap=new THREE.DataTexture(bytes,256,256);
+   noiseMap.wrapS=noiseMap.wrapT=THREE.RepeatWrapping;
+   noiseMap.magFilter=THREE.LinearFilter;noiseMap.minFilter=THREE.LinearMipMapLinearFilter;
+   noiseMap.generateMipmaps=true;noiseMap.needsUpdate=true;
+   const material=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,
+    uniforms:{field:{value:noiseMap},sky:{value:e.sky},clock:{value:0},storm:{value:0},density:{value:0},night:{value:0},mist:{value:0}},
+    vertexShader:`varying vec3 ray;
+    void main(){ray=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position.z=gl_Position.w;}`,
+    fragmentShader:`varying vec3 ray;uniform sampler2D field;uniform vec3 sky;uniform float clock,storm,density,night,mist;
+    float clouds(vec2 p){
+      float f=0.,a=.51;
+      for(int i=0;i<6;i++){
+        f+=a*texture2D(field,p/256.).r;
+        p=mat2(1.64,-1.23,1.23,1.64)*p+vec2(18.,3.);a*=.5;
+      }
+      return f;
+    }
+    void main(){
+     vec3 d=normalize(ray);float elevation=max(0.,d.y);
+     vec2 uv=d.xz*3.9/(elevation+.105)+vec2(clock*.031,clock*.009);
+     float n=clouds(uv);
+     float amount=smoothstep(.46-.21*density,.64-.21*density,n)*smoothstep(.01,.19,elevation)*(1.-mist*.87);
+     vec3 base=mix(sky,sky*vec3(.57,.74,.93),elevation*.74);
+     vec3 light=mix(vec3(.98,.98,.99),vec3(.54,.63,.73),smoothstep(.49,.78,n));
+     light=mix(light,vec3(.19,.24,.31)*(.97-n*.56),storm);
+     light=mix(light,light*.12+sky*.44,night*.91);
+     gl_FragColor=vec4(mix(base,light,amount),1.);
+     #include <encodings_fragment>
+    }`
+   });
+   material.map=noiseMap;
+   e.clouds=new THREE.Mesh(new THREE.SphereGeometry(1,32,18),material);
+   e.clouds.name='Céu Boreal';e.clouds.frustumCulled=false;e.clouds.renderOrder=-10000;
+   game.scene.add(e.clouds);
+  }
+  e.clouds.visible=!(game.mapId==='costa'&&camera.position.y<-.16);
+  const u=e.clouds.material.uniforms;
+  u.clock.value=e.time;u.storm.value=weather.rain;u.density.value=weather.strength;u.night.value=dark;u.mist.value=weather.fog;
+ }
  function render(dt){
  const e=state();if(!e)return;
  const dark=game.training?0:(1-Math.cos(e.time/480*Math.PI*2))*.5;
@@ -320,7 +367,7 @@ const BattleEvents=(()=>{
  const weather=game.training?{name:'Céu limpo',strength:0,rain:0,fog:0}:weatherAt(e.time);
  e.weatherColor??=new THREE.Color(0xa1b1b8);e.sky.lerp(e.weatherColor,Math.max(weather.strength*.42,weather.fog*.88));
  if(e.hemi)e.hemi.intensity*=(1-weather.strength*.22)*(typeof FortzoneSettings==='undefined'?1:FortzoneSettings.get('ambientLight')/100);if(e.sun)e.sun.intensity*=1-weather.strength*.35;
- renderer.setClearColor(e.sky);
+ renderer.setClearColor(e.sky);cloudLayer(e,weather,dark);
  if(game.scene.fog){const a=weather.fog,near=activeMapId==='classic'?260:900,far=activeMapId==='classic'?780:4600;game.scene.fog.color.copy(e.sky);game.scene.fog.near=near*(1-a)+12*a;game.scene.fog.far=far*(1-a)+105*a;}
  weatherParticles(e,weather,dt);const status=ui('weatherStatus');status.hidden=game.training;status.textContent=weather.name;
   camera.updateMatrixWorld();smokeFrustum.setFromProjectionMatrix(smokeMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));

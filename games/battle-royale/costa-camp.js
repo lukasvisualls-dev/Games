@@ -8,6 +8,7 @@ function campStations(visit){
 }
 function buildCostaCamp(env,buildings,shutter){
  const {piece,solid,oak,slate,trim,mats,wall}=env,y=terrainHeight(0,0);
+ const aged=oak.clone();aged.color.setHex(0xaa8963);aged.roughness=.94;aged.normalScale?.set(1.36,1.36);
  function block(m,x,b,z,w,h,d){
   piece(m,x,y+b+h/2,z,w,h,d);solid(x,y+b,z,w,h,d);
  }
@@ -40,19 +41,77 @@ function buildCostaCamp(env,buildings,shutter){
  campStations((x,z,h,type)=>{
   const bench=type==='bench',w=bench?3.1:2.35;
   solid(x,y,z,w,h,1.04,{counter:true});
-  for(let i=-2;i<=2;i++)piece(oak,x,y+h-.044,z+i*.21,w,.088,.2);
+  for(let i=-2;i<=2;i++)piece(aged,x,y+h-.044,z+i*.21,w,.088,.2);
   for(const s of [-1,1]){
    if(bench){
-    for(const f of [-1,1])piece(oak,x+s*1.13,y+.36,z+f*.22,.14,.82,.12,f*.5);
-    piece(oak,x,y+.32,z,w-.16,.09,.09);
+    for(const f of [-1,1])piece(aged,x+s*1.13,y+.36,z+f*.22,.14,.82,.12,f*.5);
+    piece(aged,x,y+.32,z,w-.16,.09,.09);
    }else{
-    piece(oak,x,y+h/2,z+s*.49,w,h-.18,.075);
-    piece(oak,x+s*(w/2-.06),y+h/2,z,.12,h-.15,1);
+    piece(aged,x,y+h/2,z+s*.49,w,h-.18,.075);
+    piece(aged,x+s*(w/2-.06),y+h/2,z,.12,h-.15,1);
     piece(slate,x+s*.85,y+h/2,z,.066,h-.09,1.082);
     piece(type==='ammo'?0xe7ad38:0x487470,x,y+h*.47,z+s*.54,.66,.17,.026);
    }
   }
  });
+ // Enclosed practice court around the eight existing bot spawns.
+ const sheet=(mode)=>{
+  const size=256,pixels=new Uint8Array(size*size*4);
+  for(let i=0;i<size*size;i++){
+   const x=i%size,y=i>>8,phase=x*Math.PI/16,groove=Math.cos(phase),grain=(Math.sin(i*183.17)*228.12)%1;
+   const seam=y<3||x<2,bolt=(x%64-8)**2+(y%128-8)**2<6;
+   const intensity=(bolt?94:seam?113:183+groove*19)+grain*8;
+   const rough=seam?220:165+grain*19;
+   pixels.set(mode===1?[128+Math.round(52*Math.sin(phase)),128,244,255]:
+    mode===2?[rough,rough,rough,255]:[intensity-16,intensity,intensity+7,255],i*4);
+  }
+  const t=new THREE.DataTexture(pixels,size,size);t.wrapS=t.wrapT=THREE.RepeatWrapping;
+  t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipMapLinearFilter;t.generateMipmaps=true;
+  if(!mode)t.encoding=THREE.sRGBEncoding;t.needsUpdate=true;return t;
+ };
+ const steel=new THREE.MeshStandardMaterial({color:0x9eb4c4,map:sheet(0),normalMap:sheet(1),roughnessMap:sheet(2),metalness:.46,roughness:.84});
+ const amber=0xe09a32,cyan=0x237586;
+ const slab=(x,z,w,d)=>piece(mats[6],x,y-.049,z,w,.12,d);
+ const arena=(x,z,w,d,h,m)=>block(m,x,0,z,w,h,d);
+ slab(-26,55,46,38);
+ for(const k of [-1,1]){
+  arena(-26+k*23,55,.34,38,5.3,wall);
+  for(const j of [-1,1]){
+   const X=-26+j*12.5,Z=55+k*19;
+   arena(X,Z,21,.34,5.3,wall);
+   piece(k>0?cyan:amber,X,y+3.7,Z,21,.55,.38);
+   arena(-26+j*11,55+k*2,6,.45,1.15,steel);
+   arena(-26+j*15,55+k*9,.55,5,2.48,wall);
+   piece(k>0?cyan:amber,-26+j*15,y+2.33,55+k*9,.59,.29,5.03);
+  }
+  block(steel,-26,3.6,55+k*19,4,1.7,.36);
+  arena(-26+k*4,61,.4,6,2.6,steel);
+  arena(-26+k*6,68,4,.55,1.05,wall);
+  for(let j=-2;j<=2;j++)piece(amber,-26+k*22.76,y+2.65,55+8*j,.16,5.3,.26);
+ }
+ buildings.push({x:-26,z:55,y,width:46,depth:38,kind:'arena',training:true,storeys:1});
+ // Three indoor lanes, open viewing slots and a common rear gallery.
+ slab(58,0,94,22);
+ block(steel,58,5,0,94,.2,22.6);
+ block(wall,105,4.1,0,.5,1.0,23);
+ for(const side of [-1,1]){
+  const Z=side*11;
+  // Keep both sides open beside garage exits and arsenal entrances.
+  block(steel,58.5,3.6,Z,93,1.4,.24);
+  for(let i=6;i<=12;i++)block(steel,12+i*7.75,2,Z,.36,1.6,.28);
+  block(steel,15,0,side*3.5,6,.98,.19);
+  block(steel,15,2.1,side*3.5,6,2.9,.19);
+  for(const X of [12,15,18])block(steel,X,.98,side*3.5,.12,1.12,.19);
+ }
+ for(let i=0;i<12;i++){
+  const X=15+i*7.75;
+  piece(steel,X,y+4.72,0,.24,.5,22);
+  for(const Z of [-7,0,7]){
+   piece(light,X,y+4.43,Z,.16,.09,2.7);
+   piece(amber,X,y+.022,Z+3.18,7.4,.01,.055);
+  }
+ }
+ buildings.push({x:58,y,z:0,width:94,depth:22,kind:'estande',training:true,storeys:1});
  // Three firing lanes, cover, backstop and slalom west of the garages.
  block(wall,105,0,0,.5,4.1,23);
  for(const s of [-1,1])block(wall,81,0,s*11,48,2,.22);
@@ -90,7 +149,7 @@ function stockCostaCamp(g){
   const leg=new THREE.Mesh(new THREE.BoxGeometry(.06,.43,.08),new THREE.MeshStandardMaterial({color:0x343936}));
   leg.position.y=-1.06;mesh.add(leg);g.scene.add(mesh);g.rangeTargets.push({mesh,center});
  }
- g.practiceMarks=[['range','ARSENAL · 44 ARMAS',16,11],['garage','GARAGENS',-27,-15],['alvos','ALVOS',15,0],['pista','PISTA',-70,0]].map(([id,label,x,z])=>({id,label,x,z,y:terrainHeight(x,z)+3,color:'#ffcc63'}));
+ g.practiceMarks=[['arena','ARENA · COMBATE',-26,36],['range','ARSENAL · 44 ARMAS',16,11],['garage','GARAGENS',-27,-15],['alvos','ALVOS',15,0],['pista','PISTA',-70,0]].map(([id,label,x,z])=>({id,label,x,z,y:terrainHeight(x,z)+3,color:'#ffcc63'}));
 }
 function costaInteriors({houses,scene,piece,slate},urban){
  const bulb=new THREE.SphereGeometry(1,8,6),lit=new THREE.MeshBasicMaterial({color:0xffedbc}),grid=new Map();
@@ -106,7 +165,16 @@ function costaInteriors({houses,scene,piece,slate},urban){
    piece(lit,x,y,z,.072,.105,.072,0,0,0,bulb);
   }
  }
- const pool=Array.from({length:3},()=>new THREE.PointLight(0xffce8a,0,6.6,2));scene.add(...pool);
+ for(const b of urban.buildings){
+  if(!['warehouse','factory','estande','arena'].includes(b.kind))continue;
+  for(const dx of b.kind==='estande'?[-43,-35,-20,0,20,38]:[0]){
+   const X=b.x+dx,Y=b.y+4.2,k=cell(X,b.z);
+   if(!grid.has(k))grid.set(k,[]);
+   grid.get(k).push(new THREE.Vector3(X,Y,b.z));
+   piece(lit,X,Y,b.z,1.9,.08,.15);
+  }
+ }
+ const pool=Array.from({length:3},()=>new THREE.PointLight(0xffdfb0,0,8.6,2));scene.add(...pool);
  return {count,update(p){
   const near=[];
   for(const i of [-1,0,1])for(const j of [-1,0,1])for(const v of grid.get(cell(p.x,p.z)+i+512*j)||[]){
@@ -114,6 +182,6 @@ function costaInteriors({houses,scene,piece,slate},urban){
    if(d<13)near.push({d,v});
   }
   near.sort((a,b)=>a.d-b.d);
-  pool.forEach((l,i)=>{const a=near[i];l.intensity=a?2.35*Math.min(1,(13-a.d)/6):0;if(a)l.position.copy(a.v);});
+  pool.forEach((l,i)=>{const a=near[i];l.intensity=a?3.4*Math.min(1,(13-a.d)/6):0;if(a)l.position.copy(a.v);});
  }};
 }

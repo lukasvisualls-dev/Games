@@ -323,6 +323,14 @@ function planLedge(p,yaw,list,ground){
  const smooth=THREE.MathUtils.smoothstep;
  function sample(t){
   if(primary){
+   if(vault){
+    // Keep forward momentum while the trailing foot clears the far side.
+    const approach=Math.max(0,lip-.43);
+    const q=at(approach*smooth(t,0,.30)+(dist-approach)*smooth(t,.19,1));
+    const crest=top+.115;
+    q.y=from.y+(crest-from.y)*smooth(t,0,.53)+(end.y-crest)*smooth(t,.72,1);
+    return q;
+   }
    // Reach the rim first, clear it vertically, then transfer weight onto the deck.
    const advance=Math.max(0,lip-.54),peak=top+(vault?.16:0);
    const q=at(advance*smooth(t,0,.25)+(dist-advance)*smooth(t,.49,.98));
@@ -368,7 +376,7 @@ class Player {
     // dois acessos de arma; demais espaços são armazenamento
     this.backpackLevel=0;this.armor={helmet:null,vest:null};this.armorVisual=null;this.armorKey='';
     this.slots = Array(BATTLE_BAG_CAPACITY[0]).fill(null);
-    this.firstPerson=localStorage.getItem('br3d_camera')==='first';
+    this.fppOnly=(document.getElementById('lobbyCamera')?.value||localStorage.getItem('br3d_camera'))==='first';this.firstPerson=this.fppOnly;
     this.vehicleId=-1;this.vehicleSeat=-1;this.nCoinCollected=0;
     this.activeSlot = -1;
     this.fireCooldown = 0;
@@ -452,7 +460,17 @@ class Player {
     }
   }
 
+  quickKit(){
+    const find=types=>this.slots.findIndex((it,i)=>i>=2&&it?.kind==='weapon'&&types.includes(weaponClass(it)));
+    return [0,1,find(['pistola','revolver']),find(['melee'])];
+  }
   selectSlot(i) {
+    if(i===2||i===3){
+      const slot=this.quickKit()[i];
+      if(slot<0)return;
+      if(slot===this.activeSlot&&!BattleEvents.equipped(this))return this.selectUnarmed();
+      BattleEvents.stow(this);this.activeSlot=slot;this.healing=null;this.refreshHeld();return;
+    }
     if (!Number.isInteger(i)||i<0||i>1) return;
     if (!this.slots[i] || (i===this.activeSlot&&!BattleEvents.equipped(this))) {this.selectUnarmed();return;}
     BattleEvents.stow(this);
@@ -462,18 +480,37 @@ class Player {
   }
 
   pickupItem(item,to=null) {
+    if(item.kind==='weapon'&&to==='bag'){
+      const free=this.slots.findIndex((s,i)=>i>=2&&!s);
+      if(free<0)return false;
+      this.slots[free]=item;return true;
+    }
+    if(item.kind==='weapon'){
+      const type=weaponClass(item),extra=type==='melee'?3:['pistola','revolver'].includes(type)?2:-1;
+      const kit=this.quickKit();
+      if(to===null){
+        if(extra>=0&&kit[extra]>=0)to=kit[extra];
+        else if(extra<0&&this.slots[0]&&this.slots[1])to=this.activeSlot===1?1:0;
+      }
+      if(to!==null){
+        if(!Number.isInteger(to)||to<0||!kit.includes(to)||(to>=2&&(extra<0||kit[extra]!==to)))return false;
+        const old=this.slots[to];if(old)this.dropInventoryItem(old);
+        this.slots[to]=item;this.activeSlot=to;this.healing=null;BattleEvents.stow(this);this.refreshHeld();return true;
+      }
+    }
     if(item.kind==='attachment'&&to!=='bag'){
-      const bit=attachmentBit(item.id),a=this.activeSlot===1?1:0;
-      const choices=to===null?[a,1-a]:[to];
-      for(const i of choices){
-        if(i!==0&&i!==1)return false;
-        const w=this.slots[i];if(!bit||w?.kind!=='weapon'||(w.attachments&bit))continue;
+      const i=this.activeSlot,w=this.weapon,bit=attachmentBit(item.id);
+      if(w&&bit&&(to===null||to===i)&&!(w.attachments&bit)){
         const previous=(bit&opticMask)?opticID(w.attachments):null;
-        if(previous&&to===null)continue;
         const next=(previous?w.attachments&~opticMask:w.attachments)|bit;
-        if(!validParts(w,next))continue;
-        if(previous)this.dropInventoryItem(makeAttachment(previous));
-        w.attachments=next;this.refreshHeld();return true;
+        if(validParts(w,next)&&(!previous||to!==null)){
+          if(previous){
+            const free=this.slots.findIndex((s,j)=>j>=2&&!s);
+            if(free<0)return false;
+            this.slots[free]=makeAttachment(previous);
+          }
+          w.attachments=next;this.refreshHeld();return true;
+        }
       }
       if(to!==null)return false;
     }
@@ -497,10 +534,12 @@ class Player {
       if(previous)this.dropInventoryItem(makeBackpack(previous));
       this.refreshArmor();return true;
     }
-    const idx=this.slots.findIndex((s,i)=>!s&&(i>=2||item.kind==='weapon'));
+    const extra=item.kind==='weapon'&&['pistola','revolver','melee'].includes(weaponClass(item));
+    const space=extra?this.slots.findIndex((s,i)=>i>=2&&!s):-1;
+    const idx=space>=0?space:this.slots.findIndex((s,i)=>!s&&(i>=2||item.kind==='weapon'));
     if(idx<0)return false;
     this.slots[idx]=item;
-    if(idx<2){this.activeSlot=idx;this.healing=null;this.refreshHeld();}
+    if(idx<2||extra&&this.quickKit().includes(idx)){this.activeSlot=idx;this.healing=null;this.refreshHeld();}
     return true;
   }
   refreshArmor(){
@@ -559,7 +598,7 @@ class Player {
     const from=action.from;
     if(action.kind==='detach'){
       const w=this.slots[from],bit=attachmentBit(action.id);
-      if(from>1||w?.kind!=='weapon'||!bit||!(w.attachments&bit))return false;
+      if(!this.quickKit().includes(from)||w?.kind!=='weapon'||!bit||!(w.attachments&bit))return false;
       const to=action.to===undefined?this.slots.findIndex((item,i)=>i>=2&&!item):action.to;
       if(action.ground===true&&action.to!==undefined)return false;
       const ground=action.ground===true||(action.to===undefined&&to===-1);
@@ -576,9 +615,12 @@ class Player {
       w.attachments&=~bit;w.ammo=Math.min(w.ammo,magazineSize(w));this.refreshHeld();return true;
     }else if(action.kind==='attach'){
       const part=this.slots[from],to=action.to,w=this.slots[to],bit=attachmentBit(part?.id);
-      if(part?.kind!=='attachment'||!Number.isInteger(to)||to<0||to>1||w?.kind!=='weapon'||!bit||w.attachments&bit)return false;
-      if(!validParts(w,w.attachments|bit))return false;
-      w.attachments|=bit;this.slots[from]=null;this.refreshHeld();return true;
+      if(part?.kind!=='attachment'||to!==this.activeSlot||!w||this.weapon!==w||!bit||(w.attachments&bit))return false;
+      const old=bit&opticMask?opticID(w.attachments):null;
+      const next=(old?w.attachments&~opticMask:w.attachments)|bit;
+      if(!validParts(w,next))return false;
+      this.slots[from]=old?makeAttachment(old):null;
+      w.attachments=next;this.refreshHeld();return true;
     }else if(action.kind==='equipArmor'){
       const item=this.slots[from];if(from<2||!item||!['helmet','vest'].includes(item.kind)||![1,2,3].includes(item.level)||!(item.durability>0))return false;
       const old=this.armor[item.kind];this.armor[item.kind]=item;this.slots[from]=old?.durability>0?old:null;this.healing=null;if(item.kind==='vest')this.resizeInventory();this.refreshArmor();return true;
@@ -594,6 +636,7 @@ class Player {
       if(!this.slots[from])return false;
       this.dropInventoryItem(this.slots[from]);this.slots[from]=null;
     }else return false;
+    if(this.activeSlot>=2&&!this.quickKit().includes(this.activeSlot))this.activeSlot=-1;
     this.healing=null;this.refreshHeld();return true;
   }
 
@@ -907,7 +950,8 @@ class Player {
       if (this.onGround && !this.crouching&&!this.prone&&!afloat) {
         if(!this.launchT&&(!hasMove||mx*fx+mz*fz>.55)&&!this.kickT&&!this.rollT&&!invOpen){
           this.traversal=planLedge(this,yaw,game.frameColliders,groundAt);
-          if(this.traversal){this.onGround=false;this.vy=0;this.syncMesh(false,dt);return;}
+          if(this.traversal){this.onGround=false;this.vy=0;
+          if(this.char.kiq){const v=this.traversal;this.ledge={t:0,weight:0,kind:v.kind,y:v.top-this.pos.y,z:v.lip};}this.syncMesh(false,dt);return;}
         }
         if(!this.launchT)this.launchT=.105;
       }

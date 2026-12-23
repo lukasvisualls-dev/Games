@@ -3,6 +3,22 @@
 function populateCoast(env,urban){
  const {scene,solid,tree,random,roadDistance,prop,piece,mats,models,assets,streams,mtx,details,lootSpots,mountains,oak,slate,visibility}=env;
  const g=arenaMeshHeight,{occupied,reserve}=urban,TAU=2*Math.PI,clock={value:0},wet={value:0};
+ const bark=oak.clone();bark.vertexColors=false;bark.color.setHex(0x745137);bark.roughness=.97;
+ const logShape=new THREE.CylinderGeometry(1,1,1,9);
+ details.logs=0;
+ const flow=new THREE.Mesh(new THREE.PlaneGeometry(1.95,6,8,28),new THREE.ShaderMaterial({
+  transparent:true,depthWrite:false,side:THREE.DoubleSide,uniforms:{clock},
+  vertexShader:`uniform float clock;varying vec2 v;
+  void main(){v=uv;vec3 p=position;p.x*=1.+.76*v.y;
+  p.z=.19+.46*pow(1.-v.y,6.)+.04*sin(v.y*28.-clock*7.+v.x*3.);
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
+  fragmentShader:`varying vec2 v;uniform float clock;
+  void main(){vec2 q=vec2(v.x*15.,v.y*31.-clock*6.);
+  float f=.48*sin(q.y*1.6+sin(q.x*1.4+q.y))+.32*sin(q.x*3.4+sin(q.y*2.7)+q.y)+.26*cos(4.1*q.y-2.7*q.x+sin(q.x*5.));
+  float a=(1.-smoothstep(.29,.5,abs(v.x-.5)))*(1.-smoothstep(.46,1.,v.y));
+  gl_FragColor=vec4(mix(vec3(.22,.41,.42),vec3(.88,.97,.96),smoothstep(.07,.87,f)),a*.92);}`
+ }));
+ flow.rotation.x=-Math.PI/2;flow.position.set(-1300,0,-243);flow.renderOrder=4;scene.add(flow);
  const mines=[],boulders=[],coast=[],patches=[],S=[-1,1];
  const free=(x,z,r)=>!occupied(x,z)&&roadDistance(x,z)>7+r&&S.every(a=>S.every(b=>!occupied(x+r*a,z+r*b)));
  const stone=(i,color)=>{
@@ -161,7 +177,7 @@ function populateCoast(env,urban){
   const high=i<800,big=i<5800;
   const {x,y,z}=point((x,y,z)=>y>(high?48:3.2)&&free(x,z,high?8:big?3.5:1.6));
   const w=high?3.8+random()*4:big?1.28+random()*1.8:.44+random()*.7;
-  const h=high?w*.82:big?.98+random()*1.78:.28+random()*.64;
+  const h=high?w*(.86+.28*(i%5)/4):big?.98+random()*1.78:.28+random()*.64;
   rock(x,z,w,h,w*(.74+random()*.32),i%9,y-.06);reserve(x,z,w+1,w+1);
   if(big&&i%2===0){
    const X=x+w*.92,Z=z+w*.47;
@@ -234,7 +250,7 @@ function populateCoast(env,urban){
    program.vertexShader='uniform float windClock;\n'+program.vertexShader.replace('#include <begin_vertex>',`
     #include <begin_vertex>
     float phase=dot(instanceMatrix[3].xz,vec2(.11,.19))+windClock*1.7;
-    transformed.x+=.019*max(position.y,0.)*sin(phase+position.y);
+    transformed.x+=.021*max(position.y,0.)*(sin(phase+position.y)+.34*sin(phase*2.31+position.z));
    `);
   };
  };
@@ -252,6 +268,14 @@ function populateCoast(env,urban){
     const h=8+random()*10,w=h*(.82+random()*.45);
     fir(x,y-.29,z,w,h,w,random()*TAU,palettes[i%3]);
     solid(x,y-.32,z,w*.047,h*.69,w*.047,{tree:true});details.trees++;firs++;
+    if(firs%9===0&&free(x+2.5,z+1,2)){
+     const X=x+2.5,Z=z+1,Y=g(X,Z);
+     if(Math.max(Math.abs(g(X-1.7,Z)-Y),Math.abs(g(X+1.7,Z)-Y))<.13){
+      piece(bark,X,Y+.14,Z,.17,3.5,.17,0,0,Math.PI/2,logShape);
+      solid(X,Y-.03,Z,3.5,.34,.34,{log:true});details.logs++;
+      for(const k of S)piece(bark,X+k*.7,Y+.12,Z+k*.48,.045,1.15,.045,1.49,k*.45,0,logShape);
+     }
+    }
    }else{
     const spot=tree(x,z);if(spot)spot.tint=palettes[(i+(j%7===0?1:0))%7];
    }
@@ -337,7 +361,7 @@ function populateCoast(env,urban){
   for(let a=ix-4;a<=ix+4;a++)for(let b=iz-4;b<=iz+4;b++){
    let seed=(Math.imul(a,49157)^Math.imul(b,73856093))>>>0;
    const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-   const max=125+rand()*122,base=.29+rand()*.53,bloom=rand()>.6,tone=flowerColors[Math.floor(rand()*4)];
+   const max=142+rand()*124,base=.31+rand()*.64,bloom=rand()>.6,tone=flowerColors[Math.floor(rand()*4)];
    for(let k=0;k<max;k++){
     const X=(a+rand())*12,Z=(b+rand())*12,h=base*(.48+rand()),y=g(X,Z);
     if(y<2.6||occupied(X,Z)||roadDistance(X,Z)<5.46)continue;

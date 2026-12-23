@@ -391,7 +391,7 @@ window.FortzoneCoast=(()=>{
      candidates.length=0;shown.length=0;
      if(!p.high)for(const s of spots){
       const d=(p.x-s.x)**2+(p.z-s.z)**2;
-      if(!s.gone&&d<=range*range){s.distance=d;candidates.push(s);}
+      if(!s.gone&&!s.bound?.removed&&d<=range*range){s.distance=d;candidates.push(s);}
      }
      candidates.sort((a,b)=>a.distance-b.distance);
     });
@@ -714,7 +714,7 @@ window.FortzoneCoast=(()=>{
       if(d<560*560)cell.changed=false;
      }
     });
-   }else for(const part of models[id].parts)stream(part.geometry,part.material,spots,range,limit,part.transform,true);
+   }else for(const part of models[id].parts)stream(part.geometry,part.material,spots,range,spots.some(s=>s.bound)?spots.length:limit,part.transform,true);
   }
   let lastTick=0;
   let lx=Infinity,lz=Infinity,lastSurf=-10,above=false;

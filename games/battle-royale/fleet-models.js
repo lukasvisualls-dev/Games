@@ -368,7 +368,7 @@ const FleetArt=(()=>{
   }
  }
  function forecourt(i){
-  const colors=[0x217675,0xa33c31,0x353f4a,0x475b38,0x1c466e,0x754938,0x267067,0x494748];
+  const colors=[0x007c98,0xd5371e,0x224eac,0x138349,0x153987,0xd65312,0x008684,0x782643];
   const b=kit('Boreal '+i),{box,pipe,oval,child}=b,c=colors[i%8],accent=[amber,white,0x8aabab,0xd6cc9e][i%4];
   const worn=i%4===3,old=i%3===1;
   // Raised fascia lettering on the roof, in world units.
@@ -395,6 +395,20 @@ const FleetArt=(()=>{
    box(0,2.903,-4.81,10.38,.46,.233,c,'paint');
    for(let row=0;row<3;row++)for(let j=0;j<8;j++)box(s*(2.25+j*.196),.5+row*.447,-7.85,.148,.246,.178,[c,amber,red,white][(j+row+i)%4]);
    const p=kit('pump-'+s);
+   const grade=s>0?0x16ac65:0xe44528;
+   for(const k of side){
+    box(s*4,2.92,k*.2,.396,.28,.036,c,'paint');
+    box(s*4,3.12,k*.2,.396,.07,.036,accent,'paint');
+    box(s*4,4.18,k*4.082,5.65,.125,.024,c,'paint');
+    p.box(k*.47,.84,0,.058,1.14,.79,grade,'paint');
+    p.box(0,1.07,k*.391,.89,.111,.026,grade,'paint');
+    p.box(0,.95,k*.39,.89,.033,.026,white);
+    for(let j=0;j<3;j++)p.box(.358,.6+j*.06,k*.403,.093,.026,.014,steel,'steel');
+   }
+   for(let j=0;j<5;j++)box(s*2.84,1.21+j*.255,-4.802,3.27,.021,.026,0x416277,'steel');
+   box(s*2.84,.82,-4.72,3.67,.11,.28,steel,'steel');
+   box(s*2.84,2.54,-4.59,3.76,.12,.67,c,'paint',.12);
+   for(let j=0;j<9;j++)box(s*2.84+(j-4)*.411,2.5,-4.25,.4,.126,.046,j%2?white:c,'paint');
    p.box(0,.09,0,1.31,.18,1.13,0x898881,'steel');
    p.box(0,.25,0,1.13,.17,.88,black);
    p.box(0,.84,0,.967,1.23,.756,c,'paint');
@@ -424,7 +438,7 @@ const FleetArt=(()=>{
    p.add(new T.TubeGeometry(new T.CatmullRomCurve3([[.51,1.947,.15],[.797,1.82,.15],[.875,.5,.128],[.66,.358,.168],[.591,1.24,.32]].map(v=>new V(...v))),29,.036,8),black);
    const nozzle=kit('nozzle');nozzle.box(0,0,0,.11,.319,.121,black,'trim',.36);
    nozzle.pipe([0,.15,0],[-.16,.232,-.047],.039,chrome,'steel');
-   nozzle.box(.07,.069,.009,.105,.237,.097,accent,'paint');
+   nozzle.box(.07,.069,.009,.105,.237,.097,grade,'paint');
    p.child(nozzle.finish(),.589,1.38,.327);
    for(const f of side){
     p.pipe([0,.082,f*.8],[0,.875,f*.8],.07,accent,'steel');

@@ -65,9 +65,9 @@ const FleetControls=(()=>{
    const split=choice.indexOf('] ');
    if(split<0){row.textContent=choice;node.append(row);continue;}
    row.className='fleetChoice';key.textContent=choice.slice(1,split);
-   icon.className=choice.endsWith('Dirigir')?'steeringIcon':'seatIcon';
+   icon.className='steeringIcon';
    icon.setAttribute('aria-hidden','true');
-   row.append(key,icon,document.createTextNode(choice.slice(split+2)));node.append(row);
+   row.append(key);if(choice.endsWith('Dirigir'))row.append(icon);row.append(document.createTextNode(choice.slice(split+2)));node.append(row);
   }
  }
  function render(root,redraw){

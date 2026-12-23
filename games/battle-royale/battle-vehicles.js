@@ -240,7 +240,9 @@ const BattleVehicles=(()=>{
   if(Math.abs((front+back)/2-center)>tolerance||Math.abs((right+left)/2-center)>tolerance)return null;
   if(!spawn&&(center>prior+.65||center<prior-1.1))return null;
   // Keep the bottom of the chassis above the sampled ground at each axle.
-  const y=Math.max(center,(front+back)/2,(right+left)/2)+.045;
+  const plane=(front+back)*.5;
+  const twist=Math.abs(fr+bl-fl-br)*.25;
+  const y=Math.max(center,plane+Math.max(0,twist-Math.min(.23,v.width*.11)))+.045;
   const travel=Math.min(.23,v.width*.11);
   const deflection=[fr,fl,br,bl].map((h,i)=>clamp(h-y+.045+(i<2?1:-1)*Math.tan(pitch)*v.length*.34-(i%2?-1:1)*Math.tan(roll)*v.width*.35,-travel,travel));
   return {y,pitch,roll,deflection};
@@ -294,7 +296,7 @@ const BattleVehicles=(()=>{
   const roads=g.world?.roads?.length?g.world.roads:CITIES.flatMap((a,i)=>i+1<CITIES.length?[{a,b:CITIES[i+1]}]:[]);
   const groundHeight=(x,z)=>baseGround(x,z),stations=g.fuelStations;
   const material=new Map(),geometry=new THREE.BoxGeometry(1,1,1);
-  const mat=color=>{if(!material.has(color))material.set(color,new THREE.MeshLambertMaterial({color}));return material.get(color);};
+  const mat=color=>{if(!material.has(color))material.set(color,new THREE.MeshStandardMaterial({...FleetArt.textures,color,roughness:.72,metalness:.24,normalScale:new THREE.Vector2(.25,.25)}));return material.get(color);};
   const distance=(x,z,r)=>{const dx=r.b.x-r.a.x,dz=r.b.z-r.a.z,t=Math.max(0,Math.min(1,((x-r.a.x)*dx+(z-r.a.z)*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-r.a.x-t*dx,z-r.a.z-t*dz);};
   function site(x,z,angle,road,offset){
    const y=groundHeight(x,z);
@@ -342,7 +344,17 @@ const BattleVehicles=(()=>{
     geo.computeVertexNormals();const m=new THREE.Mesh(geo,mat(color));m.position.set(lx,0,lz);group.add(m);
    }
    pavement(0,0,20,18,0x51565a);pavement(0,-(offset+8)/2,8,offset-8,0x51565a);
-   box(0,4.8,-1,14,.4,10,0xb63235,true);box(0,4.52,-1,13.7,.12,9.7,0xf0eee6);
+   const brand=[0xbc3027,0x03768d,0x284995,0x197545][stations.length%4];
+   for(const face of [-1,1]){
+    box(0,4.76,-1+face*5.01,14,.076,.03,0xffbd24);
+    for(const lx of [-3,3]){
+     box(lx,.71,.333*face,.76,.97,.014,lx>0?0x128558:brand);
+     box(lx,.97,.347*face,.76,.078,.016,0xffbd24);
+     box(lx,1.5,.37*face,.61,.27,.026,0x152828);
+     for(let j=-2;j<=2;j++)box(lx+j*.096,1.5,.388*face,.036,.13,.016,0xb6e8aa);
+    }
+   }
+   box(0,4.8,-1,14,.4,10,brand,true);box(0,4.52,-1,13.7,.12,9.7,0xf0eee6);
    for(const lx of [-6,6])for(const lz of [-5,3])box(lx,2.2,lz,.35,4.4,.35,0xe0dfd6,true);
    s.pumps=[];
    for(const lx of [-3,3]){box(lx,.12,0,1.8,.24,1.6,0xc2bfb1);box(lx,1,0,.75,1.8,.65,0xe6e5dc,true);box(lx,1.65,0,.79,.5,.69,0xbd3438);box(lx,1.35,-.34,.48,.28,.035,0x233f50);box(lx+.48,.95,0,.08,1.25,.1,0x25282a);s.pumps.push(world(lx,0));}
@@ -459,7 +471,7 @@ const BattleVehicles=(()=>{
   if(old&&old!==v||!old&&Math.abs(v.speed)>2.5)return false;
   if(old&&p.vehicleSeat===0&&(Math.abs(v.speed)>2.5||v.airborne))return false;
   if(old)release(v,p);
-  else p.vehicleFirstPerson=!!p.firstPerson;
+  else p.vehicleFirstPerson=!p.fppOnly&&!!p.firstPerson;
   p.vehicleId=v.index;p.vehicleSeat=seat;v.occupants[seat]=p;
   v.driver=v.occupants[0];v.passenger=v.occupants[1]||null;
   if(!p.friendRemote){game.camYaw=v.yaw;input.boostOn=false;}
@@ -677,7 +689,7 @@ const BattleVehicles=(()=>{
  function assign(p,id,seat){
   const v=Number.isInteger(id)&&id>=0&&game.vehicles[id];
   if(v&&!v.destroyed&&Number.isInteger(seat)&&seat>=0&&seat<v.seats&&!v.occupants[seat]){
-   if(p.vehicleId!==id){p.vehicleFirstPerson=!!p.firstPerson;door(v,seat);if(!p.friendRemote)game.camYaw=v.yaw;}
+   if(p.vehicleId!==id){p.vehicleFirstPerson=!p.fppOnly&&!!p.firstPerson;door(v,seat);if(!p.friendRemote)game.camYaw=v.yaw;}
    p.vehicleId=id;p.vehicleSeat=seat;v.occupants[seat]=p;v.driver=v.occupants[0];v.passenger=v.occupants[1]||null;sync(p,v);
   }else if(p.vehicleId>=0){const old=current(p);if(old)door(old,p.vehicleSeat);restoreOnFoot(p);p.vehicleExitUntil=performance.now()+450;}
  }
@@ -719,7 +731,10 @@ const BattleVehicles=(()=>{
     for(const [axis,target] of [['x',v.contact.pitch],['z',v.contact.roll-steerLoad(v)]]){
      const key='spring'+axis;
      v[key]=((v[key]||0)+260*(target-v.model.rotation[axis])*dt)*Math.exp(-19*dt);
-     v.model.rotation[axis]+=v[key]*dt;
+     const gap=target-v.model.rotation[axis];
+     const amount=v[key]*dt;
+     if(amount*gap>0&&Math.abs(amount)>Math.abs(gap)){v.model.rotation[axis]=target;v[key]=0;}
+     else v.model.rotation[axis]+=amount;
     }
    }
    for(const [i,w] of v.wheels.entries())if(w.node.userData.r){

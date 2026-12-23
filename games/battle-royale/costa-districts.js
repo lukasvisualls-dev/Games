@@ -106,12 +106,13 @@ function buildCoastDistricts(env){
  const siding=tinted(oak,[0x724138,0x4a6557,0x788086,0x7b674b]);
  const rock=tinted(mats[7],[0x857f70])[0];
  const metal=[0x724134,0x3b5963,0x6c7750,0x9d793d,0x424954,0x425748].map(color=>{
-  const m=mats[9].clone();m.color.setHex(color);m.metalness=.39;m.roughness=.74;m.normalScale.set(.14,.14);
+  const m=mats[9].clone();m.color.setHex(color);m.metalness=.51;m.roughness=.69;m.normalScale.set(.35,.35);
   m.userData.paintedSteel=true;
   m.onBeforeCompile=shader=>{
    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
     #include <map_fragment>
-    diffuseColor.rgb=mix(diffuseColor.rgb,diffuse,.68);
+    float wear=1.-smoothstep(.15,.43,texture2D(map,vUv).r);
+    diffuseColor.rgb=mix(mix(diffuseColor.rgb,diffuse,.55),vec3(.24,.083,.033),wear*.52);
    `);
   };
   return m;
@@ -160,7 +161,7 @@ function buildCoastDistricts(env){
   const barrier=solid(x,y,z,span,H,.15,{removed:raised});
   const slats=[];
   for(let j=0;j<12;j++)slats.push(piece(j===0?trim:metal[1],x,y+(j+.5)*H/12,z,span,H/12-.008,.135));
-  const d={x,y,z,garage:span/2,open:raised,angle:+raised,set(value){
+  const d={x,y,z,shutterHeight:H,garage:span/2,open:raised,angle:+raised,set(value){
    if(value===this.open)return;
    this.open=value;barrier.removed=value;animations.add(this);invalidate();
    AudioSys.play(value?'doorOpen':'doorShut',this);
@@ -304,6 +305,8 @@ function buildCoastDistricts(env){
    }
   }
   if(home||kind==='shop'||clinic){
+   if(home&&city%3===1)for(const k of S)draw(frame,k*(w-.16),1.6,d+.12,.23,3.2,.21);
+   if(home&&city%3===2)for(const k of S)draw(roof,k*(w-.92),2.52,d+.36,1.86,.12,.8,.19);
    const span=home&&t%2?4.72:1.78;
    draw(roof,0,2.82,d+1.1,span*2+.35,.14,2.5,.16);
    for(const sign of S){
@@ -342,16 +345,25 @@ function buildCoastDistricts(env){
      const underside=H+(d+.39-Math.abs(k*2))*Math.tan(.21)-.31;
      draw(slate,side*(w*.5),underside,k*2,w,.17,.18);
     }
-    for(let j=0;j<3;j++)prop(j===0?'Barrel_02':'wooden_crate_01',x+side*(w-1.85),y,z+f*(2.9-j*3.75),1.2);
+    if(side>0||kind==='workshop')for(let j=0;j<3;j++)prop(j===0?'Barrel_02':'wooden_crate_01',x+side*(w-1.85),y,z+f*(2.9-j*3.75),1.2);
    }
    if(kind==='factory')for(const X of [-4,-1]){
     piece(wall,x+X,y+H+3,z-f*5,.89,9,.89,0,0,0,stack);
     for(let k=0;k<3;k++)piece(trim,x+X,y+H+7-k,z-f*5,.92,.36,.92,0,0,0,stack);
    }
-   if(barn||kind==='warehouse'){
-    panel(oak,-w+1.25,3,-1.45,2.45,.2,2*d-3,true);
-    for(let j=0;j<16;j++)Object.assign(panel(oak,-w+3.38,j*.2,3.8-j*.32,1.7,.2,.323),{stair:true});
-    panel(oak,-w+3.38,3,-2.18,1.95,.2,1.68,true);
+   if(barn||kind==='warehouse'||kind==='factory'){
+    const deck=barn?oak:metal[4];
+    if(!barn){
+     for(const [start,len] of [[-4.95,4.1],[1.72,5.02]]){
+      for(const h of [3.68,4.16])draw(metal[3],-w+2.4,h,start,.08,.07,len);
+      for(let k=-2;k<=2;k++)draw(slate,-w+2.4,3.68,start+len*k/4,.075,.96,.075);
+      solid(x-w+2.4,y+3.2,z+f*start,.08,1,len);
+     }
+     for(let j=0;j<11;j++)draw(slate,-w+1.25,2.91,-6.8+j,2.45,.18,.12);
+    }
+    panel(deck,-w+1.25,3,-1.45,2.45,.2,2*d-3,true);
+    for(let j=0;j<16;j++)Object.assign(panel(deck,-w+3.38,j*.2,3.8-j*.32,1.7,.2,.323),{stair:true});
+    panel(deck,-w+3.38,3,-2.18,1.95,.2,1.68,true);
     lootSpots.push({x:x-w+1.3,z:z-f*2,y:y+3.23});
    }
   }
@@ -371,6 +383,11 @@ function buildCoastDistricts(env){
  for(let i=0;i<46;i++)building({...rural(10,10,true),kind:'barn',serial:i});
  building({x:-2115,z:-1750,y:209,kind:'barn',serial:46,f:1});
  building({x:-2086,z:-1750,y:209,kind:'cabin',serial:167,f:1});
+ for(const [x,z] of [[-2130,-1777],[-2072,-1777],[-2129,-1722],[-2073,-1722]])
+  building({x,z,y:209,kind:'cabin',serial:168+Math.abs(x)%7,f:z<-1750?1:-1});
+ const dirt=mats[1].clone();dirt.vertexColors=false;dirt.color.setHex(0xbea182);dirt.roughness=.96;
+ piece(dirt,-2100,209.018,-1750,4,.04,68);
+ for(const k of S)piece(dirt,-2100,209.012,-1750+16*k,72,.04,3.6);
  const cylinder=new THREE.CylinderGeometry(1,1,1,24);
  const stationLight=new THREE.MeshBasicMaterial({color:0xffedca});
  const cap=new THREE.CylinderGeometry(.2,1,1,24);
@@ -433,6 +450,11 @@ function buildCoastDistricts(env){
  for(const [idx,s] of stations.entries()){
   const {x,z,f}=s,y=s.y+.11;
   const finish=metal[idx%6];
+  for(const side of S){
+   piece(mats[2],x+side*4,y+.032,z+.26*f,1.72,.105,2.84);
+   for(const k of S)piece(0xf9bc32,x+side*4+k*.82,y+.086,z+.26*f,.074,.012,2.81);
+   piece(mats[3],x+side*4.75,y+.46,z-4.82*f,.46,.93,.18);
+  }
   piece(mats[6],x,y-.085,z,17,.12,20);
   piece(finish,x,y+4.18,z,14,.42,8);
   piece(trim,x,y+3.96,z,13.86,.085,7.85);
@@ -491,6 +513,34 @@ function buildCoastDistricts(env){
  }
  Object.assign(details,{counts,cargo:containers.length,service:stations.length,stores:stations.filter(s=>s.store).length});
  const byCell=new Map();
+ // Locate an unused yard without consuming the shared gameplay RNG.
+ let yard;
+ scan:for(let r=200;r<1600;r+=15)scanSite:for(let j=0;j<48;j++){
+  const x=Math.round(-2130+r*Math.sin(j*.131)),z=Math.round(1120+r*Math.cos(j*.131));
+  if(roadDistance(x,z)<38||roadDistance(x,z)>180||!flat(x,z,23,19))continue;
+  for(let a=-24;a<=24;a+=4)for(let b=-20;b<=20;b+=4)if(occupied(x+a,z+b))continue scanSite;
+  yard={x,z,y:ground(x,z)};break scan;
+ }
+ if(yard){
+  const {x,y,z}=yard;details.tankFarm=yard;reserve(x,z,25,21);
+  addBattleLocationLabel(env.scene,'Terminal Norte',x,z,15);
+  piece(mats[6],x,y-.16,z,46,.43,38);solid(x,y-.375,z,46,.43,38,{supportOnly:true});
+  for(const dx of [-14,0,14])for(const side of S){
+   const X=x+dx,Z=z+side*9;
+   piece(metal[5],X,y+4,Z,5.7,8,5.7,0,0,0,cylinder);
+   piece(metal[1],X,y+8.53,Z,5.83,1.12,5.83,0,0,0,cap);
+   for(const h of [.28,2.8,5.55,7.86])piece(h===5.55?0xe6a131:slate,X,y+h,Z,5.76,h===5.55?.62:.14,5.76,0,0,0,cylinder);
+   for(let k=-9;k<=9;k++)solid(X,y,Z+.6*k,2*Math.sqrt(5.7**2-(.6*k)**2),8,.605,{reservoir:true});
+   for(let k=0;k<21;k++)piece(trim,X+5.71,y+.31+k*.36,Z,.26,.061,.69);
+   piece(metal[3],X,y+3.6,z+side*4.5,.29,9,.29,Math.PI/2,0,0,cylinder);
+   for(let k=1;k<=3;k++)piece(slate,X,y+3.6,z+side*k,.36,.13,.36,Math.PI/2,0,0,cylinder);
+  }
+  piece(metal[3],x,y+3.6,z,.41,39,.41,0,0,Math.PI/2,cylinder);
+  for(const dx of [-19,-7,7,19]){
+   piece(slate,x+dx,y+1.66,z,.28,3.32,.58);solid(x+dx,y,z,.28,3.32,.58);
+   piece(trim,x+dx,y+3.6,z,.49,.23,.49,0,0,Math.PI/2,cylinder);
+  }
+ }
  if(game?.training)buildCostaCamp(env,buildings,shutter);
  for(const d of doors)for(const x of [-4,0,4])for(const z of [-4,4]){
   const k=cell(d.x+x,d.z+z);

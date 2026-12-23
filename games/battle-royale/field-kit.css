@@ -1,0 +1,75 @@
+#hud:has(#inventory:not(.hidden))>:not(#inventory,#invItemMenu,#matchOptionsPanel){visibility:hidden!important}
+#hud #inventory{position:fixed;inset:0;transform:none;width:100vw;max-width:none;height:100vh;max-height:none;margin:0;padding:5vh 4vw;background:linear-gradient(90deg,#090c1066,#0e12165c,#0a0c0e88)!important;box-shadow:none;backdrop-filter:none;overflow:auto;font-family:"Arial Narrow",Arial,sans-serif;color:white;text-shadow:0 1px 3px #000}
+#inventory .invRightTitle,#inventory>.tip,#inventory>.volRow{display:none}
+#hud #inventory .inventoryColumns{display:grid;grid-template-columns:17fr 14fr 34fr 31fr!important;gap:1.1vw;height:89vh}
+#inventory .inventoryColumns>section{min-width:0;padding:0;background:none;border:0}
+#inventory .inventoryColumns h3{font-size:clamp(12px,1vw,21px);font-weight:500;display:flex;justify-content:space-between;margin:0 0 1vh}
+#inventory #invNearPanel h3{text-align:center;display:block}
+#inventory #invNearPanel{border-right:1px solid #fff6!important;padding-right:.6vw}
+#inventory #bagFilter,#orderItems{color:white;border:none;background:#0003;font:inherit;cursor:pointer}
+#orderItems{color:#ffcc35}
+#bagFilter option{background:#222}
+#hud #inventory :is(#invNearby,#invSlots){max-height:80vh;gap:3px;scrollbar-color:#fffd #0003}
+#hud #inventory #invSlots .invCell,#inventory #invNearby .nearbyItem{background:#eef3f532;border:0;box-shadow:none;border-radius:0;height:6.7vh;min-height:40px;padding:0 6px 0 0;gap:.5vw;font-size:clamp(10px,.85vw,17px)}
+#hud #inventory #invSlots .invCell>span:first-child,#invSlots .invCell:not([draggable=true]){display:none!important}
+#hud #inventory #invSlots .invCell:not([draggable=true]):first-of-type{display:flex!important}
+#hud #inventory #invSlots .invCell .invIcon,#inventory .nearbyItem .invIcon{width:34%;height:100%;background:#ffffff42}
+#inventory .lootModel{height:100%;width:100%;object-fit:contain}
+#hud #inventory .invAvatarLayout{display:block;position:relative;height:88vh}
+#inventory .invAvatarView{position:absolute;inset:0 1% 0 12%;background:none;border:0}
+#hud #inventory #invCharacter{height:80vh;width:100%;background:none;filter:brightness(.08) grayscale(1) drop-shadow(0 0 1px #fff)}
+#hud #inventory.showBody #invCharacter{filter:drop-shadow(0 4px 7px #0007)}
+#invAvatarName{position:absolute;top:-2vh;left:0;right:0;font-size:clamp(17px,1.5vw,32px);color:white;text-align:center}
+#inventory .invGearStack{position:absolute;left:0;top:9%;width:22%;z-index:1;display:grid;gap:2vh}
+#inventory .invGearStack :is(.armorTarget,.bagInfo){display:flex;flex-direction:column;align-items:center;background:#10141844;border:1px solid #ffffff32;border-radius:0;padding:3px;font-size:11px;text-align:center;min-width:0}
+#inventory .invGearStack .gearModel{width:100%;height:6vh;object-fit:contain}
+#inventory .invGearStack progress{max-width:5vw}
+#inventory .invGearStack small{font-size:10px}
+.showModel,#inventory #invRotate{position:absolute;bottom:1vh;left:0;font-size:12px;color:white;background:#0003;border:0;cursor:pointer}
+#inventory #invRotate{left:auto;right:0}
+#hud #inventory #invEquipped{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:24vh 24vh 22vh 18vh;gap:.45vh .8vw}
+#hud #inventory #invEquipped .invCell{position:relative;display:block;grid-column:span 2;min-width:0;width:100%;height:100%;min-height:0;background:#0a111926;box-shadow:none;border:0;border-bottom:1px solid #fff6!important;border-radius:0;text-align:left;padding:.8vh .8vw;font-size:clamp(12px,1.1vw,21px);color:#fff}
+#hud #inventory #invEquipped .invCell.active,#hud #inventory #invEquipped .invCell:hover{background:#edf6ff1c}
+#hud #inventory #invEquipped :is([data-key="4"],[data-key="5"]){grid-column:span 1}
+#hud #inventory #invEquipped .invWeaponIdentity{display:flex;align-items:center;gap:.6vw;width:auto;height:auto;position:static}
+#invEquipped .invWeaponIdentity>span:first-child{border:1px solid white;padding:1px .4vw;color:white;font-size:1em}
+#hud #inventory #invEquipped .invWeaponIdentity b{font-size:inherit;color:white}
+#hud #inventory #invEquipped .invIcon,#invEquipped .reserve img{position:absolute;left:8%;top:9%;width:84%;height:69%;max-width:none;pointer-events:none}
+#invEquipped .invWeaponRarity,#invEquipped .invWeaponIdentity small{display:none}
+#hud #inventory #invEquipped .slotAmmo:not([hidden]){position:absolute;top:1vh;right:1vw;width:auto;border:0;padding:0}
+#hud #inventory #invEquipped .invAttachmentSlots{position:absolute;inset:auto 4% .8vh;display:flex;justify-content:space-between;width:92%;max-width:none;gap:0}
+#hud #inventory #invEquipped .invAttachmentSlot{width:4.8vh;height:4.8vh;background:#fff2;border:1px solid #fff6;border-radius:0}
+#hud #inventory #invEquipped .invAttachmentSlot:first-child:not(:only-child){position:absolute;left:52%;bottom:10vh}
+#hud #inventory #invEquipped .invAttachmentSlot img{object-fit:cover}
+#weaponRail{position:absolute;right:calc(clamp(114px,22vh,232px) + 22px);bottom:16px;width:16vh;pointer-events:none}
+#weaponRail:not([hidden]){display:flex;flex-direction:column-reverse}
+#weaponRail>div{height:5vh;display:flex;justify-content:flex-end;opacity:.6;filter:drop-shadow(0 1px 2px #000)}
+#weaponRail .chosen{opacity:1}
+#weaponRail :is(img,svg){width:85%;height:100%;object-fit:contain;filter:brightness(0) invert(1)}
+#weaponRail kbd{font:600 11px Arial;background:#fff9;color:black;height:fit-content;padding:1px 3px}
+#hud #combatDock #hotbar .slot{display:none}
+#hud #combatDock #hotbar .slot.active{display:flex;background:none;border:none;box-shadow:none;min-height:0}
+#hud #combatDock #hotbar .slotIdentity{display:none}
+@media(max-width:920px){#weaponRail{right:calc(15vw + 20px)}#hud #inventory{padding:4vh 1vw}#inventory .invGearStack small,#inventory #invRotate{display:none}}
+#hud #inventory #invEquipped .invWeaponIdentity{flex-direction:row;justify-content:flex-start}
+#hud #inventory #invEquipped .invWeaponIdentity b{font-weight:600;letter-spacing:-.02em}
+#hud #inventory #invEquipped .invIcon{top:12%;height:65%}
+#hud #inventory #invEquipped .invAttachmentSlot{box-sizing:border-box}
+#hud #inventory #invEquipped .invAttachmentSlot[data-filled=true]{background:#20272b70;border-color:#fff8}
+#hud #inventory #invEquipped .invAttachmentSlot[data-filled=true] img{width:135%;max-width:none;object-fit:contain;transform:rotate(-28deg)}
+#hud #inventory .invAvatarView{inset:0 6% 0 13%}
+#hud #inventory #invCharacter{height:84vh}
+#hud #inventory .invGearStack{width:19%;top:14%}
+#hud #inventory .invGearStack .armorTarget{margin-bottom:0}
+#hud #inventory{background:linear-gradient(90deg,#080b105e,#0c10166b,#070b1087)!important}
+#hud #inventory .invRightTitle{display:block;position:absolute;top:1vh;right:1vw;font-size:0;margin:0}
+#hud #inventory #invClose{font-size:19px;background:none;border:0;color:#fff}
+#hud #combatDock #hotbar{display:flex;justify-content:center}
+#hud #combatDock #hotbar #extraAmmo{background:none;border:0}
+#hud #combatDock #hotbar #extraAmmo[hidden]{display:none}
+#weaponRail svg{max-height:4.8vh}
+#weaponRail>div:nth-child(n+3) svg{width:60%}
+#inventory #invSlots .invCell b{font-size:clamp(10px,.83vw,17px)}
+#itemTip{position:fixed;z-index:60000;width:min(300px,80vw);max-height:90vh;overflow:hidden;box-sizing:border-box;padding:15px 17px;pointer-events:none;background:#eff2f2eb;border-top:3px solid #eaba54;color:#131c20;box-shadow:0 8px 24px #0005;font:14px/1.4 Arial,sans-serif;overflow-wrap:anywhere}
+#itemTip strong{display:block;font-size:18px}#itemTip img{display:block;width:100%;height:min(125px,19vh);object-fit:contain;margin:6px auto;filter:drop-shadow(1px 4px 4px #0004)}
+#itemTip div+div{margin-top:5px}#itemTip div:last-child{font-weight:600}

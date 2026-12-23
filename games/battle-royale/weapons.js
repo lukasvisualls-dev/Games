@@ -335,6 +335,10 @@ function attachCharacterEquipment(char,kind,level,prefs={}){
  if(!socket)return null;
  const mesh=FortzoneModels.gear(kind,level,fortzoneGearSkin(prefs,kind,level),!char.anatomical);
  if(char.gearFit?.[kind])mesh.scale.fromArray(char.gearFit[kind]);else mesh.scale.setScalar(1.15);
+ if(char.kiq&&kind==='backpack'){
+  mesh.scale.multiply(new THREE.Vector3(.82,.84,.72));
+  mesh.position.set(0,-.032,-.034);
+ }
  socket.add(mesh);if(kind==='helmet')char.setHelmet?.(level);return mesh;
 }
 function makeGrenade(id){return {kind:'grenade',id,name:['Smoke','Flashbang','Distração','Explosiva'][id],colorHex:[0x809c8a,0xd6c28b,0xc58e56,0x526846][id]};}
@@ -386,6 +390,7 @@ function armoryTemplate(t,bits,detail){
  const extended=!!(bits&2),shortMag=c==='sniper'&&!['sks','vss','mini14','mk14','slr','qbu'].includes(id);
  if(!melee)socket('FZ_muzzle',compact?.048:.021,front+(suppressed?(compact?.13:.165):.021));
  socket('FZ_grip',-.105,0);
+ if(!melee&&!compact)socket('FZ_butt',-.022,rear-(bull?.014:.024)-(bits&16&&!bull?.048:0));
  socket('FZ_support',bits&4?-.106:-.04,Math.min(front*.68,.231));
  if(melee){
   tube('Cabo',paint,.029,.212,-.106,0,0,0,.024);
@@ -538,7 +543,7 @@ function armoryTemplate(t,bits,detail){
   }
   if(compact&&bits&8)tube('Bocal',black,.029,.148,.045,front+.065);
   if(optic){
-   const y=(id==='famas'?.215:p==='disk'?.21:bull||c==='lmg'||p==='bridge'?.18:.139);
+   const y=(id==='bizon'&&optic===1?.169:id==='famas'?.215:p==='disk'?.21:bull||c==='lmg'||p==='bridge'?.18:.139);
    const scope=optic>1,l=.102+optic*.019,r=.021+.00125*optic;
    box('Base óptica',steel,.048,y-.067,.091,(y+.058)/2,.012);
    box('Travas',black,.062,.018,.108,.084,.012);

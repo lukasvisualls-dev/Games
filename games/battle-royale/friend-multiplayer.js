@@ -71,7 +71,7 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
      const before=appearance(p.slots.map(itemOut));p.backpackLevel=v.bag;p.armor={helmet:h,vest:a};
      // Keep UI drag references stable when the host sends unchanged objects.
      p.slots=items.map((item,i)=>{const old=p.slots[i];if(old&&item&&JSON.stringify(itemOut(old))===JSON.stringify(v.slots[i]))return old;return item;});
-     p.activeSlot=Number.isInteger(v.slot)?clamp(v.slot,-1,1):-1;
+     p.activeSlot=p.quickKit().includes(v.slot)?v.slot:-1;
      if(before!==appearance(v.slots)||p.netSlot!==p.activeSlot){p.refreshHeld();p.netSlot=p.activeSlot;}
      p.refreshArmor();
     }
@@ -158,14 +158,14 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
     const action=net.input ||= {};
     if(FleetControls.actions.includes(body.vehicleAction))action.vehicleAction=body.vehicleAction;
     if(body.kick===true)action.kick=true;if(body.punch===true&&body.guard===true){action.guard=true;action.punch=true;}if(body.jump===true)action.jump=true;if(body.cutGlider===true)action.cutGlider=true;if(body.interact===true)action.interact=true;if(body.pickup===true)action.pickup=true;
-    if(Number.isInteger(body.slot)&&body.slot>=0&&body.slot<2)action.slot=body.slot;
+    if(Number.isInteger(body.slot)&&body.slot>=0&&body.slot<4)action.slot=body.slot;
     return;
    }
    if(body.type!=='frame'||!Number.isFinite(body.yaw)||Math.abs(body.yaw)>1e9||!Number.isFinite(body.pitch))return;
    if(body.cosmetics)remote.setCosmetics(body.cosmetics);
    const prior=net.input||{};
    net.input={kick:prior.kick===true,slow:body.slow===true,free:body.free===true,leftLean:body.leftLean===true,rightLean:body.rightLean===true,
-    lookX:Number.isFinite(body.lookX)?clamp(body.lookX,-2.01,2.01):0,lookY:Number.isFinite(body.lookY)?clamp(body.lookY,-.82,.66):0,driveKeys:FleetControls.remote(body.driveKeys),vehicleAction:prior.vehicleAction,w:body.w===true,a:body.a===true,s:body.s===true,d:body.d===true,fire:body.fire===true,guard:body.guard===true,punch:body.guard===true&&prior.punch===true,crouch:body.crouch===true,prone:body.prone===true,sprint:body.sprint===true,inv:body.inv===true,ascend:body.ascend===true,brake:body.brake===true,camera:body.camera===true,vehicleCamera:body.vehicleCamera===true,scope:body.scope===true,jump:prior.jump||body.jump===true,cutGlider:prior.cutGlider===true,interact:prior.interact||body.interact===true,pickup:prior.pickup||body.pickup===true,slot:Number.isInteger(body.slot)&&body.slot>=0&&body.slot<2?body.slot:prior.slot};
+    lookX:Number.isFinite(body.lookX)?clamp(body.lookX,-2.01,2.01):0,lookY:Number.isFinite(body.lookY)?clamp(body.lookY,-.82,.66):0,driveKeys:FleetControls.remote(body.driveKeys),vehicleAction:prior.vehicleAction,w:body.w===true,a:body.a===true,s:body.s===true,d:body.d===true,fire:body.fire===true,guard:body.guard===true,punch:body.guard===true&&prior.punch===true,crouch:body.crouch===true,prone:body.prone===true,sprint:body.sprint===true,inv:body.inv===true,ascend:body.ascend===true,brake:body.brake===true,camera:body.camera===true,vehicleCamera:body.vehicleCamera===true,scope:body.scope===true,jump:prior.jump||body.jump===true,cutGlider:prior.cutGlider===true,interact:prior.interact||body.interact===true,pickup:prior.pickup||body.pickup===true,slot:Number.isInteger(body.slot)&&body.slot>=0&&body.slot<4?body.slot:prior.slot};
    net.yaw=body.yaw;net.pitch=clamp(body.pitch,-1.15,1.3);net.lastInput=performance.now();
    if(Number.isSafeInteger(body.seq)&&body.seq>0)net.inputSeq=body.seq;
   }else if(role==='guest'&&packet.kind==='state'){
@@ -243,7 +243,7 @@ window.JarvisFriendMultiplayer=(()=>{
   let loadJob=null;
   function status(s){message.textContent=s;if(loadJob)window.MatchLoad.status(loadJob,s);}
   status('Carregando o FORTZONE neste computador…');
-  const content=27;
+  const content=28;
   let phase='boot',settings,profile,engine,ownsScene=false,started=false;
   let world=null,worldAt=0,remoteReady=false,localReady=false,stalled=false;
   let lastSignal=0,lastFrame=0,lastFallback=0,lastWasFallback=false,worldCheck=0,frameBusy=false;

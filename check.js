@@ -19,6 +19,6 @@
  }
  n++;
  }}
- if(!n||!replaced)throw Error('sem testes');
+ if(ARMORY.size!==52||n!==203||replaced!==198)throw Error('sem testes');
  return [ARMORY.size,n,replaced];
 }

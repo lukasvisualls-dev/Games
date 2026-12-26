@@ -1,0 +1,97 @@
+name: FORTZONE 2.5.2 - validar e publicar no JARVIS
+on:
+  push:
+    branches: [fortzone-2.5.2]
+    paths: [.github/workflows/fortzone252-release.yml]
+concurrency: fortzone252-release
+env:
+  HASH: 1d1eaea8d89f93cafaff3e251c1847fcf1b483ef1f3e9d8b007609790fc78e01
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: fortzone252
+      - name: Preparar atualização
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download fortzone-2.5.1 -R "$GITHUB_REPOSITORY" -p battle-royale.zip
+          echo "$HASH  battle-royale.zip" | sha256sum -c -
+          unzip -q battle-royale.zip -d web
+          rm battle-royale.zip
+          (cd web && python ../fortzone252/update.py && zip -qr ../battle-royale.zip .)
+          unzip -tq battle-royale.zip
+          sed -i 's/return {gear,viewHands/return {sightCenter,gear,viewHands/' web/fortzone-models.js
+      - name: Validar jogo
+        run: |
+          jq -e '.version=="2.5.2"' web/multiplayer.json
+          for i in web/*.js; do node --check "$i"; done
+          npm install --no-save playwright@1.51.1
+          python3 -m http.server 8031 --bind 127.0.0.1 --directory web > /tmp/server.log 2>&1 &
+          node <<'JS'
+          const {chromium}=require('playwright');
+          (async()=>{
+            const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
+            try {
+              const p=await browser.newPage();
+              const errors=[];
+              p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
+              p.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(0,250))});
+              await p.goto('http://127.0.0.1:8031/');
+              await p.waitForFunction(()=>window.__jarvisGameReady===true,null,{timeout:180000});
+              await p.locator('#playBtn').waitFor({state:'attached'});
+              await p.waitForTimeout(2000);
+              if(errors.length) throw Error(errors.join(';'));
+              console.log('JARVIS ready',await p.evaluate(eval(require('fs').readFileSync('fortzone252/check.js','utf8'))));
+            } finally {await browser.close()}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fortzone252
+          path: battle-royale.zip
+          compression-level: 0
+          retention-days: 3
+  publish:
+    needs: validate
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: fortzone252
+      - name: Conferir versão, publicar e validar catálogo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          repo=$GITHUB_REPOSITORY
+          HASH=$(sha256sum battle-royale.zip | cut -d" " -f1)
+          tag=fortzone-2.5.2
+          echo "$HASH  battle-royale.zip" > SHA256.txt
+          sha256sum -c SHA256.txt
+          test "$(gh api repos/$repo/releases/latest --jq .tag_name)" = fortzone-2.5.1
+          gh api "repos/$repo/contents/catalog-v3.json?ref=main" > original
+          jq -r .content original | base64 -d > before
+          jq -e '.games["battle-royale"].version=="2.5.1"' before
+          gh release download fortzone-2.5.1 -R "$repo" -p catalog.json -p catalog-v2.json
+          url="https://github.com/$repo/releases/download/$tag/battle-royale.zip"
+          jq --arg url "$url" --arg hash "$HASH" --argjson size "$(stat -c%s battle-royale.zip)" '.games["battle-royale"] += {version:"2.5.2",url:$url,sha256:$hash,size:$size}' before > catalog-v3.json
+          gh release create "$tag" -R "$repo" --target "$GITHUB_SHA" --draft --title "FORTZONE 2.5.2" --notes "Atualização para testes no JARVIS Games. Inventário direto, alinhamento de miras, abastecimento automático, painel de veículos e recuperação gradual. Validação em PCs dos jogadores pendente." battle-royale.zip SHA256.txt catalog*.json
+          mkdir check
+          asset=$(gh api repos/$repo/releases --jq '.[] | select(.tag_name=="fortzone-2.5.2" and .draft) | .assets[] | select(.name=="battle-royale.zip") | .id')
+          test -n "$asset"
+          gh api -H 'Accept: application/octet-stream' "repos/$repo/releases/assets/$asset" > check/battle-royale.zip
+          (cd check && sha256sum -c ../SHA256.txt)
+          test "$(gh api "repos/$repo/contents/catalog-v3.json?ref=main" --jq .sha)" = "$(jq -r .sha original)"
+          gh release edit "$tag" -R "$repo" --draft=false --latest
+          gh api --method PUT "repos/$repo/contents/catalog-v3.json" -f branch=main -f sha="$(jq -r .sha original)" -f message="Publicar FORTZONE 2.5.2 no JARVIS Games" -f content="$(base64 -w0 catalog-v3.json)" --jq .commit.sha
+          gh api "repos/$repo/contents/catalog-v3.json?ref=main" --jq .content | base64 -d | cmp - catalog-v3.json
+          test "$(gh api repos/$repo/releases/latest --jq .tag_name)" = "$tag"

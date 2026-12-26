@@ -1,0 +1,18 @@
+name: FORTZONE R2 - verificar transporte
+on:
+  push:
+    branches: [fortzone-2.5.0-r2]
+    paths: [.github/workflows/fortzone-r2-check.yml]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=3cb02fa109fa7a1640c0d3f2b0d7f2b7f6e79352
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/$sha" --jq .content | base64 -d > chunk
+          test "$(git hash-object chunk)" = "$sha"
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name

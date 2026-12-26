@@ -1,0 +1,316 @@
+name: FORTZONE 2.5.0 R2 - validar e publicar no JARVIS
+on:
+  push:
+    branches: [fortzone-2.5.0-r2]
+    paths: [.github/workflows/fortzone-r2-release.yml]
+concurrency: fortzone-r2-release
+env:
+  HASH: 3a8deafad5abe94c41e9183e1a4c44c5d6bcd7a0c29d8d8adf86751c2c69985e
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Reconstruir e verificar pacote
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          cat > manifest <<'EOF'
+          3cb02fa109fa7a1640c0d3f2b0d7f2b7f6e79352
+          1dc0fce87d3f3e1f3ad44e2016111bf3ac9a49ef
+          ecb6d3705b0cfd690fa17914587436ad9326a542
+          52b24a33477b8cd672f9fc5131a66f96300873ec
+          56e04c7155c41fbad25deada9ee56f654cd4b7c9
+          f2e7958c989a4cb305f011537496574824626245
+          0c520ecef4bfac88864220c692dc6b727c4d9381
+          e29bf05cc337393b605d183aaf739738ff87fd25
+          f6670d319abee47ce8ad0f30050eeb9d3294dbd6
+          d2b3a9e04cb944c30182c8b45fe989f4628ba56c
+          6d5c5e97384ef9c242bed914c5843546cf0c4a78
+          db8480756929e1a26591329bfbc41fc0ce2c2ae9
+          c1ee8c8fc79018fa5d913d4d84cde370b46e4d70
+          105de0a127c900b5ebbc4dc0a95a1d809eddf592
+          4d6d6ba371f7669ba19eee2b0bd3b0f42c8393fa
+          2294ccf65cdfbf6ae18898ee4681c68de2342bc9
+          ca0b3aed3be77d95923d6ac5e7cca81cd6296f78
+          c6b89f9221cc46cbbb9036766937c1df4f185063
+          44cfacab292b758c542c024261b8d67831806289
+          65d465f50c258a0aea9eb5fe54800ca9985154e0
+          a6952aee1944a2677c55674b7978efa9295f8553
+          f0dbe36ece70f33cec60a430f7970a141b2a1c93
+          12eb2328309da7404089ed1d2dfed6f6a256f035
+          30d5f4f5d657b23cec6a28b613b51a766ce660c3
+          17c306df9f091bbb4ad95d3a6c37787f7bfc0f6a
+          889b7b1d1d7cb2c2a8b3a7026a60819b913a2c35
+          53941354d21dace697fd0f1c1a093255a5a153a2
+          679e5195e5d92dae5f7be33d1bb5f83d26a40d65
+          1e08e1c23e28110b341a85f5df76e2b2f564b9e3
+          3c83c2fd8bf2e22d1d97bd9652c42acb27f33726
+          d9b76d6789760e914db21331573dd09a38deda0e
+          714d6143967d9bcbcb748f7d8a7e458770ce3ee6
+          54ee6df3d68cb20af853303062bcd207fac27723
+          93b69dd357ad414bba2d7814dc8d0b100783751c
+          ffebc4a86134315cfe28a21f2824c8df1fa7e456
+          0f96af8c9ab237fd21b57439d7a22b66d4771af4
+          3179f3f1e281fe99d832c28c6f1407cebed01d2f
+          04d944624bf9a1cf35a21d83ec61d1410ea1e80f
+          5c7dd32ed3ca21c97267a6b4a6bfd2b07a228658
+          4527f1bb5f5a6d24767506e1db012db48f44b614
+          cc82ac91f17171cb7c3cf3f46130fd65839f3d90
+          f0534cb82f307b29ffeb904bd70b600191ae7fbd
+          44fc3468d620781e7b4cab5b4253fbce0e59be2d
+          a44cdf8d8c62c543ed5c79e1a5bfcc5131171d62
+          c19bc04451fca4b66240360d803a9dcb223276eb
+          3662c5f9400b18c0debd8165325bbaa1df0c4383
+          c38435d7e686a6a3ce8e4f77566e2c61d10f74b8
+          c8edd45937680cc160406c3236a39159bcccaf84
+          03a424027e7853e19df5aef3b47dadf18bd2ee7e
+          7e2ffba91c0d6661059f3a0757fd663d600e0dcf
+          09c792d11c9cdf81be14e08bde4d63adea318c89
+          2475ee0ea8ed19d8d987be53cf3982308bb3a78e
+          60d1d813bcedef3d01ba1997503155d839189e68
+          0b77ff94ea101d419aa6415b3e1428704f66b40f
+          173b3b02f7c1fbf97a1c976152b1cc3135508d05
+          493e5b029dc17a2cde342eadbd46e63ba8cf0539
+          f61a70ac00916ecea800926f4d960afad7eab57a
+          0c810e3bcb63856624315331d6e82d0bac5c592d
+          6e166079c7cb952f239c4c0136a68d60cdb50ab6
+          c554dda1c1dd7188412642c117bc35f7896ba4c2
+          0340c3745717d345f23e5307550ce898a0346fc8
+          b2d13b5ada71988ba452200ce4f4072db70a7ba9
+          41687e79fde01d5fc16bb632a4cc71fef46c0197
+          cb7e98f5c4d0b232565f7d642a183e81100cb9fa
+          ff4c5fe6d283f9f1891b761a7f8c42700efd6b57
+          49d99d8104c34fbbc9f54b272e79fcddc40af81e
+          0543ce4cf0b52532280af8cf421355c2eee60b9f
+          578bf580024943a56157cc49c6ff62c18d7c046d
+          63649b1544b4f41744c7788b8847237ee350bef7
+          a2d52cd5b92938c95b820755b5c59b4dfe69f700
+          09a1632cf0f75373a492441c71ee14b35d2dbb94
+          7c8019eae000230e1adcd901bbf122018b9c31b9
+          88d300e9d89d52cf48c5f1d5a84b4511847d3b76
+          d6ba6e8874a301146da1fa2ddeba81a3e4db2aa8
+          6316e394c62451e8664c4046073bd05a6be5ad7e
+          48952f2211cabcf901aa45951604a20fa5313919
+          8ed4d428cdcb8af957eae64551b83e5d7d3cd82b
+          d79b9405062eb958627bb26d0146e3f6d619c6ef
+          4f4c9ac63e8a0e2c3588213a493e6036acfe36bd
+          61e6f785a087ce0f66435cac1eec3c6416eb4475
+          4046d3a132e47dc3dc5a052d9bcdbd2e4c8c4cc7
+          cfd83e84c6f7bfd67ee9625d81a272e7a2bd6929
+          c5a8f91c84edc321accefaea42490a65fca33682
+          a024e519ff1a44cd0a279c20794cc896101dabde
+          711ea497cddfd506ef4043c5c53b71d876f2a69d
+          7258de8d9972f34b2540d5281f84245572dc0eac
+          7cf2e2e2d86b482ae9d8ce72e6eff765886b18c7
+          5eac9cd0704dddb552ccbe963f89f9c4091867e1
+          6db7444dd93ed867f545db8becc7f953fbda232c
+          3dabb1d112b55ca0668605061bc3bef024f533ae
+          5b1a29e3db59e1bafb453585bfbb897d86521fc6
+          bd241fae4124a5e032d156d755513334b1128b3c
+          f44c4703a3eb748ff4b4594cd6d7e58ffc7c45f7
+          63dad083823ae494358e3e2522d633d07964cc6a
+          a6789888311d7b9c30218e9673baf282cc933cb4
+          1c7bd3bc561483fe40ed52f36cf5fd69c73a12df
+          7235a2565a1748202f78db74cb3b431f9aac96b0
+          c1926f0364fae6422dd55cfcefe4f3386ad12e8c
+          bd2b1f2a4da51ac994a032c85266f1732980f1bc
+          c3f3239e6ad569d82f2b745a3e78e144e41c5772
+          76933f067cb8d8c7756fbc87ccb23700b11640b0
+          87a53620ab1d12dcdbd81433406593f830478f6a
+          dfced4cbfd2e608b4b52544ce25e65abd2a9a7a0
+          0801c16111dfc5c04a409067a24175e97517e144
+          e537464a8044afeb4e50dee2d0a2f610d085f67a
+          26d91a932ae2bcc027340a188506a9c70ef38837
+          25791326a6f262c172827443631a46d92019cf2d
+          dbb0facacb36b30894eaf7ca04052736227019c1
+          68e908ddc1edb47f494b763bd8665dc7d275ed6e
+          47eb4f89777c83aee897b6dfca46d3e1014b2bee
+          63e37b3b0d318db7107c7daf477058def553da26
+          e939d482bc4c2f847a2a7937273bf6ed05ac1182
+          00df9cced5a266c2dbb98c6d164b42e0d8a3e9d2
+          683c3bfe3475367135ef367579a2c28e1e4ad341
+          cd262300bd48e1d01c11365d0adffacb1c2bf7fd
+          2155f3c836e47ae6f863426a81987933309633ac
+          90e9f9fafcbe6cfc2186f68b165f23b2832937fa
+          f4bcc8e49edd1513768bae518cf969b8fe5840ad
+          14bf28872ada5258092387b465d9b92e0e0fb2a8
+          fe073c916988ac8572fd26ff3ad43967e55efd3a
+          a3c2ad8918278e169a87c8eba5cd3b4fcfc43aa1
+          521c980880ef17764adf7d920e6ce76c48d48608
+          af4fd0d4427e157cbaec047ca4aade955c9d3271
+          ac72a94df58d153428d583d209c5e1db0c83a26d
+          bc397e61249400e7a2b0c42ccabb0039f3fb5c68
+          a9d64c45a84e452d77f4ed32856620c7c940cbba
+          05b83c3371375b0388ff63bebeb408b3318d2e59
+          3af1209855f97950ffccd62fb58a72bf51d9c484
+          5644b85c28a298bf3729cafa000b4176a0cd8a91
+          e37944b10cb1c1f25eeae7bf0ef1db5738ca1aef
+          7175604dd85fead5b2a3fa50b9682abf77ea3b6a
+          aec4d0f6921df6cd41041c8991b794417116c069
+          359345bb79807f96054eda4ec0851a03133534b8
+          ccc563a20253894f21f9a2250e512ba3d7c5df6b
+          ee78ba65b4fedff948cde1c1b2f89b40f4c10a01
+          a97b328a345b747e1251e5ca31fb26c1cadb9be6
+          ef203e785827daef72711d70a4f242c195a2d255
+          df0d73dc63153722e4ef53ac7f030e8f3eb43397
+          1780773b76ab54f27d324397ee56c15c20f6c499
+          b99c363e7d6c0ff921436136e3684428f8f8e523
+          f7275223a79f2363ac382db1c2346df15c485ea9
+          c58504d9175a7a07c182d849de14cf6b56c87feb
+          630f7e4bddb88e6f3e94ef8fcd183d6c9b7cbc5a
+          6e005acb9f8ce49607d5aeb24d4f974caeba9825
+          0714fae9e30dff6a9759bfbba4e6348057d53da4
+          0b8c28abeba80b650637d149c9a760e5e30f95d3
+          ea63931a06480ecbe090b7f75443e14877c91130
+          3081fb9225b5bd15b6bba631522733cfea3729bd
+          349ff53612066c717008f70104e87fb65db97bb1
+          1d841a9f2b756e8597b3a183bc44406be30aada0
+          f66cc56abee6ad83de576ae405e6173fc5593029
+          8056294a669f43b8ea52c6c4173628af978dd956
+          e97e424232c4e184b8839e73bea44d8b4754e21b
+          45e7962c40ed42efe7fbf5541c7e726615d15c0d
+          4b7bd214581242199270ddb415b833bb1a6d4ee9
+          a44b86288feb6a596371844bea11145b3cd23b33
+          422c26bd49e7befaa0263f4ea29a4f0c29e4ecdc
+          bb9fead26b269aa8cf8437a871f7b1768fd98e16
+          aa0c4c00d938db1b084bf321f80495c233f26d6d
+          ec7e904df8925310b35bf0aa5fed2cdf361b4fd9
+          7d32b1a28af34f1af45de777747615ca4a6b3f02
+          cca7c6ce72dc21aa0b0052de0fc9509cf725976a
+          08a3c676218d12134f733fef23733667f36d94da
+          3886f2ea0884e5e73e93528018c2faafb30332d4
+          9c65fc9a6ee556bc3a5a4af23cf22f1014fe6a70
+          f62e288a67515c512db5a877124b1dbabdfe6a78
+          ba374364539224db2d8e4c842d8b4ff90314cc13
+          52a27ced2e1d85d7c5a21869add7108065778989
+          6e89edee43681284c30c9ba5a95af7dbe4ef07eb
+          fc733b7360bcafa9be6e673133750b07ca54f06f
+          a169a51b7e6ac6f62fa5db3fd4c6ca31de882722
+          2177e9dc18cc4fa2941145671e08b6819f35a8c0
+          f7a04dc090f87b45c321dce2031a0e758afd52df
+          840ed194f62b5556f5d34ec046781fa4290eb224
+          e4fd31a000ec0c19c3be2edf970f51133fd24d2d
+          82df3b10718bfa4248509c00b118a34e92a99105
+          57ef3667a8afdb23ae0b0d6231716c0d15043b91
+          17be0dbbbf3e4169984793744f820afe23f55e93
+          35949dfff3d0b18efe9d13614996dd988f7c3fa3
+          701fbb0a4411cd3da3997d6fbc4466a152f1a6af
+          6e9764861f9d78ca786e6d4c171cc7fd5cdd5c3b
+          8ab2e712d400e95a5a862b9c5b6846459c310a7c
+          a30c2f92681747a6b3ff6b4923afc4a262a88262
+          35b59eff80cc90cf3d981a519682cb6d560d72a1
+          1e3ffb1bbae2af3552e1f593b2cae1e320978786
+          d60031fee7c8d9e185c7db7f0c4d4843eef13623
+          079534b88227b409c114e0c6b2aece73720e45ff
+          d0cd64c1160ae20b1e39972d5d436179beaccfee
+          d953630b7f9e776eef8c9ed36a524cffb4e95863
+          110baf406bafa131606703347a70d9ef29b5caae
+          7cebb5e231fbef7da5eec775c85dfc66ec406640
+          427ca7611ca7f110cdf8e5c81159addb3992d06b
+          4c1afca8bcdb7bfa44969807222c224a66ba4152
+          a442024cdeb449e2f429d533b04608bf1338c83f
+          4868a614363535e8674b2c28aaa83a5f85159dab
+          234ab418a4a23fe9dbe1d5efb59cfaf8381ed379
+          fbf37ee496ee197b54ae45c24ae5b2f29d28b206
+          7ed3a1e2d71772b46442f9606a2550d9620bf26f
+          11ea675391b5cadfcb8128c9148ddb04d6fc82df
+          c3b283dc7eeec9c751ed224f6109a77c7fee5604
+          a5d9bb6ebf3da43d7b2d47264e87b66b4eb282bd
+          b69a2c9801b24bc937ebaf1709b0c637185699be
+          b825b2c31852faaf4101230b53bedafa9413d463
+          78cdf4164f378117001eb1fc6011d89677a69ae2
+          cbf9bdb8fdfe8c37677dfb40abc0985f943bf096
+          16df3f7553f3ef3ebb9a45fce7ffbe0759f252fe
+          3a40f38ef48ec8643d8a2a6815b2fca4e32f9f47
+          27c60254ab269f365e8d6911612b577f432e66e9
+          992d728d4a1b33d969a4f1c09d0fb2cc0263ae6c
+          3b3a7433995e7af4a7f7f17149c8a5d65e7846ea
+          a7ab3658417656bc39bdb6a7dd2b80683cd6b596
+          0d5bdc20b9a0d9b31303469d6bfc7f8c94e94b24
+          8b6de1af7e6090ab7d16fe7a3d6207fa43600309
+          EOF
+          mkdir parts
+          cat -n manifest | xargs -P4 -n2 bash -ec '
+            set -o pipefail
+            file=$(printf "parts/%04d" "$1")
+            for wait in 1 5 20 60; do
+              if gh api "repos/$GITHUB_REPOSITORY/git/blobs/$2" --jq .content | base64 -d > "$file" && test "$(git hash-object "$file")" = "$2"; then exit 0; fi
+              sleep "$wait"
+            done
+            echo "Falha na parte $1"
+            exit 1
+          ' _
+          cat parts/* > battle-royale.zip
+          echo "$HASH  battle-royale.zip" | sha256sum -c -
+          unzip -tq battle-royale.zip
+      - name: Testar inicialização do FORTZONE
+        run: |
+          unzip -q battle-royale.zip -d web
+          jq -e '.game=="battle-royale" and .version=="2.5.0" and .content==30' web/multiplayer.json
+          for i in web/*.js; do node --check "$i"; done
+          npm install --no-save playwright@1.51.1
+          python3 -m http.server 8031 --bind 127.0.0.1 --directory web > /tmp/server.log 2>&1 &
+          node <<'JS'
+          const {chromium}=require('playwright');
+          (async()=>{
+            const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
+            try {
+              const p=await browser.newPage();
+              const errors=[];
+              p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
+              p.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(0,250))});
+              await p.goto('http://127.0.0.1:8031/');
+              await p.waitForFunction(()=>window.__jarvisGameReady===true,null,{timeout:180000});
+              await p.locator('#playBtn').waitFor({state:'attached'});
+              await p.waitForTimeout(2000);
+              if(errors.length) throw Error(errors.join(';'));
+              console.log('JARVIS ready');
+            } finally {await browser.close()}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fortzone-r2
+          path: battle-royale.zip
+          compression-level: 0
+          retention-days: 3
+  publish:
+    needs: validate
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: fortzone-r2
+      - name: Conferir versão, publicar e validar catálogo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          repo=$GITHUB_REPOSITORY
+          tag=fortzone-2.5.0
+          echo "$HASH  battle-royale.zip" > SHA256.txt
+          sha256sum -c SHA256.txt
+          test "$(gh api repos/$repo/releases/latest --jq .tag_name)" = fortzone-1.5.76
+          gh api "repos/$repo/contents/catalog-v3.json?ref=main" > original
+          jq -r .content original | base64 -d > before
+          jq -e '.games["battle-royale"].version=="1.5.76"' before
+          gh release download fortzone-1.5.76 -R "$repo" -p catalog.json -p catalog-v2.json
+          url="https://github.com/$repo/releases/download/$tag/battle-royale.zip"
+          jq --arg url "$url" --arg hash "$HASH" --argjson size "$(stat -c%s battle-royale.zip)" '.games["battle-royale"] += {version:"2.5.0",url:$url,sha256:$hash,size:$size}' before > catalog-v3.json
+          gh release create "$tag" -R "$repo" --target "$GITHUB_SHA" --draft --title "FORTZONE 2.5.0 R2" --notes "Atualização para testes no JARVIS Games. Treinamento na Costa Boreal e integração do inventário. Validação em PCs dos jogadores pendente." battle-royale.zip SHA256.txt catalog*.json
+          mkdir check
+          asset=$(gh api repos/$repo/releases --jq '.[] | select(.tag_name=="fortzone-2.5.0" and .draft) | .assets[] | select(.name=="battle-royale.zip") | .id')
+          test -n "$asset"
+          gh api -H 'Accept: application/octet-stream' "repos/$repo/releases/assets/$asset" > check/battle-royale.zip
+          (cd check && sha256sum -c ../SHA256.txt)
+          test "$(gh api "repos/$repo/contents/catalog-v3.json?ref=main" --jq .sha)" = "$(jq -r .sha original)"
+          gh release edit "$tag" -R "$repo" --draft=false --latest
+          gh api --method PUT "repos/$repo/contents/catalog-v3.json" -f branch=main -f sha="$(jq -r .sha original)" -f message="Publicar FORTZONE 2.5.0 R2 no JARVIS Games" -f content="$(base64 -w0 catalog-v3.json)" --jq .commit.sha
+          gh api "repos/$repo/contents/catalog-v3.json?ref=main" --jq .content | base64 -d | cmp - catalog-v3.json
+          test "$(gh api repos/$repo/releases/latest --jq .tag_name)" = "$tag"

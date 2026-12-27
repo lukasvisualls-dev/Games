@@ -10,6 +10,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),{chromium}=requ
   await p.goto('http://127.0.0.1:8031/');
   await p.waitForFunction(()=>window.__jarvisGameReady===true,null,{timeout:180000});
   assert.equal(await p.evaluate(()=>AnimePilot.error||AnimePilot.ready),true);
+  assert.deepEqual(await p.evaluate(async()=>{const m=await (await fetch('multiplayer.json')).json();return [m.version,m.content,document.querySelector('.lobbyVersion').textContent]}),['2.5.4',32,'FORTZONE 2.5.4']);
   const tile=name=>p.locator('#cabinet24 .tiles24 button').filter({hasText:name}).first();
   await p.locator('#fzNav [data-nav=characters]').click();
   await p.locator('#cabinet24 nav button',{hasText:'Aparência'}).click();
@@ -47,6 +48,11 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),{chromium}=requ
   }
   const clips=await p.evaluate(()=>{
    const a=game.player,c=a.char,played=[];
+   a.activeSlot=0;a.slots[0]=makeWeapon('fuzil',RARITIES[0]);a.refreshHeld();
+   scopeItem=a.weapon;scopeHeld=true;a.syncMesh(false,.016);updateCamera(.016);camera.updateMatrixWorld();
+   const prop=c.gunMount.children[0],center=prop.localToWorld(new THREE.Vector3().fromArray(prop.userData.pilotSight)).project(camera);
+   if(!standardAiming()||!(Math.hypot(center.x,center.y)<.001))throw Error('mira fora do eixo '+center.toArray());
+   releaseSniper();
    for(const previewClip of AnimePilot.required){
     for(let i=0;i<10;i++)c.animate({preview:true,previewClip,dt:.02,grounded:true});
     if(c.clip!==previewClip)throw Error(previewClip);
@@ -58,7 +64,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),{chromium}=requ
    if(a.char.pilot||!a.firstPerson||!opened||invOpen)throw Error('regressão de inventário ou operador');
    return played;
   });
-  console.log('Clipes, inventário e retorno',clips);assert.ok(clips.length>=18);
+  console.log('Clipes, inventário e retorno',clips);assert.equal(clips.length,29);
   assert.deepEqual(errors,[]);
  }finally{await b.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

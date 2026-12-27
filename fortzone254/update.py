@@ -43,7 +43,7 @@ rep('game.js',"p.firstPerson=true;p.vehicleFirstPerson=false;","p.firstPerson=!p
 rep('game.js',"p.shoulderBlend=0;p.shoulderView=false;p.mesh.visible=false;","""p.shoulderBlend=0;p.shoulderView=false;p.mesh.visible=false;
   if(p.char.pilot){
     p.mesh.visible=p.alive;p.char.firstPerson(p.firstPerson);
-    if(p.firstPerson){
+    if(p.firstPerson||sniperAiming()){
       p.mesh.updateMatrixWorld(true);const eye=p.char.rig.head.getWorldPosition(new THREE.Vector3());
       // The camera is placed just forward of the original head and never uses foreign hands.
       eye.y+=.115;eye.addScaledVector(forwardVec(game.camYaw,0),.075);
@@ -51,7 +51,7 @@ rep('game.js',"p.shoulderBlend=0;p.shoulderView=false;p.mesh.visible=false;","""
       if(sniperAiming())p.mesh.visible=false;
       else if(standardAiming()&&prop?.userData.pilotSight){
         const sight=prop.localToWorld(new THREE.Vector3().fromArray(prop.userData.pilotSight));
-        eye.add(sight.sub(eye).addScaledVector(f,-sight.dot(f)));
+        const shift=sight.sub(eye);eye.add(shift.addScaledVector(f,-shift.dot(f)));
       }
       camera.position.copy(eye);camera.lookAt(eye.clone().addScaledVector(f,10));return;
     }
@@ -73,7 +73,12 @@ p=Path('CREDITOS-E-LICENCAS.md')
 p.write_text(p.read_text()+'\n## Anime Pilot (adaptação para Three.js)\nAndrew DiZenzo — MIT — https://github.com/andrewtdiz/anime-pilot/tree/acd77b1dc71295ae664a1c0c40779b85bf34cda2. Texturas e código originais, sem as imagens de referência excluídas da licença.\n')
 rep('battle-lobby.js',"for(const b of document.querySelectorAll('#characterChoices button,.kiqVariants button'))tile(b.textContent,b.getAttribute('aria-pressed')==='true',()=>b.click()).disabled=b.disabled;", """for(const b of document.querySelectorAll('#characterChoices button,.kiqVariants button')){
      if(b.parentElement===pilotPerspective&&pref.characterId!==AnimePilot.id)continue;
-     tile(b.textContent,b.getAttribute('aria-pressed')==='true',()=>b.click()).disabled=b.disabled;
+     if(b.parentElement===variants&&pref.characterId===AnimePilot.id)continue;
+     const card=tile(b.textContent,b.getAttribute('aria-pressed')==='true',()=>b.click());card.disabled=b.disabled;
+     if(b.parentElement===pilotPerspective){
+       const tag=document.createElement('strong');tag.textContent=b.dataset.perspective==='first'?'1ª':'3ª';
+       tag.style.cssText='display:block;font-size:1.65em;color:#ffca48;margin-bottom:.35em';card.firstChild.replaceWith(tag);
+     }
    }""")
 rep('player.js','refreshArmor(){\n    const kinds=', 'refreshArmor(){\n    if(this.char.pilot)return;\n    const kinds=')
 rep('fortzone-models.js','return {gear,viewHands,roundedBox,','return {gear,viewHands,sightCenter,roundedBox,')
@@ -87,3 +92,6 @@ rep('player.js',"if (it) this.char.gunMount.add(it.kind==='weapon'?buildGunMesh(
     }""")
 rep('game.js','const f = forwardVec(game.camYaw, game.camPitch);\n  const p=(sniperAiming()',"""const f=game.player.char.pilot?camera.getWorldDirection(new THREE.Vector3()):forwardVec(game.camYaw, game.camPitch);
   const p=game.player.char.pilot?camera.position.clone():(sniperAiming()""")
+rep('index.html','FORTZONE 2.5.3','FORTZONE 2.5.4')
+rep('multiplayer.json','"version":"2.5.3"','"version":"2.5.4"')
+rep('multiplayer.json','"content":31','"content":32')

@@ -8,7 +8,7 @@ import {updateToon} from './upstream/src/player/toon';
 import {TURNED} from './upstream/src/player/face';
 import {light} from './upstream/src/world/light';
 const id='anime-pilot', asset='assets/anime-pilot/pilot.glb';
-const required=['Idle_Loop',...GAITS.map(g=>g.name),'Jump_Start','Jump_Loop','Jump_Land','Dash','Shot','Run_Shot','Guard','Helm_Loop','Helm_Left','Helm_Right','Idle_Glove','Idle_Look'];
+const required=['Idle_Loop',...GAITS.map(g=>g.name),'Jump_Start','Jump_Loop','Jump_Land','Dash','Shot','Run_Shot','Guard','Helm_Loop','Helm_Left','Helm_Right','Idle_Glove','Idle_Look','Lean_None','Lean_Ahead','Lean_Back','Bank_None','Bank_Left','Bank_Right','Drift','Shot_Next','Run_Next','Run_Guard'];
 let source:any, error:string|undefined;
 const load=async()=>{
  try{
@@ -71,7 +71,7 @@ function create(){
   let next='Idle_Loop';
   if(moving){const gait=GAITS.reduce((a,b)=>Math.abs(b.speed-vel)<Math.abs(a.speed-vel)?b:a);next=gait.name;}
   if(o.previewClip&&actions.has(o.previewClip))next=o.previewClip;
-  else if(seat)next='Helm_Loop';
+  else if(seat)next=o.steer<-.12?'Helm_Left':o.steer>.12?'Helm_Right':'Helm_Loop';
   else if(air&&!airborne)next='Jump_Start';
   else if(air)next=current==='Jump_Start'&&actions.get(current).isRunning()?current:'Jump_Loop';
   else if(!air&&airborne)next='Jump_Land';
@@ -85,7 +85,7 @@ function create(){
   mixer.update(dt);
   raised=!!o.weapon&&!seat&&!o.preview&&o.phase==='playing'&&!o.swimming&&!o.rollT&&!o.ledge;
   if(raised){
-   shotTime=recoil&&!wasRecoil?.25:shotTime>=.25&&shotTime<.43?shotTime+dt:.20;
+   shotTime=(recoil&&!wasRecoil) ? .25 : (shotTime>=.25&&shotTime<.43 ? shotTime+dt : .20);
    raise.play();raise.paused=true;raise.time=.2;upper.update(0);
    const saved=spine.quaternion.clone();align(Math.max(-1.2,Math.min(1.25,(o.pitch||0)-(o.aim?0:.19))));
    if(shotTime!==.2){
@@ -106,7 +106,7 @@ function create(){
  let frame=-1;
  model.traverse((m:any)=>{if(!m.isMesh)return;m.onBeforeRender=(r:any,_s:any,c:any)=>{const dt=frame!==r.info.render.frame ? .016 : 0;frame=r.info.render.frame;face.update(c,dt);updateToon(c);const u=m.material?.uniforms;if(u){if(u.uSide)u.uSide.value=face.uniforms.uSide.value;if(u.uAhead)u.uAhead.value.copy(face.uniforms.uAhead.value);if(u.uMiddle)u.uMiddle.value.copy(face.uniforms.uMiddle.value);if(u.uTurned)u.uTurned.value=TURNED.value;if(u.uPixel)u.uPixel.value=light.uPixel.value;}};});
  play('Idle_Loop');
- return {group,model,rig:{head},mats,gunMount,pilot:true,source:true,kiq:false,anatomical:true,animate,firstPerson,setCosmetics(){},seatPose(){seat=true;animate({grounded:true,dt:.016});},resetSeatPose(){seat=false;},get clip(){return current;}};
+ return {group,model,rig:{head},mats,gunMount,pilot:true,source:true,kiq:false,anatomical:true,animate,firstPerson,setCosmetics(){},seatPose(steer=0){seat=true;animate({steer,grounded:true,dt:.016});},resetSeatPose(){seat=false;},get clip(){return current;}};
 }
 function preference(){try{return localStorage.getItem('fz_anime_pilot_camera')==='third'?'third':'first'}catch{return 'first'}}
 function setPreference(v:string){if(v!=='first'&&v!=='third')return;try{localStorage.setItem('fz_anime_pilot_camera',v)}catch{}}

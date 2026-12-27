@@ -27,5 +27,25 @@ async () => {
  const door=g.world.doors.find(d=>d.damage);door.damage(999);assert(door.destroyed,'real door');
  v.harvest.hp=110;FZ253.body(v);assert(v.damage253>0,'damage');
  assert(g.world.urban.buildings.some(b=>b.kind==='factory'),'factory');
- return {door:true,recoil:all.length,ready:window.__jarvisGameReady};
+ const train=g.trains253[0],old=train.z;
+ a.pos.set(train.x,train.y,train.z);a.onGround=true;
+ g.events.time+=.25;FZ253.tick(g);
+ assert(old!==train.z&&Math.abs(train.z-a.pos.z)<.01,'train transport');
+ assert(FZ253.unpack(g,FZ253.pack(g,x=>x),x=>x),'world state');
+ assert(!FZ253.action(a,{kind:'cargo253',id:v.index,rev:0,from:i}),'stale cargo');
+ const edge={minX:-1,maxX:1,minZ:.7,maxZ:.92,bottom:0,top:1.08};
+ const fake={pos:new THREE.Vector3(),char:{kiq:true}};
+ assert(planLedge(fake,0,[edge],()=>0)?.kind==='vault','vault');
+ assert(planLedge(fake,0,[{...edge,top:2,maxZ:4}],()=>2)?.kind==='climb','climb');
+ for(const t of [0,130,260,390])assert(Number.isFinite(BattleEvents.weatherAt(t).fog),'weather');
+ a.char.setWeather?.(1,1);a.char.animate?.({dt:.016,fatigue:.9});
+ AudioSys.unlock();
+ for(const name of ['natureBird','natureInsect','natureWind'])assert(FZ2Audio.extra(name,a.pos),'audio '+name);
+ FZ2Audio.thunder(.1);
+
+ const car=g.vehicles.find(c=>c.wheels.length&&!c.destroyed);
+ assert(car,'wheel vehicle');
+ const pt=car.group.localToWorld(car.wheels[0].node.position.clone());
+ BattleVehicles.hit(car,1,pt.x,pt.y,pt.z,null);assert(car.tyres,'tyre');
+ return {lifts:g.lifts253.length,trains:g.trains253.length,bunkers:g.world.details.bunkers,door:true,recoil:all.length,ready:window.__jarvisGameReady};
 }

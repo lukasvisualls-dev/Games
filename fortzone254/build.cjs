@@ -23,7 +23,10 @@ s=s.replace('const vertex = (head: string, bend: string): string => `\n#include 
 s=s.replace('mesh.name === "Face" ? faceInk : mesh.name === "Hair" ? hairInk : ink;', '(mesh.name === "Face" ? faceInk : mesh.name === "Hair" ? hairInk : ink).clone();');
 s=s.replace('line.frustumCulled = false;', 'line.frustumCulled = false; line.userData.sharedBattleGeometry = true;');
 s=s.replace('mesh.material = paint;', 'mesh.material = paint; if ((paint as any).lights) { (paint as any).uniforms = Object.assign((paint as any).uniforms, THREE.UniformsUtils.clone(THREE.UniformsLib.lights)); }');
+s=s.replace('#include <shadowmap_pars_fragment>','#include <packing>\n#include <shadowmap_pars_fragment>');
 fs.writeFileSync(toon,s);
+const world=path.join(dir,"upstream/src/world/light.ts");fs.writeFileSync(world,fs.readFileSync(world,"utf8").replace("    for (int i = 0; i < NUM_POINT_LIGHTS;", "#if NUM_POINT_LIGHTS > 0\n    for (int i = 0; i < NUM_POINT_LIGHTS;").replace("    return sum /","#endif\n    return sum /"));
+const hair=path.join(dir,"upstream/src/player/paint/hair.ts");fs.writeFileSync(hair,fs.readFileSync(hair,"utf8").replaceAll("patch(","pilotPatch("));
 const look=path.join(dir,'upstream/src/player/look.ts');let l=fs.readFileSync(look,'utf8').replace('t.colorSpace = SRGBColorSpace;', '(t as any).encoding = (window as any).THREE.sRGBEncoding;');fs.writeFileSync(look,l);
 // This is a build-time adapter, never a replacement animation library.
 esbuild.buildSync({entryPoints:[path.join(dir,'pilot-adapter.ts')],bundle:true,format:'iife',target:'es2020',alias:{three:path.join(dir,'three-shim.js'),clay:path.join(dir,'clay-shim.js')},outfile:path.join(web,'anime-pilot.js')});

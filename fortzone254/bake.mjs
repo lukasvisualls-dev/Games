@@ -1,0 +1,17 @@
+import fs from 'node:fs';
+import esbuild from 'esbuild';
+import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {resolve} from 'node:path';
+const [src,dest]=process.argv.slice(2);
+await esbuild.build({entryPoints:[resolve(src,'models/pilot.ts')],bundle:true,format:'esm',platform:'node',external:['three','manifold-3d','three/*'],alias:{'clay/modeling':resolve('modeling.mjs'),clay:resolve('bake-shim.js')},outfile:'./baked.mjs'});
+const {root,animations}=await (await import('./baked.mjs')).default();
+globalThis.FileReader=class{async readAsArrayBuffer(b){this.result=await b.arrayBuffer();this.onloadend()}};
+root.updateMatrixWorld(true);
+const glb=await new GLTFExporter().parseAsync(root,{binary:true,animations,trs:true});
+const g=await new GLTFLoader().parseAsync(glb,'');
+for(const m of g.scene.children)console.log(m.name,m.type);
+if(g.animations.length!==animations.length)throw Error('clip loss');
+for(const c of g.animations)for(const t of c.tracks)if(!t.values.every(Number.isFinite))throw Error(t.name);
+g.scene.traverse(m=>{if(m.isSkinnedMesh){for(const a of Object.values(m.geometry.attributes))if(!a.array.every(Number.isFinite))throw Error('nonfinite '+m.name)}});
+console.log(g.animations.length,'clips',glb.byteLength,'bytes');fs.writeFileSync(dest,new Uint8Array(glb));

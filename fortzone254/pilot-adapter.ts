@@ -8,7 +8,7 @@ import {updateToon} from './upstream/src/player/toon';
 import {TURNED} from './upstream/src/player/face';
 import {light} from './upstream/src/world/light';
 const id='anime-pilot', asset='assets/anime-pilot/pilot.glb';
-const required=['Idle_Loop',...GAITS.map(g=>g.name),'Jump_Start','Jump_Loop','Jump_Land','Dash','Shot','Guard','Helm_Loop','Helm_Left','Helm_Right','Idle_Glove','Idle_Look'];
+const required=['Idle_Loop',...GAITS.map(g=>g.name),'Jump_Start','Jump_Loop','Jump_Land','Dash','Shot','Run_Shot','Guard','Helm_Loop','Helm_Left','Helm_Right','Idle_Glove','Idle_Look'];
 let source:any, error:string|undefined;
 const load=async()=>{
  try{
@@ -40,9 +40,28 @@ function create(){
  let current='',clock=0, airborne=false,wasRecoil=false,wasGuard=false,seat=false;
  const speed=new T.Vector3(),prev=new T.Vector3(),feet=new T.Vector3(),head=bone('Head');
  const mats:any[]=[];model.traverse((m:any)=>{if(!m.isMesh)return;m.userData.sharedBattleGeometry=true;const a=m.material;if(!mats.includes(a))mats.push(a);});
- // No Rockebox/KinemIQ/FORTZONE hands, rig or motion. A socket remains only for game inventory props.
+ // Attach only inventory props to the original skeleton.
+ // Grip frame measured from the authored Shot pose at 250 ms.
  const gunMount=new T.Group();gunMount.name='AnimePilotInventorySocket';bone('hand_l').add(gunMount);
  gunMount.visible=false;
+ const grip=new T.Quaternion(0,Math.SQRT1_2,Math.SQRT1_2,0);
+ gunMount.quaternion.copy(grip);gunMount.position.set(-.018,.065,.064).applyQuaternion(grip);
+ // The author's running shot only keys the upper body. Leave the legs on their own gait.
+ const upper=new T.AnimationMixer(model),raise=upper.clipAction(source.animations.find((a:any)=>a.name==='Run_Shot'));
+ const spine=bone('spine_01'), hand=bone('hand_l');
+ const qParent=new T.Quaternion(),qAim=new T.Quaternion(),qOffset=new T.Quaternion(),qHand=new T.Quaternion();
+ const axisX=new T.Vector3(1,0,0);
+ function align(pitch:number){
+  // In Run_Shot the pelvis belongs to the current gait, not Shot. Restore
+  // the authored forward axis in that moving frame, retaining the shot kick.
+  group.updateMatrixWorld(true);
+  spine.parent.getWorldQuaternion(qParent);
+  hand.getWorldQuaternion(qHand).multiply(grip);
+  group.getWorldQuaternion(qAim).multiply(qOffset.setFromAxisAngle(axisX,-pitch));
+  const local=qParent.clone().invert().multiply(qAim).multiply(qHand.invert()).multiply(qParent);
+  spine.quaternion.premultiply(local);
+ }
+ let shotTime=.2,raised=false;
  function play(n:string){if(current===n)return;const a=actions.get(n);if(!a)return;actions.get(current)?.fadeOut(.13);current=n;a.reset().setLoop(oneShot.has(n)?T.LoopOnce:T.LoopRepeat,oneShot.has(n)?1:Infinity);a.clampWhenFinished=oneShot.has(n);a.setEffectiveWeight(1).fadeIn(.13).play();}
  function animate(o:any={}){
   const dt=Math.max(0,Math.min(.1,Number(o.dt)||.016));clock+=dt;
@@ -56,20 +75,31 @@ function create(){
   else if(air&&!airborne)next='Jump_Start';
   else if(air)next=current==='Jump_Start'&&actions.get(current).isRunning()?current:'Jump_Loop';
   else if(!air&&airborne)next='Jump_Land';
-  else if(recoil&&!wasRecoil)next='Shot';
+  else if(recoil&&!wasRecoil&&!o.weapon)next='Shot';
   else if(guard&&!wasGuard)next='Guard';
   else if(o.rollT>0)next='Dash';
   else if(oneShot.has(current)&&actions.get(current)?.isRunning())next=current;
-  airborne=air;wasRecoil=recoil;wasGuard=guard;
-  if(o.previewClip&&oneShot.has(next)&&current===next&&!actions.get(next)?.isRunning())current='';play(next);mixer.update(dt);model.updateMatrixWorld(true);knees.update();
+  airborne=air;wasGuard=guard;
+  if(o.previewClip&&oneShot.has(next)&&current===next&&!actions.get(next)?.isRunning())current='';play(next);
+  if(raised)raise.stop();
+  mixer.update(dt);
+  raised=!!o.weapon&&!seat&&!o.preview&&o.phase==='playing'&&!o.swimming&&!o.rollT&&!o.ledge;
+  if(raised){
+   shotTime=recoil&&!wasRecoil?.25:shotTime>=.25&&shotTime<.43?shotTime+dt:.20;
+   raise.play();raise.paused=true;raise.time=.2;upper.update(0);
+   const saved=spine.quaternion.clone();align(Math.max(-1.2,Math.min(1.25,(o.pitch||0)-(o.aim?0:.19))));
+   if(shotTime!==.2){
+    const adjust=spine.quaternion.clone().multiply(saved.invert());
+    raise.time=shotTime;upper.update(0);spine.quaternion.premultiply(adjust);
+   }
+  }
+  wasRecoil=recoil;
+  group.updateMatrixWorld(true);knees.update();
   speed.set(0,0,moving?Math.max(0,Math.min(7,vel)):0);
   springs.update(bone('pelvis').getWorldPosition(feet),speed,0,clock,dt);
   prev.copy(group.position);
-  // Original authored pistol remains holstered except during its draw animation.
-  const holstered=!['Shot','Shot_Next','Run_Shot','Run_Next'].includes(current);
-  const pistol=bone('Pistol');pistol.visible=holstered;
-  const outline=model.getObjectByName('Pistol outline');if(outline)outline.visible=holstered;
-  gunMount.visible=false;
+  // Inventory props are separate from her own thigh holster.
+  gunMount.visible=!!(raised||(!seat&&o.heldKind&&o.heldKind!=='weapon'&&!o.preview&&o.phase==='playing'));
  }
  function firstPerson(active:boolean){for(const n of ['Face','Hair','Face outline','Hair outline']){const m=model.getObjectByName(n);if(m)m.visible=!active;}}
  // The source eye/outline shader receives the actual render camera (including lobby/inventory).

@@ -1,4 +1,4 @@
-"""Apply only to verified FORTZONE 2.5.3. Anime Pilot remains unavailable until original GLB passes validation."""
+"""Apply only to verified FORTZONE 2.5.3. Require the original rig and clips before enabling Anime Pilot."""
 from pathlib import Path
 import json
 def rep(f,a,b):
@@ -46,7 +46,13 @@ rep('game.js',"p.shoulderBlend=0;p.shoulderView=false;p.mesh.visible=false;","""
     if(p.firstPerson){
       p.mesh.updateMatrixWorld(true);const eye=p.char.rig.head.getWorldPosition(new THREE.Vector3());
       // The camera is placed just forward of the original head and never uses foreign hands.
-      eye.y+=.07;eye.addScaledVector(forwardVec(game.camYaw,0),.14);
+      eye.y+=.115;eye.addScaledVector(forwardVec(game.camYaw,0),.075);
+      const prop=p.char.gunMount.children[0];
+      if(sniperAiming())p.mesh.visible=false;
+      else if(standardAiming()&&prop?.userData.pilotSight){
+        const sight=prop.localToWorld(new THREE.Vector3().fromArray(prop.userData.pilotSight));
+        eye.add(sight.sub(eye).addScaledVector(f,-sight.dot(f)));
+      }
       camera.position.copy(eye);camera.lookAt(eye.clone().addScaledVector(f,10));return;
     }
     // Keep the shoulder camera inside the navigable space, shortening against walls.
@@ -58,10 +64,26 @@ rep('game.js',"p.shoulderBlend=0;p.shoulderView=false;p.mesh.visible=false;","""
       if(probe.y<terrainHeight(probe.x,probe.z)+.18||BattleAssets.solidAt(probe.x,probe.z,probe.y,.18)||nearbyColliders(game.worldColliders,probe.x,probe.z,.18).some(a=>!a.removed&&!a.supportOnly&&probe.y<coastContact(a,probe.x,probe.z,.18)+.18&&probe.y>=(a.bottom??-Infinity)-.18&&circleRectOverlapXZ(probe.x,probe.z,.18,a)))break;
       best.copy(probe);
     }
-    p.shoulderView=true;camera.position.copy(best);camera.lookAt(anchor.clone().addScaledVector(f,8));return;
+    p.shoulderView=true;camera.position.copy(best);camera.lookAt(anchor.clone().addScaledVector(f,16));return;
   }""")
 rep('game.js',"if(vehicle){\n    p.mesh.visible=true;","if(vehicle){\n    p.char.firstPerson?.(false);p.mesh.visible=true;")
 # New operator IDs must not be offered to a client with old content.
 rep('friend-multiplayer.js','const content=31;','const content=32;')
 p=Path('CREDITOS-E-LICENCAS.md')
-p.write_text(p.read_text()+'\n## Anime Pilot (experimental; não habilitada sem GLB original)\nAndrew DiZenzo — MIT — https://github.com/andrewtdiz/anime-pilot/tree/acd77b1dc71295ae664a1c0c40779b85bf34cda2. Texturas e código originais, sem as imagens de referência excluídas da licença.\n')
+p.write_text(p.read_text()+'\n## Anime Pilot (adaptação para Three.js)\nAndrew DiZenzo — MIT — https://github.com/andrewtdiz/anime-pilot/tree/acd77b1dc71295ae664a1c0c40779b85bf34cda2. Texturas e código originais, sem as imagens de referência excluídas da licença.\n')
+rep('battle-lobby.js',"for(const b of document.querySelectorAll('#characterChoices button,.kiqVariants button'))tile(b.textContent,b.getAttribute('aria-pressed')==='true',()=>b.click()).disabled=b.disabled;", """for(const b of document.querySelectorAll('#characterChoices button,.kiqVariants button')){
+     if(b.parentElement===pilotPerspective&&pref.characterId!==AnimePilot.id)continue;
+     tile(b.textContent,b.getAttribute('aria-pressed')==='true',()=>b.click()).disabled=b.disabled;
+   }""")
+rep('player.js','refreshArmor(){\n    const kinds=', 'refreshArmor(){\n    if(this.char.pilot)return;\n    const kinds=')
+rep('fortzone-models.js','return {gear,viewHands,roundedBox,','return {gear,viewHands,sightCenter,roundedBox,')
+rep('player.js',"if (it) this.char.gunMount.add(it.kind==='weapon'?buildGunMesh(it,this.cosmetics?.weaponSkin,true,this.cosmetics?.weaponPaint):it.kind==='heal'?buildHealMesh(it,true):buildItemMesh(it));","""if(it){
+      const prop=it.kind==='weapon'?buildGunMesh(it,this.cosmetics?.weaponSkin,true,this.cosmetics?.weaponPaint):it.kind==='heal'?buildHealMesh(it,true):buildItemMesh(it);
+      if(this.char.pilot&&it.kind==='weapon'){
+        prop.updateMatrixWorld(true);
+        prop.userData.pilotSight=FortzoneModels.sightCenter(prop,new THREE.Box3().setFromObject(prop),it).toArray();
+      }
+      this.char.gunMount.add(prop);
+    }""")
+rep('game.js','const f = forwardVec(game.camYaw, game.camPitch);\n  const p=(sniperAiming()',"""const f=game.player.char.pilot?camera.getWorldDirection(new THREE.Vector3()):forwardVec(game.camYaw, game.camPitch);
+  const p=game.player.char.pilot?camera.position.clone():(sniperAiming()""")

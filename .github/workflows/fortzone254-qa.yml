@@ -1,4 +1,4 @@
-name: FORTZONE Anime Pilot - QA de integracao parcial
+name: FORTZONE 2.5.4 - Anime Pilot
 on:
   push:
     branches: [fortzone-2.5.4-anime-pilot]
@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 jobs:
-  qa-sem-modelo:
+  qa-pilot:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -28,13 +28,29 @@ jobs:
           gh release download fortzone-2.5.3 -R "$GITHUB_REPOSITORY" -p battle-royale.zip
           echo "6a6af709f7653856aeb491bd124008403cacbacb840b0378da8d0ebf33b32897  battle-royale.zip" | sha256sum -c -
           unzip -q battle-royale.zip -d web
-          (cd fortzone254 && npm ci && node build.cjs ../pilot-source ../web)
+          (cd fortzone254 && npm ci && node build.cjs ../pilot-source ../web && node bake.mjs ../pilot-source ../web/assets/anime-pilot/pilot.glb)
           (cd web && python ../fortzone254/update.py)
           for f in web/*.js; do node --check "$f"; done
-      - name: Verificar que a falta do GLB nao quebra o jogo
+      - name: Validar selecao, animacoes e cameras em treinamento
         run: |
           npm install --no-save playwright@1.51.1
           python -m http.server 8031 --bind 127.0.0.1 --directory web > /tmp/server.log 2>&1 &
           node fortzone254/check.cjs
-      - name: Estado
-        run: echo 'QA parcial; GLB original e testes in-game pendentes. Sem release e sem alteracao do catalogo.'
+      - name: Pacote e integridade
+        run: |
+          (cd web && zip -q -r ../fortzone254-qa.zip .)
+          unzip -tq fortzone254-qa.zip
+          sha256sum fortzone254-qa.zip | tee SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fortzone254-qa
+          path: |
+            fortzone254-qa.zip
+            SHA256.txt
+          if-no-files-found: error
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: anime-pilot-cameras
+          path: pilot-*.png

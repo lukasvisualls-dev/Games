@@ -1,0 +1,53 @@
+name: FORTZONE 2.5.3 - publicar pacote validado
+on:
+  push:
+    branches: [fortzone-2.5.3-sistemas]
+    paths: ['.github/workflows/fortzone253-publish.yml']
+concurrency: fortzone253-publish
+jobs:
+  publish:
+    permissions:
+      actions: read
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validar origem do pacote
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/$GITHUB_REPOSITORY/actions/runs/52033877966 | jq -e '.head_sha=="88ece9c0503f73b009f3a724f6852d79ca152c55" and .conclusion=="success" and .head_branch=="fortzone-2.5.3-sistemas"'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52033877966
+          name: fortzone253-qa-incompleto
+      - name: Conferir versão, publicar e validar catálogo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          repo=$GITHUB_REPOSITORY
+          sha256sum -c SHA256.txt
+          mv fortzone253-qa.zip battle-royale.zip
+          HASH=$(sha256sum battle-royale.zip | cut -d" " -f1)
+          tag=fortzone-2.5.3
+          echo "$HASH  battle-royale.zip" > SHA256.txt
+          sha256sum -c SHA256.txt
+          test "$(gh api repos/$repo/releases/latest --jq .tag_name)" = fortzone-2.5.2
+          gh api "repos/$repo/contents/catalog-v3.json?ref=main" > original
+          jq -r .content original | base64 -d > before
+          jq -e '.games["battle-royale"].version=="2.5.2"' before
+          gh release download fortzone-2.5.2 -R "$repo" -p catalog.json -p catalog-v2.json
+          url="https://github.com/$repo/releases/download/$tag/battle-royale.zip"
+          jq --arg url "$url" --arg hash "$HASH" --argjson size "$(stat -c%s battle-royale.zip)" '.games["battle-royale"] += {version:"2.5.3",url:$url,sha256:$hash,size:$size}' before > catalog-v3.json
+          gh release create "$tag" -R "$repo" --target 88ece9c0503f73b009f3a724f6852d79ca152c55 --draft --title "FORTZONE 2.5.3" --notes "Costa Boreal: portas, materiais, personagens, clima, áudio, veículos, porta-malas (TAB parado), rádio local (J), fábricas, abrigos em cavernas, trens de mina e elevadores externos (setas). Validação automatizada em treinamento. Teste em dois PCs e avaliação visual manual pendentes." battle-royale.zip SHA256.txt catalog*.json
+          mkdir check
+          asset=$(gh api repos/$repo/releases --jq '.[] | select(.tag_name=="fortzone-2.5.3" and .draft) | .assets[] | select(.name=="battle-royale.zip") | .id')
+          test -n "$asset"
+          gh api -H 'Accept: application/octet-stream' "repos/$repo/releases/assets/$asset" > check/battle-royale.zip
+          (cd check && sha256sum -c ../SHA256.txt)
+          test "$(gh api "repos/$repo/contents/catalog-v3.json?ref=main" --jq .sha)" = "$(jq -r .sha original)"
+          gh release edit "$tag" -R "$repo" --draft=false --latest
+          gh api --method PUT "repos/$repo/contents/catalog-v3.json" -f branch=main -f sha="$(jq -r .sha original)" -f message="Publicar FORTZONE 2.5.3 no JARVIS Games" -f content="$(base64 -w0 catalog-v3.json)" --jq .commit.sha
+          gh api "repos/$repo/contents/catalog-v3.json?ref=main" --jq .content | base64 -d | cmp - catalog-v3.json
+          test "$(gh api repos/$repo/releases/latest --jq .tag_name)" = "$tag"

@@ -1,0 +1,59 @@
+name: FORTZONE 2.5.3 - validar sistemas em desenvolvimento
+on:
+  push:
+    branches: [fortzone-2.5.3-sistemas]
+    paths: ['fortzone253/**', '.github/workflows/fortzone253-validate.yml']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: fortzone253
+      - name: Base oficial e patch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download fortzone-2.5.2 -R "$GITHUB_REPOSITORY" -p battle-royale.zip
+          echo "714246dc45de3ebbbbc4e935846bf81e8a227fe23ed4686fcb81a8e03958a096  battle-royale.zip" | sha256sum -c -
+          unzip -q battle-royale.zip -d web
+          (cd web && python ../fortzone253/update.py)
+          for f in web/*.js; do node --check "$f"; done
+          node fortzone253/test.cjs web/fortzone-coast.js
+      - name: Inicialização e lógica no navegador
+        run: |
+          npm install --no-save playwright@1.51.1
+          python -m http.server 8031 --bind 127.0.0.1 --directory web > /tmp/server.log 2>&1 &
+          node <<'JS'
+          const {chromium}=require('playwright');
+          (async()=>{
+            const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
+            try{
+              const p=await browser.newPage(),errors=[];
+              p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
+              await p.goto('http://127.0.0.1:8031/');
+              await p.waitForFunction(()=>window.__jarvisGameReady===true,null,{timeout:180000});
+              await p.locator('#playBtn').waitFor({state:'attached'});
+              await p.waitForTimeout(2000);
+              if(errors.length)throw Error(errors.join(';'));
+              console.log(await p.evaluate(eval(require('fs').readFileSync('fortzone253/check.js','utf8'))));
+            } finally {await browser.close()}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+      - name: Empacotar somente para QA, sem publicação
+        run: |
+          (cd web && zip -qr ../fortzone253-qa.zip .)
+          unzip -tq fortzone253-qa.zip
+          sha256sum fortzone253-qa.zip > SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fortzone253-qa-incompleto
+          path: |
+            fortzone253-qa.zip
+            SHA256.txt
+          compression-level: 0
+          retention-days: 3

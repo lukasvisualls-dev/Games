@@ -61,7 +61,7 @@ function create(){
   else if(o.rollT>0)next='Dash';
   else if(oneShot.has(current)&&actions.get(current)?.isRunning())next=current;
   airborne=air;wasRecoil=recoil;wasGuard=guard;
-  play(next);mixer.update(dt);model.updateMatrixWorld(true);knees.update();
+  if(o.previewClip&&oneShot.has(next)&&current===next&&!actions.get(next)?.isRunning())current='';play(next);mixer.update(dt);model.updateMatrixWorld(true);knees.update();
   speed.set(0,0,moving?Math.max(0,Math.min(7,vel)):0);
   springs.update(bone('pelvis').getWorldPosition(feet),speed,0,clock,dt);
   prev.copy(group.position);

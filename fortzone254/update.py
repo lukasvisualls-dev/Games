@@ -17,15 +17,21 @@ rep('battle-lobby.js',"const selected=()=>{","""const pilotPerspective=document.
   const b=document.createElement('button');b.type='button';b.dataset.perspective=id;b.textContent=label;
   b.onclick=()=>{AnimePilot.setPreference(id);selected();showCharacter();};pilotPerspective.append(b);
  }
+ const pilotClips=document.createElement('label');pilotClips.className='lobbyCamera';pilotClips.hidden=true;pilotClips.textContent='Animação original ';const clipSelect=document.createElement('select');clipSelect.id='animePilotClip';
+ for(const [key,label]of [['Idle_Loop','Parada'],['Stroll_Loop','Passeio'],['Walk_Loop','Caminhar'],['Trot_Loop','Trote'],['Jog_Loop','Corrida leve'],['Run_Loop','Corrida'],['Sprint_Loop','Sprint'],['Jump_Start','Salto'],['Jump_Land','Aterrissagem'],['Dash','Arranque'],['Shot','Disparo'],['Guard','Defesa'],['Helm_Loop','Postura de comando'],['Idle_Glove','Ajustar luva'],['Idle_Look','Olhar ao redor']])clipSelect.add(new Option(label,key));
+ pilotClips.append(clipSelect);motionChoice.parentElement.after(pilotClips);
  const selected=()=>{
+  const pilot=pref.characterId===AnimePilot.id;pilotClips.hidden=!pilot;motionChoice.parentElement.hidden=pilot;emoteChoice.parentElement.hidden=pilot;
+  document.getElementById('fortzoneWardrobe').hidden=pilot;document.getElementById('fzEditor').hidden=pilot;
   pilotPerspective.hidden=pref.characterId!==AnimePilot.id;
   for(const b of pilotPerspective.children)b.setAttribute('aria-pressed',String(b.dataset.perspective===AnimePilot.preference()));
-  for(const q of document.querySelectorAll('.operator-kit,.fz-character-editor'))if(pref.characterId===AnimePilot.id)q.hidden=true;""")
+  """)
 rep('battle-lobby.js',"b.addEventListener('click',()=>{const id=b===mainChoice?mainId:slot;if(id.startsWith('soldier-')","b.addEventListener('click',()=>{const id=b===mainChoice?mainId:slot;if(id===AnimePilot.id&&!AnimePilot.ready){status.textContent='Anime Pilot: modelo original ainda não instalado.';return;}if(id.startsWith('soldier-')")
 rep('battle-lobby.js',"if(pref.characterId.startsWith('soldier-')&&!BattleAssets.realism[pref.characterId])","if(!BattleAssets.realism[pref.characterId])")
 rep("battle-lobby.js","loaded=!!BattleAssets.realism[pref.characterId]","document.querySelector('[data-character-id=\"anime-pilot\"]').disabled=!AnimePilot.ready;loaded=!!BattleAssets.realism[pref.characterId]")
 rep('battle-lobby.js',"c.gunMount.add(buildGunMesh(makeWeapon('fuzil',RARITIES[0]),pref.weaponSkin));","if(!c.pilot)c.gunMount.add(buildGunMesh(makeWeapon('fuzil',RARITIES[0]),pref.weaponSkin));")
 rep('battle-lobby.js',"preview.character.gunMount.visible=armed;","preview.character.gunMount.visible=armed&&!preview.character.pilot;")
+rep('battle-lobby.js',"{preview:true,moving:","{preview:true,previewClip:preview.character?.pilot?(tab==='characters'?clipSelect.value:'Idle_Loop'):null,moving:")
 # Native upstream animations only; current match mechanics are unaffected.
 rep('player.js','this.firstPerson=true;this.vehicleFirstPerson=true;','this.firstPerson=characterId!==AnimePilot.id||AnimePilot.preference()===\'first\';this.vehicleFirstPerson=true;')
 rep('player.js','updateHeldVisual(dt=.016){','updateHeldVisual(dt=.016){\n    if(this.char.pilot)return;')

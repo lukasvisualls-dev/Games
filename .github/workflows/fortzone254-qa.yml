@@ -1,0 +1,40 @@
+name: FORTZONE Anime Pilot - QA de integracao parcial
+on:
+  push:
+    branches: [fortzone-2.5.4-anime-pilot]
+    paths: ['fortzone254/**', '.github/workflows/fortzone254-qa.yml']
+permissions:
+  contents: read
+jobs:
+  qa-sem-modelo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: fortzone254
+      - name: Fonte original fixada
+        uses: actions/checkout@v4
+        with:
+          repository: andrewtdiz/anime-pilot
+          ref: acd77b1dc71295ae664a1c0c40779b85bf34cda2
+          path: pilot-source
+          persist-credentials: false
+      - name: Base oficial e compilacao
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download fortzone-2.5.3 -R "$GITHUB_REPOSITORY" -p battle-royale.zip
+          echo "6a6af709f7653856aeb491bd124008403cacbacb840b0378da8d0ebf33b32897  battle-royale.zip" | sha256sum -c -
+          unzip -q battle-royale.zip -d web
+          (cd fortzone254 && npm ci && node build.cjs ../pilot-source ../web)
+          (cd web && python ../fortzone254/update.py)
+          for f in web/*.js; do node --check "$f"; done
+      - name: Verificar que a falta do GLB nao quebra o jogo
+        run: |
+          npm install --no-save playwright@1.51.1
+          python -m http.server 8031 --bind 127.0.0.1 --directory web > /tmp/server.log 2>&1 &
+          node fortzone254/check.cjs
+      - name: Estado
+        run: echo 'QA parcial; GLB original e testes in-game pendentes. Sem release e sem alteracao do catalogo.'

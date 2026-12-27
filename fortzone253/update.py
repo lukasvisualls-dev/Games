@@ -287,3 +287,16 @@ const FZ253=(()=>{
  return {setup,tick,action,key,bag,pack,unpack,body};
 })();
 """)
+# Restrained paint wear, tied to the deformed mesh rather than the world.
+replace('game.js','   dst.needsUpdate=true;o.geometry.computeVertexNormals();',"""   dst.needsUpdate=true;o.geometry.computeVertexNormals();
+   if(!o.userData.wear253){
+    const marks=new THREE.BufferGeometry(),line=new THREE.LineSegments(marks,new THREE.LineBasicMaterial({color:0xb8b9b4}));
+    o.add(line);o.userData.wear253=line;
+   }
+   const pts=[],normal=o.geometry.attributes.normal;
+   for(let i=0;i<src.count&&pts.length<stage*12;i++){
+    if(src.getX(i)-dst.getX(i)<size.x*.005)continue;
+    const a=new THREE.Vector3().fromBufferAttribute(dst,i).addScaledVector(new THREE.Vector3().fromBufferAttribute(normal,i),.002);
+    pts.push(a,a.clone().add(new THREE.Vector3(0,.008*size.y,.032*size.z)));
+   }
+   const wear=o.userData.wear253;wear.geometry.dispose();wear.geometry=new THREE.BufferGeometry().setFromPoints(pts);wear.visible=pts.length>0;""")

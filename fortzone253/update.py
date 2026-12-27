@@ -300,3 +300,7 @@ replace('game.js','   dst.needsUpdate=true;o.geometry.computeVertexNormals();',"
     pts.push(a,a.clone().add(new THREE.Vector3(0,.008*size.y,.032*size.z)));
    }
    const wear=o.userData.wear253;wear.geometry.dispose();wear.geometry=new THREE.BufferGeometry().setFromPoints(pts);wear.visible=pts.length>0;""")
+# Low window opening: retain full height at takeoff and landing.
+replace('player.js','(a.bottom??-Infinity)<q.y+2&&circleRectOverlapXZ(q.x,q.z,.5,a)','(a.bottom??-Infinity)<q.y+(vault&&q.y>from.y+.12?1.12:2)&&circleRectOverlapXZ(q.x,q.z,.5,a)')
+# Avoid broad phase scans of distant fixed shafts.
+replace('game.js','   Object.assign(l,{base:b.y','   l.bound.coastStatic=true;\n   Object.assign(l,{base:b.y')

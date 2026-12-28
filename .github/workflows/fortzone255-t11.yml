@@ -1,64 +1,49 @@
-name: FORTZONE 2.5.5 Teste 11
+name: Sincronizar FORTZONE 2.5.5 no catálogo do Desktop
 on:
   push:
     branches: [fortzone-255-teste11]
 permissions:
   contents: write
 jobs:
-  check:
+  sync:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: PelvisBass/Godot-Experiments
-          ref: 92d87908c3fe93b5652539b87b3bf16fe8fb6cde
-          path: trees
-          sparse-checkout: experiments/vegetation_grass/demo/assets/trees
-          persist-credentials: false
-      - name: Conferir base 2.5.4
+      - name: Conferir pacote e catálogo Latest
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download fortzone-2.5.4 -p battle-royale.zip
-          echo '44fb7f0eb7ed7e45fd6e862ad9a19b1b43832bcbece346794905fa051ee29abf  battle-royale.zip' | sha256sum -c -
-          unzip -q battle-royale.zip -d web
-      - name: Reconstruir apenas os arquivos do Teste 11
-        run: |
-          mkdir -p web/assets/boreal
-          cp trees/experiments/vegetation_grass/demo/assets/trees/{coastal_pine,woodland_oak}.glb web/assets/boreal/
-          cp trees/{LICENSE,THIRD_PARTY_NOTICES.md} web/assets/boreal/
-          cp -r fortzone255-t11/web/. web/
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          latest=$(gh api "repos/$repo/releases/latest" --jq .tag_name)
+          echo "LATEST=$latest"
+          gh api "repos/$repo/contents/catalog-v3.json?ref=main" --jq .content | base64 -d > main.json
+          gh release download "$latest" -R "$repo" -p catalog-v3.json -D old
+          gh release download fortzone-2.5.5 -R "$repo" -p battle-royale.zip
+          echo '2d792a19c7ae4b528844a2704f439ef834a7d8587afd6f65e869cd97acc4173d  battle-royale.zip' | sha256sum -c -
           python3 - <<'PY'
-          from pathlib import Path
-          import shutil
-          for line in Path('fortzone255-t11/manifest').read_text().splitlines():
-              path=Path(line[66:])
-              dst=Path('dist')/path
-              dst.parent.mkdir(parents=True,exist_ok=True)
-              shutil.copyfile(Path('web')/path,dst)
+          import json,os
+          old=json.load(open('old/catalog-v3.json'))
+          new=json.load(open('main.json'))
+          assert old['version']==new['version']==3
+          key='battle-royale'
+          before=old['games'][key]
+          item=new['games'][key]
+          print('ANTES='+before['version'])
+          assert before['version'] in ('2.5.4','2.5.5')
+          assert item['version']=='2.5.5' and item['size']==os.stat('battle-royale.zip').st_size
+          assert item['sha256']=='2d792a19c7ae4b528844a2704f439ef834a7d8587afd6f65e869cd97acc4173d'
+          assert item['url']=='https://github.com/lukasvisualls-dev/Games/releases/download/fortzone-2.5.5/battle-royale.zip'
+          old['games'][key]=item
+          if before!=item:
+              with open('catalog-v3.json','w') as f: json.dump(old,f,indent=2,ensure_ascii=False)
           PY
-          cd dist
-          sha256sum -c --quiet ../fortzone255-t11/manifest
-          for i in *.js; do node --check "$i"; done
-          test ! -d assets/operators
-          test -f pilot-arms.js
-          zip -qr ../battle-royale-new.zip .
-          unzip -tq ../battle-royale-new.zip
-      - name: Testar a partida e o traje
-        run: |
-          npm install --prefix fortzone255-t11 --ignore-scripts playwright@1.51.1
-          python3 -m http.server 8822 -d dist --bind 127.0.0.1 >/tmp/fortzone.log 2>&1 &
-          node fortzone255-t11/check.cjs
-      - name: Publicar pacote validado
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mv battle-royale-new.zip battle-royale.zip
-          gh release create fortzone-2.5.5 battle-royale.zip --target "$GITHUB_SHA" --title "FORTZONE 2.5.5 — Teste 11" --notes "Anime Pilot, traje persistente, braços e luvas da personagem, controles e movimentos do Teste 10." --latest=false
-          gh release download fortzone-2.5.5 -p battle-royale.zip -D verify
-          cmp battle-royale.zip verify/battle-royale.zip
-          sha256sum verify/battle-royale.zip
-          stat -c 'PACKAGE_SIZE=%s' verify/battle-royale.zip
+          if test -f catalog-v3.json; then
+            test "$latest" = "$(gh api "repos/$repo/releases/latest" --jq .tag_name)"
+            gh release upload "$latest" -R "$repo" catalog-v3.json --clobber || { gh release upload "$latest" -R "$repo" old/catalog-v3.json --clobber; exit 1; }
+          fi
+          gh release download "$latest" -R "$repo" -p catalog-v3.json -D check
+          for i in {1..8}; do
+            if curl -fsSL --retry 2 "https://github.com/$repo/releases/latest/download/catalog-v3.json" -o public.json && python3 -c 'import json; get=lambda p:json.load(open(p))["games"]["battle-royale"]; assert get("main.json")==get("check/catalog-v3.json")==get("public.json"); print("DESKTOP_OK",get("public.json")["version"],get("public.json")["size"])'; then exit 0; fi
+            sleep 10
+          done
+          exit 1

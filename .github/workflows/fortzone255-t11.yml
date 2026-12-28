@@ -1,0 +1,22 @@
+name: FORTZONE 2.5.5 Teste 11
+on:
+  push:
+    branches: [fortzone-255-teste11]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Conferir base 2.5.4
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download fortzone-2.5.4 -p battle-royale.zip
+          echo '44fb7f0eb7ed7e45fd6e862ad9a19b1b43832bcbece346794905fa051ee29abf  battle-royale.zip' | sha256sum -c -
+          unzip -q battle-royale.zip -d web
+          du -ah web/assets --max-depth=1
+          ls web

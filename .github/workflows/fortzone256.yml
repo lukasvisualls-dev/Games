@@ -1,0 +1,48 @@
+name: FORTZONE 2.5.6
+on:
+  push:
+    branches: [fortzone-256-music]
+permissions:
+  contents: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Base
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download fortzone-2.5.5 -p battle-royale.zip
+          echo '2d792a19c7ae4b528844a2704f439ef834a7d8587afd6f65e869cd97acc4173d  battle-royale.zip' | sha256sum -c -
+          unzip -q battle-royale.zip -d dist
+          rm battle-royale.zip
+      - name: Montar e validar
+        run: |
+          cd fz256
+          for f in 1.mp3 2.mp3 cover.png; do cat "$f".?? > "$f"; done
+          sha256sum -c checks
+          mkdir -p ../dist/assets/music
+          cp *.mp3 ../dist/assets/music/
+          cp web/* ../dist/
+          python3 -m pip install Pillow
+          python3 -c "from PIL import Image; Image.open('cover.png').save('../dist/fortzone-cover.webp',quality=94)"
+          cd ../dist
+          for i in *.js; do node --check "$i"; done
+          zip -qr ../battle-royale.zip .
+          unzip -tq ../battle-royale.zip
+      - name: Playlist e personagem
+        run: |
+          npm install --prefix fz256 --ignore-scripts playwright@1.51.1
+          python3 -m http.server 8822 -d dist --bind 127.0.0.1 >/tmp/fortzone.log 2>&1 &
+          node fz256/check.cjs
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create fortzone-2.5.6 battle-royale.zip --target "$GITHUB_SHA" --title "FORTZONE 2.5.6" --notes "Capa Anime Pilot. Inventário → Músicas: Main Theme e My Heart Full of Flames em sequência ou repetição individual, com preferência salva." --latest=false
+          gh release download fortzone-2.5.6 -p battle-royale.zip -D verify
+          cmp battle-royale.zip verify/battle-royale.zip
+          sha256sum battle-royale.zip

@@ -35,8 +35,9 @@ jobs:
           unzip -tq ../battle-royale.zip
       - name: Playlist e personagem
         run: |
-          npm install --prefix fz256 --ignore-scripts playwright@1.51.1
-          python3 -m http.server 8822 -d dist --bind 127.0.0.1 >/tmp/fortzone.log 2>&1 &
+          npm install --prefix fz256 --ignore-scripts playwright@1.51.1 http-server@14.1.1
+          fz256/node_modules/.bin/http-server dist -p 8822 -a 127.0.0.1 >/tmp/fortzone.log 2>&1 &
+          sleep 1
           node fz256/check.cjs
       - name: Publicar
         env:

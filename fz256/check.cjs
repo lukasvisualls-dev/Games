@@ -1,8 +1,8 @@
 const {chromium}=require('playwright');(async()=>{let b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--enable-unsafe-swiftshader']});try{let p=await b.newPage();let errors=[];p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(100000);p.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(-340))});await p.goto('http://127.0.0.1:8822');await p.waitForFunction(()=>document.querySelector('#menu').dataset.ready==='true');console.log('menu');
 await p.locator('button').getByText('Inventário',{exact:true}).first().click();
 await p.locator('#cabinet24 nav button').getByText('Músicas',{exact:true}).click();
-const playing=async i=>p.waitForFunction(i=>{const a=document.querySelector('#fzLobbyAudio');return a.src.endsWith(i+'.mp3')&&!a.paused&&a.currentTime>0&&a.readyState>=2},i,{timeout:15000});
-await playing(1);
+const playing=async i=>p.waitForFunction(i=>{const a=document.querySelector('#fzLobbyAudio');return a.src.endsWith(i+'.mp3')&&!a.paused&&a.currentTime>0&&a.readyState>=2},i,{timeout:30000});
+await playing(1);await p.evaluate(()=>{let a=document.querySelector('#fzLobbyAudio');for(let e of ['ended','error','playing','pause','seeked'])a.addEventListener(e,()=>console.error(e,a.src,a.currentTime,a.duration,a.error?.message))});
 const end=()=>p.evaluate(()=>{const a=document.querySelector('#fzLobbyAudio');a.currentTime=a.duration-.3});
 await end();await playing(2);await end();await playing(1);
 await p.locator('#cabinet24 button').getByText('2 • My Heart Full of Flames',{exact:true}).click();await playing(2);

@@ -3,13 +3,20 @@ on:
   push:
     branches: [fortzone-255-teste11]
 permissions:
-  contents: read
+  contents: write
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: PelvisBass/Godot-Experiments
+          ref: 92d87908c3fe93b5652539b87b3bf16fe8fb6cde
+          path: trees
+          sparse-checkout: experiments/vegetation_grass/demo/assets/trees
           persist-credentials: false
       - name: Conferir base 2.5.4
         env:
@@ -18,5 +25,40 @@ jobs:
           gh release download fortzone-2.5.4 -p battle-royale.zip
           echo '44fb7f0eb7ed7e45fd6e862ad9a19b1b43832bcbece346794905fa051ee29abf  battle-royale.zip' | sha256sum -c -
           unzip -q battle-royale.zip -d web
-          du -ah web/assets --max-depth=1
-          ls web
+      - name: Reconstruir apenas os arquivos do Teste 11
+        run: |
+          mkdir -p web/assets/boreal
+          cp trees/experiments/vegetation_grass/demo/assets/trees/{coastal_pine,woodland_oak}.glb web/assets/boreal/
+          cp trees/{LICENSE,THIRD_PARTY_NOTICES.md} web/assets/boreal/
+          cp -r fortzone255-t11/web/. web/
+          python3 - <<'PY'
+          from pathlib import Path
+          import shutil
+          for line in Path('fortzone255-t11/manifest').read_text().splitlines():
+              path=Path(line[66:])
+              dst=Path('dist')/path
+              dst.parent.mkdir(parents=True,exist_ok=True)
+              shutil.copyfile(Path('web')/path,dst)
+          PY
+          cd dist
+          sha256sum -c --quiet ../fortzone255-t11/manifest
+          for i in *.js; do node --check "$i"; done
+          test ! -d assets/operators
+          test -f pilot-arms.js
+          zip -qr ../battle-royale-new.zip .
+          unzip -tq ../battle-royale-new.zip
+      - name: Testar a partida e o traje
+        run: |
+          npm install --prefix fortzone255-t11 --ignore-scripts playwright@1.51.1
+          python3 -m http.server 8822 -d dist --bind 127.0.0.1 >/tmp/fortzone.log 2>&1 &
+          node fortzone255-t11/check.cjs
+      - name: Publicar pacote validado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv battle-royale-new.zip battle-royale.zip
+          gh release create fortzone-2.5.5 battle-royale.zip --target "$GITHUB_SHA" --title "FORTZONE 2.5.5 — Teste 11" --notes "Anime Pilot, traje persistente, braços e luvas da personagem, controles e movimentos do Teste 10." --latest=false
+          gh release download fortzone-2.5.5 -p battle-royale.zip -D verify
+          cmp battle-royale.zip verify/battle-royale.zip
+          sha256sum verify/battle-royale.zip
+          stat -c 'PACKAGE_SIZE=%s' verify/battle-royale.zip

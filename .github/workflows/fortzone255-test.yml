@@ -1,0 +1,49 @@
+name: FORTZONE 2.5.5 - Laboratório Costa Boreal
+on:
+  push:
+    branches: [fortzone-2.5.5-laboratorio]
+permissions:
+  contents: read
+jobs:
+  treino:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: fortzone255
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: PelvisBass/Godot-Experiments
+          ref: 92d87908c3fe93b5652539b87b3bf16fe8fb6cde
+          path: source
+          sparse-checkout: experiments/vegetation_grass/demo/assets/trees
+          persist-credentials: false
+      - name: Integrar os modelos e efeitos
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download fortzone-2.5.4 -R "$GITHUB_REPOSITORY" -p battle-royale.zip
+          echo '44fb7f0eb7ed7e45fd6e862ad9a19b1b43832bcbece346794905fa051ee29abf  battle-royale.zip' | sha256sum -c -
+          unzip -q battle-royale.zip -d web
+          (cd web && python3 ../fortzone255/apply.py ../source)
+          for f in web/*.js; do node --check "$f"; done
+      - name: Testar Costa Boreal
+        run: |
+          npm install --no-save playwright@1.51.1
+          python3 -m http.server 8031 --bind 127.0.0.1 --directory web >/tmp/server.log 2>&1 &
+          node fortzone255/check.cjs
+      - name: Empacotar
+        run: |
+          (cd web && zip -qr ../fortzone-2.5.5-teste.zip .)
+          unzip -tq fortzone-2.5.5-teste.zip
+          sha256sum fortzone-2.5.5-teste.zip | tee SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FORTZONE-2.5.5-teste
+          compression-level: 0
+          path: |
+            fortzone-2.5.5-teste.zip
+            SHA256.txt
+            pilot-*.png

@@ -11,19 +11,53 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Preparar pacote completo com os recursos oficiais
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/fortzone-base" "$GITHUB_WORKSPACE/.candidate"
+          gh release download fortzone-2.5.7 --pattern battle-royale.zip --dir "$RUNNER_TEMP/fortzone-base"
+          cd "$RUNNER_TEMP/fortzone-base"
+          echo '1b4c31bc21443e04a63e8cce7e247afac42384449e898358ec83a63ce496c623  battle-royale.zip' | sha256sum -c -
+          python3 - <<'PY'
+          import os, pathlib, zipfile, subprocess, shutil
+          root=pathlib.Path(os.environ['GITHUB_WORKSPACE'])
+          dst=root/'.candidate'
+          with zipfile.ZipFile('battle-royale.zip') as z:
+              assert all(not pathlib.PurePosixPath(i.filename).is_absolute() and '..' not in pathlib.PurePosixPath(i.filename).parts for i in z.infolist())
+              z.extractall(dst)
+          assert (dst/'index.html').is_file(), 'Unexpected release ZIP structure'
+          assert (dst/'assets/jarvis-sentinel.glb').stat().st_size > 100_000
+          base='0b19babc700a24c180f10d2ca4bd692c28e597e1'
+          prefix='games/battle-royale/'
+          changes=subprocess.check_output(['git','-C',str(root),'diff','--name-only',base,'HEAD','--',prefix],text=True).splitlines()
+          for entry in changes:
+              rel=entry[len(prefix):]
+              src=root/entry
+              target=dst/rel
+              old=subprocess.run(['git','-C',str(root),'show',base+':'+entry],capture_output=True)
+              if old.returncode==0 and target.exists():
+                  assert target.read_bytes()==old.stdout, 'Base source differs from official ZIP: '+rel
+              assert src.is_file(), 'Unexpected removed file: '+rel
+              target.parent.mkdir(parents=True,exist_ok=True)
+              shutil.copyfile(src,target)
+          print('Preserved assets:',len(list((dst/'assets').rglob('*'))))
+          PY
       - name: Testar código e geometria
         run: |
-          for file in games/battle-royale/costa-*.js; do node --check "$file"; done
-          node games/battle-royale/costa-smoke-test.cjs
+          for file in .candidate/costa-*.js; do node --check "$file"; done
+          node .candidate/costa-smoke-test.cjs
       - name: Instalar navegador de testes
         run: |
           npm install --no-save --package-lock=false playwright
           npx playwright install --with-deps chromium
       - name: WebGL e dois clientes de 75 bots
-        run: node games/battle-royale/costa-browser-test.cjs
+        run: node .candidate/costa-browser-test.cjs
       - name: Capturas de tela
         if: always()
         uses: actions/upload-artifact@v4
@@ -34,7 +68,7 @@ jobs:
       - name: Gerar pacote candidato e SHA256
         run: |
           mkdir -p /tmp/fortzone-costa-candidate
-          cd games/battle-royale
+          cd .candidate
           zip -qr /tmp/fortzone-costa-candidate/battle-royale.zip . -x '*-test.cjs'
           cd /tmp/fortzone-costa-candidate
           sha256sum battle-royale.zip > SHA256SUMS.txt

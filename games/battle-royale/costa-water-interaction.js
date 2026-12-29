@@ -2,46 +2,48 @@
    fornecido pelo jogador; créditos em assets/boreal-audio/ORIGEM.txt. */
 const CostaWaterFX=(()=>{
  const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),smooth=v=>{v=clamp(v);return v*v*(3-2*v)};
- const R=48,D=88, maxWet=16;
+ const R=64,D=112, maxWet=16;const depths=new Map();
  let owner=null, rings=[], drops=[], ringAt=0,dropAt=0,fx=null,tracking=new WeakMap(),sample=0, splashAt=0,clock=0;
  const point=()=>new THREE.Vector3();
  function surface(x,z,t,rain){
-  const a=Math.floor(x/20)*20,b=Math.floor(z/20)*20;
-  const interp=(n,k,f)=>f(k)+(n-k)/20*(f(k+20)-f(k));
-  return (.075+.05*rain)*(interp(x,a,u=>Math.sin(.11*u+t))+interp(z,b,u=>Math.sin(.079*u-t*.83)));
+  const W=typeof WORLD_SIZE==='number'?WORLD_SIZE:8000,step=W>4000?20:10,offset=Math.ceil((W+80)/step)*step*.5;
+  const a=Math.floor((x+offset)/step)*step-offset,b=Math.floor((z+offset)/step)*step-offset,u=(x-a)/step,v=(z-b)/step;
+  const at=(X,Z)=>{const key=X+','+Z;let d=depths.get(key);if(d===undefined){d=smooth(-ground(X,Z)/1.3);if(depths.size>256)depths.clear();depths.set(key,d);}
+   return (.075+.05*rain)*(Math.sin(.11*X+t+.65*Math.sin(Z*.042-t*.31))+Math.sin(.079*Z-t*.83+.55*Math.sin(X*.037+t*.23)))+d*((.052+.078*rain)*Math.sin(.157*X+.113*Z-t*1.46+.68*Math.sin(.024*X-.033*Z+t*.19))+.10*Math.sin(.576*X+.752*Z-3.05*t)+.045*Math.sin(1.312*X-.624*Z-4.08*t));};
+  return u+v<=1?at(a,b)*(1-u-v)+at(a+step,b)*u+at(a,b+step)*v:at(a+step,b+step)*(u+v-1)+at(a,b+step)*(1-u)+at(a+step,b)*(1-v);
  }
  const ground=(x,z)=>arenaMeshHeight(x,z);
  function layer(scene,count,geometry,ring){
   const a=new Float32Array(count);geometry.setAttribute('fxOpacity',new THREE.InstancedBufferAttribute(a,1).setUsage(THREE.DynamicDrawUsage));
   const m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,toneMapped:false,
    vertexShader:ring?'attribute float fxOpacity;varying float alpha;varying vec2 tex;void main(){alpha=fxOpacity;tex=uv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}':'attribute float fxOpacity;varying float alpha;varying vec2 tex;void main(){alpha=fxOpacity;tex=uv;vec4 p=modelViewMatrix*instanceMatrix*vec4(0.,0.,0.,1.);p.xy+=position.xy*vec2(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz));gl_Position=projectionMatrix*p;}',
-   fragmentShader:ring?'varying float alpha;varying vec2 tex;void main(){vec2 p=(tex-.5)*2.;float r=length(p);float t=atan(p.x,p.y);float bend=r+.047*sin(t*5.)+.025*sin(t*11.);float arc=(1.-smoothstep(.018,.135,abs(bend-.71)))*smoothstep(-.05,.63,-p.y);float wake=(1.-smoothstep(.035,.19,abs(abs(p.x)-.23-.30*(-p.y)+.035*sin(p.y*15.))))*smoothstep(.03,.40,-p.y)*(1.-smoothstep(.62,1.,-p.y));float grain=.47+.53*smoothstep(-.2,.9,sin(p.x*36.+p.y*22.)*sin(p.y*27.-p.x*10.));float a=alpha*grain*(arc*.8+wake*.37);if(a<.008)discard;gl_FragColor=vec4(.69,.88,.91,a);}':'varying float alpha;varying vec2 tex;void main(){vec2 p=(tex-.5)*2.;float d=dot(p,p);float a=alpha*exp(-d*3.5)*(1.-smoothstep(.55,1.,d));if(a<.009)discard;gl_FragColor=vec4(.67,.86,.91,a);}'});
+   fragmentShader:ring?'varying float alpha;varying vec2 tex;void main(){vec2 p=(tex-.5)*2.;float r=length(p);float t=atan(p.x,p.y);float bend=r+.047*sin(t*5.)+.025*sin(t*11.);float arc=(1.-smoothstep(.022,.18,abs(bend-.72)))*smoothstep(-.22,.38,p.y);float wake=(1.-smoothstep(.025,.19,abs(abs(p.x)-.16-.37*max(p.y,0.)+.032*sin(p.y*15.))))*smoothstep(-.16,.28,p.y)*(1.-smoothstep(.68,1.,p.y));float churn=(1.-smoothstep(.04,.35,abs(p.x)))*smoothstep(-.16,.18,p.y)*(1.-smoothstep(.48,.96,p.y))*.28;float grain=.50+.50*smoothstep(-.35,.9,sin(p.x*36.+p.y*22.)*sin(p.y*27.-p.x*10.));float a=alpha*grain*(arc*.65+wake*.85+churn);if(a<.008)discard;gl_FragColor=vec4(.69,.88,.91,a);}':'varying float alpha;varying vec2 tex;void main(){vec2 p=(tex-.5)*2.;float d=dot(p,p);float a=alpha*exp(-d*3.5)*(1.-smoothstep(.55,1.,d));if(a<.009)discard;gl_FragColor=vec4(.67,.86,.91,a);}'});
   const mesh=new THREE.InstancedMesh(geometry,m,count);mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.frustumCulled=false;mesh.renderOrder=5;mesh.count=0;scene.add(mesh);
   return {mesh,a,attribute:geometry.getAttribute('fxOpacity')};
  }
  function begin(g){
   if(owner===g&&fx)return;
   if(owner)dispose(owner);
-  owner=g;rings=Array.from({length:R},()=>({age:2,life:1}));drops=Array.from({length:D},()=>({age:2,life:1}));ringAt=dropAt=0;tracking=new WeakMap();sample=0;splashAt=0;
+  owner=g;depths.clear();rings=Array.from({length:R},()=>({age:2,life:1}));drops=Array.from({length:D},()=>({age:2,life:1}));ringAt=dropAt=0;tracking=new WeakMap();sample=0;splashAt=0;
   fx={ring:layer(g.scene,R,new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),true),drop:layer(g.scene,D,new THREE.PlaneGeometry(1,1),false),pose:new THREE.Object3D(),wheel:point()};
  }
  function emit(x,z,force,vx=0,vz=0,kind='foot'){
   if(!fx||ground(x,z)>.04)return false;
   const f=clamp(force,.16,1),r=rings[ringAt++%R],yaw=Math.atan2(vx,vz);
-  Object.assign(r,{age:0,life:kind==='boat'?1.05:.78,x,z,force:f,yaw,radius:kind==='boat'?1.05:kind==='wheel'?.58:.42});
+  Object.assign(r,{age:0,life:kind==='boat'?1.5:kind==='wheel'?1.18:kind==='swim'?1.4:.82,x,z,force:f,yaw,kind,radius:kind==='boat'?1.12:kind==='wheel'?.72:kind==='swim'?.64:.43});
   const count=kind==='foot'?2:kind==='swim'?3:2+Math.round(f*2);
   for(let i=0;i<count;i++){
-   const a=Math.random()*Math.PI*2,p=drops[dropAt++%D],v=.22+Math.random()*(.75+f*.65),lift=.35+Math.random()*.85*f;
-   Object.assign(p,{age:0,life:.24+Math.random()*.22,x,z,vx:Math.cos(a)*v-vx*.10,vz:Math.sin(a)*v-vz*.10,vy:lift,scale:.045+Math.random()*.035+f*.025});
+   const a=Math.random()*Math.PI*2,p=drops[dropAt++%D],v=.22+Math.random()*(.75+f*.65),lift=.45+Math.random()*(kind==='wheel'?1.35:.90)*f;
+   Object.assign(p,{age:0,life:.24+Math.random()*.22,x,z,vx:Math.cos(a)*v-vx*.10,vz:Math.sin(a)*v-vz*.10,vy:lift,scale:.050+Math.random()*.040+f*.030});
   }
   return true;
  }
  function pack(layer,entries,isRing,t,rain){
   let n=0;const o=fx.pose;
   for(const p of entries){if(p.age>=p.life)continue;const k=p.age/p.life;
-   if(isRing){const s=p.radius*(.65+1.30*k);o.position.set(p.x,surface(p.x,p.z,t,rain)+.065,p.z);o.rotation.set(0,p.yaw,0);o.scale.set(s,1,s*1.55);}
+   if(isRing){const s=p.radius*(.78+1.12*k),trail=p.kind==='swim'||p.kind==='wheel'||p.kind==='boat';const drift=trail?s*.32:0,x=p.x-Math.sin(p.yaw)*drift,z=p.z-Math.cos(p.yaw)*drift;o.position.set(x,surface(x,z,t,rain)+.038,z);o.rotation.set(0,p.yaw,0);o.scale.set(s,1,s*(trail?2.7:1.45));}
    else{const x=p.x+p.vx*p.age,z=p.z+p.vz*p.age,y=surface(x,z,t,rain)+.045+p.vy*p.age-4.2*p.age*p.age;if(y<-.07||ground(x,z)>.1)continue;o.position.set(x,y,z);o.rotation.set(0,0,0);o.scale.set(p.scale,p.scale*(1.25+k*.7),1);}
-   o.updateMatrix();layer.mesh.setMatrixAt(n,o.matrix);layer.a[n]=(isRing?.31:.37)*(1-k)*(isRing?p.force:1);n++;
+   o.updateMatrix();layer.mesh.setMatrixAt(n,o.matrix);layer.a[n]=(isRing?(p.kind==='wheel'||p.kind==='swim'?.52:.37):.43)*Math.pow(1-k,.8)*(isRing?Math.max(.38,p.force):1);n++;
   }
   layer.mesh.count=n;layer.mesh.instanceMatrix.needsUpdate=true;layer.attribute.needsUpdate=true;
  }
@@ -53,23 +55,25 @@ const CostaWaterFX=(()=>{
    const dx=x-prev.x,dz=z-prev.z,d=Math.hypot(dx,dz);prev.x=x;prev.z=z;
    if(d>12||y>.42||y<-1.75||ground(x,z)>.03||d<.025){prev.travel=0;continue;}
    if(++wet>maxWet)continue;const speed=d/dt,swim=y<-.87;
-   prev.travel+=d;if(prev.travel<(swim?.63:.44))continue;prev.travel=0;prev.foot*=-1;
-   const ax=x-dz/d*.16*prev.foot,az=z+dx/d*.16*prev.foot,force=clamp(speed/6,.22,.86);
+   prev.travel+=d;if(prev.travel<(swim?.38:.44))continue;prev.travel=0;prev.foot*=-1;
+   const ax=x-dz/d*.16*prev.foot,az=z+dx/d*.16*prev.foot,force=clamp(speed/5,.32,.92);
    if(emit(ax,az,force,dx/dt,dz/dt,swim?'swim':'foot'))playSplash(ax,az,force,e===me);
   }
   for(const v of g.vehicles||[]){
    if(v.destroyed||v.airborne||v.group.position.distanceToSquared(me.pos)>110*110||Math.abs(v.speed)<.5)continue;
    const speed=Math.abs(v.speed),force=clamp(speed/17,.24,1);
    const dx=Math.sin(v.yaw||0)*v.speed,dz=Math.cos(v.yaw||0)*v.speed;
-   const {x,y,z}=v.group.position,prev=tracking.get(v)||{travel:1};tracking.set(v,prev);prev.travel+=speed*dt;if(prev.travel<(v.watercraft?1.2:.95))continue;prev.travel=0;
+   const {x,y,z}=v.group.position,prev=tracking.get(v)||{travel:1};tracking.set(v,prev);prev.travel+=speed*dt;if(prev.travel<(v.watercraft?1.0:.60))continue;prev.travel=0;
    let hit=false;
    if(v.watercraft&&y<.8&&ground(x,z)<-.08){
     const s=Math.sin(v.yaw||0),c=Math.cos(v.yaw||0);
     for(const side of [-1,1])hit=emit(x+s*.9+c*.66*side,z+c*.9-s*.66*side,force,dx,dz,'boat')||hit;
-   }else if(y<1.8){
-    for(const w of (v.wheels||[]).slice(0,8)){
-     w.node.getWorldPosition(fx.wheel);const p=fx.wheel;
-     if(p.y-(w.radius||.3)<.27&&p.y+(w.radius||.3)>-.65&&ground(p.x,p.z)<.03)hit=emit(p.x,p.z,force,dx,dz,'wheel')||hit;
+   }else if(y<.82){
+    const s=Math.sin(v.yaw||0),c=Math.cos(v.yaw||0),width=(v.width||1.7)*.36,length=(v.length||3.5)*.34;
+    // Use the actual axle footprint, not mesh origins (which vary across imported car models).
+    for(const side of [-1,1])for(const axle of [-1,1]){
+     const X=x+c*width*side+s*length*axle,Z=z-s*width*side+c*length*axle;
+     if(ground(X,Z)<.04&&y<.65)hit=emit(X,Z,Math.max(.40,force),dx,dz,'wheel')||hit;
     }
    }
    if(hit)playSplash(x,z,force,v.driver===me||v.passenger===me);

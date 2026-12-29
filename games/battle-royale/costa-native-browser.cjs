@@ -58,7 +58,11 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
  await host.mouse.click(480,330);console.log('edit',await host.evaluate(()=>document.querySelector('#csmsg').textContent));await host.click('[data-k=save]');await host.waitForTimeout(600);
  await host.screenshot({path:'/tmp/costa-real-editor.png'});
  await host.evaluate(()=>{const q=s=>document.querySelector(s);if(!q('#csmsg').textContent.includes('Salvo'))throw Error(q('#csmsg').textContent);
- q('[data-k=undo]').click();q('[data-k=redo]').click();q('#csmaps').selectedIndex=1;q('#csmaps').dispatchEvent(new Event('change'));CostaStudio.close();CostaStudio.begin('test');
- if(CostaStudio.items[0]?.t!=='warehouse')throw Error('placement '+JSON.stringify(CostaStudio.items));const {x,z}=CostaStudio.items[0];startMatch({studio:'test',mapId:'costa',characterId:'anime-pilot'});if(!game.world.urban.buildings.some(b=>b.kind==='warehouse'&&b.x===x&&b.z===z))throw Error('missing warehouse');});
+ q('[data-k=undo]').click();q('[data-k=redo]').click();const key='fortzone.costa.studio.v1',stored=JSON.parse(localStorage.getItem(key)),items=stored[0][1].now.items;
+ if(items[0]?.t!=='warehouse')throw Error('missing saved placement '+q('#csmsg').textContent);
+ const add=(t,x,z,r=45,X=x,Z=z)=>items.push({t,x,z,r,h:6,v:3,a:0,X,Z});
+ add('snow',920,120);add('lake',860,450,80);add('road',200,220,8,260,280);add('fence',220,200,3,270,200);add('tree',540,610);add('chest',100,140);add('spawn',100,150);add('bot',70,150);add('cargo',520,600);add('sedan25',505,600);
+ localStorage.setItem(key,JSON.stringify(stored));q('#csmaps').selectedIndex=1;q('#csmaps').dispatchEvent(new Event('change'));CostaStudio.close();CostaStudio.begin('test');
+ if(CostaStudio.items[0]?.t!=='warehouse')throw Error('placement '+JSON.stringify(CostaStudio.items));const {x,z}=CostaStudio.items[0];startMatch({studio:'test',mapId:'costa',characterId:'anime-pilot'});if(!game.world.urban.buildings.some(b=>b.kind==='warehouse'&&b.x===x&&b.z===z))throw Error('missing warehouse');if(arenaMeshHeight(860,450)>=0||CostaNature.region(920,120).snow!==1||game.player.phase!=='playing')throw Error('terrain/biome/spawn');game.world.update(camera.position,2,false,camera);renderer.render(game.scene,camera);if(renderer.getContext().getError())throw Error('webgl');});
  assert.deepEqual(errors,[]);
  }finally{await browser?.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1});

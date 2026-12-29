@@ -28,3 +28,17 @@ patch('arena-content.js',['ctx.putImageData(image,0,0);',`ctx.putImageData(image
  ctx.strokeStyle=o.t==='road'?'#42464a':'#b47d45';ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(px(o.x),px(o.z));ctx.lineTo(px(o.X),px(o.Z));ctx.stroke()
  }else if(o.t==='spawn'||o.t==='warehouse'||o.t==='house'){ctx.fillStyle=o.t==='spawn'?'#ffd948':'#dcc293';ctx.fillRect(px(o.x)-1,px(o.z)-1,3,3)}
  }`]);
+patch('fz2-terrain.js',
+ ['attribute vec4 splat;', 'attribute vec3 studioBiome;varying vec3 vStudio;attribute vec4 splat;'],
+ ['vSplat=splat;', 'vStudio=studioBiome;vSplat=splat;'],
+ ['uniform float wet,iceLook;', 'varying vec3 vStudio;uniform float wet,iceLook;'],
+ ['col=mix(col,vec3(.72', 'if(vStudio.x>-.1){sn=vStudio.x;la=vStudio.y;fo=vStudio.z;}col=mix(col,vec3(.72'],
+ ["ground.setAttribute('splat',",`const biome=new Float32Array(pos.count*3).fill(-1);
+ if(!theme&&CostaStudio.items.some(o=>['snow','woods','lava','plain'].includes(o.t))){
+ for(let i=0;i<pos.count;i++){const b=CostaNature.region(pos.getX(i),pos.getZ(i));biome.set([b.snow,b.lava,b.forest],3*i)}
+ }
+ ground.setAttribute('studioBiome',new THREE.BufferAttribute(biome,3));
+ ground.setAttribute('splat',`]);
+patch('costa-nature.js',['for(let z=-1050;z<1250;z+=110){const x=-2500+115*Math.sin(z*.004),y=ground(x,z);',`const ventsAt=[];for(let z=-1050;z<1250;z+=110)ventsAt.push({x:-2500+115*Math.sin(z*.004),z});
+ if(typeof CostaStudio!=='undefined')ventsAt.push(...CostaStudio.items.filter(o=>o.t==='lava'));
+ for(const {x,z} of ventsAt){const y=ground(x,z);`]);

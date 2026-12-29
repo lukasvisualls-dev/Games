@@ -19,12 +19,16 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
  const gun=buildGunMesh({kind:'weapon',typeId,attachments:0});m.add(gun);
  for(const opts of [{},{moving:true},{running:true,moving:true},{aim:true},{lean:1},{lean:-1},{crouch:true},{prone:true},{aim:true,recoil:1}]){
  for(let i=0;i<15;i++)c.animate({weapon:true,heldKind:'weapon',phase:'playing',dt:.04,grounded:true,...opts});
- const gaps=['r','l'].map((s,i)=>pos(c.model.getObjectByName('hand_'+s)).lerp(pos(c.model.getObjectByName('middle_01_'+s)),.78).distanceTo(pos(gun.getObjectByName(i?'FZ_support':'FZ_grip'))));
+ const grip=pos(gun.getObjectByName('FZ_grip')),fore=pos(gun.getObjectByName('FZ_support'));
+ const dir=new THREE.Vector3(0,0,1).applyQuaternion(m.getWorldQuaternion(new THREE.Quaternion()));
+ const back=fore.clone().addScaledVector(dir,-Math.max(0,fore.clone().sub(grip).dot(dir)-.085));
+ const palm=s=>pos(c.model.getObjectByName('hand_'+s)).lerp(pos(c.model.getObjectByName('middle_01_'+s)),.78);
+ const gaps=[palm('r').distanceTo(grip),palm('l').distanceTo(new THREE.Line3(back,fore).closestPointToPoint(palm('l'),true,new THREE.Vector3()))];
  results.push({typeId,opts,gaps});
  }
  m.remove(gun);
  }
  old.forEach(n=>m.add(n));c.animate({phase:'bus',dt:.016});return results;
- });console.log('contacts',JSON.stringify(contact));assert.ok(contact.every(r=>r.gaps.every(d=>d<.045)));
+ });console.log('contacts',JSON.stringify(contact));assert.ok(contact.every(r=>r.gaps.every(d=>d<.015)));
  const timing=await host.evaluate(()=>new Promise(resolve=>{let samples=[],last=performance.now();function tick(t){samples.push(t-last);last=t;if(samples.length===8)resolve(samples);else requestAnimationFrame(tick)}requestAnimationFrame(tick)}));console.log('software frame ms',timing);assert.deepEqual(errors,[]);await host.screenshot({path:'/tmp/costa-real-host.png'});
  }finally{await browser?.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1});

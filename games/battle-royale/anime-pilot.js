@@ -2020,6 +2020,10 @@ void main() {
         const wp=n=>n.getWorldPosition(new Vector3()), wq=n=>n.getWorldQuaternion(new Quaternion());
         const arms=['r','l'].map(s=>['upperarm','lowerarm','hand','middle_01'].map(k=>bone(k+'_'+s)));
         const socketHome=gunMount.position.clone();
+        const digits=arms.map((_,i)=>['index','middle','ring','pinky'].flatMap(name=>[1,2,3].map(j=>{
+          const n=model.getObjectByName(name+'_0'+j+(i?'_l':'_r'));
+          return n&&{n,base:n.quaternion.clone(),angle:(i?-1:1)*(name==='index'&&!i?.27:.52)*(j===2?1.6:1.1)};
+        }).filter(Boolean)));
         let restorePose=null;
         function rotateWorld(n,q){n.quaternion.copy(wq(n.parent).invert().multiply(q));}
         function point(a,b,p){
@@ -2041,15 +2045,16 @@ void main() {
         function twoHands(o,gun){
           const butt=gun.getObjectByName('FZ_butt'),handle=gun.getObjectByName('FZ_grip'),support=gun.getObjectByName('FZ_support');
           if(!butt||!handle||!support)return;
-          const saved=arms.flat().map(n=>n.quaternion.clone());
+          const joints=arms.flat().concat(digits.flat().map(d=>d.n));
+          const saved=joints.map(n=>n.quaternion.clone());
           restorePose=()=>{
-            arms.flat().forEach((n,i)=>n.quaternion.copy(saved[i]));
+            joints.forEach((n,i)=>n.quaternion.copy(saved[i]));
             gunMount.position.copy(socketHome);gunMount.quaternion.copy(grip);
           };
           const q=wq(group).multiply(new Quaternion().setFromAxisAngle(axisX,-MathUtils.clamp((o.pitch||0)-(o.aim?0:o.running?.32:.15)+.035*(o.recoil||0),-1.3,1.3)));
           const local=(x,y,z)=>new Vector3(x,y,z).applyQuaternion(q);
           const R=wp(arms[0][0]),L=wp(arms[1][0]);
-          const origin=R.clone().lerp(L,.18).add(local(0,o.aim?.025:-.045,.045-.028*(o.recoil||0)));
+          const origin=R.clone().lerp(L,.23).add(local(0,o.aim?.025:-.045,.015-.028*(o.recoil||0)));
           function mount(){
             rotateWorld(gunMount,q);
             gunMount.position.copy(hand2.worldToLocal(wp(gunMount).add(origin).sub(wp(butt))));
@@ -2058,7 +2063,19 @@ void main() {
           const hand=wp(handle),front=wp(support);
           const side=R.clone().sub(L).normalize();
           fitArm(arms[0],hand,local(0,.45,1).normalize(),local(0,-1,0).addScaledVector(side,.55));
-          if(!o.reload)fitArm(arms[1],front,local(0,.2,1).normalize(),local(0,-1,0).addScaledVector(side,-.35));
+          // Slide the palm along the fore-end to the reachable intersection with the arm sphere.
+          if(!o.reload){
+            const [a,b,h,f]=arms[1],along=local(0,.2,1).normalize(),axis=local(0,0,1);
+            const radius=L.distanceTo(wp(b))+wp(b).distanceTo(wp(h))-.018;
+            const v=front.clone().sub(L).addScaledVector(along,-wp(h).distanceTo(wp(f))*.78);
+            const z=v.dot(axis),lateral=v.lengthSq()-z*z;
+            const slide=MathUtils.clamp(z-Math.sqrt(Math.max(0,radius*radius-lateral)),0,Math.max(0,front.clone().sub(hand).dot(axis)-.085));
+            front.addScaledVector(axis,-slide);
+            fitArm(arms[1],front,along,local(0,-1,0).addScaledVector(side,-.35));
+          }
+          digits.forEach((list,i)=>{if(!i||!o.reload)for(const {n,base,angle} of list){
+            n.quaternion.copy(base);n.rotateZ(angle);
+          }});
           mount();
         }
         let shotTime = 0.2, raised = false;

@@ -1,0 +1,126 @@
+#hud{--edge23:clamp(12px,1.65vw,36px);--map23:clamp(126px,min(15vw,24vh),280px)}
+#hud #minimap{top:auto!important;right:var(--edge23)!important;bottom:var(--edge23)!important;width:var(--map23)!important;height:auto!important;border-radius:0!important;box-shadow:0 2px 9px #0008}
+#hud #fzTop{zoom:1;margin:0;right:var(--edge23);top:var(--edge23);width:auto;grid-template-columns:auto auto;gap:4px}
+#hud #fzTop #fzZone{grid-row:2;grid-column:1/-1}
+#hud #matchTopRow{right:var(--edge23)!important;top:calc(var(--edge23) + 65px)!important;flex-direction:row}
+#hud #fzGuns{zoom:1;transform:none;left:auto;right:calc(var(--map23) + var(--edge23) + 9px);bottom:var(--edge23);flex-direction:column;gap:4px}
+#hud #fzGuns .fzGun{width:clamp(112px,12vw,190px);height:55px;background:#10161b65;border:0;text-shadow:0 1px 3px #000}
+#hud #fzGuns .fzGun.on{background:#10161bb0;box-shadow:inset 0 -2px #ffcc68}
+#hud #fzGuns .fzGun img{width:62%;height:34px}
+#hud #fzGuns .fzGun b{font-size:18px}
+#hud #fzGuns .fzGun span{font-size:11px}
+#hud #fzVitals{zoom:1;bottom:var(--edge23);width:min(29vw,460px)}
+#hud #fzItems{zoom:1;left:50%;transform:translateX(-50%);bottom:calc(var(--edge23) + 54px)}
+#hud #fzItems button{width:36px;height:36px}
+#hud #fzTeam{zoom:1;left:var(--edge23);bottom:var(--edge23);width:min(16vw,185px)}
+#hud #fzHint,#hud #crosshair:not(.sight-holo):not(.sight-dot),#fzTouch .cam{display:none!important}
+#hud #reticle23:not([hidden]){position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:24px;height:24px;pointer-events:none;z-index:17;filter:drop-shadow(0 1px 1px #000);background:linear-gradient(white,white) center/3px 3px no-repeat,linear-gradient(white,white) top center/2px 7px no-repeat,linear-gradient(white,white) bottom center/2px 7px no-repeat,linear-gradient(white,white) left center/7px 2px no-repeat,linear-gradient(white,white) right center/7px 2px no-repeat}
+#hud:has(#crosshair:is(.sight-dot,.sight-holo)) #reticle23:not([hidden]){background:#ff4950;border-radius:50%;width:4px;height:4px}
+#menu #perspectives{display:flex!important;align-items:center;justify-content:center;color:#fff9;font:700 13px var(--cond);letter-spacing:2px;height:26px!important}
+#menu #social23,#menu #friends23 button,#menu #division23{background:#11191eee;color:white;border:1px solid #ffffff38;padding:10px 15px;cursor:pointer;font:600 16px var(--cond)}
+#menu #social23{position:absolute;bottom:3vh;right:2.5vw;z-index:8;width:auto;border-left:3px solid #f1c16b}
+#menu #friends23:not([hidden]){display:block;position:fixed;inset:14vh 2.5vw auto auto;z-index:300;width:min(365px,91vw);max-height:74vh;overflow:auto;box-sizing:border-box;margin:0;padding:18px;background:#10161af5;color:white;border:1px solid #ffffff30;box-shadow:0 16px 55px #0008}
+#menu #friends23 .lobbyCard{margin:12px 0;padding:12px;width:auto}
+#menu #friends23 button{margin:5px 2px;font-size:14px;width:auto}
+#menu #friends23 button:hover,#menu #social23:hover{background:#efc170;color:#171818}
+#menu #division23{width:100%;box-sizing:border-box;color:#ffd37b}
+#menu #division23 div,#menu #division23 p{color:#eef2f5;font-size:14px;margin:6px 0}
+#division23 b{float:right}#division23 progress{width:100%;accent-color:#efb854}
+#menu #fz22CatalogItems{grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:5px}
+#menu #fz22CatalogItems button{min-height:58px;border-radius:0;text-align:center;background:#12191e}
+#menu .characterPanel .wardrobeOptions{padding:clamp(10px,1.4vw,25px);background:#0c1116ed}
+#menu .characterPanel .wardrobePreview{background:radial-gradient(ellipse at 50% 70%,#34434c88,transparent 72%)}
+#menu .cinematicLobby .lobbyActions{left:2.5vw;justify-content:flex-end;max-height:calc(100% - 9vh);box-sizing:border-box}
+#hud #inventory{padding:4vh 3.5vw}
+#hud #inventory .inventoryColumns{gap:1.3vw}
+#hud #inventory #invSlots,#hud #inventory #invNearby{scrollbar-gutter:stable}
+@media(max-width:1000px){#hud #fzGuns{right:var(--edge23);bottom:calc(var(--edge23) + var(--map23) + 6px)}#hud #fzGear{right:100%;transform:scale(.72);transform-origin:right bottom}#hud #fzTeam{bottom:100px}#hud #fzStance{display:none}}
+@media(max-width:700px){#hud{--map23:92px;--edge23:8px}#hud #fzGuns .fzGun{height:39px;width:98px}#hud #fzGuns .fzGun img{height:22px}#hud #fzGear{display:none}#hud #fzGuns .fzGun u{display:none}#hud #fzTop{font-size:10px}#menu #gameModes{overflow-x:auto;justify-content:flex-start}}
+#menu #finishes23:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(85px,1fr));gap:5px}
+#menu #finishes23 button{background:#10171c;color:#fff;border:1px solid #ffffff27;min-height:60px;padding:5px;font:600 13px var(--cond);cursor:pointer}
+#finishes23 button:before{content:"";display:block;height:25px;margin-bottom:5px;background:linear-gradient(125deg,var(--a) 55%,var(--b) 55% 65%,var(--a) 65% 70%,var(--b) 70%)}
+#menu #finishes23 button[aria-pressed=true]{border-color:#ffcb68;color:#ffcb68}
+#menu #finishes23 button:disabled{opacity:.4;cursor:default}
+#menu .cinematicLobby .lobbyCharacter{background:linear-gradient(90deg,#07121c7d,transparent 50%,#07121c40),linear-gradient(0deg,#060a1099,transparent 35%);pointer-events:none}
+#menu .lobbyCharacter :is(button,canvas){pointer-events:auto}
+#menu #friends23[hidden],#menu #division23[hidden]{display:none!important}
+/* 2.4 · armário e cenários */
+#menu[data-lobby-tab=home]{background:linear-gradient(90deg,#080a0cd9,transparent 56%,#06080a36),linear-gradient(0deg,#050607b3,transparent 48%),var(--scene24) center/cover!important}
+#menu[data-lobby-tab=characters],#menu[data-lobby-tab=settings]{background:radial-gradient(ellipse at 73% 104%,#343033,#080809 58%,#020203)!important}
+#menu[data-lobby-tab=characters] .characterPanel{grid-template-columns:minmax(350px,42%) 1fr;gap:1vw}
+#menu .characterPanel :is(.wardrobeOptions,.wardrobePreview,#lobbyPreviewCharacters){background:transparent!important;border:0;padding:0;border-radius:0}
+#menu .characterPanel .wardrobeOptions:not(.full24)>:not(#cabinet24),#menu #cabinet24~.fzShortcuts{display:none!important}
+#menu .wardrobeOptions.full24 #cabinet24>div,#menu .wardrobeOptions.full24 #cabinet24 nav button:not(:last-child){display:none!important}
+#menu .wardrobeOptions.full24 #cabinet24{height:auto;display:block}
+#menu #cabinet24{height:100%;width:100%;display:grid;grid-template-columns:22% 1fr;gap:6px;color:white;font:500 clamp(12px,1vw,17px) var(--cond);background:#090909aa}
+#menu #cabinet24 nav{display:flex;flex-direction:column;overflow:auto;min-height:0}
+#menu #cabinet24>div{min-width:0;min-height:0;display:flex;flex-direction:column;background:#151516;padding:8px;gap:8px}
+#menu #cabinet24 strong{font-size:.97em;letter-spacing:.04em;color:#e5d7bd;padding:5px 0}
+#menu #cabinet24 button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:5px 2px;min-width:0;min-height:38px;margin:0;background:#09090a;color:#e4e4e5;font:inherit;border:1px solid #29292b;border-radius:0;cursor:pointer;overflow-wrap:anywhere;line-height:1.05}
+#menu #cabinet24 nav button{flex:1;border-width:0 0 1px}
+#menu #cabinet24 button:hover,#menu #cabinet24 button[aria-pressed=true]{border-color:#ffcf62;color:#ffcf62;background:#312718}
+#menu #cabinet24 nav button[aria-pressed=true]{color:#141414;background:linear-gradient(105deg,#da9e34,#ffda70);font-weight:800}
+#menu #cabinet24 .tiles24,#menu #cabinet24 .chips24{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;align-content:start;min-height:0;overflow:auto;scrollbar-width:thin}
+#menu #cabinet24 .tiles24{flex:1}
+#menu #cabinet24 .chips24{max-height:35%;border-top:1px solid #ffffff35;padding-top:5px}
+#menu #cabinet24 .chips24:empty{display:none}
+#menu #cabinet24 .chips24 button{min-height:54px}
+#menu #cabinet24 .chips24 button:before{content:"";height:20px;width:85%;background:linear-gradient(115deg,var(--a) 48%,var(--b) 48% 57%,var(--a) 57% 64%,var(--b) 64%)}
+#menu #cabinet24 button:disabled{opacity:.38}
+#menu #cabinet24 .tiles24 button{background:radial-gradient(ellipse at 50% 60%,#242426,#080809);min-height:clamp(78px,7.3vw,130px);font-size:.88em}
+#menu #cabinet24 .tiles24 button[aria-pressed=true]:after{content:'✓';color:#111;background:#ffca48;position:absolute;top:0;right:0;padding:2px 5px}
+#cabinet24 img{width:97%;height:clamp(43px,4.6vw,84px);object-fit:contain}
+.art24{width:64%;aspect-ratio:1;background:linear-gradient(100deg,#0007,transparent 30%,#fff2 60%,#0008),linear-gradient(160deg,var(--a) 48%,var(--b) 49% 56%,var(--a) 57%);clip-path:polygon(33% 6%,43% 16%,57% 16%,67% 6%,84% 14%,100% 40%,81% 49%,74% 36%,78% 96%,22% 96%,26% 36%,19% 49%,0 40%,16% 14%)}
+.art24.pants{clip-path:polygon(20% 3%,80% 3%,88% 96%,58% 96%,50% 39%,42% 96%,12% 96%)}
+.art24.boots{clip-path:polygon(12% 12%,55% 12%,60% 57%,93% 70%,97% 87%,9% 87%)}
+.art24.headwear,.art24.mask,.art24.actors{border-radius:50% 50% 42% 42%;clip-path:inset(3% 5% 17%)}
+.art24.gloves{clip-path:polygon(17% 90%,17% 49%,8% 25%,21% 21%,32% 45%,34% 8%,78% 10%,83% 62%,70% 90%)}
+#hud #inventory #invNearPanel:has(#fz22SurvivalBag:not([hidden])){overflow:auto;display:block}
+#hud #inventory #invNearPanel:has(#fz22SurvivalBag:not([hidden])) #invNearby{max-height:29vh}
+#hud #fz22SurvivalBag{background:#11181bef;color:#eee;font:500 14px/1.35 var(--cond)}
+#fz22SurvivalBag summary{color:#ffd46a;cursor:pointer}
+#menu #fzModes{background:#080809f7;padding:3vh 3vw;box-sizing:border-box;max-width:100vw;overflow:auto}
+#menu #fzModes .grid button{--vista:url(assets/mapas/costa.webp);min-height:125px;background:linear-gradient(0deg,#050607f5,#05060766),var(--vista) center/cover;border-radius:0;color:white;text-shadow:0 1px 4px #000;padding:12px}
+#menu #fzModes .grid button:nth-child(2n){--vista:url(assets/mapas/ilhas.webp)}
+#menu #fzModes .grid button:nth-child(3n){--vista:url(assets/hangar.webp)}
+#menu #fzModes .grid button:nth-child(4n),#menu #fzModes .grid button:only-child{--vista:url(assets/mapas/cidade.webp)}
+#menu #fzModes .grid button[aria-pressed=true]{border-color:#ffca47;box-shadow:inset 0 -5px #ffca47;color:#ffda77}
+#menu #menuPanels .panel,#hud #matchOptionsPanel{background:#080809f7;border:0;border-radius:0;color:#eee}
+:is(#menu,#hud) .fzSettingRow{background:#161617;border:1px solid transparent;padding:8px 18px;margin:3px 0;color:#ddd;border-radius:0}
+:is(#menu,#hud) .fzSettingRow:is(:hover,:focus-within){border-color:#edbe4f}
+:is(#menu,#hud) .matchSettingsTabs button{background:none;border:0;border-radius:0;color:#aaa;font:700 clamp(14px,1.45vw,25px) var(--cond)}
+:is(#menu,#hud) .matchSettingsTabs button[aria-pressed=true]{color:white;border-bottom:2px solid #edbe4f}
+@media(max-width:800px){#menu[data-lobby-tab=characters] .characterPanel{grid-template-columns:52% 1fr}#menu #cabinet24 .tiles24,#menu #cabinet24 .chips24{grid-template-columns:repeat(3,minmax(0,1fr))}#menu #cabinet24{grid-template-columns:28% 1fr}}
+
+#hud #matchTopRow{top:var(--edge23,12px)!important;right:var(--edge23,12px)!important;align-items:center;gap:5px}
+#hud #matchTopRow :is(#killsBox,#playersBox){display:block!important;background:#0009;color:#d9f8ff;border-radius:7px;font-weight:700}
+#hud #matchTopRow #expandGame,#hud #fzTop :is(#fzKills,#fzAlive){display:none!important}
+#hud #matchTopRow #matchOptionsBtn{display:flex;align-items:center;gap:5px;background:#087fbe!important;border:0!important;border-radius:999px!important;width:auto;height:32px;padding:0 12px!important;font-size:13px!important;zoom:1}
+#hud #fzTop{top:calc(var(--edge23,12px) + 38px);grid-template-columns:auto}
+#hud #fzTop #fzZone{grid-row:1}
+#hud #airPrompt:is(.jumpPrompt,.deployPrompt){background:#167fce!important;border:1px solid #6be5ff!important;border-radius:999px!important;color:white!important;padding:10px 17px!important;font:900 14px system-ui!important}
+#hud #matchOptionsPanel{background:rgba(7,42,72,.76)!important;border:1px solid #7bdcff66!important;border-radius:12px!important;backdrop-filter:blur(6px)}
+#hud #matchOptionsPanel .matchAction{background:#14577f66!important;border-color:#83d8ff66!important;border-radius:7px!important;color:white!important}
+#hud #matchOptionsPanel .matchAction:is(.gold,:hover,:focus-visible){background:#0086cdbd!important;color:white!important}
+#menu .lobbyNav .lobbySettingsGear{position:static!important;transform:none!important;flex:none}
+#menu #fzWindowBar{display:flex;align-items:center;flex:none;gap:0}
+#menu #fzWindowBar button{display:grid!important;place-items:center;min-width:0!important;width:clamp(25px,2.4vw,46px)!important;height:34px!important;min-height:0!important;font:20px/1 system-ui!important;color:white!important;border:0!important;background:none!important;padding:0!important;cursor:pointer}
+#menu #fzWindowBar button:hover{background:#ffffff26!important}
+#menu #fzWindowBar button:last-child:hover{background:#c73142!important}
+
+#hud #driverPanel:not([hidden]){top:auto!important;left:clamp(10px,2vw,32px)!important;right:auto!important;bottom:clamp(32px,5vh,68px)!important;grid-template-columns:42px 154px;grid-template-rows:40px 22px 22px;width:208px;padding:9px!important;border-radius:9px;background:#061421a8!important;zoom:1!important;transform:none!important}
+#hud #driverPanel .driverDial small{display:inline!important;font-size:14px}
+#hud #driverPanel #driverSpeed{font-size:36px}
+#hud #driverPanel #carHealth,#hud #driverPanel .driverFuel{grid-column:2;display:flex;align-items:center;gap:5px;font:600 12px system-ui}
+#hud #driverPanel #driverFuelText{display:inline!important}
+#hud #driverPanel :is(#carHp,#driverFuelBar){height:9px;width:88px;accent-color:#63e5a5}
+#hud #driverPanel #carHp::-webkit-progress-value{background:#63e5a5}
+#hud #driverPanel #driverFuelBar::-webkit-progress-value{background:#ffca65}
+#hud #driverPanel .topCar{grid-row:1/4}
+#hud #inventory .invAttachmentSlot[data-filled=true]{cursor:pointer}
+#cabinet24 .art24.eyes{clip-path:none;border-radius:75% 10%;transform:rotate(45deg) scale(.77);background:radial-gradient(circle at 36% 44%,white 0 6%,transparent 7%),radial-gradient(circle,#101323 0 15%,var(--a) 16% 39%,#161927 40% 43%,#f0f2f5 44%);}
+#cabinet24 .art24.hair{clip-path:polygon(7% 100%,11% 32%,19% 13%,36% 3%,65% 3%,83% 13%,92% 32%,97% 100%,75% 88%,70% 40%,53% 51%,46% 33%,27% 49%,26% 90%);border-radius:45% 45% 10% 10%}
+#cabinet24 button[data-style-part=skin] i{clip-path:ellipse(34% 44% at center)}
+#menu #cabinet24 .tiles24.actorGrid{grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}
+#menu #cabinet24 .actorGrid button{grid-column:span 2}
+#menu #cabinet24 .actorGrid button.cameraCard{grid-column:span 3;margin-top:14px}

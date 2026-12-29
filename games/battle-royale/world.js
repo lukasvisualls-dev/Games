@@ -1,52 +1,13 @@
 // world.js — terreno 3D, montanhas, cidades e objetos QUEBRÁVEIS que dão material:
 // árvores → madeira · pedras → pedra · carros → ferro · prédios → pedra
 
-let WORLD_SIZE = 800;
-let HALF_WORLD = WORLD_SIZE / 2;
-
-const MOUNTAINS = [
-  { x: -240, z: -260, r: 130, h: 70 },
-  { x: 280,  z: -180, r: 100, h: 52 },
-  { x: 240,  z: 280,  r: 140, h: 80 },
-  { x: -300, z: 230,  r: 95,  h: 45 },
-  { x: 40,   z: -330, r: 110, h: 58 },
-];
-
-const CITIES = [
-  { x: 30,   z: 40,   r: 60 },
-  { x: -230, z: -60,  r: 48 },
-  { x: 200,  z: -240, r: 45 },
-  { x: -160, z: 230,  r: 42 },
-  { x: 270,  z: 110,  r: 40 },
-];
-
-const CLASSIC_MOUNTAINS=MOUNTAINS.map(v=>({...v})),CLASSIC_CITIES=CITIES.map(v=>({...v}));
+let WORLD_SIZE=8000,HALF_WORLD=4000;
+const CITIES=[],MOUNTAINS=[];
 function clamp01(v) { return Math.max(0, Math.min(1, v)); }
 function smooth01(t) { return t * t * (3 - 2 * t); }
 
 // altura do terreno em qualquer ponto — função analítica
-function terrainHeight(x, z) {
-  if(activeMapId!=='classic')return arenaHeight(x,z);
-  let h =
-    3.5 +
-    2.2 * Math.sin(x * 0.02) * Math.cos(z * 0.023) +
-    1.5 * Math.sin(x * 0.045 + 1.7) * Math.sin(z * 0.038 + 0.6);
-
-  for (const m of MOUNTAINS) {
-    const d2 = (x - m.x) * (x - m.x) + (z - m.z) * (z - m.z);
-    h += m.h * Math.exp(-d2 / (m.r * m.r * 0.5));
-  }
-
-  for (const c of CITIES) {
-    const d = Math.hypot(x - c.x, z - c.z);
-    if (d < c.r + 25) {
-      const t = smooth01(clamp01((d - c.r) / 25));
-      h = h * t + 1.2 * (1 - t);
-    }
-  }
-  return h;
-}
-
+function terrainHeight(x,z){return arenaHeight(x,z);}
 function isInCity(x, z) {
   return CITIES.some((c) => Math.hypot(x - c.x, z - c.z) < c.r);
 }
@@ -87,190 +48,48 @@ function makeWindowTexture(baseColor) {
   return tex;
 }
 
-// ---------- construção do mundo ----------
-function buildWorld(scene) {
-  if(activeMapId!=='classic')return buildArenaWorld(scene);
-  const colliders = [];
-  const harvestables = [];
-  const chestSpots = [];
-  const lootSpots = [];
-
-  // --- terreno com cores por altura ---
-  const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, 170, 170);
-  geo.rotateX(-Math.PI / 2);
-  const pos = geo.attributes.position;
-  const colors = new Float32Array(pos.count * 3);
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const z = pos.getZ(i);
-    const y = terrainHeight(x, z);
-    pos.setY(i, y);
-
-    let r, g, b;
-    const jitter = (Math.random() - 0.5) * 0.05;
-    if (isInCity(x, z)) {
-      r = 0.55; g = 0.56; b = 0.58;
-    } else if (y > 46) {
-      r = 0.93; g = 0.94; b = 0.97;
-    } else if (y > 27) {
-      r = 0.47; g = 0.45; b = 0.43;
-    } else {
-      r = 0.3 + jitter; g = 0.62 + jitter; b = 0.28;
-    }
-    colors[i * 3] = r;
-    colors[i * 3 + 1] = g;
-    colors[i * 3 + 2] = b;
-  }
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geo.computeVertexNormals();
-  scene.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true })));
-
-  // --- mar ao redor ---
-  const water = new THREE.Mesh(
-    new THREE.PlaneGeometry(3000, 3000),
-    new THREE.MeshLambertMaterial({ color: 0x3f7fca })
-  );
-  water.rotation.x = -Math.PI / 2;
-  water.position.y = -0.6;
-  scene.add(water);
-
-  // --- prédios (quebráveis: dão PEDRA) ---
-  const palettes = ['#d9b8a3', '#c46a4f', '#9fb4c7', '#e0d6b8', '#b8a3d9'];
-  const roofMat = new THREE.MeshLambertMaterial({ color: 0x3c4148 });
-
-  for (const city of CITIES) {
-    const count = Math.round(city.r / 3.2); // cidades mais densas
-    for (let i = 0; i < count; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const d = 10 + Math.random() * (city.r * 0.82 - 10);
-      const bx = city.x + Math.cos(a) * d;
-      const bz = city.z + Math.sin(a) * d;
-      const w = 6 + Math.random() * 7;
-      const dep = 6 + Math.random() * 7;
-      let h = 8 + Math.random() * 16;
-      if (Math.random() < 0.15) h *= 1.7;
-
-      const test = {
-        minX: bx - w / 2 - 1.5, maxX: bx + w / 2 + 1.5,
-        minZ: bz - dep / 2 - 1.5, maxZ: bz + dep / 2 + 1.5,
-      };
-      if (colliders.some((c2) =>
-        c2.minX < test.maxX && c2.maxX > test.minX &&
-        c2.minZ < test.maxZ && c2.maxZ > test.minZ
-      )) continue;
-
-      const baseY = terrainHeight(bx, bz);
-      const winMat = new THREE.MeshLambertMaterial({
-        map: makeWindowTexture(palettes[Math.floor(Math.random() * palettes.length)]),
-      });
-      const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(w, h, dep),
-        [winMat, winMat, roofMat, roofMat, winMat, winMat]
-      );
-      mesh.position.set(bx, baseY + h / 2 - 0.3, bz);
-      scene.add(mesh);
-
-      const collider = {
-        minX: bx - w / 2, maxX: bx + w / 2,
-        minZ: bz - dep / 2, maxZ: bz + dep / 2,
-        top: baseY + h,
-      };
-      colliders.push(collider);
-      harvestables.push({
-        kind: 'building', aabb: collider, collider, meshes: [mesh],
-        hp: 600, material: 'stone', yield: 10,
-        cx: bx, cz: bz, cy: baseY + h / 2,
-      });
-    }
-
-    // carros na cidade (dão FERRO)
-    for (let i = 0; i < 4; i++) {
-      const s = randomSpotInCircle(city.x, city.z, city.r * 0.85, colliders);
-      if (!s) continue;
-      const baseY = terrainHeight(s.x, s.z);
-      const carColor = [0xd04a3a, 0x3a6ed0, 0xd0b83a, 0x48b060][Math.floor(Math.random() * 4)];
-      const car = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.BoxGeometry(4, 1.1, 1.9), new THREE.MeshLambertMaterial({ color: carColor }));
-      body.position.y = 0.75;
-      const cab = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.9, 1.7), new THREE.MeshLambertMaterial({ color: 0x222b33 }));
-      cab.position.set(-0.2, 1.7, 0);
-      car.add(body);
-      car.add(cab);
-      car.position.set(s.x, baseY, s.z);
-      car.rotation.y = Math.random() * Math.PI * 2;
-      scene.add(car);
-
-      const collider = { minX: s.x - 2.2, maxX: s.x + 2.2, minZ: s.z - 2.2, maxZ: s.z + 2.2, top: baseY + 2.2 };
-      colliders.push(collider);
-      harvestables.push({
-        kind: 'car', x: s.x, z: s.z, r: 2.4, collider, meshes: [car],
-        hp: 250, material: 'metal', yield: 10, cy: baseY + 1,
-      });
-    }
-
-    for (let i = 0; i < 5; i++) {
-      const s = randomSpotInCircle(city.x, city.z, city.r * 0.8, colliders);
-      if (s) chestSpots.push(s);
-    }
-    for (let i = 0; i < 8; i++) {
-      const s = randomSpotInCircle(city.x, city.z, city.r * 0.85, colliders);
-      if (s) lootSpots.push(s);
-    }
-  }
-
-  for (let i = 0; i < 10; i++) {
-    const s = randomSpotInCircle(0, 0, HALF_WORLD * 0.85, colliders, true);
-    if (s) chestSpots.push(s);
-  }
-  for (let i = 0; i < 14; i++) {
-    const s = randomSpotInCircle(0, 0, HALF_WORLD * 0.85, colliders, true);
-    if (s) lootSpots.push(s);
-  }
-
-  // --- árvores (dão MADEIRA) ---
-  const trunkMat = new THREE.MeshLambertMaterial({ color: 0x6b4a2a });
-  for (let i = 0; i < 220; i++) {
-    const x = (Math.random() - 0.5) * WORLD_SIZE * 0.92;
-    const z = (Math.random() - 0.5) * WORLD_SIZE * 0.92;
-    const y = terrainHeight(x, z);
-    if (y > 26 || isInCity(x, z)) continue;
-    const s = 0.8 + Math.random() * 0.7;
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.25 * s, 0.35 * s, 1.8 * s, 6), trunkMat);
-    trunk.position.set(x, y + 0.9 * s, z);
-    const leaves = new THREE.Mesh(
-      new THREE.ConeGeometry(1.6 * s, 3.4 * s, 8),
-      new THREE.MeshLambertMaterial({ color: Math.random() < 0.5 ? 0x2e7d3a : 0x3c8f45 })
-    );
-    leaves.position.set(x, y + 1.8 * s + 1.6 * s, z);
-    scene.add(trunk);
-    scene.add(leaves);
-    harvestables.push({
-      kind: 'tree', x, z, r: 1.2, meshes: [trunk, leaves],
-      hp: 150, material: 'wood', yield: 10, cy: y + 2,
-    });
-  }
-
-  // --- pedras (dão PEDRA) ---
-  const rockMat = new THREE.MeshLambertMaterial({ color: 0x8a8f96 });
-  for (let i = 0; i < 70; i++) {
-    const x = (Math.random() - 0.5) * WORLD_SIZE * 0.92;
-    const z = (Math.random() - 0.5) * WORLD_SIZE * 0.92;
-    if (isInCity(x, z)) continue;
-    const s = 0.7 + Math.random() * 1.6;
-    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), rockMat);
-    const y = terrainHeight(x, z);
-    rock.position.set(x, y + s * 0.4, z);
-    rock.rotation.set(Math.random(), Math.random() * Math.PI, Math.random());
-    scene.add(rock);
-    harvestables.push({
-      kind: 'rock', x, z, r: s + 0.5, meshes: [rock],
-      hp: 200, material: 'stone', yield: 10, cy: y + s * 0.4,
-    });
-  }
-
-  return { colliders, harvestables, chestSpots, lootSpots };
+// Keep the finished floor above the full ground footprint, not just its center.
+function battleFoundationTop(x,z,w,d,heightAt){
+ let high=heightAt(x,z);
+ const nx=Math.max(1,Math.ceil(w/.75)),nz=Math.max(1,Math.ceil(d/.75));
+ for(let i=0;i<=nx;i++)for(let j=0;j<=nz;j++)high=Math.max(high,heightAt(x-w/2+w*i/nx,z-d/2+d*j/nz));
+ return high+.08;
 }
-
+// Sample the complete footprint, including the interior, rather than just nine points.
+function battleFoundationBottom(x,z,w,d,base,heightAt){
+ let low=base-.12;
+ const nx=Math.max(1,Math.ceil(w/1.5)),nz=Math.max(1,Math.ceil(d/1.5));
+ for(let i=0;i<=nx;i++)for(let j=0;j<=nz;j++)low=Math.min(low,heightAt(x-w/2+w*i/nx,z-d/2+d*j/nz)-.12);
+ return low;
+}
+// A visible solid approach, with the same surface for movement and rendering.
+function battleDoorApproach(scene,x,z,floor,heightAt,colliders,owned){
+ const width=2.6,near=z-.04;
+ let far=z+3,outer=heightAt(x,far);
+ for(let i=0;i<8&&Math.abs(floor-outer)>(far-near)*.35;i++){far+=1.5;outer=heightAt(x,far);}
+ if(Math.abs(floor-outer)<.12)return null;
+ const length=far-near,verts=[],indices=[],n=Math.ceil(length/.25);
+ for(let i=0;i<=n;i++){
+  const t=i/n,zz=near+t*length,y=floor+(outer-floor)*t;
+  for(const side of [-1,1]){const xx=x+side*width/2;verts.push(xx,y,zz,xx,Math.min(y-.1,heightAt(xx,zz)-.1),zz);}
+  if(i<n){const a=i*4,b=a+4;indices.push(a,b,a+2,a+2,b,b+2,a,a+1,b,a+1,b+1,b,a+2,b+2,a+3,a+3,b+2,b+3);}
+ }
+ const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setIndex(indices);geo.computeVertexNormals();
+ const mesh=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({color:0x82776a,side:THREE.DoubleSide}));scene.add(mesh);
+ const a={minX:x-width/2,maxX:x+width/2,minZ:near,maxZ:far,bottom:Math.min(floor,outer)-.15,top:Math.max(floor,outer),supportOnly:true,doorApproach:true,surfaceY:(xx,zz)=>floor+(outer-floor)*clamp01((zz-near)/length)};
+ colliders.push(a);owned.push(a);return mesh;
+}
+// ---------- construção do mundo ----------
+// One transparent text sprite for every named place, shared by all maps.
+function addBattleLocationLabel(scene,text,x,z,height=12){
+ const cv=document.createElement('canvas');cv.width=512;cv.height=96;const ctx=cv.getContext('2d');
+ ctx.clearRect(0,0,cv.width,cv.height);ctx.font='700 34px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+ ctx.lineJoin='round';ctx.lineWidth=3;ctx.strokeStyle='rgba(12,23,32,.82)';ctx.shadowColor='rgba(0,0,0,.45)';ctx.shadowBlur=3;ctx.shadowOffsetY=2;
+ ctx.strokeText(String(text),256,48,484);ctx.shadowBlur=0;ctx.shadowOffsetY=0;ctx.fillStyle='#ffffff';ctx.fillText(String(text),256,48,484);
+ const texture=new THREE.CanvasTexture(cv),material=new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false,toneMapped:false}),sprite=new THREE.Sprite(material);
+ sprite.name='battle-location-label';sprite.userData.locationName=String(text);sprite.userData.ownedLocationTexture=true;sprite.visible=false;sprite.position.set(x,terrainHeight(x,z)+height,z);sprite.scale.set(20,3.75,1);scene.add(sprite);return sprite;
+}
+function buildWorld(scene){return FortzoneCoast.build(scene);}
 function randomSpotInCircle(cx, cz, r, colliders, grassOnly = false) {
   for (let tries = 0; tries < 12; tries++) {
     const a = Math.random() * Math.PI * 2;
@@ -283,3 +102,4 @@ function randomSpotInCircle(cx, cz, r, colliders, grassOnly = false) {
   }
   return null;
 }
+

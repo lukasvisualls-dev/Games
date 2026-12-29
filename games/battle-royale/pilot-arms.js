@@ -1,0 +1,54 @@
+// Use the same skinned garment, glove shader and skeleton as the world character.
+function pilotArms(prefs){
+ const T=THREE,V=()=>new T.Vector3(),Q=()=>new T.Quaternion();
+ const actor=AnimePilot.create(), root=actor.group, rig={};
+ actor.setCosmetics(prefs);
+ const bone=name=>actor.model.getObjectByName(name);
+ root.updateMatrixWorld(true);
+ root.traverse(m=>{
+  if(!m.isMesh)return;
+  if(!/^(Torso|Coat)( outline)?$/.test(m.name)||!m.isSkinnedMesh){m.visible=false;return}
+  const g=m.geometry,idx=g.attributes.skinIndex,weights=g.attributes.skinWeight;
+  const arm=m.skeleton.bones.map(b=>/lowerarm|hand_|thumb_|index_|middle_|ring_|pinky_|forearm/.test(b.name));
+  const keep=new Uint8Array(idx.count);
+  for(let i=0;i<idx.count;i++)for(let j=0;j<4;j++){
+   const n=i*4+j;
+   if(arm[idx.array[n]]&&weights.array[n]>.02)keep[i]=1;
+  }
+  const faces=[],src=g.index?.array;
+  for(let i=0;i<(src?.length||idx.count);i+=3){
+   const a=src?src[i]:i,b=src?src[i+1]:i+1,c=src?src[i+2]:i+2;
+   if(keep[a]&&keep[b]&&keep[c])faces.push(a,b,c);
+  }
+  m.geometry=g.clone().setIndex(faces);
+  const w=m.geometry.attributes.skinWeight;
+  for(let i=0;i<idx.count;i++)for(let j=0;j<4;j++){
+   if(!arm[idx.array[i*4+j]])w.array[i*4+j]=0;
+  }
+  m.normalizeSkinWeights();
+  m.userData.sharedBattleGeometry=false;m.frustumCulled=false;
+ });
+ for(const side of ['L','R']){
+  const id=side.toLowerCase(),fore=bone('lowerarm_'+id),hand=bone('hand_'+id);
+  const fingers=['thumb','index','middle','ring','pinky'].map(n=>[1,2,3].map(i=>bone(n+'_0'+i+'_'+id)).filter(Boolean).map(b=>[b,b.quaternion.clone()]));
+  rig[side]={fore,hand,fingers};
+ }
+ return {group:root,rig,viewPose(sockets){
+  for(const side of ['L','R']){
+   const {fore,hand,fingers}=rig[side],s=sockets[side],sign=side==='L'?1:-1;
+   const y=s.facing.clone().normalize(),x=s.normal.clone().projectOnPlane(y).normalize().multiplyScalar(sign);
+   const z=V().crossVectors(x,y).normalize();
+   const world=Q().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z));
+   const axis=s.axis.clone().normalize(),desired=Q().setFromUnitVectors(y,axis).multiply(world);
+   const parent=fore.parent;parent.updateWorldMatrix(true,false);
+   const relative=root.parent.matrixWorld.clone().invert().multiply(parent.matrixWorld);
+   fore.position.copy(s.wrist).addScaledVector(axis,-hand.position.length()).applyMatrix4(relative.clone().invert());
+   fore.quaternion.copy(Q().setFromRotationMatrix(new T.Matrix4().extractRotation(relative)).invert()).multiply(desired);
+   hand.quaternion.copy(desired.invert()).multiply(world);
+   fingers.forEach((chain,i)=>chain.forEach(([b,q],j)=>{
+    b.quaternion.copy(q);
+    if(i)b.rotateZ(-sign*(s.curl[i]||0)*(j===1?1.6:1.1));
+   }));
+  }
+ }};
+}

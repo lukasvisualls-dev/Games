@@ -1,0 +1,125 @@
+#hud:has(#inventory:not(.hidden))>:not(#inventory,#invItemMenu,#matchOptionsPanel){visibility:hidden!important}
+#hud #inventory{position:fixed;inset:0;transform:none;width:100vw;max-width:none;height:100vh;max-height:none;margin:0;padding:5vh 4vw;background:linear-gradient(90deg,#090c1066,#0e12165c,#0a0c0e88)!important;box-shadow:none;backdrop-filter:none;overflow:auto;font-family:"Arial Narrow",Arial,sans-serif;color:white;text-shadow:0 1px 3px #000}
+#inventory .invRightTitle,#inventory>.tip,#inventory>.volRow{display:none}
+#hud #inventory .inventoryColumns{display:grid;grid-template-columns:17fr 14fr 34fr 31fr!important;gap:1.1vw;height:89vh}
+#inventory .inventoryColumns>section{min-width:0;padding:0;background:none;border:0}
+#inventory .inventoryColumns h3{font-size:clamp(12px,1vw,21px);font-weight:500;display:flex;justify-content:space-between;margin:0 0 1vh}
+#inventory #invNearPanel h3{text-align:center;display:block}
+#inventory #invNearPanel{border-right:1px solid #fff6!important;padding-right:.6vw}
+#inventory #bagFilter,#orderItems{color:white;border:none;background:#0003;font:inherit;cursor:pointer}
+#orderItems{color:#ffcc35}
+#bagFilter option{background:#222}
+#hud #inventory :is(#invNearby,#invSlots){max-height:80vh;gap:3px;scrollbar-color:#fffd #0003}
+#hud #inventory #invSlots .invCell,#inventory #invNearby .nearbyItem{background:#eef3f532;border:0;box-shadow:none;border-radius:0;height:6.7vh;min-height:40px;padding:0 6px 0 0;gap:.5vw;font-size:clamp(10px,.85vw,17px)}
+#hud #inventory #invSlots .invCell .invIcon,#inventory .nearbyItem .invIcon{width:34%;height:100%;background:#ffffff42}
+#inventory .lootModel{height:100%;width:100%;object-fit:contain}
+#hud #inventory .invAvatarLayout{display:block;position:relative;height:88vh}
+#inventory .invAvatarView{position:absolute;inset:0 1% 0 12%;background:none;border:0}
+#hud #inventory #invCharacter{height:80vh;width:100%;background:none;filter:brightness(.08) grayscale(1) drop-shadow(0 0 1px #fff)}
+#hud #inventory.showBody #invCharacter{filter:drop-shadow(0 4px 7px #0007)}
+#inventory .invGearStack{position:absolute;left:0;top:9%;width:22%;z-index:1;display:grid;gap:2vh}
+#inventory .invGearStack :is(.armorTarget,.bagInfo){display:flex;flex-direction:column;align-items:center;background:#10141844;border:1px solid #ffffff32;border-radius:0;padding:3px;font-size:11px;text-align:center;min-width:0}
+#inventory .invGearStack .gearModel{width:100%;height:6vh;object-fit:contain}
+#inventory .invGearStack progress{max-width:5vw}
+#inventory .invGearStack small{font-size:10px}
+#inventory .showModel{position:absolute;bottom:1vh;left:0;font-size:12px;color:white;background:#0003;border:0;cursor:pointer}
+#hud #inventory #invEquipped{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:24vh 24vh 22vh 18vh;gap:.45vh .8vw}
+#hud #inventory #invEquipped .invCell{position:relative;display:block;grid-column:span 2;min-width:0;width:100%;height:100%;min-height:0;background:#0a111926;box-shadow:none;border:0;border-bottom:1px solid #fff6!important;border-radius:0;text-align:left;padding:.8vh .8vw;font-size:clamp(12px,1.1vw,21px);color:#fff}
+#hud #inventory #invEquipped .invCell.active,#hud #inventory #invEquipped .invCell:hover{background:#edf6ff1c}
+#hud #inventory #invEquipped :is([data-key="4"],[data-key="5"]){grid-column:span 1}
+#hud #inventory #invEquipped .invWeaponIdentity{display:flex;align-items:center;gap:.6vw;width:auto;height:auto;position:static}
+#invEquipped .invWeaponIdentity>span:first-child{border:1px solid white;padding:1px .4vw;color:white;font-size:1em}
+#hud #inventory #invEquipped .invWeaponIdentity b{font-size:inherit;color:white}
+#hud #inventory #invEquipped .invIcon,#invEquipped .reserve img{position:absolute;left:8%;top:9%;width:84%;height:69%;max-width:none;pointer-events:none}
+#invEquipped .invWeaponRarity,#invEquipped .invWeaponIdentity small{display:none}
+#hud #inventory #invEquipped .slotAmmo:not([hidden]){position:absolute;top:1vh;right:1vw;width:auto;border:0;padding:0}
+#hud #inventory #invEquipped .invAttachmentSlots{position:absolute;inset:auto 4% .8vh;display:flex;justify-content:space-between;width:92%;max-width:none;gap:0}
+#hud #inventory #invEquipped .invAttachmentSlot{width:4.8vh;height:4.8vh;background:#fff2;border:1px solid #fff6;border-radius:0}
+#hud #inventory #invEquipped .invAttachmentSlot:first-child:not(:only-child){position:absolute;left:52%;bottom:10vh}
+#hud #inventory #invEquipped .invAttachmentSlot img{object-fit:cover}
+#hud #inventory #invEquipped .invWeaponIdentity{flex-direction:row;justify-content:flex-start}
+#hud #inventory #invEquipped .invWeaponIdentity b{font-weight:600;letter-spacing:-.02em}
+#hud #inventory #invEquipped .invIcon{top:12%;height:65%}
+#hud #inventory #invEquipped .invAttachmentSlot{box-sizing:border-box}
+#hud #inventory #invEquipped .invAttachmentSlot[data-filled=true]{background:#20272b70;border-color:#fff8}
+#hud #inventory #invEquipped .invAttachmentSlot[data-filled=true] img{width:135%;max-width:none;object-fit:contain;transform:rotate(-28deg)}
+#hud #inventory .invAvatarView{inset:0 6% 0 13%}
+#hud #inventory #invCharacter{height:84vh}
+#hud #inventory .invGearStack{width:19%;top:14%}
+#hud #inventory .invGearStack .armorTarget{margin-bottom:0}
+#hud #inventory{background:linear-gradient(90deg,#080b105e,#0c10166b,#070b1087)!important}
+#hud #inventory .invRightTitle{display:block;position:absolute;top:1vh;right:1vw;font-size:0;margin:0}
+#hud #inventory #invClose{font-size:19px;background:none;border:0;color:#fff}
+#inventory #invSlots .invCell b{font-size:clamp(10px,.83vw,17px)}
+#itemTip{position:fixed;z-index:60000;width:min(300px,80vw);max-height:90vh;overflow:hidden;box-sizing:border-box;padding:15px 17px;pointer-events:none;background:#eff2f2eb;border-top:3px solid #eaba54;color:#131c20;box-shadow:0 8px 24px #0005;font:14px/1.4 Arial,sans-serif;overflow-wrap:anywhere}
+#itemTip strong{display:block;font-size:18px}#itemTip img{display:block;width:100%;height:min(125px,19vh);object-fit:contain;margin:6px auto;filter:drop-shadow(1px 4px 4px #0004)}
+#itemTip div+div{margin-top:5px}#itemTip div:last-child{font-weight:600}
+
+/* Compatibility layer for 2.2: defer to its current inventory actions,
+   and override only its presentation, never the regular gameplay HUD. */
+#hud #inventory{
+ width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;
+ border:0!important;border-radius:0;box-sizing:border-box;
+ background:linear-gradient(90deg,#080b1038,#0c10163b,#070b1045)!important;
+ font-family:"Arial Narrow",Arial,sans-serif!important;
+}
+#hud #inventory :is(b,small,span,button,select,p){font-family:inherit!important}
+#hud #inventory .inventoryColumns>section {max-height:none;overflow:visible;padding:0;background:none;border:0;border-radius:0}
+#hud #inventory .inventoryColumns h3{color:#fff!important;font:500 clamp(12px,1vw,21px)/1.25 Arial,sans-serif!important}
+#hud #inventory .inventoryColumns h3 button{padding:0;color:#ffcc35!important;font:inherit}
+#hud #inventory #campoFiltro{display:block;max-width:100%;width:auto;margin:0 auto .5vh;padding:3px 5px;background:#0003;color:#fff;border:0;border-radius:0;font-size:clamp(10px,.7vw,12px);opacity:.85}
+#inventory #campoFiltro option{background:#222}
+#hud #inventory #invNearby,#hud #inventory #invSlots{max-height:78vh}
+#hud #inventory #invSlots .invCell,#hud #inventory #invNearby .nearbyItem{
+ background:#eef3f532!important;border:0!important;box-shadow:none!important;border-radius:0!important;
+ text-shadow:0 1px 2px #000;justify-content:flex-start;min-width:0;
+}
+#hud #inventory #invNearby .nearbyItem.campoDrop{border-left:3px solid #dbb36b!important}
+#hud #inventory #invSlots .invCell:hover,#hud #inventory #invNearby .nearbyItem:hover{
+ background:#eef3f54d!important;outline:1px solid #f3c963;outline-offset:-1px
+}
+#hud #inventory #invSlots .invCell[hidden]{display:none!important}
+#hud #inventory #invSlots .invCell>span:first-child{display:none}
+#hud #inventory #invSlots .invCell:not([draggable=true]){display:none}
+#hud #inventory #invSlots .invCell.invFreeSlot:not([hidden]){display:flex;opacity:.55;height:40px;min-height:40px;background:#ffffff16!important}
+#hud #inventory #invSlots .invCell .invIcon,#hud #inventory #invNearby .nearbyItem .invIcon{width:34%;height:100%;max-width:34%;background:#ffffff36;flex:none;min-width:0}
+#hud #inventory #invSlots .invCell b{white-space:normal;overflow-wrap:anywhere;font-size:clamp(10px,.83vw,17px)}
+#hud #inventory .invGearStack :is(.armorTarget,.bagInfo){background:#10141844!important;border:1px solid #ffffff32!important;border-radius:0!important;font-family:inherit!important;min-height:10vh}
+#hud #inventory .invGearStack .gearModel{width:100%;height:6vh}
+#hud #inventory .invGearStack progress{max-width:100%;height:4px}
+#hud #inventory .showModel{z-index:2;left:0;bottom:1vh;display:flex;align-items:center;gap:4px;background:transparent;text-shadow:0 1px 3px #000}
+#hud #inventory #invCharacter{height:84vh;max-height:none;max-width:100%;display:block}
+#hud #inventory #invEquipped{grid-template-rows:32vh 32vh 20vh;align-content:start}
+#hud #inventory #invEquipped .invCell{background:#0a11191a!important;border:0!important;border-bottom:1px solid #fff6!important;border-radius:0!important;overflow:visible;box-shadow:none!important}
+#hud #inventory #invEquipped .invCell.active,#hud #inventory #invEquipped .invCell:hover{outline:2px solid #eaba54;outline-offset:-2px;background:#edf6ff1c!important}
+#hud #inventory #invEquipped .invWeaponIdentity{display:flex;flex-direction:row;justify-content:flex-start;gap:.6vw}
+#hud #inventory #invEquipped .invWeaponIdentity b{font-size:inherit;max-width:65%;text-align:left;overflow:visible}
+#hud #inventory #invEquipped .invWeaponIdentity .invIcon{position:absolute;left:8%;top:10%;width:84%;height:69%;max-width:none}
+#hud #inventory #invEquipped .invWeaponIdentity .invIcon img{object-fit:contain}
+#hud #inventory #invEquipped .invAttachmentSlots{max-width:none;flex-wrap:nowrap!important;gap:3px}
+#hud #inventory #invEquipped .invAttachmentSlot{width:clamp(22px,4.8vh,48px);height:clamp(22px,4.8vh,48px);position:relative;left:auto;bottom:auto}
+#hud #inventory #invEquipped .invAttachmentSlot:first-child:not(:only-child){position:relative;left:auto;bottom:auto}
+#hud #inventory #invEquipped .invAttachmentSlot svg{width:80%;height:80%}
+#hud #inventory #invEquipped .invCell.reserve{grid-column:span 1;min-width:0;cursor:default}
+#hud #inventory #invEquipped .reserve .invIcon{display:block;position:absolute;left:8%;top:20%;width:84%;height:75%}
+#hud #inventory #invEquipped .reserve .invIcon img{position:static;width:100%;height:100%;object-fit:contain}
+#hud #inventory #invEquipped .reserve:hover{outline:none}
+#hud #inventory .invRightTitle{z-index:5;position:fixed;top:1vh;right:1vw;margin:0}
+#hud #inventory #invClose{min-width:32px;min-height:32px;line-height:1;cursor:pointer}
+#hud #inventory #fz22SurvivalBag{position:relative;margin:1vh 0 0}
+#hud #inventory .nearDiscard{background:none;border:0;padding:6px}
+#itemTip[hidden]{display:none!important}
+#itemTip img,#itemTip svg{display:block;width:100%;height:min(125px,19vh);object-fit:contain;margin:6px auto}
+@media(max-width:920px){
+ #hud #inventory{padding:5vh 2vw 2vh}
+ #hud #inventory .inventoryColumns{grid-template-columns:repeat(2,minmax(0,1fr))!important;height:auto;gap:12px}
+ #hud #inventory .inventoryColumns>section{min-width:0}
+ #hud #inventory #invNearby,#hud #inventory #invSlots{max-height:45vh}
+ #hud #inventory .invAvatarLayout{height:60vh}
+ #hud #inventory #invCharacter{height:52vh}
+ #hud #inventory #invEquipped{grid-template-rows:24vh 24vh 14vh}
+ #hud #inventory #invEquipped .invWeaponIdentity .invIcon{height:60%}
+ #hud #inventory #invEquipped .invAttachmentSlot{width:25px;height:25px}
+ #hud #inventory .invGearStack{width:25%}
+}
+

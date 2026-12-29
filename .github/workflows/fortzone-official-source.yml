@@ -1,0 +1,46 @@
+name: FORTZONE - recuperar fonte oficial verificada
+on:
+  push:
+    branches: [fortzone-2.6.0-costa-dev]
+    paths: ['.github/workflows/fortzone-official-source.yml']
+permissions:
+  contents: write
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Recuperar código da versão 2.5.7 em uma ramificação separada
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          target=fortzone-2.6.0-base-oficial
+          if git ls-remote --exit-code --heads origin "$target"; then echo 'Source already recovered'; exit 0; fi
+          mkdir -p "$RUNNER_TEMP/official"
+          gh release download fortzone-2.5.7 --pattern battle-royale.zip --dir "$RUNNER_TEMP/official"
+          cd "$RUNNER_TEMP/official"
+          echo '1b4c31bc21443e04a63e8cce7e247afac42384449e898358ec83a63ce496c623  battle-royale.zip' | sha256sum -c -
+          unzip -q battle-royale.zip -d extracted
+          git -C "$GITHUB_WORKSPACE" worktree add --detach "$RUNNER_TEMP/official-source" 0b19babc700a24c180f10d2ca4bd692c28e597e1
+          python3 - <<'PY'
+          import os,pathlib,shutil
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'official'/'extracted'
+          dst=pathlib.Path(os.environ['RUNNER_TEMP'])/'official-source'/'games'/'battle-royale'
+          allowed={'.js','.css','.html','.json','.md','.txt','.glsl','.vert','.frag','.mjs','.cjs','.svg'}
+          files=[p for p in root.rglob('*') if p.is_file() and p.suffix.lower() in allowed and p.stat().st_size<5_000_000]
+          for p in files:
+              rel=p.relative_to(root)
+              target=dst/rel
+              target.parent.mkdir(parents=True,exist_ok=True)
+              shutil.copyfile(p,target)
+          print('Recovered official source files:',len(files))
+          PY
+          cd "$RUNNER_TEMP/official-source"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add games/battle-royale
+          git commit -m 'Recover actual FORTZONE 2.5.7 distributed source from SHA256 verified release'
+          git push origin "HEAD:refs/heads/$target"

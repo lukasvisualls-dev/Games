@@ -1,0 +1,16 @@
+INCH AWAY — EFEITOS SONOROS DO JOGO 0.1.0
+Fonte: inch-away-main.zip fornecido no chat.
+01: praia (trecho 05), 60 s, mar próximo e distante com vento suave, sem motor.
+02: floresta (trecho 01), 31,25 s, gravação original dos pássaros, em M4A e convertida para WAV.
+03 e 04: camadas originais de ondas distantes e próximas, separadas, preparadas para repetição.
+05 e 06: chuva e trovão, buffers originais gerados pelo código.
+07 a 09: vento de montanha, cachoeira e respingos de água; renderizações offline do ruído e filtros do código.
+10 a 12: motor em marcha lenta, em movimento e acelerando; renderizações offline do oscilador
+e filtros do código (aproximação do processamento Web Audio em navegador). 
+13: arquivo forest.m4a presente no ZIP, mas não utilizado na versão contínua; incluído para acervo.
+Os efeitos procedurais não eram arquivos de áudio prontos no jogo. Foram renderizados a partir de
+game/segment-05/src/surf.ts, game/segment-02/src/sound.ts e game/shared/weather-sound.ts.
+Os WAV renderizados receberam normalização de pico individual de -3 dB para facilitar a reutilização;
+os arquivos M4A foram copiados sem alteração. A mistura de praia utiliza a posição representativa
+do carro estacionado na costa e pode diferir da posição exata da foto. Não há música de fundo no jogo.
+Licença original do projeto preservada em LICENSE.txt.

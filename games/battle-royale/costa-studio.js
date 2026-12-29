@@ -544,7 +544,7 @@ function close(){if(panel){if(walking)walk();clearGhost();thumbRenderer?.dispose
 function open(){
  current=-1;document.exitPointerLock?.();layer=new THREE.Group();game.scene.add(layer);
  camera.position.copy(pos||new THREE.Vector3(0,155,230));camera.rotation.set(pitch,az,0,'YXZ');
- panel=document.createElement('aside');panel.id='csPanel';
+ panel=document.createElement('aside');panel.id='csPanel';document.body.append(panel);
  baseWorld=game.worldColliders;markers=[];stamp=JSON.stringify(draft.filter(o=>soil.includes(o.t)||biomes.includes(o.t)));menu();
  $('maps').onchange=e=>attempt(()=>{let n=e.target.value;if(n)load(n,maps().get(n).now)});
  $('file').onchange=async e=>{const file=e.target.files[0];if(!file||file.size>500000)return note('Arquivo inválido');let s=await file.text();attempt(()=>load('Importado',JSON.parse(s)))};

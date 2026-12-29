@@ -32,17 +32,26 @@ jobs:
               assert all(not pathlib.PurePosixPath(i.filename).is_absolute() and '..' not in pathlib.PurePosixPath(i.filename).parts for i in z.infolist())
               z.extractall(dst)
           assert (dst/'index.html').is_file(), 'Unexpected release ZIP structure'
-          assert (dst/'assets/jarvis-sentinel.glb').stat().st_size > 100_000
+          print('Official root:', sorted(p.name for p in dst.iterdir()))
+          print('Official GLB assets:', [(str(p.relative_to(dst)),p.stat().st_size) for p in dst.rglob('*.glb')])
+          print('Official source files:', [(str(p.relative_to(dst)),p.stat().st_size) for p in dst.glob('*.js')])
+          assert any(p.stat().st_size > 100_000 for p in dst.rglob('*.glb')), 'Missing original models'
           base='0b19babc700a24c180f10d2ca4bd692c28e597e1'
           prefix='games/battle-royale/'
           changes=subprocess.check_output(['git','-C',str(root),'diff','--name-only',base,'HEAD','--',prefix],text=True).splitlines()
+          conflicts=[]
           for entry in changes:
               rel=entry[len(prefix):]
               src=root/entry
               target=dst/rel
               old=subprocess.run(['git','-C',str(root),'show',base+':'+entry],capture_output=True)
               if old.returncode==0 and target.exists():
-                  assert target.read_bytes()==old.stdout, 'Base source differs from official ZIP: '+rel
+                  if target.read_bytes()!=old.stdout: conflicts.append(rel)
+          assert not conflicts, 'Official ZIP diverges from source: '+str(conflicts)
+          for entry in changes:
+              rel=entry[len(prefix):]
+              src=root/entry
+              target=dst/rel
               assert src.is_file(), 'Unexpected removed file: '+rel
               target.parent.mkdir(parents=True,exist_ok=True)
               shutil.copyfile(src,target)

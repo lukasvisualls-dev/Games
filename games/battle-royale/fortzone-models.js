@@ -381,10 +381,10 @@ function viewHands(group,held,item,prefs,characterId){
   const front=T.MathUtils.clamp(size.z*scale*.23,.083,.129);
   const mount=held.getObjectByName('FZ_support');
   const support=short?pivot.clone().add(offset(-.014,-.02,.024)):mount?anchor(mount.position):pivot.clone().add(offset(0,.037,-front));
-  const wrist=support.clone().add(offset(-.053,short?-.036:-.059,.037));
-  const facing=short?offset(.34,.26,-1):offset(.44,.81,-.54);
-  const normal=short?offset(1,.25,.16):offset(.65,.74,.47);
-  const curl=[.6,.51,.56,.63,.67];
+  const wrist=support.clone().add(offset(-.048,short?-.036:-.05,.046));
+  const facing=short?offset(.34,.26,-1):offset(.43,.64,-.72);
+  const normal=short?offset(1,.25,.16):offset(.78,.57,.52);
+  const curl=[.66,.59,.64,.68,.7];
   if(mag){
    // Reach, wrap, extract, seat, release and return. The measured socket
    // remains rigid relative to the fingers even at an irregular frame rate.

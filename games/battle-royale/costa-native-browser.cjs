@@ -27,6 +27,28 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
  results.push({typeId,opts,gaps});
  }
  m.remove(gun);
+ const h=FortzoneModels.viewHands(new THREE.Group(),gun,{kind:'weapon',typeId,attachments:0},game.player.cosmetics,'anime-pilot');
+ for(const opts of [{},{running:true},{aim:true}]){
+ h.animate({dt:.04,...opts});
+ for(const arm of Object.values(h.actor.rig)){
+ const [thumb,q]=arm.fingers[0][0];
+ if(!(thumb.quaternion.angleTo(q)>.001 && Number.isFinite(arm.hand.quaternion.w)))throw Error('view hand '+typeId);
+ }
+ }
+ }
+ for(const opts of [{crouch:true},{crouch:true,moving:true},{prone:true},{prone:true,moving:true},{}]){
+ for(let i=0;i<24;i++){
+ c.animate({phase:'playing',dt:.04,grounded:true,...opts});
+ if(i<16)continue;
+ const at=k=>pos(c.model.getObjectByName(k));
+ let gap=Infinity;
+ for(const s of ['l','r']){
+ const wrist=at('hand_'+s),fore=wrist.clone().sub(at('lowerarm_'+s)),palm=at('middle_01_'+s).sub(wrist);
+ if(opts.prone&&!(fore.normalize().dot(palm.normalize())>.65))throw Error('prone wrist '+s);
+ gap=Math.min(gap,at('foot_'+s).y-.075,at('ball_'+s).y-.025);
+ }
+ if(opts.crouch&&!(Math.abs(gap-c.group.position.y)<.04))throw Error('crouch gap '+(gap-c.group.position.y));
+ }
  }
  old.forEach(n=>m.add(n));c.animate({phase:'bus',dt:.016});return results;
  });console.log('contacts',JSON.stringify(contact));assert.ok(contact.every(r=>r.gaps.every(d=>d<.015)));

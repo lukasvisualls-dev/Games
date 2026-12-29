@@ -93,11 +93,12 @@ const PilotMotion=(()=>{
     for(let i=0;i<5;i++)pose[i+1].copy(pose[i]).add(dst.set(0,i===4?.12:.018,i===4?.035:.15));
     for(const i of [7,17]){
      const sign=i===7?1:-1,s=wave*sign;
-     pose[i+1].copy(pose[i]).add(dst.set(sign*(.105+.14*Math.max(0,s)),-.08,-.37+.14*s));
-     pose[i+2].copy(pose[i+1]).add(dst.set(-sign*.08,.02,-.42));
-     pose[i+3].copy(pose[i+2]).add(dst.set(0,-.055,-.115));
-     pose[i+5].copy(pose[i+4]).add(dst.set(sign*.12,-.18,.09-.12*s));
-     pose[i+6].copy(pose[i+5]).add(dst.set(-sign*.12,.04,.24+.06*s));
+     pose[i+1].copy(pose[i]).add(dst.set(sign*(.065+.105*Math.max(0,s)),-.08,-.39+.10*s));
+     pose[i+2].copy(pose[i+1]).add(dst.set(-sign*.035,.015,-.42));
+     pose[i+3].copy(pose[i+2]).add(dst.set(0,-.035,-.125));
+     pose[i+5].copy(pose[i+4]).add(dst.set(sign*.10,-.21,.105-.085*s));
+     pose[i+6].copy(pose[i+5]).add(dst.set(-sign*.075,.012,.25+.06*s));
+     pose[i+7].copy(pose[i+6]).add(dst.set(-sign*.023,-.009,.10));
     }
    }
    const w=weight*(low?reach:1),useArms=!armed||key==='Action_pick_up_from_a_table'||dead||o.ledge;
@@ -136,11 +137,12 @@ const PilotMotion=(()=>{
    }
    if(key.includes("crouch")||low||dead||key==="Death_fall_backwards"){
     let floor=Infinity;
-    for(const i of [9,10,19,20,7,17,0,3,5]){
+    const crouched=key.includes("crouch");
+    for(const i of crouched?[9,10,19,20]:[9,10,19,20,7,17,0,3,5]){
      const bottom=bones[i].getWorldPosition(dst).y-group.position.y-(i===10||i===20?.025:i===9||i===19?.075:.105);
      floor=Math.min(floor,bottom);
     }
-    model.position.y-=clamp(floor,-.22,.22)*w;
+    model.position.y-=(crouched?floor:clamp(floor,-.22,.22))*w;
    }
    group.updateMatrixWorld(true);
   }

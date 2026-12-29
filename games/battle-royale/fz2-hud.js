@@ -36,8 +36,16 @@ const FZ2HUD=(()=>{
  const V=new THREE.Vector3();
  function markers(p){
   const list=[...FZ2Modes.markers(),...BattleEvents.markers().map(m=>({x:m.x,y:(m.y??groundAt(m.x,m.z,p.pos.y+30))+1.6,z:m.z,kind:'ping',text:m.label.charAt(0)+m.label.slice(1).toLowerCase(),color:m.color}))];
-  while(marks.children.length<list.length)marks.append($('div'));const W=innerWidth,H=innerHeight;
-  [...marks.children].forEach((e,i)=>{const m=list[i];if(!m||bigMapOpen||invOpen){e.style.display='none';return;}V.set(m.x,m.y,m.z).project(camera);const back=V.z>1;let x=(V.x*.5+.5)*W,y=(-V.y*.5+.5)*H;if(m.kind==='drop'&&(back||x<0||x>W||y<0)){e.style.display='none';return;}if(back){x=W-x;y=H*.8;}x=clamp(x,44,W-44);y=clamp(y,80,H-150);const c={mate:'#58d97c',down:'#ff4b3c',case:'#ffb52e',exit:'#3dff8a'}[m.kind]||m.color||'#fff',d=Math.round(Math.hypot(m.x-p.pos.x,m.z-p.pos.z));
+  const occupied=[];while(marks.children.length<list.length)marks.append($('div'));const W=innerWidth,H=innerHeight;
+  [...marks.children].forEach((e,i)=>{const m=list[i];if(!m||bigMapOpen||invOpen){e.style.display='none';return;}V.set(m.x,m.y,m.z).project(camera);const back=V.z>1;let x=(V.x*.5+.5)*W,y=(-V.y*.5+.5)*H;if(m.kind==='drop'&&(back||x<0||x>W||y<0)){e.style.display='none';return;}if(back){x=W-x;y=H*.8;}x=clamp(x,72,W-72);y=clamp(y,80,H-150);
+   const desired=y;let placed=false;
+   for(let k=0;k<1+2*Math.ceil(H/54);k++){
+    y=desired+(k%2?1:-1)*Math.ceil(k/2)*54;
+    if(y<80||y>H-150||occupied.some(a=>Math.abs(a.x-x)<144&&Math.abs(a.y-y)<53))continue;
+    occupied.push({x,y});placed=true;break;
+   }
+   if(!placed){e.style.display='none';return;}
+   const c={mate:'#58d97c',down:'#ff4b3c',case:'#ffb52e',exit:'#3dff8a'}[m.kind]||m.color||'#fff',d=Math.round(Math.hypot(m.x-p.pos.x,m.z-p.pos.z));
    const shape=m.kind==='mate'?'<path d="M2 3h12L8 12z" fill="'+c+'"/>':m.kind==='down'?'<path d="M6 1h4v5h5v4h-5v5H6v-5H1V6h5z" fill="'+c+'"/>':'<path d="M8 1l7 7-7 7-7-7z" fill="'+c+'"/>',k=m.kind+c+m.text;if(e.dataset.k!==k){e.dataset.k=k;e.innerHTML='<svg viewBox="0 0 16 16">'+shape+'</svg><span></span><small></small>';txt(q(e,'span'),m.text||'');}
    txt(q(e,'small'),d+' m');e.style.display='';e.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px)';e.style.opacity=m.kind==='mate'&&d<8?0:1;});
  }

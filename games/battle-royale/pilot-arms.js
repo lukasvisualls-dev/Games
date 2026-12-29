@@ -36,7 +36,11 @@ function pilotArms(prefs){
  return {group:root,rig,viewPose(sockets){
   for(const side of ['L','R']){
    const {fore,hand,fingers}=rig[side],s=sockets[side],sign=side==='L'?1:-1;
-   const y=s.facing.clone().normalize(),x=s.normal.clone().projectOnPlane(y).normalize().multiplyScalar(sign);
+   const y=s.facing.clone().normalize();
+   // Bound wrist flexion around the forearm, preserving the palm roll.
+   const bend=y.angleTo(s.axis);
+   if(bend>.92)y.applyAxisAngle(V().crossVectors(s.axis,y).normalize(),.92-bend);
+   const x=s.normal.clone().projectOnPlane(y).normalize().multiplyScalar(sign);
    const z=V().crossVectors(x,y).normalize();
    const world=Q().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z));
    const axis=s.axis.clone().normalize(),desired=Q().setFromUnitVectors(y,axis).multiply(world);
@@ -47,7 +51,9 @@ function pilotArms(prefs){
    hand.quaternion.copy(desired.invert()).multiply(world);
    fingers.forEach((chain,i)=>chain.forEach(([b,q],j)=>{
     b.quaternion.copy(q);
-    if(i)b.rotateZ(-sign*(s.curl[i]||0)*(j===1?1.6:1.1));
+    const amount=T.MathUtils.clamp(s.curl[i]||0,0,.85);
+    if(i)b.rotateZ(-sign*amount*(j===1?1.38:1.04));
+    else {b.rotateY(sign*amount*(j===0?.55:.18));b.rotateZ(-sign*amount*.38);}
    }));
   }
  }};

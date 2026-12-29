@@ -309,11 +309,20 @@ function populateCoast(env,urban){
    const max=(125+rand()*122)*(meadowStyle.density??1)*({low:.45,high:1.25}[FortzoneSettings.get('vegetation')]||1),base=.29+rand()*.53,bloom=rand()>.6,tone=flowerColors[Math.floor(rand()*4)];
    for(let k=0;k<max;k++){
     const X=(a+rand())*12,Z=(b+rand())*12,h=base*(.48+rand()),y=g(X,Z);
-    if(y<(meadowStyle.minY??2.6)||occupied(X,Z)||roadDistance(X,Z)<5.46||meadowStyle.skip?.(X,Z,y))continue;
+    const edge=Math.hypot(X-12*(ix+.5),Z-12*(iz+.5));
+    const fade=1-THREE.MathUtils.smoothstep(edge,35,53);
+    if(!fade||y<(meadowStyle.minY??2.6)||roadDistance(X,Z)<5.46||meadowStyle.skip?.(X,Z,y))continue;
+    let density=1;
+    if(game?.training){
+      const dx=Math.abs(X),dz=Math.min(Math.abs(Z-CAMP_NORTH),Math.abs(Z-CAMP_SOUTH));
+      const border=Math.max(dx-140,dz-100);
+      density=THREE.MathUtils.smoothstep(border+3*Math.sin(X*.4)*Math.cos(Z*.3),-16,12);
+      if(!density||border>=0&&occupied(X,Z))continue;
+    }else if(occupied(X,Z))continue;
     const m=bloom&&k%7===0?flowers:grass;
     if(m.count>=m.instanceMatrix.count)continue;
-    if(h>.41)brush.add(brushCell(X,Z));
-    dummy.position.set(X,y-.032,Z);dummy.rotation.y=k*2.1;dummy.scale.set(.93,h,.93);dummy.updateMatrix();
+    if(h*fade*density>.41)brush.add(brushCell(X,Z));
+    dummy.position.set(X,y-.032,Z);dummy.rotation.y=k*2.1;dummy.scale.set(.93,h*fade*density,.93);dummy.updateMatrix();
     m.setMatrixAt(m.count,dummy.matrix);
     m.setColorAt(m.count++,pigment.setHex(m===flowers?tone:(k%2?meadowStyle.a??0x83ab5c:meadowStyle.b??0x9cb864)));
    }

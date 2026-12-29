@@ -2051,7 +2051,7 @@ void main() {
             joints.forEach((n,i)=>n.quaternion.copy(saved[i]));
             gunMount.position.copy(socketHome);gunMount.quaternion.copy(grip);
           };
-          const q=wq(group).multiply(new Quaternion().setFromAxisAngle(axisX,-MathUtils.clamp((o.pitch||0)-(o.aim?0:o.running?.32:.15)+.035*(o.recoil||0),-1.3,1.3)));
+          const q=wq(group).multiply(new Quaternion().setFromAxisAngle(axisX,-MathUtils.clamp((o.pitch||0)-(o.aim?0:o.running?.27+.022*Math.sin(clock*11):.15)+.035*(o.recoil||0),-1.3,1.3)));
           const local=(x,y,z)=>new Vector3(x,y,z).applyQuaternion(q);
           const R=wp(arms[0][0]),L=wp(arms[1][0]);
           const origin=R.clone().lerp(L,.23).add(local(0,o.aim?.025:-.045,.015-.028*(o.recoil||0)));
@@ -2140,6 +2140,13 @@ void main() {
           group.updateMatrixWorld(true);
           knees.update();
           if(rifle)twoHands(o,gunMount.children[0]);
+          else if(!raised && !seat && o.prone && !air && !o.heldKind && o.phase==="playing"){
+            for(const [,elbow,hand,finger] of arms){
+              const wrist=wp(hand),forward=wrist.clone().sub(wp(elbow)).normalize();
+              forward.y=MathUtils.clamp(forward.y,-.12,.12);
+              point(hand,finger,wrist.add(forward));
+            }
+          }
           speed.set(0, 0, moving ? Math.max(0, Math.min(7, vel)) : 0);
           springs?.update(bone("pelvis").getWorldPosition(feet), speed, BorealFX.gust.value, clock, dt);
           prev.copy(group.position);

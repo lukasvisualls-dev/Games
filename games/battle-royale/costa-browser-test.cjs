@@ -13,7 +13,7 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
  for(const [role,p] of [['host',host],['guest',guest]])await p.evaluate(({role,room,settings})=>{window.queue=[];window.session=connectBattleSession({role,room,name:role,remoteName:role==='host'?'guest':'host',settings,send:(kind,body)=>{window.queue.push({room,kind,body});if(window.queue.length>200)window.queue.shift()}});},{role,room,settings});
  for(let i=0;i<15;i++){const h=await host.evaluate(()=>window.queue.splice(0)),g=await guest.evaluate(()=>window.queue.splice(0));await guest.evaluate(packets=>packets.forEach(p=>window.session.receive(p)),h);await host.evaluate(packets=>packets.forEach(p=>window.session.receive(p)),g);await new Promise(r=>setTimeout(r,100));}
  const snapshot=async p=>p.evaluate(()=>({map:game.mapId,bots:game.bots.length,colliders:game.worldColliders.length,harvest:game.harvestables.length,animals:game.costa.animals.length,lastState:window.__jarvisFriendDebug.lastState||0,frame:renderer.info.render.calls}));
- const h=await snapshot(host),g=await snapshot(guest);assert.equal(h.map,'costa');assert.equal(g.map,'costa');assert.equal(h.bots,75);assert.equal(g.bots,75);assert.equal(h.colliders,g.colliders);assert.equal(h.harvest,g.harvest);assert.ok(g.lastState>0,'guest state received');assert.ok(h.frame>0&&g.frame>0,'renders happened');
+ const h=await snapshot(host),g=await snapshot(guest);assert.equal(h.animals,85);assert.equal(g.animals,85);assert.equal(h.map,'costa');assert.equal(g.map,'costa');assert.equal(h.bots,75);assert.equal(g.bots,75);assert.equal(h.colliders,g.colliders);assert.equal(h.harvest,g.harvest);assert.ok(g.lastState>0,'guest state received');assert.ok(h.frame>0&&g.frame>0,'renders happened');
  // Sample four areas and actual movement shaders in the real renderer.
  const graphic=await host.evaluate(()=>{
   let result=[];for(const [x,z]of [[-1350,250],[1200,500],[0,-1450],[0,1600]]){
@@ -21,9 +21,10 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
    result.push({x,z,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,webgl:renderer.getContext().getError()});
   }return result;
  });for(const r of graphic){assert.ok(r.calls>0);assert.equal(r.webgl,0,'WebGL error');}
+ const wildlife=await host.evaluate(()=>{const results=[];for(const key of ['horse','mallard','common-frog','small-white']){const a=game.costa.animals.find(a=>a.key===key);const pos=a.mesh.position.clone();game.costa.update(150,.016,pos.clone().add(new THREE.Vector3(0,0,2)));const eye=new THREE.PerspectiveCamera(55,800/550,.01,6500);eye.position.copy(pos).add(new THREE.Vector3(1,.8,2));eye.lookAt(pos);renderer.render(game.scene,eye);results.push({key,visible:a.mesh.visible,bones:a.mesh.skeleton.boneMatrices.every(Number.isFinite),webgl:renderer.getContext().getError()})}return results;});for(const a of wildlife){assert.ok(a.visible&&a.bones);assert.equal(a.webgl,0);}
  // Measure software-rendered frame cadence, not player hardware FPS.
  const timing=await host.evaluate(()=>new Promise(resolve=>{let times=[],last=performance.now();function step(now){times.push(now-last);last=now;if(times.length>=20)resolve(times);else requestAnimationFrame(step)}requestAnimationFrame(step)}));
- console.log(JSON.stringify({host:h,guest:g,graphic,softwareMeanFrameMs:timing.reduce((a,b)=>a+b)/timing.length,errors},null,2));assert.deepEqual(errors,[]);await host.screenshot({path:'/tmp/costa-host.png'});await guest.screenshot({path:'/tmp/costa-guest.png'});
+ console.log(JSON.stringify({host:h,guest:g,graphic,wildlife,softwareMeanFrameMs:timing.reduce((a,b)=>a+b)/timing.length,errors},null,2));assert.deepEqual(errors,[]);await host.screenshot({path:'/tmp/costa-host.png'});await guest.screenshot({path:'/tmp/costa-guest.png'});
  for(const p of [host,guest])await p.evaluate(()=>window.session.close());
  }finally{await browser?.close();server.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

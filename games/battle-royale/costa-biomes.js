@@ -60,11 +60,15 @@ const Costa = (() => {
   }}
   // Decorative wildlife uses genuine distant meshes. No gameplay collisions
   // or network-authoritative hunting in this candidate.
-  const animalKeys=['red-deer','horse','red-fox','cow','sheep','goat','pig','wild-boar','border-collie','domestic-cat','wild-rabbit'];
-  const farmland=new Set(['horse','cow','sheep','goat','pig','border-collie','domestic-cat']);
-  for(const key of animalKeys){let placed=0;for(let attempt=0;attempt<100&&placed<5;attempt++){
-   const farm=farmland.has(key),x=h*(farm?(-.25+random()*.55):(.28+random()*.55)),z=h*(farm?(.30+random()*.45):(-.17+random()*.86));if(!safe(x,z))continue;
-   const r=rig(key,geo('animals',key),material),mesh=r.mesh;mesh.position.set(x,terrainHeight(x,z),z);mesh.visible=false;scene.add(mesh);animals.push({mesh,rig:r,key,x,z,phase:random()*6.28,clock:random()*3,mode:'idle'});placed++;
+  const animalKeys=['red-deer','horse','red-fox','cow','sheep','goat','pig','wild-boar','border-collie','domestic-cat','wild-rabbit','hen','mallard','song-thrush','common-frog','fire-salamander','small-white'];
+  const farmland=new Set(['horse','cow','sheep','goat','pig','border-collie','domestic-cat','hen']);
+  const wet=new Set(['mallard','common-frog','fire-salamander']);
+  const fine=new Set(['common-frog','fire-salamander','small-white']);
+  const wildlifeSafe=(key,x,z)=>{if(!wet.has(key))return safe(x,z);if(onRoad(x,z)||isInCity(x,z)||weights(x,z,h).snow>.6||isBlockedAt(x,z,.3,world.colliders))return false;const y=terrainHeight(x,z);return key==='mallard'?y<-.3:y>=.03&&y<4;};
+  const wildlifeY=(key,x,z)=>key==='mallard'?0:terrainHeight(x,z)+(key==='small-white'?1:0);
+  for(const key of animalKeys){let placed=0;for(let attempt=0;attempt<250&&placed<5;attempt++){
+   const farm=farmland.has(key),z=h*(farm?(.30+random()*.45):(-.17+random()*.86));let x=h*(farm?(-.25+random()*.55):(.28+random()*.55));if(wet.has(key))x=Math.sin(z/h*4)*h*.12+(random()<.5?-1:1)*(key==='mallard'?random()*10:15+random()*23);if(!wildlifeSafe(key,x,z))continue;
+   const r=rig(key,geo('animals',key),material),mesh=r.mesh;mesh.position.set(x,wildlifeY(key,x,z),z);mesh.visible=false;scene.add(mesh);animals.push({mesh,rig:r,key,x,z,phase:random()*6.28,clock:random()*3,mode:'idle'});placed++;
   }}
   const p=[];for(let z=-h*.19;z<h*.55;z+=8){let z2=z+8;for(const [zz,side]of [[z,-1],[z2,-1],[z2,1],[z,-1],[z2,1],[z,1]]){let x=lavaCenter(zz,h)+side*15;p.push(x,terrainHeight(x,zz)+.12,zz)}}
   const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(p,3));const lm=lavaMaterial(),lava=new THREE.Mesh(lg,lm);scene.add(lava);timeMaterials.push(lm);
@@ -74,11 +78,11 @@ const Costa = (() => {
   const fire=CostaEffects.fire();fire.root.visible=false;scene.add(fire.root);
   let next=0;return {groups,animals,update(t,dt,pos){for(const m of timeMaterials){m.uniforms.clock.value=t;if(m.uniforms.player)m.uniforms.player.value.copy(pos)}
    if(t>=next){next=t+.3;for(const g of groups)g.visible=Math.hypot(g.position.x-pos.x,g.position.z-pos.z)<430&&pos.y<terrainHeight(pos.x,pos.z)+120}
-   for(const a of animals){const m=a.mesh,near=Math.hypot(m.position.x-pos.x,m.position.z-pos.z);m.visible=near<220;if(!m.visible)continue;
-    const cycle=(t+a.phase*6)%35,mode=near<18?'run':cycle<14?'walk':cycle<22?'feed':cycle<27?'idle':'rest',speed=mode==='run'?2.8:mode==='walk'?1:0;
+   for(const a of animals){const m=a.mesh,near=Math.hypot(m.position.x-pos.x,m.position.z-pos.z);m.visible=near<(fine.has(a.key)?35:220);if(!m.visible)continue;
+    const cycle=(t+a.phase*6)%35,mode=near<18?'run':cycle<14?'walk':cycle<22?'feed':cycle<27?'idle':'rest',speed=(mode==='run'?2.8:mode==='walk'?1:0)*(fine.has(a.key)?.15:a.key==='hen'?.35:1);
     if(speed){let angle=near<18?Math.atan2(m.position.z-pos.z,m.position.x-pos.x):t*.06+a.phase,nx=m.position.x+Math.cos(angle)*dt*speed,nz=m.position.z+Math.sin(angle)*dt*speed;
      if(Math.hypot(nx-a.x,nz-a.z)>70){angle=Math.atan2(a.z-m.position.z,a.x-m.position.x);nx=m.position.x+Math.cos(angle)*dt*speed;nz=m.position.z+Math.sin(angle)*dt*speed;}
-     if(safe(nx,nz)){m.position.set(nx,terrainHeight(nx,nz),nz);m.rotation.y=-angle;}else {a.phase+=.5;}}
+     if(wildlifeSafe(a.key,nx,nz)){m.position.set(nx,wildlifeY(a.key,nx,nz),nz);m.rotation.y=-angle;}else {a.phase+=.5;}}
     if(a.mode!==mode){a.mode=mode;a.clock=0;}a.clock+=dt;a.rig.pose(mode,a.clock);}
    fire.root.visible=weights(pos.x,pos.z,h).lava>.3&&pos.y<terrainHeight(pos.x,pos.z)+100; if(fire.root.visible){const z=Math.round(pos.z/80)*80,x=lavaCenter(z,h)+22;fire.root.position.set(x,terrainHeight(x,z),z);fire.update(t);}
    ash.visible=weights(pos.x,pos.z,h).lava>.2&&pos.y<terrainHeight(pos.x,pos.z)+140;if(ash.visible){let z=Math.max(-h*.19,Math.min(h*.55,pos.z)),x=lavaCenter(z,h);ash.position.set(x,terrainHeight(x,z),z);for(let i=0;i<90;i++){let age=((t*.45+i*.17)%1);ashP[i*3]=Math.sin(i*2.3+age*2)*8+age*9;ashP[i*3+1]=age*18;ashP[i*3+2]=Math.cos(i*1.7+age)*12;}ashG.attributes.position.needsUpdate=true}

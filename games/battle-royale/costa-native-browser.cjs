@@ -54,7 +54,12 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
  old.forEach(n=>m.add(n));c.animate({phase:'bus',dt:.016});return results;
  });console.log('contacts',JSON.stringify(contact));assert.ok(contact.every(r=>r.gaps.every(d=>d<.015)));
  const timing=await host.evaluate(()=>new Promise(resolve=>{let samples=[],last=performance.now();function tick(t){samples.push(t-last);last=t;if(samples.length===8)resolve(samples);else requestAnimationFrame(tick)}requestAnimationFrame(tick)}));console.log('software frame ms',timing);assert.deepEqual(errors,[]);await host.screenshot({path:'/tmp/costa-real-host.png'});
- await host.evaluate(()=>{document.getElementById('menu').classList.add('hidden');CostaStudio.open();document.querySelector('#cstool').value='warehouse'});
+ await host.evaluate(()=>window.quitToMenu());
+ host.on('console',m=>{if(m.type()==='error')console.log('browser',m.text().slice(0,250))});
+ host.on('pageerror',e=>console.log('browser failure',String(e)));
+ await host.click('#costaStudio',{timeout:60000});
+ await host.waitForFunction(()=>CostaStudio.editing||document.querySelector('#lobbyStatusSlot')?.classList.contains('error'),{},{timeout:240000});
+ await host.evaluate(()=>{if(!CostaStudio.editing)throw Error(document.querySelector('#assetStatus').textContent);document.querySelector('#cstool').value='warehouse'});
  await host.mouse.click(480,330);console.log('edit',await host.evaluate(()=>document.querySelector('#csmsg').textContent));await host.click('[data-k=save]');await host.waitForTimeout(600);
  await host.screenshot({path:'/tmp/costa-real-editor.png'});
  await host.evaluate(()=>{const q=s=>document.querySelector(s);if(!q('#csmsg').textContent.includes('Salvo'))throw Error(q('#csmsg').textContent);

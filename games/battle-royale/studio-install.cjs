@@ -19,3 +19,12 @@ patch('battle-vehicles.js',['// One bay per road model','// One bay per road mod
  }
  if(gameRef.training){
    // One bay`]);
+
+patch('game.js',['for (let i = 0; i < botCount; i++) {',"CostaStudio.items.filter(o=>o.t==='bot').slice(0,botCount).forEach((o,i)=>landingSites[i]={x:o.x,z:o.z});for (let i = 0; i < botCount; i++) {"],['FZ2Modes.setup(game);', "FZ2Modes.setup(game);const startStudio=CostaStudio.items.filter(o=>o.t==='spawn').at(-1);if(startStudio&&options.studio==='test'){const {x,z}=startStudio;game.player.startFreefall();game.player.pos.set(x,terrainHeight(x,z)+.2,z);game.player.vy=0;game.player.land();game.player.mesh.visible=true;game.player.mesh.position.copy(game.player.pos);}"]);
+patch('arena-content.js',['ctx.putImageData(image,0,0);',`ctx.putImageData(image,0,0);
+ for(const o of CostaStudio.items){
+ const px=n=>256+n*512/WORLD_SIZE;
+ if(o.t==='road'||o.t==='dirt'){
+ ctx.strokeStyle=o.t==='road'?'#42464a':'#b47d45';ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(px(o.x),px(o.z));ctx.lineTo(px(o.X),px(o.Z));ctx.stroke()
+ }else if(o.t==='spawn'||o.t==='warehouse'||o.t==='house'){ctx.fillStyle=o.t==='spawn'?'#ffd948':'#dcc293';ctx.fillRect(px(o.x)-1,px(o.z)-1,3,3)}
+ }`]);

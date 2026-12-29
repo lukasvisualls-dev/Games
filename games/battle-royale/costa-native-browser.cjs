@@ -55,10 +55,10 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
  });console.log('contacts',JSON.stringify(contact));assert.ok(contact.every(r=>r.gaps.every(d=>d<.015)));
  const timing=await host.evaluate(()=>new Promise(resolve=>{let samples=[],last=performance.now();function tick(t){samples.push(t-last);last=t;if(samples.length===8)resolve(samples);else requestAnimationFrame(tick)}requestAnimationFrame(tick)}));console.log('software frame ms',timing);assert.deepEqual(errors,[]);await host.screenshot({path:'/tmp/costa-real-host.png'});
  await host.evaluate(()=>{document.getElementById('menu').classList.add('hidden');CostaStudio.open();document.querySelector('#cstool').value='warehouse'});
- await host.mouse.click(480,330);await host.click('[data-k=save]');await host.waitForTimeout(600);
+ await host.mouse.click(480,330);console.log('edit',await host.evaluate(()=>document.querySelector('#csmsg').textContent));await host.click('[data-k=save]');await host.waitForTimeout(600);
  await host.screenshot({path:'/tmp/costa-real-editor.png'});
  await host.evaluate(()=>{const q=s=>document.querySelector(s);if(!q('#csmsg').textContent.includes('Salvo'))throw Error(q('#csmsg').textContent);
- q('[data-k=undo]').click();q('[data-k=redo]').click();CostaStudio.close();CostaStudio.begin('test');
+ q('[data-k=undo]').click();q('[data-k=redo]').click();q('#csmaps').selectedIndex=1;q('#csmaps').dispatchEvent(new Event('change'));CostaStudio.close();CostaStudio.begin('test');
  if(CostaStudio.items[0]?.t!=='warehouse')throw Error('placement '+JSON.stringify(CostaStudio.items));const {x,z}=CostaStudio.items[0];startMatch({studio:'test',mapId:'costa',characterId:'anime-pilot'});if(!game.world.urban.buildings.some(b=>b.kind==='warehouse'&&b.x===x&&b.z===z))throw Error('missing warehouse');});
  assert.deepEqual(errors,[]);
  }finally{await browser?.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1});

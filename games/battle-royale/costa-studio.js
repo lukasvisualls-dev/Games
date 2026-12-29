@@ -1,6 +1,6 @@
 // Costa Boreal • independent, declarative solo map layers
 const CostaStudio=(()=>{
-const types={select:'Selecionar / mover',house:'Casa',cabin:'Cabana',apartments:'Prédio',warehouse:'Galpão',barn:'Celeiro',factory:'Fábrica',shop:'Loja',school:'Escola',church:'Igreja',ruin:'Ruína',clinic:'Clínica',workshop:'Oficina',cargo:'Contêiner',station:'Posto',fence:'Cerca',wall:'Muro',road:'Asfalto',dirt:'Terra',tree:'Árvore',forest:'Bosque',bush:'Arbusto',grass:'Mato',raise:'Elevar',lower:'Escavar',level:'Aplainar',lake:'Lago',river:'Rio',snow:'Neve',lava:'Vulcânico',woods:'Bioma florestal',plain:'Campo',sedan25:'Sedã',hatch25:'Hatch',coupe25:'Cupê',van25:'Van',offroad25:'Off-road',suv25:'SUV',chest:'Baú',fuzil:'M4',sniper:'AWM',grenade:'Granada',remove:'Retirar prédio original'};
+const types={select:'Selecionar / mover',house:'Casa',cabin:'Cabana',apartments:'Prédio',warehouse:'Galpão',barn:'Celeiro',factory:'Fábrica',shop:'Loja',school:'Escola',church:'Igreja',ruin:'Ruína',clinic:'Clínica',workshop:'Oficina',cargo:'Contêiner',station:'Posto',fence:'Cerca',wall:'Muro',road:'Asfalto',dirt:'Terra',tree:'Árvore',forest:'Bosque',bush:'Arbusto',grass:'Mato',raise:'Elevar',lower:'Escavar',level:'Aplainar',lake:'Lago',river:'Rio',snow:'Neve',lava:'Vulcânico',woods:'Bioma florestal',plain:'Campo',sedan25:'Sedã',hatch25:'Hatch',coupe25:'Cupê',van25:'Van',offroad25:'Off-road',suv25:'SUV',chest:'Baú',fuzil:'M4',sniper:'AWM',grenade:'Granada',spawn:'Início do jogador',bot:'Pouso de bot',relocate:'Mover prédio original',remove:'Retirar prédio original'};
 const buildings=Object.keys(types).slice(1,13),lines=['fence','road','dirt','wall','river'],soil=['raise','lower','level','lake','river'],biomes=['snow','lava','woods','plain'];
 const key='fortzone.costa.studio.v1',clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
 let draft=[],active=[],undo=[],redo=[],current=-1,name='Minha Costa',panel,layer,launch,mode='',pos,anchor,drag,keys={},az=0,pitch=-.64,land=new Map(),bio=new Map(),original=[],last;
@@ -9,7 +9,7 @@ function check(data){
  if(data?.map!=='costa'||data.version!==1||!Array.isArray(data.items)||data.items.length>1500)throw Error('Mapa incompatível ou acima de 1.500 operações');
  let cost=0;
  return data.items.map(({t,x,z,X,Z,r,h,a,v})=>{
- if(!Object.hasOwn(types,t)||t==='select'||![x,z,X,Z].every(valid)||![r,h,a,v].every(Number.isFinite)||r<1||r>240||h<1||h>100||Math.abs(a)>360||v<0||v>100||!Number.isInteger(v))throw Error('Objeto inválido');
+ if(!Object.hasOwn(types,t)||t==='select'||![x,z,X,Z].every(valid)||(!lines.includes(t)&&(x!==X||z!==Z))||![r,h,a,v].every(Number.isFinite)||r<1||r>240||h<1||h>100||Math.abs(a)>360||v<0||v>100||!Number.isInteger(v))throw Error('Objeto inválido');
  cost+=lines.includes(t)?Math.hypot(X-x,Z-z)/4+1:buildings.includes(t)||t==='station'?60:['forest','grass'].includes(t)?v:4;
  if(cost>18000)throw Error('Reduza a quantidade de objetos ou o comprimento das linhas');
  return {t,x,z,X,Z,r,h,a,v};
@@ -49,7 +49,7 @@ function region(x,z,b){
 }
 function omit(s){
  if(!mode)return false;
- original.push({x:s.x,z:s.z,t:s.kind||'house'});
+ original.push({x:s.x,z:s.z,t:s.kind||'house',a:s.f===-1?180:0,v:(s.serial||0)%24});
  return active.some(o=>o.t==='remove'&&Math.hypot(o.x-s.x,o.z-s.z)<.1)
 }
 function segments(o,fn){
@@ -91,7 +91,7 @@ const $=id=>panel.querySelector('#cs'+id);
 function note(s){$('msg').textContent=s}
 function attempt(fn){try{fn()}catch(e){note(e.message)}}
 function historyPush(){undo.push(JSON.stringify(draft));if(undo.length>40)undo.shift();redo=[]}
-function edit(items,i=-1){const next=check(documentOf(items));historyPush();draft=next;current=i;anchor=null;preview()}
+function edit(items,i=-1){const next=check(documentOf(items));historyPush();draft=next;current=i;anchor=null;moving=false;preview()}
 function restore(a,b){if(!a.length)return;b.push(JSON.stringify(draft));draft=JSON.parse(a.pop());current=-1;anchor=null;preview()}
 function maps(){return new Map(JSON.parse(localStorage.getItem(key)||'[]'))}
 function refresh(){
@@ -109,7 +109,7 @@ function preview(){
  if(!layer)return;
  while(layer.children.length){const c=layer.children[0];layer.remove(c);c.geometry.dispose();c.material.dispose()}
  for(const [i,o] of draft.entries()){
- const {x,z,t,X,Z,r}=o,line=lines.includes(t),area=soil.includes(t)||biomes.includes(t)||['grass','forest'].includes(t);
+ if(i!==current&&active[i]&&JSON.stringify(active[i])===JSON.stringify(o))continue;const {x,z,t,X,Z,r}=o,line=lines.includes(t),area=soil.includes(t)||biomes.includes(t)||['grass','forest'].includes(t);
  const color=i===current?0xffdf49:t==='remove'?0xff3947:soil.includes(t)?0x4cc9ff:0x61ffcb;
  const big=buildings.includes(t)||t==='station';
  const mesh=new THREE.Mesh(line?new THREE.BoxGeometry(t==='road'||t==='dirt'?r:t==='river'?2*r:.65,.8,Math.hypot(X-x,Z-z)):area?new THREE.CylinderGeometry(r,r,.55,48):new THREE.BoxGeometry(big?13:3,big?7:3,big?12:3),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.53,depthWrite:false}));
@@ -127,9 +127,9 @@ function place(x,z){
  preview();if(current>=0){const o=draft[current];note(types[o.t]+' • clique em Mover e marque o destino');for(const k of ['a','r','h','v'])$(k).value=o[k]}
  return
  }
- if(t==='remove'){
+ if(t==='remove'||t==='relocate'){
  const s=original.filter(o=>Math.hypot(x-o.x,z-o.z)<17).sort((a,b)=>Math.hypot(x-a.x,z-a.z)-Math.hypot(x-b.x,z-b.z))[0];
- if(!s)throw Error('Clique perto do centro de um prédio');x=s.x;z=s.z
+ if(!s)throw Error('Clique perto do centro de um prédio');x=s.x;z=s.z;if(t==='relocate'){const b={x,z,X:x,Z:z,t:'remove',v:s.v,a:s.a,r:2,h:1};edit([...draft,b,{...b,t:s.t}],draft.length+1);moving=true;note('Marque o destino do prédio equivalente');return}
  }
  if(lines.includes(t)&&!anchor){anchor={x,z};note('Marque o segundo ponto');return}
  const o={t,x:anchor?.x??x,z:anchor?.z??z,X:x,Z:z,r:+$('r').value,h:+$('h').value,a:+$('a').value,v:+$('v').value};
@@ -146,6 +146,7 @@ function clickAt(x,z){
 function action(k){
  const o=draft[current];
  switch(k){
+ case 'fly':{const town=CITIES[+$('city').value];camera.position.set(town.x,arenaMeshHeight(town.x,town.z)+110,town.z+145);az=0;pitch=-.64;camera.rotation.set(pitch,az,0,'YXZ');break}
  case 'save':save();break;
  case 'undo':restore(undo,redo);break;
  case 'redo':restore(redo,undo);break;
@@ -165,15 +166,15 @@ function action(k){
 }
 function close(){if(panel){pos=camera.position.clone();panel.remove();panel=null;layer=null;keys={};drag=null;anchor=null;moving=false}begin('')}
 function open(){
- document.exitPointerLock?.();layer=new THREE.Group();game.scene.add(layer);
+ current=-1;document.exitPointerLock?.();layer=new THREE.Group();game.scene.add(layer);
  camera.position.copy(pos||new THREE.Vector3(0,155,230));camera.rotation.set(pitch,az,0,'YXZ');
  panel=document.createElement('aside');panel.id='csPanel';
- panel.innerHTML='<style>#hud,#crosshair,#eventWorldMarkers{display:none!important}#csPanel{position:fixed;z-index:2147483646;top:12px;left:12px;width:242px;max-height:94vh;overflow:auto;padding:15px;background:#0a1925ed;color:#eefaff;font:14px/1.5 sans-serif;border-radius:12px;pointer-events:auto;cursor:auto}#csPanel *{box-sizing:border-box;font:inherit;color:inherit;pointer-events:auto}#csPanel button,#csPanel input,#csPanel select{background:#203d50;padding:6px;border:0;border-radius:5px;margin:2px;cursor:pointer}#csPanel button:hover,#csPanel button[data-k=apply]{background:#087868}#csPanel select,#csname{width:97%}#csPanel small{display:block;color:#8cebd7;font-size:12px}</style><b>COSTA BOREAL · EDITOR</b><small id="csxyz"></small><input maxlength="50" id="csname"><select id="csmaps"></select><select id="cstool"></select><div id="csfields"></div><div id="csbuttons"></div><input type="file" hidden id="csfile" accept=".json"><small id="csmsg"></small><p>WASD voar · Espaço/C subir/descer · Shift acelerar · botão direito olhar · roda avançar · clique colocar. Linhas usam dois pontos. Prédios viram 0° ou 180°. Água no nível do mar.</p>';
+ panel.innerHTML='<style>#lockHint,#hud,#crosshair,#eventWorldMarkers{display:none!important}#csPanel{position:fixed;z-index:2147483646;top:12px;left:12px;width:242px;max-height:94vh;overflow:auto;padding:15px;background:#0a1925ed;color:#eefaff;font:14px/1.5 sans-serif;border-radius:12px;pointer-events:auto;cursor:auto}#csPanel *{box-sizing:border-box;font:inherit;color:inherit;pointer-events:auto}#csPanel button,#csPanel input,#csPanel select{background:#203d50;padding:6px;border:0;border-radius:5px;margin:2px;cursor:pointer}#csPanel button:hover,#csPanel button[data-k=apply]{background:#087868}#csPanel select,#csname{width:97%}#csPanel small{display:block;color:#8cebd7;font-size:12px}</style><b>COSTA BOREAL · EDITOR</b><small id="csxyz"></small><input maxlength="50" id="csname"><select id="csmaps"></select><select id="cscity"></select><select id="cstool"></select><div id="csfields"></div><div id="csbuttons"></div><input type="file" hidden id="csfile" accept=".json"><small id="csmsg"></small><p>WASD voar · Espaço/C subir/descer · Shift acelerar · botão direito olhar · roda avançar · clique colocar. Linhas usam dois pontos. Prédios viram 0° ou 180°. Água no nível do mar.</p>';
  document.body.append(panel);$('name').value=name;
- for(const [v,l] of Object.entries(types))$('tool').add(new Option(l,v));
+ CITIES.forEach((city,i)=>$('city').add(new Option(city.name,i)));for(const [v,l] of Object.entries(types))$('tool').add(new Option(l,v));
  $('tool').onchange=()=>{moving=false;anchor=null;note(types[$('tool').value])};
  for(const [k,l,v] of [['r','Raio / largura (m)',40],['h','Altura / fundo (m)',5],['a','Rotação (°)',0],['v','Variante / nº / combustível',20]])$('fields').insertAdjacentHTML('beforeend','<label style="display:block">'+l+' <input style="width:60px" type="number" id="cs'+k+'" value="'+v+'"></label>');
- for(const [k,l] of Object.entries({move:'Mover',change:'Ajustar',del:'Excluir',copy:'Copiar',paste:'Colar',undo:'Desfazer',redo:'Refazer',save:'Salvar',old:'Versão anterior',out:'Exportar',in:'Importar',clear:'Original',apply:'Aplicar em 3D',test:'Jogar solo',exit:'Sair'})){
+ for(const [k,l] of Object.entries({fly:'Ir à cidade',move:'Mover',change:'Ajustar',del:'Excluir',copy:'Copiar',paste:'Colar',undo:'Desfazer',redo:'Refazer',save:'Salvar',old:'Versão anterior',out:'Exportar',in:'Importar',clear:'Original',apply:'Aplicar em 3D',test:'Jogar solo',exit:'Sair'})){
  const b=document.createElement('button');b.dataset.k=k;b.textContent=l;b.onclick=()=>attempt(()=>action(k));$('buttons').append(b)
  }
  $('maps').onchange=e=>attempt(()=>{let n=e.target.value;if(n)load(n,maps().get(n).now)});
@@ -189,29 +190,30 @@ function frame(dt,t){
  renderer.render(game.scene,camera)
 }
 function input(e){
+ const mouse=({pointerdown:'mousedown',pointerup:'mouseup',pointermove:'mousemove'})[e.type];
  if(!panel)return;
- if(e.type==='mouseup')drag=false;
- const inside=panel.contains(e.target);
+ if(mouse==='mouseup')drag=false;
+ const inside=panel.contains(e.target);if(inside&&e.type==='mousedown')keys={};
  if(inside&&!e.type.startsWith('key'))return;
- if(inside&&['INPUT','SELECT'].includes(e.target.tagName)&&e.type.startsWith('key'))return;
+ if(inside&&['INPUT','SELECT'].includes(e.target.tagName)&&e.type.startsWith('key')){e.stopImmediatePropagation();return;}
  e.stopImmediatePropagation();e.preventDefault();
  if(e.type==='keydown'||e.type==='keyup'){
- keys[e.code]=e.type==='keydown';
- if(keys[e.code]&&!e.repeat){const k=e.ctrlKey?({KeyS:'save',KeyZ:'undo',KeyY:'redo',KeyC:'copy',KeyV:'paste'})[e.code]:e.code==='Delete'?'del':null;if(k)attempt(()=>action(k))}
+ keys[e.code]=e.type==='keydown'&&!e.ctrlKey;
+ if(e.type==='keydown'&&!e.repeat){const k=e.ctrlKey?({KeyS:'save',KeyZ:'undo',KeyY:'redo',KeyC:'copy',KeyV:'paste'})[e.code]:e.code==='Delete'?'del':null;if(k)attempt(()=>action(k))}
  return
  }
  if(e.type==='wheel')camera.translateZ(Math.sign(e.deltaY)*18);
- if(e.type==='mousemove'&&drag){az-=e.movementX*.004;pitch=clamp(pitch-e.movementY*.004,-1.56,1.5);camera.rotation.set(pitch,az,0,'YXZ')}
- if(e.type!=='mousedown')return;
+ if(mouse==='mousemove'&&drag){az-=e.movementX*.004;pitch=clamp(pitch-e.movementY*.004,-1.56,1.5);camera.rotation.set(pitch,az,0,'YXZ')}
+ if(mouse!=='mousedown')return;
  if(e.button===2){drag=true;return}
  if(e.button!==0)return;
- document.activeElement?.blur();
+ document.activeElement?.blur();camera.updateMatrixWorld(true);
  const rect=renderer.domElement.getBoundingClientRect(),ray=new THREE.Raycaster();
  ray.setFromCamera({x:2*(e.clientX-rect.left)/rect.width-1,y:1-2*(e.clientY-rect.top)/rect.height},camera);
  const p=new THREE.Vector3();
  for(let d=0;d<6500;d+=1){ray.ray.at(d,p);if(!valid(p.x)||!valid(p.z))break;if(p.y<=Math.max(0,arenaMeshHeight(p.x,p.z))){attempt(()=>clickAt(Math.round(p.x),Math.round(p.z)));break}}
 }
-for(const event of ['keydown','keyup','mousedown','mousemove','mouseup','click','wheel','contextmenu','pointerdown','pointerup'])window.addEventListener(event,input,{capture:true,passive:false});
+for(const event of ['keydown','keyup','mousedown','mousemove','mouseup','click','wheel','contextmenu','pointerdown','pointerup','pointermove'])window.addEventListener(event,input,{capture:true,passive:false});
 window.addEventListener('blur',()=>{keys={};drag=false});
 function install(play){
  launch=play;

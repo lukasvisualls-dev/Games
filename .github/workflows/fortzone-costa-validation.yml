@@ -1,0 +1,33 @@
+name: FORTZONE Costa - validação de desenvolvimento
+on:
+  push:
+    branches: [fortzone-2.6.0-costa-dev]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Testar código e geometria
+        run: |
+          for file in games/battle-royale/costa-*.js; do node --check "$file"; done
+          node games/battle-royale/costa-smoke-test.cjs
+      - name: Instalar navegador de testes
+        run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+      - name: WebGL e dois clientes de 75 bots
+        run: node games/battle-royale/costa-browser-test.cjs
+      - name: Capturas de tela
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: costa-test-screens
+          path: /tmp/costa-*.png
+          if-no-files-found: ignore

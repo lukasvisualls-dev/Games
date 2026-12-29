@@ -2016,6 +2016,51 @@ void main() {
           const local = qParent.clone().invert().multiply(qAim).multiply(qHand.invert()).multiply(qParent);
           spine.quaternion.premultiply(local);
         }
+        // Third-person long guns. Restore local animation before the next mixer pass.
+        const wp=n=>n.getWorldPosition(new Vector3()), wq=n=>n.getWorldQuaternion(new Quaternion());
+        const arms=['r','l'].map(s=>['upperarm','lowerarm','hand','middle_01'].map(k=>bone(k+'_'+s)));
+        const socketHome=gunMount.position.clone();
+        let restorePose=null;
+        function rotateWorld(n,q){n.quaternion.copy(wq(n.parent).invert().multiply(q));}
+        function point(a,b,p){
+          const start=wp(a);
+          rotateWorld(a,new Quaternion().setFromUnitVectors(wp(b).sub(start).normalize(),p.clone().sub(start).normalize()).multiply(wq(a)));
+        }
+        function fitArm([a,b,h,f],target,along,pole){
+          const start=wp(a),len=start.distanceTo(wp(b)),fore=wp(b).distanceTo(wp(h));
+          const wrist=target.clone().addScaledVector(along,-wp(h).distanceTo(wp(f))*.78);
+          const dir=wrist.clone().sub(start),d=MathUtils.clamp(dir.length(),Math.abs(len-fore)+.001,len+fore-.001);
+          dir.normalize();
+          const x=(len*len-fore*fore+d*d)/(2*d);
+          pole.addScaledVector(dir,-pole.dot(dir)).normalize();
+          const elbow=start.clone().addScaledVector(dir,x).addScaledVector(pole,Math.sqrt(Math.max(0,len*len-x*x)));
+          point(a,b,elbow);
+          point(b,h,start.addScaledVector(dir,d));
+          point(h,f,wp(h).add(along));
+        }
+        function twoHands(o,gun){
+          const butt=gun.getObjectByName('FZ_butt'),handle=gun.getObjectByName('FZ_grip'),support=gun.getObjectByName('FZ_support');
+          if(!butt||!handle||!support)return;
+          const saved=arms.flat().map(n=>n.quaternion.clone());
+          restorePose=()=>{
+            arms.flat().forEach((n,i)=>n.quaternion.copy(saved[i]));
+            gunMount.position.copy(socketHome);gunMount.quaternion.copy(grip);
+          };
+          const q=wq(group).multiply(new Quaternion().setFromAxisAngle(axisX,-MathUtils.clamp((o.pitch||0)-(o.aim?0:o.running?.32:.15)+.035*(o.recoil||0),-1.3,1.3)));
+          const local=(x,y,z)=>new Vector3(x,y,z).applyQuaternion(q);
+          const R=wp(arms[0][0]),L=wp(arms[1][0]);
+          const origin=R.clone().lerp(L,.18).add(local(0,o.aim?.025:-.045,.045-.028*(o.recoil||0)));
+          function mount(){
+            rotateWorld(gunMount,q);
+            gunMount.position.copy(hand2.worldToLocal(wp(gunMount).add(origin).sub(wp(butt))));
+          }
+          mount();
+          const hand=wp(handle),front=wp(support);
+          const side=R.clone().sub(L).normalize();
+          fitArm(arms[0],hand,local(0,.45,1).normalize(),local(0,-1,0).addScaledVector(side,.55));
+          if(!o.reload)fitArm(arms[1],front,local(0,.2,1).normalize(),local(0,-1,0).addScaledVector(side,-.35));
+          mount();
+        }
         let shotTime = 0.2, raised = false;
         function play(n) {
           if (current === n) return;
@@ -2028,6 +2073,7 @@ void main() {
           a.setEffectiveWeight(1).fadeIn(0.13).play();
         }
         function animate(o = {}) {
+          if(restorePose){restorePose();restorePose=null;}
           motion.reset();
           const dt = Math.max(0, Math.min(0.1, Number(o.dt) || 0.016));
           clock += dt;
@@ -2055,7 +2101,8 @@ void main() {
           if (raised) raise.stop();
           mixer.update(dt);
           raised = !!o.weapon && !seat && !o.preview && o.phase === "playing" && !o.swimming && !o.rollT && !o.ledge;
-          if (raised) {
+          const rifle=raised && gunMount.children[0]?.getObjectByName("FZ_butt");
+          if (raised && !rifle) {
             shotTime = recoil && !wasRecoil ? 0.25 : shotTime >= 0.25 && shotTime < 0.43 ? shotTime + dt : 0.2;
             raise.play();
             raise.paused = true;
@@ -2075,6 +2122,7 @@ void main() {
           if(!seat)motion.lean(o);
           group.updateMatrixWorld(true);
           knees.update();
+          if(rifle)twoHands(o,gunMount.children[0]);
           speed.set(0, 0, moving ? Math.max(0, Math.min(7, vel)) : 0);
           springs?.update(bone("pelvis").getWorldPosition(feet), speed, BorealFX.gust.value, clock, dt);
           prev.copy(group.position);

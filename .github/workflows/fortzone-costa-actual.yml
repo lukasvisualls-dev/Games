@@ -1,7 +1,7 @@
-name: FORTZONE 2.6.0 - validar Costa sobre versão distribuída
+name: FORTZONE 2.6.1 - validar empunhadura da piloto
 on:
   push:
-    branches: [fortzone-2.6.0-base-oficial]
+    branches: [fortzone-2.6.1-pilot-ik]
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,9 +21,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p "$RUNNER_TEMP/base" "$GITHUB_WORKSPACE/.candidate"
-          gh release download fortzone-2.5.7 --pattern battle-royale.zip --dir "$RUNNER_TEMP/base"
+          gh release download fortzone-2.6.0 --pattern battle-royale.zip --dir "$RUNNER_TEMP/base"
           cd "$RUNNER_TEMP/base"
-          echo '1b4c31bc21443e04a63e8cce7e247afac42384449e898358ec83a63ce496c623  battle-royale.zip' | sha256sum -c -
+          echo 'cd3054291bfe00e8bd1d4f06bcf3476363bdaef6b298ea6fc39e9e0e1e0f33bf  battle-royale.zip' | sha256sum -c -
           python3 - <<'PY'
           import os,pathlib,zipfile,subprocess,shutil
           root=pathlib.Path(os.environ['GITHUB_WORKSPACE']);dst=root/'.candidate'
@@ -31,8 +31,9 @@ jobs:
               assert all(not pathlib.PurePosixPath(i.filename).is_absolute() and '..' not in pathlib.PurePosixPath(i.filename).parts for i in z.infolist())
               z.extractall(dst)
           assert (dst/'assets/anime-pilot/pilot.glb').stat().st_size>10000000
-          base='465ee57c55944f969fa0bb5cf2acfb48c30bc5cc';prefix='games/battle-royale/'
-          changes=subprocess.check_output(['git','-C',str(root),'diff','--name-only',base,'HEAD','--',prefix],text=True).splitlines()
+          base='1e6c323218263a8e711b4875cde8b301e397957e';prefix='games/battle-royale/'
+          changes=[prefix+'anime-pilot.js']
+          for test in ('costa-native-browser.cjs','costa-native-smoke.cjs'):shutil.copyfile(root/prefix/test,dst/test)
           for entry in changes:
               rel=entry[len(prefix):];src=root/entry;target=dst/rel
               old=subprocess.run(['git','-C',str(root),'show',base+':'+entry],capture_output=True)
@@ -43,7 +44,7 @@ jobs:
           PY
       - name: Verificar sintaxe, clima e rigging
         run: |
-          for f in .candidate/costa-*.js .candidate/{fortzone-coast,fz2-terrain,arena-content}.js; do node --check "$f"; done
+          for f in .candidate/anime-pilot.js .candidate/costa-*.js .candidate/{fortzone-coast,fz2-terrain,arena-content}.js; do node --check "$f"; done
           node .candidate/costa-native-smoke.cjs
       - name: Instalar Chromium
         run: |
@@ -69,12 +70,12 @@ jobs:
           sha256sum -c SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: fortzone-2.6.0-costa-real-candidate
+          name: fortzone-2.6.1-costa-real-candidate
           path: /tmp/fortzone-costa-candidate/
           compression-level: 0
   publish:
     needs: validate
-    if: github.ref == 'refs/heads/fortzone-2.6.0-base-oficial'
+    if: github.ref == 'refs/heads/fortzone-2.6.1-pilot-ik'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -88,20 +89,20 @@ jobs:
           fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
-          name: fortzone-2.6.0-costa-real-candidate
+          name: fortzone-2.6.1-costa-real-candidate
           path: release-package
-      - name: Conferir e publicar somente o FORTZONE 2.6.0
+      - name: Conferir e publicar somente o FORTZONE 2.6.1
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "0b19babc700a24c180f10d2ca4bd692c28e597e1"
-          test "$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)" = fortzone-2.5.7
-          if gh release view fortzone-2.6.0 >/dev/null 2>&1; then echo 'Release already exists; refusing overwrite'; exit 1; fi
+          test "$(git rev-parse HEAD)" = "9f98ddb6e7db694445512afa1fc361d98b52b236"
+          test "$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)" = fortzone-2.6.0
+          if gh release view fortzone-2.6.1 >/dev/null 2>&1; then echo 'Release already exists; refusing overwrite'; exit 1; fi
           (cd release-package && sha256sum -c SHA256SUMS.txt && unzip -tq battle-royale.zip)
           mkdir previous-catalogs next-catalogs verified-catalogs
-          gh release download fortzone-2.5.7 --pattern 'catalog*.json' --dir previous-catalogs
-          gh api repos/$GITHUB_REPOSITORY/releases/tags/fortzone-2.5.7 > previous-catalogs/release.json
+          gh release download fortzone-2.6.0 --pattern 'catalog*.json' --dir previous-catalogs
+          gh api repos/$GITHUB_REPOSITORY/releases/tags/fortzone-2.6.0 > previous-catalogs/release.json
           python3 - <<'PY'
           import hashlib,json,pathlib,os
           old=pathlib.Path('previous-catalogs');new=pathlib.Path('next-catalogs');pkg=pathlib.Path('release-package/battle-royale.zip')
@@ -109,22 +110,22 @@ jobs:
           assert not meta['draft'] and not meta['prerelease']
           assets={a['name']:a for a in meta['assets']}
           sha=hashlib.file_digest(pkg.open('rb'),'sha256').hexdigest()
-          update={'version':'2.6.0','url':f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/fortzone-2.6.0/battle-royale.zip",'sha256':sha,'size':pkg.stat().st_size}
+          update={'version':'2.6.1','url':f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/fortzone-2.6.1/battle-royale.zip",'sha256':sha,'size':pkg.stat().st_size}
           assert update['size']>100_000_000
           for name in ('catalog.json','catalog-v2.json','catalog-v3.json'):
               original=(old/name).read_bytes()
               assert assets[name]['digest']=='sha256:'+hashlib.sha256(original).hexdigest()
               data=json.loads(original)
-              assert data['games']['battle-royale']['version']=='2.5.7'
+              assert data['games']['battle-royale']['version']=='2.6.0'
               if name=='catalog-v3.json':
                   assert data==json.loads(pathlib.Path(name).read_text()),'Main catalog diverges from latest'
               data['games']['battle-royale'].update(update)
               (new/name).write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n')
           print(update)
           PY
-          gh release create fortzone-2.6.0 release-package/battle-royale.zip release-package/SHA256SUMS.txt next-catalogs/catalog*.json --target "$GITHUB_SHA" --draft --title 'FORTZONE 2.6.0 — Costa Boreal' --notes 'Biomas e fauna animada; flora, água e efeitos vulcânicos. Validação automatizada solo com 75 bots. Multiplayer preservado, mas não revalidado nesta versão. FPS em hardware real não medido; efeitos são adaptações, não os renderizadores integrais dos projetos de origem.'
-          gh release edit fortzone-2.6.0 --draft=false --latest=false
-          gh api repos/$GITHUB_REPOSITORY/releases/tags/fortzone-2.6.0 > new-release.json
+          gh release create fortzone-2.6.1 release-package/battle-royale.zip release-package/SHA256SUMS.txt next-catalogs/catalog*.json --target "$GITHUB_SHA" --draft --title 'FORTZONE 2.6.1 — Postura com fuzis' --notes 'Ajuste dos braços da piloto em terceira pessoa. Testes automatizados de contato com AWM e M4 e modo solo Costa Boreal. Multiplayer não revalidado.'
+          gh release edit fortzone-2.6.1 --draft=false --latest=false
+          gh api repos/$GITHUB_REPOSITORY/releases/tags/fortzone-2.6.1 > new-release.json
           python3 - <<'PY'
           import json,hashlib,pathlib
           r=json.load(open('new-release.json'));assert not r['draft'] and not r['prerelease']
@@ -134,14 +135,14 @@ jobs:
               a=next(a for a in r['assets'] if a['name']==name)
               assert a['state']=='uploaded' and a['size']==p.stat().st_size and a['digest']=='sha256:'+hashlib.file_digest(p.open('rb'),'sha256').hexdigest()
           PY
-          gh release download fortzone-2.6.0 --pattern 'catalog*.json' --dir verified-catalogs
+          gh release download fortzone-2.6.1 --pattern 'catalog*.json' --dir verified-catalogs
           for f in next-catalogs/catalog*.json; do cmp "$f" "verified-catalogs/$(basename "$f")"; done
           cp next-catalogs/catalog-v3.json catalog-v3.json
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add catalog-v3.json
-          git commit -m 'Publish FORTZONE 2.6.0 in the JARVIS games catalog'
+          git commit -m 'Publish FORTZONE 2.6.1 in the JARVIS games catalog'
           git push origin HEAD:main
-          gh release edit fortzone-2.6.0 --latest
-          test "$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)" = fortzone-2.6.0
+          gh release edit fortzone-2.6.1 --latest
+          test "$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)" = fortzone-2.6.1
           echo 'Official catalog updated and verified'

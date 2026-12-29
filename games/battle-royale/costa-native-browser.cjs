@@ -11,5 +11,20 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
  const movement=await host.evaluate(()=>{const before=game.bots.map(b=>b.pos.clone());updateBus(game.bus.len/game.bus.speed+1);for(let i=0;i<30;i++)update(.05,performance.now()/1000);return {bots:game.bots.length,departed:game.bots.filter(b=>b.phase!=='bus').length,moved:game.bots.filter((b,i)=>b.pos.distanceToSquared(before[i])>.01).length,valid:game.bots.every(b=>[b.pos.x,b.pos.y,b.pos.z].every(Number.isFinite)),colliders:game.worldColliders.every(c=>[c.minX,c.maxX,c.minZ,c.maxZ,c.bottom,c.top].every(Number.isFinite)&&c.minX<=c.maxX&&c.minZ<=c.maxZ&&c.bottom<=c.top)};});console.log('solo movement and bounds',movement);assert.equal(movement.bots,75);assert.equal(movement.departed,75);assert.equal(movement.moved,75);assert.ok(movement.valid&&movement.colliders);
  const results=await host.evaluate(()=>{let data=[];for(const [x,z] of [[-2500,200],[1400,700],[0,-2100],[0,1800]]){let p=new THREE.Vector3(x,terrainHeight(x,z)+3,z),eye=new THREE.PerspectiveCamera(65,800/550,.1,6500);eye.position.copy(p).add(new THREE.Vector3(0,24,28));eye.lookAt(p);eye.updateMatrixWorld(true);game.world.update(p,100+z/1000,false,eye);renderer.render(game.scene,eye);data.push({x,z,gl:renderer.getContext().getError(),calls:renderer.info.render.calls});}return data;});assert.ok(results.every(r=>r.gl===0&&r.calls>0));console.log('regions',results);
  const wildlife=await host.evaluate(()=>{const out=[];for(const key of ['horse','mallard','common-frog','small-white']){const a=game.world.nature.animals.find(a=>a.key===key),p=a.m.position.clone().add(new THREE.Vector3(0,1,1));game.world.nature.update(p,120);const eye=new THREE.PerspectiveCamera(60,800/550,.01,6500);eye.position.copy(p).add(new THREE.Vector3(1,1,2));eye.lookAt(a.m.position);renderer.render(game.scene,eye);out.push({key,visible:a.m.visible,valid:a.m.skeleton.boneMatrices.every(Number.isFinite),gl:renderer.getContext().getError()});}return out;});console.log('wildlife',wildlife);assert.ok(wildlife.every(a=>a.visible&&a.valid&&a.gl===0));
+ const contact=await host.evaluate(()=>{
+ const c=game.player.char,m=c.gunMount,old=m.children.slice(),results=[];
+ const pos=n=>n.getWorldPosition(new THREE.Vector3());
+ old.forEach(n=>m.remove(n));
+ for(const typeId of ['sniper','fuzil']){
+ const gun=buildGunMesh({kind:'weapon',typeId,attachments:0});m.add(gun);
+ for(const opts of [{},{moving:true},{running:true,moving:true},{aim:true},{lean:1},{lean:-1},{crouch:true},{prone:true},{aim:true,recoil:1}]){
+ for(let i=0;i<15;i++)c.animate({weapon:true,heldKind:'weapon',phase:'playing',dt:.04,grounded:true,...opts});
+ const gaps=['r','l'].map((s,i)=>pos(c.model.getObjectByName('hand_'+s)).lerp(pos(c.model.getObjectByName('middle_01_'+s)),.78).distanceTo(pos(gun.getObjectByName(i?'FZ_support':'FZ_grip'))));
+ results.push({typeId,opts,gaps});
+ }
+ m.remove(gun);
+ }
+ old.forEach(n=>m.add(n));c.animate({phase:'bus',dt:.016});return results;
+ });console.log('contacts',JSON.stringify(contact));assert.ok(contact.every(r=>r.gaps.every(d=>d<.045)));
  const timing=await host.evaluate(()=>new Promise(resolve=>{let samples=[],last=performance.now();function tick(t){samples.push(t-last);last=t;if(samples.length===8)resolve(samples);else requestAnimationFrame(tick)}requestAnimationFrame(tick)}));console.log('software frame ms',timing);assert.deepEqual(errors,[]);await host.screenshot({path:'/tmp/costa-real-host.png'});
  }finally{await browser?.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1});

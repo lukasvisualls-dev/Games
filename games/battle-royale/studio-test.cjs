@@ -22,7 +22,7 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
  const n=q('[data-type=house] canvas');if(!n.getContext('2d').getImageData(0,0,212,128).data.some(c=>c))throw Error('empty thumbnail');
  for(const b of document.querySelectorAll('#cstabs button')){b.click();for(const cv of document.querySelectorAll('#csitems canvas'))if(!cv.getContext('2d').getImageData(0,0,212,128).data.some(c=>c))throw Error('missing thumbnail '+cv.parentElement.textContent+' '+q('#csmsg').textContent)}
  q('#cstabs button').click();
- const y=camera.rotation.y;window.dispatchEvent(new KeyboardEvent('keydown',{code:'ArrowRight'}));CostaStudio.frame(.045,2);window.dispatchEvent(new KeyboardEvent('keyup',{code:'ArrowRight'}));if(y===camera.rotation.y)throw Error('camera');
+ const y=camera.rotation.y;document.body.dispatchEvent(new KeyboardEvent('keydown',{code:'ArrowRight',bubbles:true}));CostaStudio.frame(.045,2);document.body.dispatchEvent(new KeyboardEvent('keyup',{code:'ArrowRight',bubbles:true}));if(y===camera.rotation.y)throw Error('camera');
  q('[data-k=walk]').click();if(!CostaStudio.walking)throw Error('walk '+q('#csmsg').textContent);
  const p=game.player.pos.clone();input.keys.KeyW=true;for(let i=0;i<4;i++)game.player.update(.05);input.keys.KeyW=false;
  console.log('foot',p.distanceTo(game.player.pos));if(p.distanceTo(game.player.pos)<.01)throw Error('no walking');CostaStudio.frame(.02,3);

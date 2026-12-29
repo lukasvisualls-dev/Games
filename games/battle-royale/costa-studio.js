@@ -200,7 +200,7 @@ function refresh(){
 function save(){
  name=$('name').value.trim();if(!name)throw Error('Digite um nome');
  const data=maps(),prev=data.get(name);
- data.set(name,{now:documentOf(check(documentOf())),before:prev?.now});
+ const now=documentOf(check(documentOf()));data.set(name,{now,before:JSON.stringify(prev?.now)===JSON.stringify(now)?prev?.before:prev?.now});
  localStorage.setItem(key,JSON.stringify([...data]));refresh();note('Salvo neste dispositivo • '+name)
 }
 function load(n,d){const items=check(d);edit(items);$('name').value=name=n}
@@ -338,7 +338,7 @@ function rotate(a){
 
 function free(obj){
  if(!obj)return;
- obj.removeFromParent();obj.traverse(m=>{if(m.isInstancedMesh)m.dispose();if(m.material?.userData?.studioTint)m.material.dispose()})
+ obj.removeFromParent();obj.traverse(m=>{if(m.isInstancedMesh)m.dispose();if(m.isLineLoop||m.geometry?.type==='PlaneGeometry'&&m.parent===obj&&!m.userData.sharedBattleGeometry){m.geometry?.dispose();m.material?.dispose()}if(m.material?.userData?.studioTint)m.material.dispose()})
 }
 function clearGhost(){free(ghost);ghost=null;ghostKey=''}
 function terrain(){
@@ -521,7 +521,7 @@ function action(k){
  case 'minus':rotate(+$('a').value-15);break;
  case 'plus':rotate(+$('a').value+15);break;
  case 'reset':choice='';updateSelected({color:''});break;
- case 'dup':if(o){copied=o;action('paste')}break;
+ case 'dup':if(o){copied=o;action('paste')}else note('Selecione o objeto primeiro');break;
  case 'fly':{const town=CITIES[+$('city').value];camera.position.set(town.x,arenaMeshHeight(town.x,town.z)+110,town.z+145);az=0;pitch=-.64;camera.rotation.set(pitch,az,0,'YXZ');break}
  case 'save':save();break;
  case 'undo':restore(undo,redo);break;
@@ -531,7 +531,7 @@ function action(k){
  case 'copy':if(o){copied=o;note('Copiado')}break;
  case 'paste':if(copied){edit([...draft,copied],draft.length);moving=true;note('Clique no destino da cópia')}break;
  case 'del':if(o)edit(draft.filter(p=>p!==o));break;
- case 'old':load($('name').value,maps().get($('name').value)?.before);break;
+ case 'old':{const v=maps().get($('name').value)?.before;if(v)load($('name').value,v);else note('Ainda não há versão anterior');break}
  case 'clear':edit([]);break;
  case 'out':{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(documentOf())],{type:'application/json'}));a.download='costa.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);break}
  case 'in':$('file').click();break;
@@ -552,9 +552,9 @@ function open(){
 }
 function handle(e){
  if(!panel)return;
- const inside=panel.contains(e.target);
- if(inside&&!e.type.startsWith('key')){hover=null;return}
- if(inside&&['INPUT','SELECT'].includes(e.target.tagName)&&e.type.startsWith('key')&&e.code!=='F6'){e.stopImmediatePropagation();return}
+ const inside=e.target instanceof Node&&panel.contains(e.target);
+ if(inside&&!e.type.startsWith('key')){hover=null;if(e.type==='pointerdown')keys={};return}
+ if(inside&&['INPUT','SELECT'].includes(e.target.tagName)&&e.type.startsWith('key')&&e.code!=='F6'&&!e.ctrlKey){e.stopImmediatePropagation();return}
  e.stopImmediatePropagation();e.preventDefault();
  const down=e.type==='keydown';
  if(down&&!e.repeat&&e.code==='F6'){attempt(walk);return}
@@ -579,6 +579,9 @@ function handle(e){
    const k=e.ctrlKey?({KeyS:'save',KeyZ:'undo',KeyY:'redo',KeyC:'copy',KeyV:'paste'})[e.code]:e.code==='Delete'?'del':null;if(k)action(k)
   });
   return
+ }
+ if(e.type==='mousemove'&&turning&&document.pointerLockElement===renderer.domElement){
+  az-=e.movementX*.005;pitch=clamp(pitch-e.movementY*.005,-1.57,1.57);return
  }
  if(e.type==='wheel')camera.translateZ(Math.sign(e.deltaY)*Math.max(1,Math.min(26,camera.position.y*.09)));
  if(e.type==='pointerup'||e.type==='pointercancel'){turning=null;return}

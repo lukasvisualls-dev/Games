@@ -47,7 +47,7 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
  if(opts.prone&&!(fore.normalize().dot(palm.normalize())>.65))throw Error('prone wrist '+s);
  gap=Math.min(gap,at('foot_'+s).y-.075,at('ball_'+s).y-.025);
  }
- if(opts.crouch&&!(Math.abs(gap-c.group.position.y)<.04))throw Error('crouch gap '+(gap-c.group.position.y));
+ if(opts.crouch&&!(Math.abs(gap-pos(c.group).y)<.04))throw Error('crouch gap '+JSON.stringify([gap,pos(c.group).y,c.motion.action,c.group.scale,c.model.position,i,opts]));
  }
  }
  old.forEach(n=>m.add(n));c.animate({phase:'bus',dt:.016});return results;

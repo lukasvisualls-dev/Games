@@ -137,12 +137,15 @@ const PilotMotion=(()=>{
    }
    if(key.includes("crouch")||low||dead||key==="Death_fall_backwards"){
     let floor=Infinity;
+    const groundY=group.getWorldPosition(dst).y;
     const crouched=key.includes("crouch");
     for(const i of crouched?[9,10,19,20]:[9,10,19,20,7,17,0,3,5]){
-     const bottom=bones[i].getWorldPosition(dst).y-group.position.y-(i===10||i===20?.025:i===9||i===19?.075:.105);
+     const bottom=bones[i].getWorldPosition(dst).y-groundY-(i===10||i===20?.025:i===9||i===19?.075:.105);
      floor=Math.min(floor,bottom);
     }
-    model.position.y-=(crouched?floor:clamp(floor,-.22,.22))*w;
+    const origin=model.getWorldPosition(dst);
+    origin.y-=(crouched?floor:clamp(floor,-.22,.22))*w;
+    model.position.copy(group.worldToLocal(origin));
    }
    group.updateMatrixWorld(true);
   }

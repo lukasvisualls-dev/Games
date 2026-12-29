@@ -1,0 +1,47 @@
+name: FORTZONE 2.5.7 Rivais
+on:
+  push:
+    branches: [release/fortzone-257-rivais]
+permissions:
+  contents: write
+jobs:
+  testar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download fortzone-2.5.6 -p battle-royale.zip
+          echo '99b719d2f7d7f604bb100187110ca00c7559337f3b10bef741a87a811de32e60  battle-royale.zip' | sha256sum -c -
+          unzip -q battle-royale.zip -d dist
+          rm battle-royale.zip
+          cp fz256/web/battle-lobby.js dist/
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("dist/menu.js")
+          s=p.read_text()
+          t=Path("fz256/web/menu.js").read_text()
+          a,b="function waitRival()", "window.joinLocalRival="
+          assert s.count(a)==1 and s.count(b)==1
+          p.write_text(s[:s.index(a)]+t[t.index(a):t.index(b)]+s[s.index(b):])
+          for name in ("index.html","multiplayer.json"):
+              p=Path("dist")/name
+              p.write_text(p.read_text().replace("2.5.6","2.5.7"))
+          PY
+          for i in dist/*.js;do node --check "$i";done
+          npm install --prefix fz256 --ignore-scripts playwright@1.51.1
+          echo '<iframe src="/index.html" width="1280" height="720"></iframe>' > dist/test-rivals.html
+          python3 -m http.server 8822 -d dist --bind 127.0.0.1 >/tmp/serve.log 2>&1 &
+          node fz256/rivals.cjs
+          rm dist/test-rivals.html
+          (cd dist && zip -qr ../battle-royale.zip .)
+          unzip -tq battle-royale.zip
+          gh release create fortzone-2.5.7 battle-royale.zip --latest=false --target "$GITHUB_SHA" --title 'FORTZONE 2.5.7' --notes 'Rivais no JARVIS abre o painel de convites. Um jogador convida, o outro aceita. Conexão direta entre PCs.'
+          gh release download fortzone-2.5.7 -p battle-royale.zip -D verify
+          cmp battle-royale.zip verify/battle-royale.zip
+          sha256sum verify/battle-royale.zip
+          stat -c 'PACKAGE_SIZE=%s' verify/battle-royale.zip

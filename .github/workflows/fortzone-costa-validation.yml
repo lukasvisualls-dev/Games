@@ -31,3 +31,18 @@ jobs:
           name: costa-test-screens
           path: /tmp/costa-*.png
           if-no-files-found: ignore
+      - name: Gerar pacote candidato e SHA256
+        run: |
+          mkdir -p /tmp/fortzone-costa-candidate
+          cd games/battle-royale
+          zip -qr /tmp/fortzone-costa-candidate/battle-royale.zip . -x '*-test.cjs'
+          cd /tmp/fortzone-costa-candidate
+          sha256sum battle-royale.zip > SHA256SUMS.txt
+          unzip -tq battle-royale.zip
+          sha256sum -c SHA256SUMS.txt
+      - name: Disponibilizar pacote candidato (não oficial)
+        uses: actions/upload-artifact@v4
+        with:
+          name: fortzone-2.6.0-costa-candidate
+          path: /tmp/fortzone-costa-candidate/
+          compression-level: 0

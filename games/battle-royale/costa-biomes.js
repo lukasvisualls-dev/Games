@@ -60,10 +60,12 @@ const Costa = (() => {
   }}
   // Decorative wildlife uses genuine distant meshes. No gameplay collisions
   // or network-authoritative hunting in this candidate.
-  const animalKeys=['red-deer','horse','red-fox','cow'];
-  for(let i=0;i<36;i++){let x=h*(.22+random()*.62),z=h*(-.20+random()*.95);if(!safe(x,z))continue;
-   let key=animalKeys[i%4],r=rig(key,geo('animals',key),material),mesh=r.mesh;mesh.position.set(x,terrainHeight(x,z),z);scene.add(mesh);animals.push({mesh,rig:r,key,x,z,phase:random()*6.28,clock:random()*3,mode:'idle'});
-  }
+  const animalKeys=['red-deer','horse','red-fox','cow','sheep','goat','pig','wild-boar','border-collie','domestic-cat','wild-rabbit'];
+  const farmland=new Set(['horse','cow','sheep','goat','pig','border-collie','domestic-cat']);
+  for(const key of animalKeys){let placed=0;for(let attempt=0;attempt<100&&placed<5;attempt++){
+   const farm=farmland.has(key),x=h*(farm?(-.25+random()*.55):(.28+random()*.55)),z=h*(farm?(.30+random()*.45):(-.17+random()*.86));if(!safe(x,z))continue;
+   const r=rig(key,geo('animals',key),material),mesh=r.mesh;mesh.position.set(x,terrainHeight(x,z),z);mesh.visible=false;scene.add(mesh);animals.push({mesh,rig:r,key,x,z,phase:random()*6.28,clock:random()*3,mode:'idle'});placed++;
+  }}
   const p=[];for(let z=-h*.19;z<h*.55;z+=8){let z2=z+8;for(const [zz,side]of [[z,-1],[z2,-1],[z2,1],[z,-1],[z2,1],[z,1]]){let x=lavaCenter(zz,h)+side*15;p.push(x,terrainHeight(x,zz)+.12,zz)}}
   const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(p,3));const lm=lavaMaterial(),lava=new THREE.Mesh(lg,lm);scene.add(lava);timeMaterials.push(lm);
   // Lightweight snowflakes local to the camera. Buffers stay fixed.

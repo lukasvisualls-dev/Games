@@ -53,13 +53,13 @@ const CostaNature=(()=>{
   for(let z=-1050;z<1250;z+=110){const x=-2500+115*Math.sin(z*.004),y=ground(x,z);if(y<4||region(x,z).lava<.65||!clear(x,z,8))continue;const positions=[];for(let k=0;k<12;k++){const a=k*Math.PI/6,b=(k+1)*Math.PI/6;for(const [X,Z] of [[x,z],[x+9*Math.cos(a),z+5*Math.sin(a)],[x+9*Math.cos(b),z+5*Math.sin(b)]])positions.push(X,ground(X,Z)+.15,Z);}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));const m=new THREE.Mesh(g,lava);root.add(m);vents.push({x,z,y});}
   root.add(fire.root);fire.root.visible=false;
   const sg=new THREE.BufferGeometry(),sp=new Float32Array(180*3);sg.setAttribute('position',new THREE.BufferAttribute(sp,3));const snow=new THREE.Points(sg,new THREE.PointsMaterial({color:0xf2fbff,size:.19,transparent:true,opacity:.7,depthWrite:false}));snow.frustumCulled=false;snow.visible=false;root.add(snow);
-  let next=0,last=0;return {animals,chunks,vents,update(p,t){const dt=Math.min(.1,Math.max(0,t-last));last=t;lava.uniforms.clock.value=t;if(t>=next){next=t+.3;for(const g of chunks)g.visible=p.y<ground(p.x,p.z)+120&&Math.hypot(g.position.x-p.x,g.position.z-p.z)<330;}
-   for(const a of animals){const {m,key}=a,near=Math.hypot(m.position.x-p.x,m.position.z-p.z);m.visible=near<(fine.has(key)?30:180)&&p.y<ground(p.x,p.z)+100;if(!m.visible)continue;
+  let next=0,last=0;return {animals,chunks,vents,update(p,t){const dt=Math.min(.1,Math.max(0,t-last));last=t;const low=p.y<ground(p.x,p.z)+100,lowPlants=p.y<ground(p.x,p.z)+120;lava.uniforms.clock.value=t;if(t>=next){next=t+.3;for(const g of chunks)g.visible=lowPlants&&Math.hypot(g.position.x-p.x,g.position.z-p.z)<330;}
+   for(const a of animals){const {m,key}=a,near=Math.hypot(m.position.x-p.x,m.position.z-p.z);m.visible=near<(fine.has(key)?30:180)&&low;if(!m.visible)continue;
     const phase=(t+a.phase*6)%35,mode=near<12?'run':phase<14?'walk':phase<22?'feed':phase<27?'idle':'rest',speed=(mode==='run'?2.8:mode==='walk'?1:0)*(fine.has(key)?.15:key==='hen'?.35:1);
     if(speed){let ang=near<12?Math.atan2(m.position.z-p.z,m.position.x-p.x):t*.06+a.phase;if(Math.hypot(m.position.x-a.x,m.position.z-a.z)>45)ang=Math.atan2(a.z-m.position.z,a.x-m.position.x);const x=m.position.x+dt*speed*Math.cos(ang),z=m.position.z+dt*speed*Math.sin(ang);if(valid(key,x,z)){m.position.set(x,height(key,x,z),z);m.rotation.y=-ang;}else a.phase+=.5;}
     if(a.mode!==mode){a.mode=mode;a.clock=0;}a.clock+=dt;a.r.pose(mode,a.clock);}
-   const vent=vents.find(v=>Math.hypot(v.x-p.x,v.z-p.z)<65);fire.root.visible=!!vent&&p.y<ground(p.x,p.z)+100;if(fire.root.visible){fire.root.position.set(vent.x,vent.y,vent.z);fire.update(t);}
-   snow.visible=region(p.x,p.z).snow>.55&&p.y<ground(p.x,p.z)+100;if(snow.visible){snow.position.copy(p);for(let i=0;i<180;i++){sp[i*3]=((i*73%101)/101-.5)*38;sp[i*3+1]=((i*.77-t)%22+22)%22-4;sp[i*3+2]=((i*41%103)/103-.5)*38;}sg.attributes.position.needsUpdate=true;}
+   const vent=vents.find(v=>Math.hypot(v.x-p.x,v.z-p.z)<65);fire.root.visible=!!vent&&low;if(fire.root.visible){fire.root.position.set(vent.x,vent.y,vent.z);fire.update(t);}
+   snow.visible=region(p.x,p.z).snow>.55&&low;if(snow.visible){snow.position.copy(p);for(let i=0;i<180;i++){sp[i*3]=((i*73%101)/101-.5)*38;sp[i*3+1]=((i*.77-t)%22+22)%22-4;sp[i*3+2]=((i*41%103)/103-.5)*38;}sg.attributes.position.needsUpdate=true;}
   }};
  }
  return {region,install,rig,decode};

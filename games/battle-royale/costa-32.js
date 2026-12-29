@@ -84,7 +84,7 @@ const Costa32=(()=>{
    const y=g(x,z);piece(m,x,y+H/2,z,w,H,d);solid(x,y-.13,z,w,H+.13,d,{[tag]:true})
   }
   function lot(kind,x,z,f,city,n){
-   building({kind,x,z,f,y:g(x,z),city,serial:n});reserve(x,z,10,10);
+   const before=kit.buildings.length;building({kind,x,z,f,y:g(x,z),city,serial:n});if(before===kit.buildings.length)return;reserve(x,z,10,10);
    if(kind==='house'||kind==='cabin'){
     counts.homes++;
     const wall=n%2?0x9c7659:0xc4b698;

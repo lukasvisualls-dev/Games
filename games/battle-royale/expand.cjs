@@ -31,6 +31,7 @@ patch('fortzone-coast.js',
  ['lootSpots,roads,details','lootSpots,roads:roads.concat(Costa32.roads),details']);
 patch('costa-districts.js',
  ['+512*Math.floor(z/24)','+4096*Math.floor(z/24)'],
+ ['const k=i+j*512;', 'const k=i+j*4096;'],
  ['if(!env.theme)for(const [idx,s] of stations.entries())','if(!env.theme)Costa32.districts(env,kit);if(!env.theme)for(const [idx,s] of stations.entries())']);
 patch('costa-wild.js',[/\+128\*/g,'+1024*'],['const point=(test)=>','if(!env.theme)Costa32.wild(env,urban,tunnel,rock);const point=(test)=>']);
 patch('costa-nature.js',[/\+128\*/g,'+1024*'],
@@ -89,8 +90,23 @@ patch('game.js',
  ['update(dt, now / 1000);','update(dt, now / 1000, document.hidden||elapsed>2000?dt:Math.max(0,elapsed/1000));'],
  ['game.zone.update(dt);','game.zone.update(safeDt);'],
  ['game.zone.dps * dt','game.zone.dps * safeDt']);
-patch('index.html',[/class="lobbyVersion">FORTZONE [\d.]+/,'class="lobbyVersion">FORTZONE 2.8.0']);
+patch('index.html',[/class="lobbyVersion">FORTZONE [\d.]+/,'class="lobbyVersion">FORTZONE 2.8.1']);
 patch('fortzone-coast.js',[/else ctx.fillStyle=y<0\?[^;]+;/,"else ctx.fillStyle='rgb('+Costa32.mapColor(X,Z,y).join()+')';"],
  ['for(const {a,b} of roads){ctx','for(const {a,b} of roads.concat(Costa32.roads)){ctx'],
  ['for(const t of towns)ctx.fillRect','for(const t of towns.concat(Costa32.towns))ctx.fillRect']);
+
+// Fix legibility and lot reservations over the expanded grid.
+patch('battle-tactical-map.js',
+ ['const next=clamp(value,1,4)','const next=clamp(value,1,16)'],
+ ['for(const c of CITIES){const v=screen(c.x,c.z);label',`const labels=[];
+  for(const c of CITIES){
+   const v=screen(c.x,c.z),w=c.name.length*(zoom>1.4?3.9:3.3);
+   if(v.x<-w||v.y<0||v.x>S+w||v.y>S+20)continue;
+   if(labels.some(l=>Math.abs(l.x-v.x)<l.w+w+8&&Math.abs(l.y-v.y)<17))continue;
+   labels.push({...v,w});label`],
+ ["byId('tacZone').textContent=z.statusText();",`byId('tacZone').textContent=game.training||game.customRules?.storm===false?'Sem tempestade':z.statusText()+' · '+String(z.dps).replace('.',',')+' PV/s';`],
+ ["byId('tacScale').textContent=Math.round(WORLD_SIZE/zoom/8)", "byId('tacScale').textContent=Math.round(WORLD_SIZE/8)"]);
+patch('zone.js',["return 'A zona está fechando';","return 'Zona '+(this.phaseIndex+1)+'/5 · fechando em '+Math.floor(Math.ceil(this.timer)/60)+':'+String(Math.ceil(this.timer)%60).padStart(2,'0');"]);
+patch('costa-studio.js',['Voar até uma cidade','Cidades e cavernas'],['Ir à cidade','Voar até lá'],
+ ['game.worldColliders.some(b=>!b.removed&&!b.supportOnly','nearbyColliders(game.worldColliders,u,w,.45).some(b=>!b.removed&&!b.supportOnly']);
 

@@ -15,6 +15,7 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
   startMatch({mapId:'costa',characterId:'anime-pilot'});
   const w=game.world,e=w.details.expansion;
   console.log('CHECK world '+JSON.stringify(e));
+  verify(w.urban.occupied(-12000+29,-12000+65),'reserved lot index');
   verify(WORLD_SIZE===32000&&HALF_WORLD===16000&&CITIES.length===50,'size or towns '+CITIES.length);
   verify(e.trees>40000&&e.caves===24&&e.cranes===12&&e.fires>150&&e.farms===72&&e.stations>40&&e.apartments>100&&e.containers===336&&e.homes>500&&e.warehouses>=47,'districts');
   for(let i=0;i<=880;i++)verify(Costa32.index(Costa32.coord(i))===i,'grid');
@@ -43,7 +44,43 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
    w.update(camera.position,2,false,camera);renderer.render(game.scene,camera);
    verify(!renderer.getContext().getError()&&renderer.info.render.calls>0,'webgl');
   }
-  return {at,e,vehicles:game.vehicles.length};
+  const cv=document.createElement('canvas');cv.width=1600;cv.height=1380;
+  const c=cv.getContext('2d'),px=x=>40+(x+16000)*.04,py=z=>60+(z+16000)*.04;
+  c.fillStyle='#101e27';c.fillRect(0,0,1600,1380);
+  c.drawImage(buildBattleMapTexture(),40,60,1280,1280);
+  const txt=(s,x,y,f=18,fill='#fff',align='left')=>{
+   c.font='bold '+f+'px sans-serif';c.textAlign=align;c.fillStyle=fill;c.fillText(s,x,y)
+  };
+  txt('FORTZONE     /     COSTA BOREAL',40,40,26);txt('32 × 32 km     •     1.024 km²',1320,40,19,'#ffcf68','right');
+  for(let i=0;i<=8;i++){
+   c.strokeStyle='#ffffff44';c.lineWidth=1;c.beginPath();
+   c.moveTo(40+i*160,60);c.lineTo(40+i*160,1340);c.moveTo(40,60+i*160);c.lineTo(1320,60+i*160);c.stroke()
+  }
+  for(const {a,b,kind} of MAP_ROADS){
+   c.strokeStyle='#f1e2bcaf';c.lineWidth=kind==='street'?.8:2;c.beginPath();
+   c.moveTo(px(a.x),py(a.z));c.lineTo(px(b.x),py(b.z));c.stroke()
+  }
+  for(const {x,z} of Costa32.caves)txt('▲',px(x),py(z)+4,14,'#ffcd6e','center');
+  for(const {x,z,name,id} of CITIES){
+   const X=px(x),Y=py(z);
+   c.fillStyle='#fff';c.fillRect(X-3,Y-3,6,6);
+   if(id<26&&![3,7,12,22].includes(id))continue;
+   c.font='bold 17px sans-serif';c.textAlign='center';c.strokeStyle='#101e27';c.lineWidth=4;c.strokeText(name,X,Y-10);txt(name,X,Y-10,17,'#fff','center')
+  }
+  txt('NORTE  ↑',1350,90,22,'#ffcf68');
+  txt('REGIÕES',1350,190,17,'#afbecc');
+  [['Neve','#d8e5f0'],['Vulcânica','#733d31'],['Deserto','#d0ab6e'],['Floresta','#285839'],['Campo','#6c804d'],['Água','#1f404f']].forEach(([name,color],i)=>{
+   c.fillStyle=color;c.fillRect(1350,218+i*45,24,24);txt(name,1390,237+i*45)
+  });
+  txt('●   Localidade',1350,560);txt('▲   Nova caverna',1350,604,18,'#ffcd6e');
+  txt('Cada quadrado',1350,720);txt('mede 4 × 4 km',1350,746);
+  txt('TEMPESTADE',1350,900,17,'#afbecc');
+  ['1   •   30 min','2   •   24 min','3   •   18 min','4   •   12 min','5   •   6 min'].forEach((s,i)=>txt(s,1350,950+i*44,21));
+  txt('Total de 90 min',1350,1198,21,'#ffcf68');
+  txt('após o pouso',1350,1226);
+  const map=cv.toDataURL().split(',')[1];
+  return {map,at,e,vehicles:game.vehicles.length};
  });
+ fs.writeFileSync('/tmp/Costa-Boreal.png',Buffer.from(result.map,'base64'));delete result.map;
  console.log(result);assert.deepEqual(errors,[]);
  }finally{await browser?.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1});

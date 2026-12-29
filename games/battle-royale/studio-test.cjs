@@ -12,7 +12,11 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
  host.on('response',r=>{if(r.status()>=400)console.log('HTTP',r.url())});host.on('pageerror',e=>console.log('browser failure',String(e)));
  await host.click('#costaStudio',{timeout:60000});
  await host.waitForFunction(()=>CostaStudio.editing||document.querySelector('#lobbyStatusSlot')?.classList.contains('error'),{},{timeout:240000});
- await host.evaluate(()=>{if(!CostaStudio.editing)throw Error(document.querySelector('#assetStatus').textContent);document.querySelector('[data-type=warehouse]').click()});
+ await host.evaluate(()=>{if(!CostaStudio.editing)throw Error(document.querySelector('#assetStatus').textContent);const city=document.querySelector('#cscity');if(city.options.length!==74)throw Error('destinations '+city.options.length);
+ city.value='39';document.querySelector('[data-k=fly]').click();
+ if(camera.position.x!==12000)throw Error('far location');
+ camera.position.set(12065,115,795);
+ document.querySelector('[data-type=warehouse]').click()});
  await host.mouse.click(480,330);console.log('edit',await host.evaluate(()=>document.querySelector('#csmsg').textContent));await host.evaluate(()=>{
  const q=s=>document.querySelector(s);
  const model=game.scene.getObjectByName('Costa • warehouse');
@@ -32,11 +36,12 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
  await host.screenshot({path:'/tmp/costa-real-editor.png'});
  await host.evaluate(()=>{const q=s=>document.querySelector(s);if(!q('#csmsg').textContent.includes('Salvo'))throw Error(q('#csmsg').textContent);
  q('[data-k=undo]').click();q('[data-k=redo]').click();const key='fortzone.costa.studio.v1',stored=JSON.parse(localStorage.getItem(key)),items=stored[0][1].now.items;
- if(items[0]?.t!=='warehouse'||items[0].a!==73||items[0].color!=='#be3456')throw Error('missing saved placement '+q('#csmsg').textContent);
+ if(items[0]?.x<11000||items[0]?.t!=='warehouse'||items[0].a!==73||items[0].color!=='#be3456')throw Error('missing saved placement '+q('#csmsg').textContent);
  const add=(t,x,z,r=45,X=x,Z=z)=>items.push({t,x,z,r,h:6,v:3,a:0,X,Z});
  add('snow',920,120);add('lake',860,450,80);add('road',200,220,8,260,280);add('fence',220,200,3,270,200);add('tree',540,610);add('chest',100,140);add('spawn',100,150);add('bot',70,150);add('cargo',520,600);add('sedan25',505,600);
  localStorage.setItem(key,JSON.stringify(stored));q('#csmaps').selectedIndex=1;q('#csmaps').dispatchEvent(new Event('change'));CostaStudio.close();CostaStudio.begin('test');
  if(CostaStudio.items[0]?.t!=='warehouse')throw Error('placement '+JSON.stringify(CostaStudio.items));const {x,z}=CostaStudio.items[0];startMatch({studio:'test',mapId:'costa',characterId:'anime-pilot'});if(!game.world.urban.buildings.some(b=>b.kind==='warehouse'&&b.x===x&&b.z===z))throw Error('missing warehouse');if(arenaMeshHeight(860,450)>=0||CostaNature.region(920,120).snow!==1||game.player.phase!=='playing')throw Error('terrain/biome/spawn');game.world.update(camera.position,2,false,camera);renderer.render(game.scene,camera);if(renderer.getContext().getError())throw Error('webgl');});
  assert.deepEqual(errors,[]);
  }finally{await browser?.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1});
+
 

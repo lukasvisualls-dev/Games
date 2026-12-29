@@ -104,12 +104,15 @@
  document.getElementById('fz22OpenCrate').onclick=()=>{const loot=FZ2Progress.claimCrate();if(!loot)return;rewards.querySelector('.fz22Crate').animate?.([{transform:'scale(1)'},{transform:'scale(1.1) rotate(-3deg)'},{transform:'scale(1)'}],{duration:450});document.getElementById('fz22RewardMessage').textContent='Recebido: '+loot;renderRewards();};
  action(bar,'Caixas',()=>setTab('rewards'),'rewards');
  const friends=document.createElement('section');friends.className='lobbyContent';friends.dataset.lobbyPanel='friends';friends.hidden=true;
- friends.innerHTML='<h2>AMIGOS · RIVAIS</h2><article class="lobbyCard"><h3>Jogar com amigo</h3><p>Escolha um amigo na lista do JARVIS Games. A partida começa quando ele aceitar o convite.</p><p role="status"></p></article>';
+ friends.innerHTML='<h2>AMIGOS · RIVAIS</h2><article class="lobbyCard"><h3>Jogar com amigo</h3><p>Um jogador abre a lista de amigos e envia o convite. O outro aceita no JARVIS. Não enviem dois convites.</p><p role="status"></p></article>';
  menu.append(friends);
  const social=action(menu.querySelector('[data-lobby-panel=home]'),'Amigos',()=>{friends.hidden=!friends.hidden;social.setAttribute('aria-expanded',String(!friends.hidden));});
  social.id='social23';friends.id='friends23';social.setAttribute('aria-controls',friends.id);
+ if(window.parent!==window)action(friends,'Voltar ao JARVIS para receber convite',()=>{
+   try{const back=window.parent.document.querySelector('button[aria-label="Voltar para JARVIS GAMES"]');if(!back)throw Error();back.click()}catch{message.textContent='Volte à Central de Jogos e aceite o convite recebido.'}
+ });
  action(friends,'Fechar',()=>{setTab('home');social.setAttribute('aria-expanded','false');social.focus()});
- action(friends,'Jogar em duas janelas',()=>{setTab('home');document.querySelector('[data-lobby-mode=duo]').click();play.click()});
+ if(window.parent===window)action(friends,'Jogar em duas janelas',()=>{setTab('home');document.querySelector('[data-lobby-mode=duo]').click();play.click()});
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!friends.hidden&&!menu.classList.contains('hidden'))friends.querySelector(':scope > button').click()});
 
  document.getElementById('lobbyNews').onclick=()=>{setTab('profile');const news=document.getElementById('releaseNews');news.open=true;news.scrollIntoView({block:'center'});};
@@ -258,7 +261,7 @@
  action(modes,'Rivais',()=>{document.querySelector('[data-lobby-mode="duo"]').click();setTab('friends');});
  action(modes,'Personalizada',()=>{const rules=document.getElementById('customRules');rules.open=true;rules.scrollIntoView({block:'nearest'});});
  action(modes,'Treinamento',()=>{setTab('home');document.getElementById('eventTraining').click();});
- document.getElementById('lobbyModeHint').textContent='Jogar abre uma sala. Use Amigos para convidar pelo JARVIS.';
+ document.getElementById('lobbyModeHint').textContent='Rivais • Um jogador convida e o outro aceita no JARVIS.';
  const mapIds=Object.keys(BATTLE_MAPS);
  const rotateMap=delta=>{
   if(busy||window.MatchLoad.busy)return;
@@ -349,7 +352,7 @@
   return;}
   const c=buildImportedCharacter(pref.characterId);preview.character=c;c.setCosmetics?.(tab==='characters'?{...pref,appearance:editor.profile()}:pref);if(tab==='characters')for(const k of FORTZONE_GEAR_KINDS)attachCharacterEquipment(c,k,wardrobe.previewLevels[k],pref);c.group.rotation.y=-.28;if(!c.pilot)c.gunMount.add(buildGunMesh(makeWeapon('fuzil',RARITIES[0]),pref.weaponSkin));preview.scene.add(c.group);
  }
- window.BattleMenu={home(){setTab('home');},refreshPlay,invite(){friends.querySelector('article button').click();},ready(){
+ window.BattleMenu={home(){setTab('home');},refreshPlay,rivals(){setTab('friends');friends.hidden=false;social.setAttribute('aria-expanded','true');message.textContent='Se você recebeu o convite, aceite o aviso do JARVIS.';},invite(){friends.querySelector('article button').click();},ready(){
   if(!battleBridgeCompatible()){play.disabled=true;status.textContent='Atualize o JARVIS para 2.1.276 para jogar com a nova carteira de moedas.';return;}
   for(const el of document.querySelectorAll('[data-character-id]'))el.disabled=!BattleAssets.realism[el.dataset.characterId];loaded=!!BattleAssets.realism[pref.characterId];menu.dataset.ready=String(loaded);wardrobe.setActive(tab==='characters'&&loaded);refreshPlay();if(!loaded){status.textContent='Modelos realistas indisponíveis. Reinstale somente o jogo pelo catálogo.';return;}status.textContent=BattleAssets.error||'Pronto · escolhas salvas neste aparelho';selected();
   if(preview)return;const cv=document.getElementById('characterPreview'),r=new THREE.WebGLRenderer({canvas:cv,alpha:true,antialias:true});r.outputEncoding=THREE.sRGBEncoding;r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.12;r.setPixelRatio(Math.min(devicePixelRatio,1.5));r.setSize(260,290,false);

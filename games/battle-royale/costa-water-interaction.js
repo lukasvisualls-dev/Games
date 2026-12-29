@@ -3,7 +3,7 @@
 const CostaWaterFX=(()=>{
  const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),smooth=v=>{v=clamp(v);return v*v*(3-2*v)};
  const R=64,D=112, maxWet=16;const depths=new Map();
- let owner=null, rings=[], drops=[], ringAt=0,dropAt=0,fx=null,tracking=new WeakMap(),sample=0, splashAt=0,clock=0;
+ let emitted={};let owner=null, rings=[], drops=[], ringAt=0,dropAt=0,fx=null,tracking=new WeakMap(),sample=0, splashAt=0,clock=0;
  const point=()=>new THREE.Vector3();
  function surface(x,z,t,rain){
   const W=typeof WORLD_SIZE==='number'?WORLD_SIZE:8000,step=W>4000?20:10,offset=Math.ceil((W+80)/step)*step*.5;
@@ -24,12 +24,12 @@ const CostaWaterFX=(()=>{
  function begin(g){
   if(owner===g&&fx)return;
   if(owner)dispose(owner);
-  owner=g;depths.clear();rings=Array.from({length:R},()=>({age:2,life:1}));drops=Array.from({length:D},()=>({age:2,life:1}));ringAt=dropAt=0;tracking=new WeakMap();sample=0;splashAt=0;
+  owner=g;emitted={};depths.clear();rings=Array.from({length:R},()=>({age:2,life:1}));drops=Array.from({length:D},()=>({age:2,life:1}));ringAt=dropAt=0;tracking=new WeakMap();sample=0;splashAt=0;
   fx={ring:layer(g.scene,R,new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),true),drop:layer(g.scene,D,new THREE.PlaneGeometry(1,1),false),pose:new THREE.Object3D(),wheel:point()};
  }
  function emit(x,z,force,vx=0,vz=0,kind='foot'){
   if(!fx||ground(x,z)>.04)return false;
-  const f=clamp(force,.16,1),r=rings[ringAt++%R],yaw=Math.atan2(vx,vz);
+  emitted[kind]=(emitted[kind]||0)+1;const f=clamp(force,.16,1),r=rings[ringAt++%R],yaw=Math.atan2(vx,vz);
   Object.assign(r,{age:0,life:kind==='boat'?1.5:kind==='wheel'?1.18:kind==='swim'?1.4:.82,x,z,force:f,yaw,kind,radius:kind==='boat'?1.12:kind==='wheel'?.72:kind==='swim'?.64:.43});
   const count=kind==='foot'?2:kind==='swim'?3:2+Math.round(f*2);
   for(let i=0;i<count;i++){
@@ -42,7 +42,7 @@ const CostaWaterFX=(()=>{
   let n=0;const o=fx.pose;
   for(const p of entries){if(p.age>=p.life)continue;const k=p.age/p.life;
    if(isRing){const s=p.radius*(.78+1.12*k),trail=p.kind==='swim'||p.kind==='wheel'||p.kind==='boat';const drift=trail?s*.32:0,x=p.x-Math.sin(p.yaw)*drift,z=p.z-Math.cos(p.yaw)*drift;o.position.set(x,surface(x,z,t,rain)+.038,z);o.rotation.set(0,p.yaw,0);o.scale.set(s,1,s*(trail?2.7:1.45));}
-   else{const x=p.x+p.vx*p.age,z=p.z+p.vz*p.age,y=surface(x,z,t,rain)+.045+p.vy*p.age-4.2*p.age*p.age;if(y<-.07||ground(x,z)>.1)continue;o.position.set(x,y,z);o.rotation.set(0,0,0);o.scale.set(p.scale,p.scale*(1.25+k*.7),1);}
+   else{const x=p.x+p.vx*p.age,z=p.z+p.vz*p.age,rise=.045+p.vy*p.age-4.2*p.age*p.age,y=surface(x,z,t,rain)+rise;if(rise<0||ground(x,z)>.1)continue;o.position.set(x,y,z);o.rotation.set(0,0,0);o.scale.set(p.scale,p.scale*(1.25+k*.7),1);}
    o.updateMatrix();layer.mesh.setMatrixAt(n,o.matrix);layer.a[n]=(isRing?(p.kind==='wheel'||p.kind==='swim'?.52:.37):.43)*Math.pow(1-k,.8)*(isRing?Math.max(.38,p.force):1);n++;
   }
   layer.mesh.count=n;layer.mesh.instanceMatrix.needsUpdate=true;layer.attribute.needsUpdate=true;
@@ -60,7 +60,7 @@ const CostaWaterFX=(()=>{
    if(emit(ax,az,force,dx/dt,dz/dt,swim?'swim':'foot'))playSplash(ax,az,force,e===me);
   }
   for(const v of g.vehicles||[]){
-   if(v.destroyed||v.airborne||v.group.position.distanceToSquared(me.pos)>110*110||Math.abs(v.speed)<.5)continue;
+   if(v.destroyed||v.airborne||((v.driver!==me&&v.passenger!==me)&&v.group.position.distanceToSquared(me.pos)>110*110)||Math.abs(v.speed)<.5)continue;
    const speed=Math.abs(v.speed),force=clamp(speed/17,.24,1);
    const dx=Math.sin(v.yaw||0)*v.speed,dz=Math.cos(v.yaw||0)*v.speed;
    const {x,y,z}=v.group.position,prev=tracking.get(v)||{travel:1};tracking.set(v,prev);prev.travel+=speed*dt;if(prev.travel<(v.watercraft?1.0:.60))continue;prev.travel=0;
@@ -105,7 +105,7 @@ const CostaWaterFX=(()=>{
  function stopAudio(){for(const n of Object.keys(loops)){const l=loops[n];try{l.s.stop()}catch{}l.s.disconnect();l.g.disconnect();l.p.disconnect();delete loops[n];}lastMix=-1;audioOwner=null;}
  function one(n,volume,pan=0,duration){
   if(!ac||ac.state!=='running'||!buffers[n]||voices>=6||volume<.002)return false;
-  const s=ac.createBufferSource(),g=ac.createGain(),p=ac.createStereoPanner(),t=ac.currentTime;s.buffer=buffers[n];g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(volume,t+.025);const len=Math.min(duration||s.buffer.duration,s.buffer.duration);g.gain.setValueAtTime(volume,t+Math.max(.03,len-.18));g.gain.linearRampToValueAtTime(0,t+len);p.pan.value=clamp(pan,-1,1);s.connect(g).connect(p).connect(AudioSys.master);voices++;s.onended=()=>{voices--;s.disconnect();g.disconnect();p.disconnect();};s.start(t,Math.random()*Math.max(0,s.buffer.duration-len-.02),len);return true;
+  const s=ac.createBufferSource(),g=ac.createGain(),p=ac.createStereoPanner(),t=ac.currentTime;s.buffer=buffers[n];g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(volume,t+(n==='splash'?.065:.025));const len=Math.min(duration||s.buffer.duration,s.buffer.duration);g.gain.setValueAtTime(volume,t+Math.max(.03,len-.18));g.gain.linearRampToValueAtTime(0,t+len);p.pan.value=clamp(pan,-1,1);const filter=n==='splash'?ac.createBiquadFilter():null;if(filter){filter.type='highpass';filter.frequency.value=260;filter.Q.value=.65;s.connect(filter).connect(g);}else s.connect(g);g.connect(p).connect(AudioSys.master);voices++;s.onended=()=>{voices--;s.disconnect();filter?.disconnect();g.disconnect();p.disconnect();};s.start(t,Math.random()*Math.max(0,s.buffer.duration-len-.02),len);return true;
  }
  function playSplash(x,z,force,own){
   if(!buffers.splash||!ac||ac.currentTime<splashAt)return;const a=own?{gain:1,pan:0}:AudioSys.spatial('steps',{x,y:0,z});if(a&&one('splash',(.012+.018*force)*channel('steps')*a.gain,a.pan,.46))splashAt=ac.currentTime+.085;
@@ -131,5 +131,5 @@ const CostaWaterFX=(()=>{
   loop('idle',v*.027*(1-smooth(ratio/.2)),pan);loop('drive',v*.034*smooth(ratio/.2)*(1-smooth((ratio-.55)/.45)),pan);loop('accelerate',v*.025*smooth((ratio-.4)/.6),pan);
  }
  function thunder(delay){return one('thunder',.030*channel('ambient')/(1+Math.max(0,delay)*.6),0,3);}
- return {tick,dispose,audio,thunder,region,emit,readySplash:()=>!!buffers.splash,readyAmbient:()=>ambienceReady,readyMotor:()=>motorReady,stats:()=>({rings:fx?.ring.mesh.count||0,drops:fx?.drop.mesh.count||0,loops:Object.keys(loops),gains:Object.fromEntries(Object.entries(loops).map(([n,l])=>[n,l.g.gain.value])),loaded:Object.keys(buffers)})};
+ return {tick,dispose,audio,thunder,region,emit,readySplash:()=>!!buffers.splash,readyAmbient:()=>ambienceReady,readyMotor:()=>motorReady,stats:()=>({emitted:{...emitted},rings:fx?.ring.mesh.count||0,drops:fx?.drop.mesh.count||0,loops:Object.keys(loops),gains:Object.fromEntries(Object.entries(loops).map(([n,l])=>[n,l.g.gain.value])),loaded:Object.keys(buffers)})};
 })();

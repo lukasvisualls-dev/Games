@@ -42,4 +42,6 @@ edit('fz2-terrain.js',[
  ['cos(dot(w.xz,vec2(.157,.113))-clock*1.46)','cos(dot(w.xz,vec2(.157,.113))-clock*1.46+.68*sin(dot(w.xz,vec2(.024,-.033))+clock*.19))'],
  ['vec2 s=slope(w.xz)*(1.+storm*.9)*mix(1.,.34,far);','vec2 s=slope(w.xz)*(1.+storm*.9)*mix(1.,.42,far);s+=.018*vec2(sin(dot(w.xz,vec2(.091,.133))-clock*.71),cos(dot(w.xz,vec2(.071,-.104))-clock*.51));']
 ]);
+edit('game.js',[["const water=actor.pos.y<-.87;\n  const sound=water?(actor.pos.y<-1.5?'stepDive':'stepSwim'):game.world?.stepSound?.(actor.pos)||'steps';AudioSys.play(sound,actor===p?null:actor.pos);","const water=actor.pos.y<-.87||(actor.pos.y<.30&&arenaMeshHeight(actor.pos.x,actor.pos.z)<0);\n  const sound=water?'stepSwim':game.world?.stepSound?.(actor.pos)||'steps';\n  if(water||sound==='stepWater'){if(!CostaWaterFX.readySplash())AudioSys.play('stepSwim',actor===p?null:actor.pos);}else AudioSys.play(sound,actor===p?null:actor.pos);"]]);
+edit('audio.js',[["case 'stepSwim': b(.32,'bandpass',870,.075,.29);b(.22,'highpass',2300,.035,.16);break;","case 'stepSwim': b(.25,'bandpass',1250,.025,.16);break;"],["case 'stepDive': b(.24,'lowpass',390,.045,.21);t('sine',220,110,.12,.045);break;","case 'stepDive': b(.25,'bandpass',980,.018,.17);break;"]]);
 console.log('2.7.3: recovery drive, bridge collision, camera and water wave refinements applied');

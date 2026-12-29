@@ -36,6 +36,9 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
     const start=performance.now();while(CostaWaterFX.stats().loaded.length<12&&performance.now()-start<18000)await new Promise(r=>setTimeout(r,150));
     await new Promise(r=>setTimeout(r,300));CostaWaterFX.audio({vehicle:8,maxSpeed:30,vehicleGain:1});const s=CostaWaterFX.stats();if(s.loaded.length!==12||!s.loops.includes('shore')||!s.loops.includes('drive'))throw Error('audio '+JSON.stringify(s));result.audio=s.loaded.length;result.loops=s.loops;result.gains=s.gains;if(s.gains.shore>.026||s.gains.beach>.012||s.gains.sea>.020)throw Error('ambient too loud '+JSON.stringify(s.gains));
    }finally{CostaWaterFX.dispose(game);p.pos.copy(old);p.phase=phase;}
+   const oldPlay=AudioSys.play,oldStride=Campo.stride,oldPhase=p.phase,oldPos=p.pos.clone(),sounds=[];
+   try{AudioSys.play=(name)=>sounds.push(name);Campo.stride=()=>true;p.phase='playing';p.pos.set(x,-1.12,z);positionalAmbience(p);if(sounds.some(n=>['stepSwim','stepDive','stepWater','steps'].includes(n)))throw Error('Duplicate swim sound '+JSON.stringify(sounds));p.pos.set(dry[0],arenaMeshHeight(...dry),dry[1]);positionalAmbience(p);if(!sounds.length)throw Error('Dry footsteps lost');result.swimAudio='water sample only';}
+   finally{AudioSys.play=oldPlay;Campo.stride=oldStride;p.phase=oldPhase;p.pos.copy(oldPos);}
    return result;
  });
  console.log('Water interactions and location audio',wet);
@@ -63,17 +66,17 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
   }
   if(!path)throw Error('No natural drivable shoreline');
   const old={pos:p.pos.clone(),phase:p.phase,vpos:v.group.position.clone(),yaw:v.yaw,speed:v.speed,contact:v.contact,fuel:v.fuel,cam:game.camYaw,hp:v.harvest.hp,ai:p.aiDrive};
-  let wet=0,back=0,peak=0,initial=path.initial;
+  let wet=0,back=0,peak=0,peakRing=0,initial=path.initial;
   try{
    p.phase='playing';BattleVehicles.setPose(v,path.x,path.z,path.yaw,initial);v.speed=0;
    if(!BattleVehicles.enter(p,v,'driver'))throw Error('Cannot enter vehicle');
    p.aiDrive={throttle:true};
    for(let i=0;i<550;i++){
     BattleVehicles.drive(p,.04);CostaWaterFX.tick(game,.04,1+i*.04);
-    const g=arenaGroundBase(v.group.position.x,v.group.position.z);peak=Math.max(peak,CostaWaterFX.stats().drops);
+    const g=arenaGroundBase(v.group.position.x,v.group.position.z);peak=Math.max(peak,CostaWaterFX.stats().drops);peakRing=Math.max(peakRing,CostaWaterFX.stats().rings);
     if(g<-1.25){wet=g;break;}
    }
-   if(wet>=-1.25||peak===0)throw Error('Vehicle did not cross deep water or show real wheel FX: '+JSON.stringify([path,v.group.position,v.speed,peak]));
+   if(wet>=-1.25||peak===0)throw Error('Vehicle did not cross deep water or show real wheel FX: '+JSON.stringify([path,v.group.position,v.speed,peak,peakRing,CostaWaterFX.stats(),{airborne:v.airborne,driver:v.driver===p,dist:v.group.position.distanceToSquared(p.pos),raw:arenaMeshHeight(v.group.position.x,v.group.position.z)}]));
    v.speed=0;const at=v.group.position.clone();p.aiDrive={throttle:true};for(let i=0;i<25;i++)BattleVehicles.drive(p,.04);if(v.group.position.distanceToSquared(at)<.09)throw Error('Cannot restart flooded car');
    v.speed=0;p.aiDrive={reverse:true};
    for(let i=0;i<1000;i++){BattleVehicles.drive(p,.04);back=arenaGroundBase(v.group.position.x,v.group.position.z);if(back>.16)break;}
@@ -98,7 +101,7 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
    }
    if(sample.some(q=>q.head<-.5||q.head>.8)||Math.max(...sample.map(q=>q.reach))<.20||new THREE.Vector3(...sample[0].hand).distanceTo(new THREE.Vector3(...sample[10].hand))<.035)throw Error('Swim position/motion '+JSON.stringify(sample));
   }finally{c.group.position.copy(mp);for(let i=0;i<30;i++)c.animate({phase:'bus',dt:.04,grounded:true});CostaWaterFX.dispose(game);}
-  return {vehicle:v.id,wet,back,peak,bridge,swimHead:sample.map(s=>s.head),swimReach:sample.at(-1).reach};
+  return {vehicle:v.id,wet,back,peak,peakRing,bridge,swimHead:sample.map(s=>s.head),swimReach:sample.at(-1).reach};
  });console.log('Driving and swim refinement',refine);
  const movement=await host.evaluate(()=>{const before=game.bots.map(b=>b.pos.clone());updateBus(game.bus.len/game.bus.speed+1);for(let i=0;i<30;i++)update(.05,performance.now()/1000);return {bots:game.bots.length,departed:game.bots.filter(b=>b.phase!=='bus').length,moved:game.bots.filter((b,i)=>b.pos.distanceToSquared(before[i])>.01).length,valid:game.bots.every(b=>[b.pos.x,b.pos.y,b.pos.z].every(Number.isFinite)),colliders:game.worldColliders.every(c=>[c.minX,c.maxX,c.minZ,c.maxZ,c.bottom,c.top].every(Number.isFinite)&&c.minX<=c.maxX&&c.minZ<=c.maxZ&&c.bottom<=c.top)};});console.log('solo movement and bounds',movement);assert.equal(movement.bots,75);assert.equal(movement.departed,75);assert.equal(movement.moved,75);assert.ok(movement.valid&&movement.colliders);
  const results=await host.evaluate(()=>{let data=[];for(const [x,z] of [[-2500,200],[1400,700],[0,-2100],[0,1800]]){let p=new THREE.Vector3(x,terrainHeight(x,z)+3,z),eye=new THREE.PerspectiveCamera(65,800/550,.1,6500);eye.position.copy(p).add(new THREE.Vector3(0,24,28));eye.lookAt(p);eye.updateMatrixWorld(true);game.world.update(p,100+z/1000,false,eye);renderer.render(game.scene,eye);data.push({x,z,gl:renderer.getContext().getError(),calls:renderer.info.render.calls});}return data;});assert.ok(results.every(r=>r.gl===0&&r.calls>0));console.log('regions',results);

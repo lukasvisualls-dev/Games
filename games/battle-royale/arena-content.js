@@ -43,7 +43,7 @@ function arenaRoadHeight(x,z){return arenaGroundBase(x,z)+.025;}
 
 function buildBattleMapTexture(){
  const cv=document.createElement('canvas');cv.width=cv.height=512;const ctx=cv.getContext('2d'),image=ctx.createImageData(512,512);
- for(let z=0;z<512;z++)for(let x=0;x<512;x++){const wx=(x/512-.5)*WORLD_SIZE,wz=(z/512-.5)*WORLD_SIZE,h=arenaBaseHeight(wx,wz),c=h<0?[32,63,70]:activeMapId==='serra'&&wx>0?[172,153,112]:h>50?[118,113,90]:[84,96,63],at=(z*512+x)*4;image.data.set([...c,255],at);}
+ for(let z=0;z<512;z++)for(let x=0;x<512;x++){const wx=(x/512-.5)*WORLD_SIZE,wz=(z/512-.5)*WORLD_SIZE,h=arenaBaseHeight(wx,wz),c=h<0?[32,63,70]:activeMapId==='costa'&&CostaNature.region(wx,wz).snow>.6?[214,228,239]:activeMapId==='costa'&&CostaNature.region(wx,wz).lava>.6?[97,53,39]:activeMapId==='costa'&&CostaNature.region(wx,wz).forest>.6?[45,83,46]:activeMapId==='serra'&&wx>0?[172,153,112]:h>50?[118,113,90]:[84,96,63],at=(z*512+x)*4;image.data.set([...c,255],at);}
  ctx.putImageData(image,0,0);
  return cv;
 }

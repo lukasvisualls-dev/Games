@@ -799,7 +799,7 @@ window.FortzoneCoast=(()=>{
    }
    const rain=training?0:BattleEvents.weatherAt(t).rain;
    urban.animate(Math.max(0,Math.min(.08,t-lastTick)));lastTick=t;
-   wild.update?.(p,t,rain);lighting.update(p);
+   wild.update?.(p,t,rain);lighting.update(p);nature?.update(p,t);
    water.uniforms.clock.value=t;water.uniforms.storm.value=rain;
    mats[6].roughness=.98-rain*.80;mats[4].roughness=.93-rain*.6;FZ2Terrain.update(t,rain,dt2(t));
    const ground=arenaMeshHeight(p.x,p.z),high=Number.isFinite(p.y)&&p.y>ground+85;
@@ -814,8 +814,9 @@ window.FortzoneCoast=(()=>{
   }
   if(theme?.lootCap&&lootSpots.length>theme.lootCap){const keep=lootSpots.filter((_,i)=>(i*0.61803398875)%1<theme.lootCap/lootSpots.length);lootSpots.splice(0,lootSpots.length,...keep);}
   if(theme?.finish)theme.finish(env,urban,wild);
+  const nature=themeId==='costa'&&!game?.training?CostaNature.install(env,urban):null;
   update(towns[0],0);
-  return {urban,wild,lighting,stepSound,dispose(){if(sun?.castShadow){sun.shadow.dispose();renderer.shadowMap.enabled=false;}},houses,doors,colliders,harvestables,chestSpots,lootSpots,roads,details,update,models,mats};
+  return {urban,wild,nature,lighting,stepSound,dispose(){if(sun?.castShadow){sun.shadow.dispose();renderer.shadowMap.enabled=false;}},houses,doors,colliders,harvestables,chestSpots,lootSpots,roads,details,update,models,mats};
  }
  // The original hinged Poly Haven crate replaces the bright placeholder
  // for local chests. Keep the game's opening state and interaction bounds.

@@ -62,6 +62,15 @@ const FZ2Terrain=(()=>{
     float flatness=smoothstep(.965,.996,fzN.y)*(1.-fzK.z);
     fzPud=smoothstep(.50,.60,n2.r*.45+n1.r*.55+wet*.10)*flatness*smoothstep(.35,.9,wet)*(1.-iceLook);
     col*=1.-wet*.30-fzPud*.45*(1.-wet*.3);
+    if(${ctx.theme?'0.0':'1.0'}>0.5&&vW.y>1.0){
+      float j=70.*sin(vW.x*.005+vW.z*.003);
+      float sn=smoothstep(1450.,2050.,-vW.z+j);
+      float la=smoothstep(1700.,2320.,-vW.x+j)*(1.-sn);
+      float fo=smoothstep(1200.,1850.,vW.x-j)*(1.-sn)*(1.-la);
+      col=mix(col,vec3(.72,.80,.90)*(.81+.27*n1.r),sn);
+      col=mix(col,vec3(.13,.078,.058)*(.67+.62*n2.r),la);
+      col=mix(col,col*vec3(.62,.86,.60),fo);
+    }
     diffuseColor.rgb*=col;`)
    .replace('#include <normal_fragment_maps>',`
     #include <normal_fragment_maps>
@@ -73,7 +82,7 @@ const FZ2Terrain=(()=>{
      normal=normalize((viewMatrix*vec4(normalize(fzN+w),0.)).xyz);}`)
    .replace('#include <roughnessmap_fragment>',`float roughnessFactor=roughness;roughnessFactor=mix(roughnessFactor,special.a,fzK.w);roughnessFactor=mix(roughnessFactor,.80,fzK.z*.6);roughnessFactor*=1.-.42*wet;roughnessFactor=mix(roughnessFactor,.045,fzPud);`);
   };
-  m.customProgramCacheKey=()=>'fz2-terreno';return m;
+  m.customProgramCacheKey=()=>'fz2-terreno-'+(ctx.theme?'regional':'costa-biomas');return m;
  }
  // Grade contínua dividida em setores; bordas compartilham vértices e normais.
  function sectors(scene,shared,source,mat,name,water,span){
@@ -132,7 +141,8 @@ const FZ2Terrain=(()=>{
    vertexShader:`uniform float clock,storm;attribute float depthM;varying vec3 w;varying float d;varying float vFogDepth;
     void main(){w=position;d=depthM;
      float swell=dot(w.xz,vec2(.157,.113))-clock*1.46;
-     w.y+=(.052+.078*storm)*sin(swell)*smoothstep(.0,1.3,d);w.y+=(.075+.05*storm)*(sin(.11*w.x+clock)+sin(.079*w.z-clock*.83));vec4 mv=viewMatrix*vec4(w,1.);vFogDepth=-mv.z;gl_Position=projectionMatrix*mv;}`,
+     w.y+=(.052+.078*storm)*sin(swell)*smoothstep(.0,1.3,d);w.y+=(.075+.05*storm)*(sin(.11*w.x+clock)+sin(.079*w.z-clock*.83));
+     w.y+=(.10*sin(dot(w.xz,vec2(.576,.752))-3.05*clock)+.045*sin(dot(w.xz,vec2(1.312,-.624))-4.08*clock))*smoothstep(.0,1.3,d);vec4 mv=viewMatrix*vec4(w,1.);vFogDepth=-mv.z;gl_Position=projectionMatrix*mv;}`,
    fragmentShader:FZ2Render.skyGLSL+'\n'+THREE.ShaderChunk.fog_pars_fragment.replace('varying float vFogDepth;','')+`
     uniform float storm,fine;uniform vec3 deep,shallow;varying vec3 w;varying float d;varying float vFogDepth;
     vec2 slope(vec2 p){vec2 e=vec2(.0085,0.);
@@ -143,6 +153,7 @@ const FZ2Terrain=(()=>{
      vec3 v=normalize(cameraPosition-w);float dist=distance(cameraPosition,w),far=smoothstep(60.,900.,dist);
      vec2 s=slope(w.xz)*(1.+storm*.9)*mix(1.,.34,far);
      s+=vec2(.157,.113)*(.052+.078*storm)*cos(dot(w.xz,vec2(.157,.113))-clock*1.46);
+     s+=(.10*vec2(.576,.752)*cos(dot(w.xz,vec2(.576,.752))-3.05*clock)+.045*vec2(1.312,-.624)*cos(dot(w.xz,vec2(1.312,-.624))-4.08*clock))*smoothstep(.0,1.3,d);
      if(storm>.03&&dist<60.){vec2 cell=w.xz*2.3;float phase=fract(clock*1.7+texture2D(noiseMap,floor(cell)*.018).r*17.);
       vec2 ripple=fract(cell)-.5;float radius=length(ripple);
       s+=ripple*storm*(1.-phase)*.45*(1.-smoothstep(.0,.055,abs(radius-phase*.46)));}
@@ -154,6 +165,8 @@ const FZ2Terrain=(()=>{
      vec3 body=mix(shallow,deep,1.-exp(-max(d,0.)*.42))*(zenith*.9+horizon*.8+L*(.25+up*1.1));
      body+=shallow*L*pow(max(dot(-v,sun),0.),3.)*.35;
      vec3 h=normalize(v+sun);refl+=L*pow(max(dot(n,h),0.),260.)*13.*(1.-night);
+     float caustic=pow(1.-abs(sin(w.x*.82+w.z*.67+clock*.61)*sin(w.z*.74-w.x*.32-clock*.43)),8.);
+     body+=vec3(.045,.08,.075)*caustic*exp(-max(0.,d)*.55)*(1.-far);
      vec3 col=mix(body,refl,f);
      vec4 q=texture2D(noiseMap,w.xz*.062+vec2(clock*.006,-clock*.004)),q2=texture2D(noiseMap,w.xz*.31-vec2(clock*.011,0.));
      float swash=.32+.26*sin(clock*.72+w.x*.021+w.z*.017),foam=smoothstep(.95+swash,.0,d)*smoothstep(.30,.62,q.g*.6+q2.r*.5)+smoothstep(.10,.0,d-.02)*.7;

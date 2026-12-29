@@ -1,6 +1,7 @@
 // Original game layouts, not extracted/copied from online model viewers.
 const BATTLE_BOTS=75;
 const BATTLE_MAPS={
+ costa:{name:'Costa · Biomas',size:4000,description:'4 × 4 km · gelo ao norte, magma a oeste, floresta a leste e praias ao sul.',theme:'tropical',color:'#6b9fae'},
  classic:{name:'Ilha clássica',size:800,description:'O mapa original, com montanhas, cidades e construções.',theme:'classic',color:'#7ead6b'},
  tropical:{name:'Horizonte tropical',size:4000,description:'4 × 4 km · porto, indústria, rio, praias e observatório.',theme:'tropical',color:'#3bbfac'},
  islands:{name:'Arquipélago',size:2000,description:'Ilhas conectadas por pontes, vilas e florestas.',theme:'islands',color:'#489ac4'},
@@ -23,9 +24,9 @@ function selectBattleMap(id){
  const h=HALF_WORLD;
  const layout=activeMapId==='islands'?[['Ilha norte',-.45,-.42,'village'],['Farol',.49,-.50,'observatory'],['Vila central',-.40,.47,'town'],['Porto sul',.47,.45,'harbor']]:activeMapId==='serra'?[['Vila da serra',-.29,.12,'town'],['Estação',.46,.44,'military'],['Fazenda',-.55,-.50,'mill'],['Oficinas',.44,-.52,'factory']]:POI_LAYOUT;
  CITIES.splice(0,CITIES.length,...layout.map(([name,x,z,type])=>({name,x:x*h,z:z*h,r:type==='town'?105:65,type})));
- MOUNTAINS.splice(0,MOUNTAINS.length,...[{x:-.57*h,z:-.6*h,r:.24*h,h:activeMapId==='tropical'?150:65},{x:.61*h,z:.05*h,r:.22*h,h:90}]);
+ MOUNTAINS.splice(0,MOUNTAINS.length,...[{x:-.57*h,z:-.6*h,r:.24*h,h:(activeMapId==='tropical'||activeMapId==='costa')?150:65},{x:.61*h,z:.05*h,r:.22*h,h:90}]);
  MAP_ROADS=CITIES.map((c,i)=>({a:c,b:CITIES[(i+1)%CITIES.length]}));
- if(activeMapId==='tropical')for(const i of [0,1,3,4,6,8,9])MAP_ROADS.push({a:CITIES[i],b:CITIES[7]});
+ if((activeMapId==='tropical'||activeMapId==='costa'))for(const i of [0,1,3,4,6,8,9])MAP_ROADS.push({a:CITIES[i],b:CITIES[7]});
  // Small roadside settlements fill the gaps, rather than enlarging the scans
  // or placing houses inside their existing buildings and roads.
  if(activeMapId!=='islands'){
@@ -49,7 +50,7 @@ function arenaBaseHeight(x,z){
   y=y*smooth01(clamp01((land+.08)/.3))-6*(1-smooth01(clamp01((land+.08)/.3)));
  }else{
   const edge=smooth01(clamp01((.96-Math.max(Math.abs(nx),Math.abs(nz)))/.18));y=y*edge-6*(1-edge);
-  if(activeMapId==='tropical'){const river=Math.abs(x-Math.sin(z/h*4)*h*.12);const bank=smooth01(clamp01((river-12)/25));y=y*bank-3*(1-bank);}
+  if((activeMapId==='tropical'||activeMapId==='costa')){const river=Math.abs(x-Math.sin(z/h*4)*h*.12);const bank=smooth01(clamp01((river-12)/25));y=y*bank-3*(1-bank);}
  }
  for(const c of CITIES){const d=Math.hypot(x-c.x,z-c.z),t=smooth01(clamp01((d-c.r)/32));if(t<1)y=y*t+(c.type==='observatory'?38:5)*(1-t);}
  // Real scans get a flat blend around their border; their baked heightfields
@@ -68,7 +69,7 @@ function arenaRoadHeight(x,z){return Math.max(arenaBaseHeight(x,z)+.14,1.4);}
 
 function buildBattleMapTexture(){
  const cv=document.createElement('canvas');cv.width=cv.height=160;const ctx=cv.getContext('2d'),image=ctx.createImageData(160,160);
- for(let z=0;z<160;z++)for(let x=0;x<160;x++){const wx=(x/160-.5)*WORLD_SIZE,wz=(z/160-.5)*WORLD_SIZE,h=arenaBaseHeight(wx,wz),c=h<0?[45,99,125]:activeMapId==='serra'&&wx>0?[172,153,112]:h>50?[107,111,102]:[62,105,79],at=(z*160+x)*4;image.data.set([...c,255],at);}
+ for(let z=0;z<160;z++)for(let x=0;x<160;x++){const wx=(x/160-.5)*WORLD_SIZE,wz=(z/160-.5)*WORLD_SIZE,h=arenaBaseHeight(wx,wz),c=activeMapId==='costa'&&h>=0?Costa.color(wx,wz,h,HALF_WORLD).toArray().map(v=>Math.round(v*255)):h<0?[45,99,125]:activeMapId==='serra'&&wx>0?[172,153,112]:h>50?[107,111,102]:[62,105,79],at=(z*160+x)*4;image.data.set([...c,255],at);}
  ctx.putImageData(image,0,0);const to=v=>(v/WORLD_SIZE+.5)*160;ctx.strokeStyle='#b3b29a';ctx.lineWidth=1;
  for(const {a,b}of MAP_ROADS){ctx.beginPath();ctx.moveTo(to(a.x),to(a.z));ctx.lineTo(to(b.x),to(b.z));ctx.stroke();}
  if(activeMapId==='serra'){ctx.fillStyle='#b2b6b3';for(const s of BattleAssets.scans)ctx.fillRect(to(s.x-s.width/2),to(s.z-s.depth/2),Math.max(1,s.width/WORLD_SIZE*160),Math.max(1,s.depth/WORLD_SIZE*160));}

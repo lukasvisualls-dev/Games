@@ -11,7 +11,7 @@ function buildArenaWorld(scene){
  const geo=new THREE.PlaneGeometry(WORLD_SIZE,WORLD_SIZE,400,400);geo.rotateX(-Math.PI/2);const pos=geo.attributes.position,colors=[];
  for(let i=0;i<pos.count;i++){
   const x=pos.getX(i),z=pos.getZ(i),h=arenaBaseHeight(x,z);pos.setY(i,h);
-  const desert=activeMapId==='serra'&&x>0,sand=h<4,rock=h>50,c=new THREE.Color(rock?0x737369:sand||desert?0xb7a27a:0x547957);
+  const desert=activeMapId==='serra'&&x>0,sand=h<4,rock=h>50,c=activeMapId==='costa'?Costa.color(x,z,h,HALF_WORLD):new THREE.Color(rock?0x737369:sand||desert?0xb7a27a:0x547957);
   c.convertSRGBToLinear().multiplyScalar(.94+Math.random()*.1);colors.push(c.r,c.g,c.b);
  }
  // Repeated low-resolution ground grain keeps bare land visibly grass/soil,
@@ -19,7 +19,7 @@ function buildArenaWorld(scene){
  const pixels=new Uint8Array(64*64*4);for(let i=0;i<64*64;i++){const grain=166+((i*73^(i>>>6)*151)%78);pixels.set([grain,grain,grain,255],i*4);}
  const groundTexture=new THREE.DataTexture(pixels,64,64,THREE.RGBAFormat);groundTexture.wrapS=groundTexture.wrapT=THREE.RepeatWrapping;groundTexture.repeat.set(WORLD_SIZE/10,WORLD_SIZE/10);groundTexture.generateMipmaps=true;groundTexture.minFilter=THREE.LinearMipmapLinearFilter;groundTexture.magFilter=THREE.LinearFilter;groundTexture.needsUpdate=true;
  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals();scene.add(new THREE.Mesh(geo,lambert({vertexColors:true,map:groundTexture})));
- const water=new THREE.Mesh(new THREE.PlaneGeometry(WORLD_SIZE*2,WORLD_SIZE*2),lambert({color:0x347e9b}));water.rotation.x=-Math.PI/2;water.position.y=0;scene.add(water);
+ const water=activeMapId==='costa'?Costa.makeWater(WORLD_SIZE):new THREE.Mesh(new THREE.PlaneGeometry(WORLD_SIZE*2,WORLD_SIZE*2),lambert({color:0x347e9b}));water.rotation.x=-Math.PI/2;water.position.y=0;if(activeMapId==='costa')water.userData.costaWater=true;scene.add(water);
  // Roads conform to the terrain; water crossings have solid walkable decks.
  for(const {a,b}of MAP_ROADS){
   const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz),nx=-dz/len*5,nz=dx/len*5,points=[],N=Math.ceil(len/3);
@@ -87,10 +87,12 @@ function buildArenaWorld(scene){
   const x=concentrated?c[0]*HALF_WORLD+Math.cos(angle)*r:(Math.random()-.5)*WORLD_SIZE*.94,z=concentrated?c[1]*HALF_WORLD+Math.sin(angle)*r:(Math.random()-.5)*WORLD_SIZE*.94,y=arenaHeight(x,z);
   if(y<3||isInCity(x,z)||onRoad(x,z)||isBlockedAt(x,z,2,colliders))continue;
   if(activeMapId==='serra'&&((x>80&&Math.random()>.16)||BattleAssets.scans.some(s=>Math.abs(x-s.x)<s.width/2+12&&Math.abs(z-s.z)<s.depth/2+12)))continue;
-  const s=.8+Math.random()*.9,palm=activeMapId==='tropical'&&(y<10||Math.abs(x)<100),parts=[];
+  if(activeMapId==='costa'&&Costa.weights(x,z,HALF_WORLD).lava>.65)continue;
+  const snow=activeMapId==='costa'&&Costa.weights(x,z,HALF_WORLD).snow>.6;
+  const s=.8+Math.random()*.9,palm=(activeMapId==='tropical'||activeMapId==='costa')&&(y<10||Math.abs(x)<100),parts=[];
   parts.push(piece('trunk',0x72614a,x,y+2.8*s,z,.55*s,5.6*s,.55*s));
   if(palm){for(let k=0;k<3;k++)parts.push(piece('sphere',0x537954,x,y+5.8*s,z,7*s,.8*s,1.3*s,k*Math.PI/3));}
-  else {parts.push(piece('cone',0x3c6652,x,y+5*s,z,4.8*s,6*s,4.8*s));parts.push(piece('cone',0x62835a,x,y+6.5*s,z,3.6*s,4*s,3.6*s));}
+  else {parts.push(piece('cone',0x3c6652,x,y+5*s,z,4.8*s,6*s,4.8*s));parts.push(piece('cone',snow?0xe0e9ed:0x62835a,x,y+6.5*s,z,3.6*s,4*s,3.6*s));}
   harvestables.push({kind:'tree',x,z,r:1.2,meshes:[],hp:150,material:'wood',yield:10,cy:y+2.5,onDestroy(){removePieces(parts);}});
  }
  for(let i=0;i<450;i++){
@@ -107,6 +109,7 @@ function buildArenaWorld(scene){
    const x=gx+Math.random()*80,z=gz+Math.random()*80,y=arenaHeight(x,z);
    if(y<3||isInCity(x,z)||onRoad(x,z)||isBlockedAt(x,z,2,colliders))continue;
    if(activeMapId==='serra'&&BattleAssets.scans.some(s=>Math.abs(x-s.x)<s.width/2+6&&Math.abs(z-s.z)<s.depth/2+6))continue;
+   if(activeMapId==='costa')continue; // replaces billboard grass with chunked source geometry
    const dry=activeMapId==='serra'&&x>80,w=1.4+Math.random()*2;
    piece('grass',dry?0x82794a:0x466b36,x,y+.35,z,w,.7,w,Math.random()*Math.PI);details.grass++;
    if(n===0){piece('sphere',dry?0x7d7654:0x3f6140,x+2,y+.65,z,2.8,1.3,2.4);details.shrubs++;}

@@ -315,6 +315,7 @@ function startMatch(options={}) {
 
   const world = buildWorld(scene);
   game.mapId=activeMapId;game.world=world;
+  if(activeMapId==='costa')game.costa=Costa.setup(scene,world,HALF_WORLD);
   if(activeMapId!=='classic')game.mapCanvas=buildBattleMapTexture();
   game.worldColliders = world.colliders;
   game.harvestables = world.harvestables;
@@ -1019,6 +1020,7 @@ function frame(now) {
   if (game) {
     update(dt, now / 1000);
     updateHUD();
+    if(game.costa)game.costa.update(now/1000,dt,game.player.pos);
     updateBattleLOD();
     renderer.render(game.scene, camera);
   }

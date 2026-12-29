@@ -21,7 +21,7 @@ const PilotMotion=(()=>{
   const pose=names.map(V),turn=Q(),inv=Q(),axis=V(),dst=V(),local=V(),last=V(),orig=model.position.clone();
   const left=Q(),right=Q();
   let active=false,prior='',elapsed=0,weight=0,down=0,hit=0,hitName='',load=0,wasLow=false,rise=0,back=false,preview='',timer=0;
-  const beforeLean=Q(),rollAxis=V();
+  const beforeLean=Q(),rollAxis=V();let swimWeight=0,swimTime=0,swimPace=0,swimLift=0;const swimDirs=links.map(V);
   let tilted=false;
   function lean(o){
    const amount=clamp(o.lean||0,-1,1);
@@ -40,7 +40,42 @@ const PilotMotion=(()=>{
    model.position.copy(orig);active=false;
   }
   function impact(head,power){hit=.38;hitName=head?'Hit_to_the_head':power>=35?'Hit_knockback':'Hit_to_the_chest'}
+  function swim(o,dt,seated){
+   const wet=!!o.swimming&&!seated&&o.phase==='playing';swimWeight+=(Number(wet)-swimWeight)*(1-Math.exp(-dt*(wet?7:10)));
+   if(swimWeight<.012&&!wet){swimWeight=swimLift=0;return false;}
+   swimPace+=(Number(!!o.moving&&wet)-swimPace)*(1-Math.exp(-dt*4));
+   swimTime+=dt*(2.3+swimPace*3.0+(o.running?.65:0));
+   const w=swimWeight,pace=swimPace,t=swimTime,tilt=pace*.94+.09;
+   for(const [j,i] of links.entries()){
+    const s=i>=17?-1:1,q=t+s*Math.PI*.5,c=Math.cos(q),a=Math.sin(q);
+    let d=swimDirs[j];
+    if(i<4)d.set(0,Math.cos(tilt),Math.sin(tilt));
+    else if(i===4)d.set(0,.91,.24);
+    else if(i===7||i===17)d.set(s*.12,-(1-pace)*.65-.16-.16*a*pace,-pace*.92);
+    else if(i===8||i===18)d.set(s*.06,-(1-pace)*.85-.12-.24*c*pace,-pace*.91);
+    else if(i===9||i===19)d.set(s*.05,-.24-.11*c,-.94);
+    else if(i===11||i===21)d.set(s*(.61+.22*c),-.48+.37*a*pace,.22+.63*c*pace);
+    else if(i===12||i===22)d.set(s*(.28+.20*c),-.55-.20*a,.33+.50*c*pace);
+    else d.set(s*.06,-.36,.77);
+    if(i<4)d.x=.025*Math.sin(t*.5);
+    d.normalize();
+   }
+   active=true;links.forEach((i,j)=>base[j].copy(bones[i].quaternion));group.updateWorldMatrix(true,true);
+   for(const [j,i] of links.entries()){
+    const node=bones[i];node.parent.getWorldQuaternion(inv).invert();
+    dst.copy(swimDirs[j]).applyQuaternion(group.getWorldQuaternion(turn)).applyQuaternion(inv);
+    axis.copy(bones[i+1].position).normalize().applyQuaternion(node.quaternion);
+    turn.setFromUnitVectors(axis,dst).multiply(node.quaternion);
+    node.quaternion.slerp(turn,w);
+   }
+   group.updateMatrixWorld(true);
+   const headY=bones[5].getWorldPosition(dst).y,groupY=group.getWorldPosition(local).y;
+   const targetY=groupY<-1.55?groupY+1.05:.16+.035*Math.sin(t*.65);
+   swimLift+=(clamp(targetY-headY,-.75,1.55)*(wet?1:0)-swimLift)*(1-Math.exp(-dt*6));
+   model.position.y+=swimLift*w;group.updateMatrixWorld(true);return true;
+  }
   function update(o,dt,armed,seated){
+   if(swim(o,dt,seated))return;
    const bank=KinemIQ.samples;if(!bank)return;
    local.copy(group.position).sub(last).applyQuaternion(inv.copy(group.quaternion).invert());last.copy(group.position);
    if(local.lengthSq()>.000001)back=local.z<-.33*local.length();

@@ -12,8 +12,8 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
  host.on('response',r=>{if(r.status()>=400)console.log('HTTP',r.url())});host.on('pageerror',e=>console.log('browser failure',String(e)));
  await host.click('#costaStudio',{timeout:60000});
  await host.waitForFunction(()=>CostaStudio.editing||document.querySelector('#lobbyStatusSlot')?.classList.contains('error'),{},{timeout:240000});
- await host.evaluate(()=>{if(!CostaStudio.editing)throw Error(document.querySelector('#assetStatus').textContent);const city=document.querySelector('#cscity');if(city.options.length!==74)throw Error('destinations '+city.options.length);
- city.value='39';document.querySelector('[data-k=fly]').click();
+ await host.evaluate(()=>{if(!CostaStudio.editing)throw Error(document.querySelector('#assetStatus').textContent);const city=document.querySelector('#cscity');const towns=CITIES.concat(Costa32.landmarks);if(towns.length<74||city.options.length!==towns.length||towns.some((t,i)=>city.options[i].text!==t.name))throw Error('destinations '+city.options.length);
+ city.value=String(towns.findIndex(t=>t.x===12000));document.querySelector('[data-k=fly]').click();
  if(camera.position.x!==12000)throw Error('far location');
  camera.position.set(12065,115,795);
  document.querySelector('[data-type=warehouse]').click()});

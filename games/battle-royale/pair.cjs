@@ -31,6 +31,9 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
  for(const p of pages)console.log(await p.evaluate(()=>[friendBattle.role,friendBattle.ack,friendBattle.rtt,friendBattle.humans[1].phase,friendBattle.lastState]));
  console.log(await host.evaluate(()=>{
  const p=game.player;const before=p.phase;p.phase='playing';p.mesh.visible=true;
+ if(['bear','boar','fox'].some(k=>k in FieldKit.dims||FieldKit.model(k))||game.fauna?.length)throw Error('Expedition pack present');
+ if(performance.getEntriesByType('resource').some(r=>/expedition\/(bear|boar|fox)\.glb|wildlife-rig\.js/i.test(r.name)))throw Error('Removed files requested');
+ console.log('CHECK Expedition pack absent at runtime');
  const old=p.pos.clone();
  const canopy=makeGlider(0x3fa7ff),lines=canopy.getObjectByName('suspension-lines').geometry.attributes.position;
  const tips=[];

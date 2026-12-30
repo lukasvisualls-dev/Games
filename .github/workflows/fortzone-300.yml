@@ -1,4 +1,4 @@
-name: FORTZONE 3.0.2 — Descida na Costa Boreal
+name: FORTZONE 3.0.3 — Remoção do Ultimate Animal Pack
 on:
   push:
     branches: [fortzone-300]
@@ -21,15 +21,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir .candidate
-          gh release download fortzone-3.0.1 -p battle-royale.zip
-          echo 'cf6a0d7b3ee082cdb850dec1fd2ea4dc55c172ce889f96e4f8b20bd738912ca2  battle-royale.zip' | sha256sum -c -
+          gh release download fortzone-3.0.2 -p battle-royale.zip
+          echo '42f67d979d60adcd8acfe1f83633b62489ad7def360b0fa852460219cf2582fc  battle-royale.zip' | sha256sum -c -
           unzip -q battle-royale.zip -d .candidate
-          gh api repos/$GITHUB_REPOSITORY/releases/tags/fortzone-3.0.1 --jq '.assets[]|.name'
+          gh api repos/$GITHUB_REPOSITORY/releases/tags/fortzone-3.0.2 --jq '.assets[]|.name'
           src=games/battle-royale
           cp "$src"/{fx300.js,rivals-server.cjs,pair.cjs} .candidate/
           cd .candidate
-          node ../games/battle-royale/fix302.cjs
-          grep -q 'FORTZONE 3.0.2' index.html
+          node ../games/battle-royale/remove-pack.cjs
+          grep -q 'FORTZONE 3.0.3' index.html
           for f in *.js; do node --check "$f"; done
       - name: Chromium para testes de jogo
         run: |
@@ -52,6 +52,7 @@ jobs:
           node --check fortzone-server.cjs
           zip -qr /tmp/fortzone-water/battle-royale.zip . -x 'pair.cjs'
           cd /tmp/fortzone-water
+          if unzip -Z1 battle-royale.zip | grep -Ei 'ultimate.animal.pack.*glb|assets/expedition/(fox|boar|bear)\.glb|wildlife-rig\.js'; then exit 1; fi
           sha256sum battle-royale.zip > SHA256SUMS.txt
           unzip -tq battle-royale.zip
           sha256sum -c SHA256SUMS.txt
@@ -62,7 +63,7 @@ jobs:
           compression-level: 0
   publish:
     needs: validate
-    if: github.ref == 'refs/heads/fortzone-300' && startsWith(github.event.head_commit.message, 'Release FORTZONE 3.0.2 ')
+    if: github.ref == 'refs/heads/fortzone-300' && startsWith(github.event.head_commit.message, 'Release FORTZONE 3.0.3 ')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -78,18 +79,18 @@ jobs:
         with:
           name: fortzone-300-candidate
           path: release-package
-      - name: Conferir e publicar somente o FORTZONE 3.0.2
+      - name: Conferir e publicar somente o FORTZONE 3.0.3
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "a6c4534dbffddfb51e0db1fe909c53c80d1427c4"
-          test "$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)" = fortzone-3.0.1
-          if gh release view fortzone-3.0.2 >/dev/null 2>&1; then echo 'Release already exists; refusing overwrite'; exit 1; fi
+          test "$(git rev-parse HEAD)" = "9c46436566b193c2edd2752752c4120301cecef6"
+          test "$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)" = fortzone-3.0.2
+          if gh release view fortzone-3.0.3 >/dev/null 2>&1; then echo 'Release already exists; refusing overwrite'; exit 1; fi
           (cd release-package && sha256sum -c SHA256SUMS.txt && unzip -tq battle-royale.zip)
           mkdir previous-catalogs next-catalogs verified-catalogs
-          gh release download fortzone-3.0.1 --pattern 'catalog*.json' --dir previous-catalogs
-          gh api repos/$GITHUB_REPOSITORY/releases/tags/fortzone-3.0.1 > previous-catalogs/release.json
+          gh release download fortzone-3.0.2 --pattern 'catalog*.json' --dir previous-catalogs
+          gh api repos/$GITHUB_REPOSITORY/releases/tags/fortzone-3.0.2 > previous-catalogs/release.json
           python3 - <<'PY'
           import hashlib,json,pathlib,os
           old=pathlib.Path('previous-catalogs');new=pathlib.Path('next-catalogs');pkg=pathlib.Path('release-package/battle-royale.zip')
@@ -97,22 +98,22 @@ jobs:
           assert not meta['draft'] and not meta['prerelease']
           assets={a['name']:a for a in meta['assets']}
           sha=hashlib.file_digest(pkg.open('rb'),'sha256').hexdigest()
-          update={'version':'3.0.2','url':f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/fortzone-3.0.2/battle-royale.zip",'sha256':sha,'size':pkg.stat().st_size}
+          update={'version':'3.0.3','url':f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/fortzone-3.0.3/battle-royale.zip",'sha256':sha,'size':pkg.stat().st_size}
           assert update['size']>100_000_000
           for name in ('catalog.json','catalog-v2.json','catalog-v3.json'):
               original=(old/name).read_bytes()
               assert assets[name]['digest']=='sha256:'+hashlib.sha256(original).hexdigest()
               data=json.loads(original)
-              assert data['games']['battle-royale']['version']=='3.0.1'
+              assert data['games']['battle-royale']['version']=='3.0.2'
               if name=='catalog-v3.json':
                   assert data==json.loads(pathlib.Path(name).read_text()),'Main catalog diverges from latest'
               data['games']['battle-royale'].update(update)
               (new/name).write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n')
           print(update)
           PY
-          gh release create fortzone-3.0.2 release-package/battle-royale.zip release-package/SHA256SUMS.txt next-catalogs/catalog*.json --target "$GITHUB_SHA" --draft --title 'FORTZONE 3.0.2 — Descida na Costa Boreal' --notes 'Reduz detalhes de superfície em altitude, modera o processamento de bots distantes na queda solo e acelera a reação da resolução dinâmica. Prolonga os cabos do paraquedas. Inclui as correções de vegetação e tecido da 3.0.1.'
-          gh release edit fortzone-3.0.2 --draft=false --latest=false
-          gh api repos/$GITHUB_REPOSITORY/releases/tags/fortzone-3.0.2 > new-release.json
+          gh release create fortzone-3.0.3 release-package/battle-royale.zip release-package/SHA256SUMS.txt next-catalogs/catalog*.json --target "$GITHUB_SHA" --draft --title 'FORTZONE 3.0.3 — Remoção do Ultimate Animal Pack' --notes 'Remove os três GLBs derivados do Ultimate Animal Pack, seu carregamento e simulação e os botões de criação. Mantém as demais coleções e as otimizações da 3.0.2.'
+          gh release edit fortzone-3.0.3 --draft=false --latest=false
+          gh api repos/$GITHUB_REPOSITORY/releases/tags/fortzone-3.0.3 > new-release.json
           python3 - <<'PY'
           import json,hashlib,pathlib
           r=json.load(open('new-release.json'));assert not r['draft'] and not r['prerelease']
@@ -122,18 +123,20 @@ jobs:
               a=next(a for a in r['assets'] if a['name']==name)
               assert a['state']=='uploaded' and a['size']==p.stat().st_size and a['digest']=='sha256:'+hashlib.file_digest(p.open('rb'),'sha256').hexdigest()
           PY
-          gh release download fortzone-3.0.2 --pattern 'catalog*.json' --dir verified-catalogs
+          gh release download fortzone-3.0.3 --pattern 'catalog*.json' --dir verified-catalogs
           for f in next-catalogs/catalog*.json; do cmp "$f" "verified-catalogs/$(basename "$f")"; done
           cp next-catalogs/catalog-v3.json catalog-v3.json
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git checkout "$GITHUB_SHA" -- games/battle-royale/{fx300.js,net300.js,fix302.cjs,rivals-server.cjs,pair.cjs}
+          git checkout "$GITHUB_SHA" -- games/battle-royale/{fx300.js,net300.js,remove-pack.cjs,rivals-server.cjs,pair.cjs}
           unzip -p release-package/battle-royale.zip multiplayer.json > games/battle-royale/multiplayer.json
+          git checkout "$GITHUB_SHA" -- games/battle-royale/{index.html,expedition.js,field-kit.js,assets/expedition/credits.json}
+          git rm -- games/battle-royale/{wildlife-rig.js,assets/expedition/{bear,boar,fox}.glb}
           git add catalog-v3.json games/battle-royale/multiplayer.json
-          git commit -m 'Publish FORTZONE 3.0.2 with performance improvements in the JARVIS games catalog'
+          git commit -m 'Publish FORTZONE 3.0.3 with performance improvements in the JARVIS games catalog'
           git push origin HEAD:main
-          gh release edit fortzone-3.0.2 --latest
-          test "$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)" = fortzone-3.0.2
+          gh release edit fortzone-3.0.3 --latest
+          test "$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)" = fortzone-3.0.3
           echo 'Official catalog updated and verified'
 
 

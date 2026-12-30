@@ -15,6 +15,7 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
   const p=game.player;
   const probeActor=AnimePilot.create(),P=()=>new THREE.Vector3();
   probeActor.group.position.set(0,100,0);
+  probeActor.setCosmetics(p.cosmetics);
   const boneAt=n=>probeActor.model.getObjectByName(n).getWorldPosition(P());
   const sample=(opts={},frames=25,pace=0)=>{
    for(let i=0;i<frames;i++){
@@ -70,7 +71,7 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
   for(let i=0;i<25;i++)botProbe.animate({phase:'playing',dt:.04,grounded:true,crouch:true,detail:false,floor:slope});
   checkFeet('bot squat on slope',slope,botProbe);
   sample({grounded:false},8);sample({moving:true},2,2);
-  verify(!probeActor.clip.startsWith('Jump_'),'walking resumes after landing');
+  verify(!probeActor.animationName.startsWith('Jump_'),'walking resumes after landing');
   // Same rig, time step, movement speeds and floor for the reference and build.
   const stats=[];
   const rifle=buildGunMesh(makeWeapon('fuzil',RARITIES[2]),null,true);
@@ -97,7 +98,7 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
    stats.push(m);
    console.log('CHECK gait '+JSON.stringify(m));
    if(!baseline){
-    verify(m.thigh>18&&m.kneeRange>20&&m.hipRoll>1&&m.hipBounce<.25,'leg motion '+JSON.stringify(m));
+    verify(m.thigh>18&&m.kneeRange>20&&m.kneeMin<43&&m.hipRoll>1&&m.hipBounce<.25,'leg motion '+JSON.stringify(m));
     verify(m.minSole>-.035&&m.maxSole<.12,'boot contact '+JSON.stringify(m));
    }
   }

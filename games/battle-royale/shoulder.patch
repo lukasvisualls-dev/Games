@@ -1,6 +1,29 @@
 --- a/anime-pilot.js
 +++ b/anime-pilot.js
-@@ -2127,24 +2127,34 @@
+@@ -2082,12 +2082,21 @@
+         function twoHands(o,gun){
+           const butt=gun.getObjectByName('FZ_butt'),handle=gun.getObjectByName('FZ_grip'),support=gun.getObjectByName('FZ_support'),muzzle=gun.getObjectByName('FZ_muzzle');
+           if(!butt||!handle||!support)return;
+-          const joints=arms.flat().concat(digits.flat().map(d=>d.n));
++          const chest=bone("spine_03"),joints=arms.flat().concat(digits.flat().map(d=>d.n),chest,head);
+           const saved=joints.map(n=>n.quaternion.clone());
+           restorePose=()=>{
+             joints.forEach((n,i)=>n.quaternion.copy(saved[i]));
+             gunMount.position.copy(socketHome);gunMount.quaternion.copy(grip);
+           };
++          // Keep the support shoulder forward throughout the gait cycle.
++          // Counter-rotate the head so the sight direction stays independent.
++          if(!o.prone){
++            const headQ=wq(head),span=wp(arms[1][0]).sub(wp(arms[0][0])).applyQuaternion(wq(group).invert());
++            const yaw=Math.atan2(span.z,Math.abs(span.x));
++            const angle=MathUtils.clamp(yaw-.46,-.88,.88)*Math.sign(span.x);
++            rotateWorld(chest,new Quaternion().setFromAxisAngle(new Vector3(0,1,0),angle).multiply(wq(chest)));
++            rotateWorld(head,headQ);
++          }
+           const bodyQ=wq(group),base=wp(group),R=wp(arms[0][0]),L=wp(arms[1][0]),shoulders=R.clone().lerp(L,.5);
+           const side=R.clone().sub(L).normalize(),up=shoulders.clone().sub(wp(bone('pelvis'))).projectOnPlane(side).normalize();
+           const chestFront=new Vector3().crossVectors(side,up).normalize();
+@@ -2127,24 +2136,34 @@
            };
            const carry=o.running&&!o.aim&&!o.prone;
            const faceCenter=wp(head).addScaledVector(ahead,.028);
@@ -11,7 +34,7 @@
            const local=(x,y,z,q=desiredQ)=>new Vector3(x,y,z).applyQuaternion(q);
 -          const desired=R.clone().lerp(L,.13).add(local(0,o.prone?.065:o.aim?.012:-.073-.045*travel,o.prone?.10:.045));
 +          // Anchor to the animated shoulder, not a point between the two arms.
-+          const desired=R.clone().addScaledVector(ahead,o.prone?.10:.032)
++          const desired=R.clone().addScaledVector(ahead,o.prone?.022:.032)
 +            .add(local(0,o.prone?.065:o.aim?.012:-.038-.026*travel,0,bodyQ));
            // Read sockets from the exact equipped model, with its current scale.
            const offsets=[handle,support,muzzle].map(n=>n?wp(n).sub(wp(butt)).applyQuaternion(wq(gunMount).invert()):null);
@@ -39,7 +62,7 @@
              const [hand,front,tip]=offsets.map(v=>v?origin.clone().add(v.clone().applyQuaternion(q)):null);
              // Seat the palm on the outside of the rear grip, fingers pointing inward.
              const forward=local(0,0,1,q),right=side.clone().projectOnPlane(forward).normalize();
-@@ -2153,7 +2163,7 @@
+@@ -2153,7 +2172,7 @@
              // Let the support palm slide along the fore-end before pulling the stock through the shoulder.
              const wristDelta=front.clone().sub(L).addScaledVector(alongL,-.58*wristL.distanceTo(knuckleL));
              const axial=wristDelta.dot(forward),radial2=Math.max(0,wristDelta.lengthSq()-axial*axial);
@@ -48,7 +71,7 @@
              front.addScaledVector(forward,-slide);
              const r=armPlan(arms[0],hand,alongR,local(0,-1,-.14,bodyQ).addScaledVector(right,.64),torso,floor);
              const l=armPlan(arms[1],front,alongL,local(0,-1,.20,bodyQ).addScaledVector(side,-.95),torso,floor);
-@@ -2164,7 +2174,7 @@
+@@ -2164,7 +2183,7 @@
              const faceCost=Math.max(0,.143-faceGap)*90;
              const cost=faceCost+contact*2+r.score+r.error*175+highElbow*8+(o.reload?0:l.score)+Math.hypot(x,y,z)*2.2+Math.abs(t)*.25+(blocked?80:0);
              if(!best||cost<best.cost)best={q,origin,r,l,cost,blocked};

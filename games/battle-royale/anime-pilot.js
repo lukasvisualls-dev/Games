@@ -2023,7 +2023,7 @@ void main() {
         const socketHome=gunMount.position.clone();
         const digits=arms.map((_,i)=>['index','middle','ring','pinky'].flatMap(name=>[1,2,3].map(j=>{
           const n=model.getObjectByName(name+'_0'+j+(i?'_l':'_r'));
-          return n&&{n,base:n.quaternion.clone(),angle:(i?-1:1)*(name==='index'&&!i?.27:.52)*(j===2?1.6:1.1)};
+          return n&&{n,base:n.quaternion.clone(),angle:(i?-1:1)*(name==='index'&&!i?.24:i?.52:.61)*(j===2?1.6:1.1)};
         }).filter(Boolean)));
         let restorePose=null;
         function rotateWorld(n,q){n.quaternion.copy(wq(n.parent).invert().multiply(q));}
@@ -2054,8 +2054,8 @@ void main() {
           const cost=pt=>{
             v.copy(pt).sub(torso.center);
             const a=v.dot(torso.side)/torso.width,b=v.dot(torso.up)/torso.height,c=v.dot(torso.front)/torso.depth;
-            const penetration=Math.max(0,1.04-Math.sqrt(a*a+b*b+c*c));
-            return penetration*penetration*14+Math.max(0,floor(pt)+.035-pt.y)*12;
+            const penetration=Math.max(0,1.10-Math.sqrt(a*a+b*b+c*c));
+            return penetration*penetration*22+Math.max(0,floor(pt)+.035-pt.y)*12;
           };
           const score=(e,theta)=>{
             let n=Math.abs(theta)*.035+Math.abs(raw-d)*24;
@@ -2082,19 +2082,47 @@ void main() {
         function twoHands(o,gun){
           const butt=gun.getObjectByName('FZ_butt'),handle=gun.getObjectByName('FZ_grip'),support=gun.getObjectByName('FZ_support'),muzzle=gun.getObjectByName('FZ_muzzle');
           if(!butt||!handle||!support)return;
-          const joints=arms.flat().concat(digits.flat().map(d=>d.n));
+          const chest=bone("spine_03"),joints=arms.flat().concat(digits.flat().map(d=>d.n),chest,head);
           const saved=joints.map(n=>n.quaternion.clone());
           restorePose=()=>{
             joints.forEach((n,i)=>n.quaternion.copy(saved[i]));
             gunMount.position.copy(socketHome);gunMount.quaternion.copy(grip);
           };
+          // Keep the support shoulder forward throughout the gait cycle.
+          // Counter-rotate the head so the sight direction stays independent.
+          {
+            const headQ=wq(head),span=wp(arms[1][0]).sub(wp(arms[0][0])).applyQuaternion(wq(group).invert());
+            const yaw=Math.atan2(span.z,Math.abs(span.x));
+            const angle=MathUtils.clamp(yaw-(o.prone?.32:.46),-.88,.88)*Math.sign(span.x);
+            rotateWorld(chest,new Quaternion().setFromAxisAngle(new Vector3(0,1,0),angle).multiply(wq(chest)));
+            rotateWorld(head,headQ);
+          }
           const bodyQ=wq(group),base=wp(group),R=wp(arms[0][0]),L=wp(arms[1][0]),shoulders=R.clone().lerp(L,.5);
           const side=R.clone().sub(L).normalize(),up=shoulders.clone().sub(wp(bone('pelvis'))).projectOnPlane(side).normalize();
           const chestFront=new Vector3().crossVectors(side,up).normalize();
           const ahead=new Vector3(0,0,1).applyQuaternion(bodyQ);
           // Derive the chest capsule from the posed skeleton, including prone.
           if(chestFront.dot(ahead)<0&&!o.prone)chestFront.negate();
-          const torso={center:shoulders.clone().lerp(wp(bone('pelvis')),.42),side,up,front:chestFront,width:R.distanceTo(L)*.45+.025,height:shoulders.distanceTo(wp(bone('pelvis')))*.46+.055,depth:.115};
+          const torso={center:shoulders.clone().lerp(wp(bone('pelvis')),.34),side,up,front:chestFront,width:R.distanceTo(L)*.45+.025,height:shoulders.distanceTo(wp(bone('pelvis')))*.46+.055,depth:.15};
+          // Kinematic contact: transform the torso plus weapon radius to a unit sphere.
+          // Separate the full stock-to-muzzle segment before solving either wrist.
+          const rx=torso.width+.036,ry=torso.height+.036,rz=torso.depth+.036;
+          const unit=v=>new Vector3(v.dot(side)/rx,v.dot(up)/ry,v.dot(chestFront)/rz);
+          function separate(origin,tip){
+            if(!tip)return 0;
+            const start=unit(origin.clone().sub(torso.center)),line=unit(tip.clone().sub(origin));
+            const closest=start.clone().addScaledVector(line,MathUtils.clamp(-start.dot(line)/Math.max(1e-9,line.lengthSq()),0,1));
+            const d=closest.length();
+            if(d>=1)return 0;
+            if(d<1e-6){
+              closest.set(1,0,0).projectOnPlane(line.normalize());
+              if(closest.lengthSq()<1e-8)closest.set(0,1,0).projectOnPlane(line);
+            }
+            closest.normalize().multiplyScalar(1.002-d);
+            const shift=side.clone().multiplyScalar(closest.x*rx).addScaledVector(up,closest.y*ry).addScaledVector(chestFront,closest.z*rz);
+            origin.add(shift);
+            return shift.length();
+          }
           const floorCache=new Map(),floor=p=>{
             if(o.grounded===false||o.swimming||p.y>base.y+.7)return -Infinity;
             const key=Math.round(p.x*10)+','+Math.round(p.z*10);
@@ -2106,30 +2134,58 @@ void main() {
             }
             floorCache.set(key,y);return y;
           };
-          const pitch=MathUtils.clamp((o.pitch||0)-(o.aim?0:o.running?.28+.018*Math.sin(clock*11):.13)+.025*(o.recoil||0),o.prone?-.38:-1.2,o.prone?.40:1.2);
+          const carry=o.running&&!o.aim&&!o.prone;
+          const faceCenter=wp(head).addScaledVector(ahead,.028);
+          const travel=!o.aim&&!o.prone?Math.min(1,gaitSpeed/5.7):0;
+          const pitch=MathUtils.clamp((carry?MathUtils.clamp(o.pitch||0,-.38,.22):o.pitch||0)-(o.aim?0: .13+.29*travel+.008*travel*Math.sin(clock*10))+.025*(o.recoil||0),o.prone?-.38:-1.2,o.prone?.40:1.2);
           const desiredQ=bodyQ.clone().multiply(new Quaternion().setFromAxisAngle(axisX,-pitch));
           const local=(x,y,z,q=desiredQ)=>new Vector3(x,y,z).applyQuaternion(q);
-          const desired=R.clone().lerp(L,.22).add(local(0,o.prone?.065:o.aim?.018:-.055,o.prone?.10:.075));
+          // Anchor to the animated shoulder, not a point between the two arms.
+          const desired=R.clone().addScaledVector(ahead,o.prone?.022:.032)
+            .add(local(0,o.prone?.065:o.aim?.012:-.038-.026*travel,0,bodyQ));
           // Read sockets from the exact equipped model, with its current scale.
           const offsets=[handle,support,muzzle].map(n=>n?wp(n).sub(wp(butt)).applyQuaternion(wq(gunMount).invert()):null);
           const collision=o.phase==='playing'&&!o.preview&&typeof game!=='undefined'&&game?.world&&typeof equipmentLineClear==='function';
           let best=null;
           // Prefer the natural grip; shift the whole weapon to a mutually
           // reachable pose if either wrist or a solid surface blocks it.
-          const variants=[[0,0,0,0],[0,.045,-.07,0],[0,.085,-.12,0],[-.045,.04,-.10,0],[.04,.04,-.14,0],[-.07,.08,-.18,0],[0,.13,-.17,-.14],[0,.18,-.22,-.28],[-.08,.16,-.23,-.35],[.03,.20,-.25,-.48],[0,.22,-.20,-.72],[0,.14,-.28,.35]];
+          // Only fold the rifle for obstructions. Never retract through the shoulder.
+          const variants=[[0,0,0,0],[0,.035,0,-.12],[0,.06,0,-.38],[0,.08,0,-.78],[0,.10,0,-1.14],[0,0,0,1.05]];
+          const [upperL,lowerL,wristL,knuckleL]=arms[1].map(wp);
+          const reach=upperL.distanceTo(lowerL)+lowerL.distanceTo(wristL)-.025;
           for(const [x,y,z,t] of (o.detail===false?variants.slice(0,5):variants)){
             const q=desiredQ.clone().multiply(new Quaternion().setFromAxisAngle(axisX,t));
             const origin=desired.clone().add(local(x,y,z,bodyQ));
+            const axis=offsets[2]?.clone().applyQuaternion(q);
+            let contact=0;
+            for(let pass=0;pass<4;pass++){
+              contact+=separate(origin,axis&&axis.clone().add(origin));
+              const deficit=.012-origin.clone().sub(R).dot(ahead);
+              if(deficit<=0)break;
+              origin.addScaledVector(ahead,deficit);
+            }
             const [hand,front,tip]=offsets.map(v=>v?origin.clone().add(v.clone().applyQuaternion(q)):null);
-            const alongR=local(0,-.35,1,q).normalize(),alongL=local(.12,.13,1,q).normalize();
-            const r=armPlan(arms[0],hand,alongR,local(0,-1,.18,bodyQ).addScaledVector(side,.95),torso,floor);
+            // Seat the palm on the outside of the rear grip, fingers pointing inward.
+            const forward=local(0,0,1,q),right=side.clone().projectOnPlane(forward).normalize();
+            const alongR=local(0,.14,1,q).addScaledVector(right,-.61).normalize(),alongL=local(.12,.13,1,q).normalize();
+            hand.addScaledVector(right,.022);
+            // Let the support palm slide along the fore-end before pulling the stock through the shoulder.
+            const wristDelta=front.clone().sub(L).addScaledVector(alongL,-.58*wristL.distanceTo(knuckleL));
+            const axial=wristDelta.dot(forward),radial2=Math.max(0,wristDelta.lengthSq()-axial*axial);
+            const slide=MathUtils.clamp(axial-Math.sqrt(Math.max(0,reach*reach-radial2)),0,Math.min(.15,Math.max(0,front.clone().sub(hand).dot(forward)-.092)));
+            front.addScaledVector(forward,-slide);
+            const r=armPlan(arms[0],hand,alongR,local(0,-1,-.14,bodyQ).addScaledVector(right,.64),torso,floor);
             const l=armPlan(arms[1],front,alongL,local(0,-1,.20,bodyQ).addScaledVector(side,-.95),torso,floor);
             const blocked=!!(collision&&tip&&(!equipmentLineClear(hand,tip,base.y,.045)||equipmentBlocked(front,base.y,.045)||(o.detail!==false&&(!equipmentLineClear(r.elbow,r.end,base.y,.025)||!o.reload&&!equipmentLineClear(l.elbow,l.end,base.y,.025)))));
-            const cost=r.score+(o.reload?0:l.score)+Math.hypot(x,y,z)*1.1+Math.abs(t)*.25+(blocked?80:0);
+            const highElbow=Math.max(0,r.elbow.y-R.y+(o.prone?0:.105));
+            const nearest=origin.clone().addScaledVector(forward,MathUtils.clamp(faceCenter.clone().sub(origin).dot(forward),0,tip?origin.distanceTo(tip):.6));
+            const faceGap=nearest.distanceTo(faceCenter);
+            const faceCost=Math.max(0,.143-faceGap)*90;
+            const cost=faceCost+contact*2+r.score+r.error*175+highElbow*8+(o.reload?0:l.score)+Math.hypot(x,y,z)*2.2+Math.abs(t)*.25+(blocked?80:0);
             if(!best||cost<best.cost)best={q,origin,r,l,cost,blocked};
-            if(cost<.10)break;
+            if(!blocked&&faceGap>=.125&&r.error<.008)break;
           }
-          applyArm(0,best.r,side.clone().negate());
+          applyArm(0,best.r,side.clone().projectOnPlane(local(0,0,1,best.q)).negate());
           if(!o.reload)applyArm(1,best.l,local(0,1,0,best.q));
           digits.forEach((list,i)=>{if(!i||!o.reload)for(const {n,base,angle} of list){
             n.quaternion.copy(base);n.rotateZ(angle);

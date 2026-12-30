@@ -159,13 +159,21 @@ const PilotMotion=(()=>{
      footPose(i,target,false,1,true);
     }
     group.updateMatrixWorld(true);
+    // Correct a low boot on its own before raising the entire torso.
+    for(const [j,i] of [7,17].entries()){
+     const gap=footGap(j);
+     if(gap<pad-.003){
+      const ankle=world(bones[i+2]);ankle.y+=Math.min(.12,pad-gap);
+      footPose(i,ankle,false,1,true);group.updateMatrixWorld(true);
+     }
+    }
     const low=Math.min(bodyGap(),lowLegs());
     if(low<pad)shift(Math.min(.30,pad-low));
     clearContacts();return;
    }
    if(changing&&(o.prone||stanceDuration>.5)){
     const low=Math.min(bodyGap(),lowLegs());
-    if(low<pad)shift(Math.min(.65,pad-low));clearContacts();return;
+    if(Number.isFinite(low))shift(clamp(pad-low,-.75,.75));clearContacts();return;
    }
    const lowest=Math.min(footGap(0),footGap(1));
    if(Number.isFinite(lowest))shift(clamp(pad-lowest,-.65,.65));
@@ -174,11 +182,11 @@ const PilotMotion=(()=>{
    const heights=feet.map((_,j)=>footGap(j)),min=Math.min(...heights);
    for(const [j,i] of [7,17].entries()){
     const p=feet[j],c=contacts[j],h=heights[j];
-    const planted=!o.moving||h<Math.max(.07,min+.045);
-    const span=o.running?.43:.29;
+    const planted=!o.moving||h<Math.max(.045,min+.03);
+    const span=o.crouch?.13:o.running?.24:.18;
     if(!planted||p.distanceTo(c.anchor)>span||changing)c.plant=false;
     if(planted&&!c.plant){c.anchor.copy(p);c.plant=true;}
-    const target=p.clone(),blend=o.moving?.87:1;
+    const target=p.clone(),blend=o.moving?(o.crouch?.97:.91):1;
     if(c.plant){
      target.x=c.anchor.x;target.z=c.anchor.z;
      target.y+=pad-h+floorAt(o,target)-floorAt(o,p);
@@ -299,8 +307,8 @@ const PilotMotion=(()=>{
     // support. The source idle clip is a one-knee kneel.
     for(const i of [7,17]){
      const sign=i===7?1:-1;
-     pose[i+1].copy(pose[i]).add(dst.set(sign*.075,-.24,.31));
-     pose[i+2].copy(pose[i+1]).add(dst.set(-sign*.025,-.36,-.19));
+     pose[i+1].copy(pose[i]).add(dst.set(sign*.095,-.29,.29));
+     pose[i+2].copy(pose[i+1]).add(dst.set(-sign*.035,-.35,-.15));
      pose[i+3].copy(pose[i+2]).add(dst.set(0,-.045,.135));
     }
    }
@@ -313,8 +321,8 @@ const PilotMotion=(()=>{
     for(let i=0;i<5;i++)pose[i+1].copy(pose[i]).add(dst.set(0,i===4?.12:.018,i===4?.035:.15));
     for(const i of [7,17]){
      const sign=i===7?1:-1,s=wave*sign;
-     pose[i+1].copy(pose[i]).add(dst.set(sign*(.065+.105*Math.max(0,s)),-.065,-.39+.10*s));
-     pose[i+2].copy(pose[i+1]).add(dst.set(-sign*.035,.015,-.42));
+     pose[i+1].copy(pose[i]).add(dst.set(sign*(.065+.105*Math.max(0,s)),-.036,-.39+.10*s));
+     pose[i+2].copy(pose[i+1]).add(dst.set(-sign*.035,.025,-.42));
      pose[i+3].copy(pose[i+2]).add(dst.set(0,-.050,-.125));
      pose[i+5].copy(pose[i+4]).add(dst.set(sign*.10,-.21,.105-.085*s));
      pose[i+6].copy(pose[i+5]).add(dst.set(-sign*.075,.012,.25+.06*s));

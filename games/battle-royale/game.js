@@ -1561,7 +1561,7 @@ function updateFirstPersonView(dt=.016){
  }
  if(opt.weapon){
   const held=game.fpView.held,g=held.getObjectByName('FZ_grip'),m=held.getObjectByName('FZ_muzzle'),s=held.getObjectByName('FZ_support');
-  const original=group.position.clone(),rotation=group.quaternion.clone(),back=camera.getWorldDirection(new THREE.Vector3()).negate(),q=new THREE.Vector3(),a=new THREE.Vector3(),b=new THREE.Vector3();
+  const original=group.position.clone(),size=group.scale.clone(),q=new THREE.Vector3(),a=new THREE.Vector3(),b=new THREE.Vector3();
   function clear(){
    group.updateMatrixWorld(true);
    if(g&&m&&!equipmentLineClear(g.getWorldPosition(a),m.getWorldPosition(b),p.pos.y,.055))return false;
@@ -1572,18 +1572,18 @@ function updateFirstPersonView(dt=.016){
    }
    return true;
   }
-  let fit=false;
-  // Retract before tilting. A wall must not throw the weapon and the elbows
-  // into the top of the screen. In prone, prefer a small lift for the floor.
-  const choices=p.prone?[[0,0,0],[.04,.025,.035],[.08,.055,.07],[.13,.09,.12],[.19,.13,.17],[.24,.16,.23]]:
-   [[0,0,0],[.045,0,0],[.09,0,-.07],[.14,-.025,-.14],[.19,-.045,-.22],[.22,-.07,-.3],[.19,.015,.09],[.23,.035,.16]];
-  for(const [retract,lift,angle] of choices){
-   group.position.copy(original).addScaledVector(back,retract);group.position.y+=lift;
-   group.quaternion.copy(rotation);group.rotateX(angle);
-   if(clear()){fit=true;break;}
+  // Contract the viewmodel along eye rays. A point and its projection keep
+  // the same screen coordinates, including the glass, reticle and wrists.
+  let fit=clear();
+  if(!fit){
+   const eye=camera.getWorldPosition(new THREE.Vector3());
+   for(const ratio of [.90,.78,.65,.52,.40,.30,.22,.16]){
+    group.position.copy(eye).lerp(original,ratio);
+    group.scale.copy(size).multiplyScalar(ratio);
+    if(clear()){fit=true;break;}
+   }
   }
   group.visible=fit;
-  if(scoped&&fit){const center=optical.lens.getWorldPosition(new THREE.Vector3()).project(camera);if(Math.abs(center.x)>.12||Math.abs(center.y)>.12){optical.lens.visible=false;}}
  }
  const flash=game.fpView.flash;
  if(flash){

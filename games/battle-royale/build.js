@@ -44,24 +44,53 @@ function coastContact(a,x,z,r=0){
 }
 // ---------- chão dinâmico: terreno + estruturas + telhados ----------
 // retorna a altura do "chão" sob (x,z) considerando tudo em que dá para pisar
+// prepareWorldCollisionIndex replaces the extras array on every world edit.
+const groundIndexes=new WeakMap();
+function groundIndexFor(extras){
+ let index=groundIndexes.get(extras);
+ if(index)return index;
+ const cells=new Map(),live=[];
+ for(const a of extras){
+  const {minX,maxX,minZ,maxZ}=a;
+  // Keep moving bodies, accessors and very large surfaces on the live path.
+  if(a.vehicleId!=null||a.door||a.dynamic||a.moving||a.train||a.movable||
+     !Number.isFinite(minX+maxX+minZ+maxZ)||maxX-minX>256||maxZ-minZ>256||
+     ['minX','minZ','maxX','maxZ'].some(k=>Object.getOwnPropertyDescriptor(a,k)?.get)){
+   live.push(a);continue;
+  }
+  for(let i=Math.floor(minX/16);i<=Math.floor(maxX/16);i++)
+  for(let j=Math.floor(minZ/16);j<=Math.floor(maxZ/16);j++){
+   const key=i+','+j;
+   let bucket=cells.get(key);if(!bucket)cells.set(key,bucket=[]);
+   bucket.push(a);
+  }
+ }
+ index={cells,live};groundIndexes.set(extras,index);return index;
+}
+function supportHeight(list,x,z,curY,g){
+ if(!list)return g;
+ for(let i=0;i<list.length;i++){
+  const a=list[i];
+  if(!(x>=a.minX&&x<=a.maxX&&z>=a.minZ&&z<=a.maxZ)||a.removed||a.bridgeDeck)continue;
+  const top=typeof a.surfaceY==='function'?a.surfaceY(x,z):a.top;
+  if(top<=curY+.6&&top>g)g=top;
+ }
+ return g;
+}
 function groundAt(x, z, curY) {
   let g = activeMapId==='serra'?BattleAssets.groundAt(x,z,curY):activeMapId==='classic'?terrainHeight(x,z):arenaActorGround(x,z,curY);
   // The swimming capsule is supported by the waterline. Bridges and
   // player-built platforms still take precedence over buoyancy.
   if(true)g=Math.max(g,-1.12);
-  // Point queries touch exactly one grid cell. No per-foot array or Set.
-  const list=game.worldColliders,grid=treeColliderIndexes.get(list);
-  const dynamic=grid?(treeColliderNonTrees.get(list)||list):list;
-  const local=grid?.get(Math.floor(x/16)+','+Math.floor(z/16));
-  for(let pass=0;pass<(local?2:1);pass++){
-    const candidates=pass?local:dynamic;
-    for(let i=0;i<candidates.length;i++){
-      const a=candidates[i];
-      if(a.removed||a.bridgeDeck||x<a.minX||x>a.maxX||z<a.minZ||z>a.maxZ)continue;
-      const top=typeof a.surfaceY==='function'?a.surfaceY(x,z):a.top;
-      if(top<=curY+.6&&top>g)g=top;
-    }
-  }
+  const list=game.worldColliders;
+  const grid=treeColliderIndexes.get(list);
+  const extras=grid&&treeColliderNonTrees.get(list);
+  if(!extras)return supportHeight(list,x,z,curY,g);
+  const key=Math.floor(x/16)+','+Math.floor(z/16);
+  const index=groundIndexFor(extras);
+  g=supportHeight(index.live,x,z,curY,g);
+  g=supportHeight(index.cells.get(key),x,z,curY,g);
+  g=supportHeight(grid.get(key),x,z,curY,g);
   return g;
 }
 

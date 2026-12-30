@@ -114,39 +114,45 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
   history=history.filter(h=>performance.now()-h.at<=300).slice(-60);
   input.vehicleAction=null;input.pickupQueued=input.jumpQueued=input.interactQueued=input.cutGliderQueued=false;input.slotQueued=-1;
   for(const c of game.chests)c.update(dt,t);
-  for(const p of game.pickups)p.update(dt,t);
+  PickupGrid.update(game,dt,t);Expedition.step(game,dt);
   game.zone.updateMeshes();updateParticles(dt);updateCamera();
   for(const b of game.bots)if(b.netTarget){const prior=b.pos.clone();b.pos.lerp(b.netTarget,1-Math.exp(-dt*18));b.walking=b.pos.distanceToSquared(prior)>.00001;b.syncMesh(b.walking,dt);}
  };
- const worldOut=()=>({
-  type:'world',revision:++net.revision,systems:FZ253.pack(game,itemOut),
-  harvest:game.harvestables.map(h=>h.netId),
-  doors:game.world?.doors?.map(d=>d.destroyed?0:(d.open?-1:1)*(d.hp??1)),
-  chests:game.chests.map(c=>c.opened),
-  loot:game.pickups.map(p=>[p.x,p.z,itemOut(p.item),p.baseY])
- });
-
+ // World generation is deterministic for a room. Send only mutations,
+ // never the tens of thousands of original drops/colliders each revision.
+ const doors=[...(game.world?.doors||[]),...(game.extraDoors||[])];
+ const glass=game.worldColliders.filter(c=>c.glass);
+ const initialLoot=[...game.pickups];initialLoot.forEach((p,i)=>p.netLoot=i);
+ const lootWire=p=>[p.x,p.z,itemOut(p.item),p.baseY];
+ const initialWire=initialLoot.map(p=>JSON.stringify(lootWire(p)));
+ // A checksum catches differences in procedural asset generation before play.
+ let checksum=2166136261;for(const v of initialWire)for(let i=0;i<v.length;i++)checksum=Math.imul(checksum^v.charCodeAt(i),16777619);
+ const identity=[initialLoot.length,doors.length,glass.length,game.chests.length,initialHarvest.length,checksum>>>0];
+ const worldOut=()=>{
+  const loot=[],gone=[],hs=[],ds=[],ws=[],cs=[];
+  for(const p of initialLoot)if(p.disposed)gone.push(p.netLoot);
+  for(const p of game.pickups)if(p.netLoot===undefined)loot.push(lootWire(p));
+  for(let i=0;i<initialHarvest.length;i++)if(initialHarvest[i].dead||initialHarvest[i].destroyed||initialHarvest[i].hp<=0)hs.push(i);
+  doors.forEach((d,i)=>{const v=d.destroyed?0:(d.open?-1:1)*(d.hp??1);if(v!==(d.maxHp??1))ds.push([i,v])});
+  glass.forEach((c,i)=>{if(c.removed)ws.push(i)});game.chests.forEach((c,i)=>{if(c.opened)cs.push(i)});
+  return {type:'world',revision:++net.revision,identity,systems:FZ253.pack(game,itemOut),harvest:hs,doors:ds,glass:ws,chests:cs,gone,loot}
+ };
  let worldSignature='',closed=false,guestRevision=0;
+ const ids=(a,n)=>Array.isArray(a)&&a.length<=n&&a.every(i=>Number.isInteger(i)&&i>=0&&i<n);
  const worldIn=body=>{
-  const doors=game.world?.doors;
-  if(doors&&(!Array.isArray(body.doors)||body.doors.length!==doors.length||!body.doors.every((v,i)=>Number.isInteger(v)&&Math.abs(v)<=(doors[i].maxHp??1)&&(v!==0||!!doors[i].applyDoorState))))return;
-  if(!Array.isArray(body.harvest)||body.harvest.length>12000||!body.harvest.every(Number.isInteger)||!Array.isArray(body.chests)||body.chests.length!==game.chests.length||!Array.isArray(body.loot)||body.loot.length>12288)return;
-  const badItem=body.loot.findIndex(v=>!(Array.isArray(v)&&v.length===4&&finite(v.slice(0,2),2)&&itemIn(v[2])&&Number.isFinite(v[3])&&Math.abs(v[3])<10000));
-  if(badItem>=0){console.error('Rivais: item inválido',badItem,JSON.stringify(body.loot[badItem])?.slice(0,150));return;}
+  if(JSON.stringify(body.identity)!==JSON.stringify(identity))return;
+  if(!ids(body.harvest,initialHarvest.length)||!ids(body.chests,game.chests.length)||!ids(body.glass,glass.length)||!ids(body.gone,initialLoot.length)||!Array.isArray(body.loot)||body.loot.length>12000)return;
+  if(!Array.isArray(body.doors)||body.doors.length>doors.length||!body.doors.every(v=>Array.isArray(v)&&v.length===2&&ids([v[0]],doors.length)&&Number.isInteger(v[1])&&Math.abs(v[1])<=(doors[v[0]].maxHp??1)))return;
+  if(!body.loot.every(v=>Array.isArray(v)&&v.length===4&&finite(v.slice(0,2),2)&&itemIn(v[2])&&Number.isFinite(v[3])&&Math.abs(v[3])<10000))return;
   if(!FZ253.unpack(game,body.systems,itemIn))return;
-  const alive=new Set(body.harvest);
-  for(const h of [...game.harvestables])if(!alive.has(h.netId))destroyHarvestable(h);
-  if(doors)doors.forEach((d,i)=>d.applyDoorState?d.applyDoorState(body.doors[i]):d.set(body.doors[i]<0));
-  body.chests.forEach((opened,i)=>{game.chests[i].opened=opened===true;});
-  // A new world revision can be a single door or one pickup. Keep unchanged
-  // GPU resources and use a bucket per key to handle identical stacked items.
-  const spare=new Map();
-  for(const pk of game.pickups){
-   const key=JSON.stringify([pk.x,pk.z,itemOut(pk.item),pk.baseY]);
-   let group=spare.get(key);if(!group)spare.set(key,group=[]);group.push(pk);
-  }
-  game.pickups=body.loot.map(v=>spare.get(JSON.stringify(v))?.pop()??new Pickup(game.scene,v[0],v[1],itemIn(v[2]),v[3]));
-  for(const group of spare.values())for(const pk of group)pk.remove(game.scene);
+  const dead=new Set(body.harvest);for(const h of [...game.harvestables])if(dead.has(h.netId))destroyHarvestable(h);
+  const ds=new Map(body.doors);doors.forEach((d,i)=>{const value=ds.get(i)??d.maxHp??1;if(d.applyDoorState)d.applyDoorState(value);else d.set(value<0)});
+  for(const i of body.glass){glass[i].removed=true;if(glass[i].spot)glass[i].spot.gone=true;glass[i].refresh?.();}
+  const opened=new Set(body.chests);game.chests.forEach((c,i)=>{c.opened=opened.has(i)});
+  const gone=new Set(body.gone),spare=new Map();
+  for(const p of game.pickups){if(p.netLoot!==undefined){if(gone.has(p.netLoot))p.remove(game.scene);continue}const k=JSON.stringify(lootWire(p));if(!spare.has(k))spare.set(k,[]);spare.get(k).push(p)}
+  game.pickups=initialLoot.filter(p=>!gone.has(p.netLoot)&&!p.disposed).concat(body.loot.map(v=>spare.get(JSON.stringify(v))?.pop()??new Pickup(game.scene,v[0],v[1],itemIn(v[2]),v[3])));
+  for(const arr of spare.values())for(const p of arr)p.remove(game.scene);PickupGrid.rebuild(game);
   guestRevision=body.revision;
  };
  const receive=packet=>{
@@ -180,7 +186,7 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
    if(Array.isArray(body.audioShots)&&body.audioShots.length<=48){for(const a of body.audioShots){if(!Number.isSafeInteger(a?.id)||a.id<1||!ARMORY.has(a.type)||![a.x,a.y,a.z].every(n=>Number.isFinite(n)&&Math.abs(n)<10000)||a.id<=(net.lastAudioShot||0))continue;net.lastAudioShot=a.id;if(Number.isFinite(a.time)&&Math.abs(body.events.time-a.time)<.65){AudioSys.shot(a.type,a,a.muted===true);if(finite(a.dir,3,1.1))muzzleEffect(a.x,a.y,a.z,new THREE.Vector3(...a.dir),a.type,a.muted===true);}}}
 
    const predicted=local.pos.clone(),phase=local.phase,vehicle=local.vehicleId;
-   if(!BattleVehicles.receiveState(body.vehicles)||!BattleCoins.applyMask(body.coinMask)||!entityIn(local,body.own)||!entityIn(remote,body.other))return;
+   if(!Expedition.applyAnimals(game,body.fauna)||!BattleVehicles.receiveState(body.vehicles)||!BattleCoins.applyMask(body.coinMask)||!entityIn(local,body.own)||!entityIn(remote,body.other))return;
    window.dispatchEvent(new Event('jarvis-battle-coins-change'));
    history=history.filter(h=>Number.isSafeInteger(body.ack)&&h.seq>body.ack&&performance.now()-h.at<=300&&h.phase===local.phase&&h.vehicle===local.vehicleId);
    // Reapply only unacknowledged motion, bounded to 300 ms. Teleports/death win.
@@ -214,7 +220,7 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
   if(closed||!game)return;
   if(role==='host'){
    const z=game.zone;
-   send('state',{type:'frame',events:BattleEvents.wire(),ack:net.ack||0,own:entityOut(remote,net.yaw,net.pitch),other:entityOut(local,game.camYaw,game.camPitch),bots:game.bots.map(botOut),botGear:game.bots.map(b=>[itemOut(b.lootWeapon),itemOut(b.armor.helmet),itemOut(b.armor.vest),b.glider?1:0,b.crouchTime>0?1:0,b.onGround?1:0,b.backpackLevel||0,b.healing?.item?.id||null]),impacts:game.shotImpacts||[],audioShots:(game.audioShots||[]).slice(-48),vehicles:BattleVehicles.state(),coinMask:BattleCoins.mask(),shots:game.projectiles.slice(0,512).map(p=>[...p.mesh.position.toArray(),p.mesh.material.color.getHex(),...p.vel.toArray()]),zone:{x:z.x,z:z.z,radius:z.radius,targetX:z.targetX,targetZ:z.targetZ,targetRadius:z.targetRadius,timer:z.timer,phaseIndex:z.phaseIndex,state:z.state},bus:[...game.bus.group.position.toArray(),game.bus.group.rotation.y],busDone:game.bus.done,materials:Object.values(net.materials),victory:game.matchEnded===true&&remote.alive&&remote.matchStats?.placement===1,matchEnded:game.matchEnded===true,placement:remote.matchStats?.placement||0,revision:net.revision});
+   send('state',{type:'frame',events:BattleEvents.wire(),ack:net.ack||0,own:entityOut(remote,net.yaw,net.pitch),other:entityOut(local,game.camYaw,game.camPitch),bots:game.bots.map(botOut),botGear:game.bots.map(b=>[itemOut(b.lootWeapon),itemOut(b.armor.helmet),itemOut(b.armor.vest),b.glider?1:0,b.crouchTime>0?1:0,b.onGround?1:0,b.backpackLevel||0,b.healing?.item?.id||null]),impacts:game.shotImpacts||[],audioShots:(game.audioShots||[]).slice(-48),vehicles:BattleVehicles.state(),fauna:Expedition.animalState(game),coinMask:BattleCoins.mask(),shots:game.projectiles.slice(0,512).map(p=>[...p.mesh.position.toArray(),p.mesh.material.color.getHex(),...p.vel.toArray()]),zone:{x:z.x,z:z.z,radius:z.radius,targetX:z.targetX,targetZ:z.targetZ,targetRadius:z.targetRadius,timer:z.timer,phaseIndex:z.phaseIndex,state:z.state},bus:[...game.bus.group.position.toArray(),game.bus.group.rotation.y],busDone:game.bus.done,materials:Object.values(net.materials),victory:game.matchEnded===true&&remote.alive&&remote.matchStats?.placement===1,matchEnded:game.matchEnded===true,placement:remote.matchStats?.placement||0,revision:net.revision});
   }else{
    send('input',{type:'frame',seq:inputSeq,yaw:game.camYaw,pitch:game.camPitch,leftLean:heldBind('leanLeft'),rightLean:heldBind('interact'),slow:!!input.keys.ControlLeft,free:local.freeLookHeld(),lookX:local.lookX,lookY:local.lookY,driveKeys:FleetControls.sample(),w:heldBind('moveForward'),a:heldBind('moveLeft'),s:heldBind('moveBack'),d:heldBind('moveRight'),crouch:local.pos.y<-.87?heldBind('crouch'):stanceIntent(local,'crouch'),prone:stanceIntent(local,'prone'),sprint:heldBind('sprint'),fire:input.mouseDown,guard:!!input.keys.Mouse2,inv:invOpen,ascend:heldBind('jump'),brake:!!input.keys.Space,camera:local.firstPerson,vehicleCamera:!!local.vehicleFirstPerson,scope:sniperAiming()||standardAiming(),cosmetics:battleCosmetics(local.cosmetics)});
   }
@@ -230,7 +236,7 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
 window.JarvisFriendMultiplayer=(()=>{
  let boot=null,active=null;
  const validId=(table,key)=>typeof key==='string'&&Object.hasOwn(table,key);
- function connect(options){throw Error("Multiplayer desativado nesta edição solo");
+ function connect(options){
   const {role,room}=options,host=role==='host',kind=host?'state':'input';
   if(active||(!host&&role!=='guest')||!room)throw Error('Sala do FORTZONE inválida.');
   const panel=document.createElement('div'),message=document.createElement('p'),exit=document.createElement('button');
@@ -244,7 +250,7 @@ window.JarvisFriendMultiplayer=(()=>{
   let loadJob=null;
   function status(s){message.textContent=s;if(loadJob)window.MatchLoad.status(loadJob,s);}
   status('Carregando o FORTZONE neste computador…');
-  const content=35;
+  const content=36;
   let phase='boot',settings,profile,engine,ownsScene=false,started=false;
   let world=null,worldAt=0,remoteReady=false,localReady=false,stalled=false;
   let lastSignal=0,lastFrame=0,lastFallback=0,lastWasFallback=false,worldCheck=0,frameBusy=false;
@@ -340,7 +346,7 @@ window.JarvisFriendMultiplayer=(()=>{
    let seed=Array.from(String(room)).reduce((v,c)=>Math.imul(v^c.charCodeAt(0),16777619),2166136261)>>>0;
    const roomSeed=seed;
    const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-   for(const cache of [_texCache,_clothCache])for(const k of Object.keys(cache)){cache[k].dispose();delete cache[k];}
+   for(const cache of [_texCache])for(const k of Object.keys(cache)){cache[k].dispose();delete cache[k];}
    // Yield between batches without changing Math.random for unrelated tasks.
    while(!stopped()){
     const original=Math.random,until=performance.now()+14;
@@ -442,7 +448,7 @@ window.JarvisFriendMultiplayer=(()=>{
   }
   function tick(){if(!stopped())try{update();}catch(e){failed(e);}}
   active={receive(packet){try{handle(packet);}catch(e){failed(e);}},close,get phase(){return phase;}};
-  deadline=setTimeout(()=>fail('Tempo de carregamento esgotado. Confira se os dois PCs estão com o jogo atualizado e tente de novo.'),180000);
+  deadline=setTimeout(()=>fail('Tempo de carregamento esgotado. Confira se os dois PCs estão com o jogo atualizado e tente de novo.'),360000);
   timer=setInterval(tick,250);tick();
   return active;
  }

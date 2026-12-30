@@ -219,7 +219,7 @@
       links.append(a);localPair(room,'host');links.hidden=false;
     }
   }
-  window.joinLocalRival=()=>{return;
+  window.joinLocalRival=()=>{
     const match=location.hash.match(/^#rival=([a-f0-9-]{36})$/);
     if(match&&window.top===window&&window.__jarvisGameReady&&!current){
       history.replaceState(null,'',location.pathname+location.search);localPair(match[1],'guest');
@@ -234,7 +234,7 @@
   CostaStudio.install(play);async function play(mode){
     if(current){cancel();return;}
     if(matchPreparing||friendBattle||!battleBridgeCompatible()||playBtn.disabled)return;
-    void AudioSys.unlock();AudioSys.stopLobbyMusic();window.fzTeam='solo';window.fzMatchMode=['edit','test'].includes(mode)?'normal':mode;
+    void AudioSys.unlock();AudioSys.stopLobbyMusic();window.fzMatchMode=['edit','test'].includes(mode)?'normal':mode;
     if(window.fzTeam==='duo'&&mode!=='training'){waitRival();return;}
     const controller=new AbortController(),{signal}=controller;
     const job=begin('Preparando partida…',()=>controller.abort());

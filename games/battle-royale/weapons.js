@@ -1431,13 +1431,22 @@ class Pickup {
 
   remove(scene) {
     if (this.disposed) return;
-    this.disposed = true;
+    this.disposed = true;this.gridBucket?.delete(this);
     if (!this.group) return;
     if(this.group.parent) this.group.parent.remove(this.group);
     disposeScene(this.group);
   }
 }
 
+const PickupGrid=(()=>{
+ const index=new WeakMap(),cell=(x,z)=>Math.floor(x/40)+','+Math.floor(z/40);
+ function add(g,p){let v=index.get(g);if(!v)return;const k=cell(p.x,p.z);if(!v.cells.has(k))v.cells.set(k,new Set());v.cells.get(k).add(p);p.gridBucket=v.cells.get(k)}
+ function rebuild(g){const v={cells:new Map(),active:index.get(g)?.active||new Set()};index.set(g,v);for(const p of g.pickups)add(g,p);return v}
+ function near(g,x,z,r){const v=index.get(g)||rebuild(g),out=[];for(let i=Math.floor((x-r)/40);i<=Math.floor((x+r)/40);i++)for(let j=Math.floor((z-r)/40);j<=Math.floor((z+r)/40);j++)for(const p of v.cells.get(i+','+j)||[])if(!p.disposed&&(p.x-x)**2+(p.z-z)**2<=r*r)out.push(p);return out}
+ function update(g,dt,t){const v=index.get(g)||rebuild(g),p=g.events?.spectator&&g.events.target?.alive?g.events.target.pos:g.player.pos,next=new Set(near(g,p.x,p.z,40));for(const x of v.active)if(!next.has(x)){x.update(dt,t,p);if(x.group&&!x.onDisplay&&!x.group.parent){disposeScene(x.group);x.group=null;x.detail=x.proxy=x.rarityBeam=null;x.placed=false}}for(const x of next)x.update(dt,t,p);v.active=next}
+ function move(g,p,x,z,y){p.gridBucket?.delete(p);p.x=x;p.z=z;p.baseY=y;if(p.group){p.group.position.set(x,y,z);p.placed=false}add(g,p)}
+ return {add,near,update,rebuild,move}
+})();
 function spawnPickup(gameRef, x, z, item, y) {
   if(item.kind==='weapon'&&item.attachments){
     let n=0;
@@ -1445,7 +1454,7 @@ function spawnPickup(gameRef, x, z, item, y) {
     if(item.attachments&2&&item.ammo>0)spawnPickup(gameRef,x-.33,z,makeAmmo(item.typeId,item.ammo),y);
     item={...item,attachments:0,looseMag:!!(item.attachments&2)||item.looseMag,ammo:item.attachments&2?0:item.ammo};
   }
-  const pk=new Pickup(gameRef.scene,x,z,item,y);gameRef.pickups.push(pk);return pk;
+  const pk=new Pickup(gameRef.scene,x,z,item,y);gameRef.pickups.push(pk);PickupGrid.add(gameRef,pk);return pk;
 }
 
 // ---------- baú ----------

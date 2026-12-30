@@ -144,10 +144,12 @@ function buildCoastDistricts(env){
     add(0,H/2,.073,span-.13,.117,.062,trim);
    }
   }
-  const d={x,y,z,open:false,angle:0,cargo,set(value){
+  const visual=env.doorArt&&!cargo&&H<3?env.doorArt(x,y,z,span,H,f<0?Math.PI:0):null;
+  if(visual)for(const [s] of parts)s.gone=true;
+  const d={x,y,z,f,open:false,angle:0,cargo,set(value){
    if(value===this.open)return;
    if(typeof AudioSys!=='undefined')AudioSys.play(value?'doorOpen':'doorShut',this);
-   this.open=value;closed.removed=value;open.removed=!value;animations.add(this);invalidate();
+   this.open=value;animations.add(this);invalidate();
   },tick(dt){
    this.angle=Math.min(1,Math.max(0,this.angle+(this.open?1:-1)*dt*4.4));
    const a=this.angle*Math.PI*.5*side*f,C=Math.cos(a),T=Math.sin(a);
@@ -155,9 +157,11 @@ function buildCoastDistricts(env){
     const u=X-side*span/2,v=Z*f;
     s.mat=mtx(pivot+C*u+T*v,y+Y,z-T*u+C*v,w,h,b,0,a);
    }
+   if(visual)visual.move(pivot+C*(-side*span/2),z-T*(-side*span/2),a+(f<0?Math.PI:0));
+   closed.removed=this.angle>.88;open.removed=this.angle<.12;
    if(this.angle===+this.open)animations.delete(this);
   }};
-  registerDestructibleDoor(d,[closed,open],parts.map(p=>p[0]),doorDamageMarks(piece,mtx,x,y,z,[leaf,leaf]),invalidate,animations,cargo||H>3?"metal":"wood",cargo?240:H>3?180:100);
+  registerDestructibleDoor(d,[closed,open],visual?[visual.spot]:parts.map(p=>p[0]),visual?[]:doorDamageMarks(piece,mtx,x,y,z,[leaf,leaf]),invalidate,animations,cargo||H>3?"metal":"wood",cargo?240:H>3?180:100);
   doors.push(d);return d;
  }
  function animate(dt){if(animations.size){for(const d of animations)d.tick(dt);invalidate();}}
@@ -225,7 +229,7 @@ function buildCoastDistricts(env){
       panel(skin,side*w,k*h,mid,.23,1.06,2.04);
       panel(skin,side*w,k*h+2.42,mid,.23,h-2.42,2.04);
       draw(trim,side*w,k*h+1.03,mid,.43,.123,2.34);
-      draw(slate,side*w,k*h+1.73,mid,.095,1.36,.056);
+      if(env.windowArt)env.windowArt(x+side*w,y+k*h+1.06,z+f*mid,2.04,1.36,side*Math.PI/2);else draw(slate,side*w,k*h+1.73,mid,.095,1.36,.056);
       draw(frame,side*w,k*h+2.47,mid,.31,.107,2.28);
      }
     }
@@ -256,15 +260,14 @@ function buildCoastDistricts(env){
       draw(frame,X,b+(edge<0?sill:top),Z,win+.37,.104,.43);
       if(home&&style%2)draw(frame,X+edge*(win*.5+.32),b+(top+sill)/2,Z+side*.16,.48,top-sill,.08);
      }
-     draw(slate,X,b+(sill+top)*.5,Z,.045,top-sill,.09);
-     draw(slate,X,b+top-.4,Z,win,.046,.08);
+     if(env.windowArt)env.windowArt(x+X,y+b+sill,z+f*Z,win,top-sill,side*f<0?Math.PI:0);else{draw(slate,X,b+(sill+top)*.5,Z,.045,top-sill,.09);draw(slate,X,b+top-.4,Z,win,.046,.08);}
     }
    }
    if(!church&&!hall){
     panel(skin,-w*.58,b,-.83,w*.84,h-.05,.16);
     panel(skin,2.24,b,-.83,2.46,h-.05,.16);
     if(k||roofAccess)panel(skin,-1.7,b,-d*.62,.16,h-.06,d*.76);
-    const furnishings=school?'WoodenTable_01':clinic||k?'GothicBed_01':kind==='shop'?'Shelf_01':'sofa_02';
+    const furnishings=school?'WoodenTable_01':clinic||k||home&&t%4===0?'GothicBed_01':kind==='shop'?'Shelf_01':home&&t%4===1?'WoodenTable_01':'sofa_02';
     prop(furnishings,x-w*.58,y+b,z+f*1.04,school?.84:clinic||k?1.37:kind==='shop'?2:1.03,f<0?Math.PI:0);
     prop(k?'drawer_cabinet':'electric_stove',x-w*.64,y+b,z-f*(d-1.02),.95,f<0?Math.PI:0);
     prop('WoodenChair_01',x-w*.73,y+b,z+f*(d-1.36),.92,1.47);

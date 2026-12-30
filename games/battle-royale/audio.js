@@ -118,7 +118,7 @@ const AudioSys = (() => {
   }
   let pisada=0;
 
-  const ranges={pistola:350,revolver:350,smg:450,fuzil:700,lmg:700,escopeta:450,sniper:1000,grenadeBlast:1200,grenadeBang:350,grenadeSmoke:100,vehicle:180,turbine:620,tracks:210,wildCall:90,trainRolling:750,trainIdle:310,tankShot:1100,ambientNature:70,steps:35,jump:35,glider:60,airplane:1500,build:60,break:80,chest:35};
+  const ranges={pistola:350,revolver:350,smg:450,fuzil:700,lmg:700,escopeta:450,sniper:1000,grenadeBlast:1200,grenadeBang:350,grenadeSmoke:100,vehicle:180,turbine:620,tracks:210,wildCall:90,foxCall:95,boarCall:85,bearCall:120,trainRolling:750,trainIdle:310,tankShot:1100,ambientNature:70,steps:35,jump:35,glider:60,airplane:1500,build:60,break:80,chest:35};
   function spatial(type,origin,listener=null,right=null){
    if(!origin)return {gain:1,pan:0,lowpass:18000};
    const p=listener||(typeof game!=='undefined'?(game?.events?.spectator&&game.events.target?.alive?game.events.target.pos:(typeof friendBattle!=='undefined'&&friendBattle?.role==='host'?friendBattle.humans[0].pos:game?.player?.pos)):null);
@@ -275,6 +275,9 @@ const AudioSys = (() => {
     switch (name) {
       case 'turbine': b(.36,'bandpass',1600,.13,.3);t('sine',430,490,.32,.03);break;
       case 'tracks': b(.18,'lowpass',380,.15,.15);t('triangle',83,53,.16,.075);break;
+      case 'foxCall': b(.13,'bandpass',1450,.22,.17);t('triangle',740,350,.18,.07);break;
+      case 'boarCall': b(.24,'lowpass',680,.2,.25);t('sawtooth',122,82,.24,.045);break;
+      case 'bearCall': b(.4,'lowpass',300,.22,.5);t('triangle',83,46,.4,.055);break;
       case 'wildCall': b(.16,'bandpass',460,.12,.14);t('sawtooth',245,118,.19,.048);break;
       case 'trainRolling': b(.32,'lowpass',230,.16,.29);b(.09,'bandpass',1250,.12,.08);t('triangle',85,74,.30,.055);break;
       case 'trainIdle': b(.8,'lowpass',140,.11,.7);t('sine',48,46,.8,.055);break;

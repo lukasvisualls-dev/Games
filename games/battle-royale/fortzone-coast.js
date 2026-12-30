@@ -334,7 +334,7 @@ window.FortzoneCoast=(()=>{
   }
   let dirty=true;
   const water=landscape(scene),doors=[],houses=[],colliders=[],harvestables=[],chestSpots=[],lootSpots=[];
-  const details={grass:0,shrubs:0,trees:0,bridges:0,farms:0},batches=new Map(),assets=new Map(),streams=[],visibility=[];
+  const classicDoors=new Set();const details={grass:0,shrubs:0,trees:0,bridges:0,farms:0},batches=new Map(),assets=new Map(),streams=[],visibility=[];
   // 10 rebocos para as casas tradicionais. Eram 2, e por isso elas se repetiam.
   // Declarado aqui, e nao junto das casas: color() le a lista e roda antes.
   const rebocos=[0xbbac91,0x8e9c97,0xbeb7a8,0xc7bda2,0x9aa89f,0xb0a088,0x8d9aa4,0xc4b49b,0xa2ab9c,0xb6a894];
@@ -394,18 +394,37 @@ window.FortzoneCoast=(()=>{
    }
    const spot={x,z,range:Math.max(w,d,h)<2.76&&Math.min(w,d,h)<.10?175:1150,mat:mtx(x,y,z,w,h,d,rx,ry,rz)};batches.get(key).spots.push(spot);return spot;
   }
+  // All imported props use the original sector-instancing system. Scale the
+  // replacement to the original collision footprint so stairs and doors stay clear.
+  const importedModels=new Map(),furniture={sofa_02:['sofa','armchair'],modern_arm_chair_01:['armchair'],WoodenChair_01:['chair'],WoodenTable_01:['table'],drawer_cabinet:['cabinet','nightstand','sideboard'],Shelf_01:['wardrobe','sideboard'],electric_stove:['counter'],Barrel_02:['barrel']};
+  const pick=(x,z,n)=>((Math.imul(Math.floor(x*19),73856093)^Math.imul(Math.floor(z*19),19349663))>>>0)%n;
+  function artModel(k,filter='all'){
+   const id='field:'+k+':'+filter;if(!importedModels.has(id)){const m=FieldKit.parts(k);const parts=m.parts.filter(p=>filter==='all'||(/glass|_g_/i.test(p.name+' '+p.material.name)||p.material.transparent) === (filter==='glass'));models[id]={size:m.size,parts};importedModels.set(id,true)}return id;
+  }
+  function art(k,x,y,z,w,h,d,yaw=0,filter='all'){
+   const id=artModel(k,filter),size=models[id].size;
+   const spot={x,z,bounds:new THREE.Sphere(new THREE.Vector3(x,y+h/2,z),Math.hypot(w,h,d)*.65+.5),mat:mtx(x,y,z,w/size.x,h/size.y,d/size.z,0,yaw)};
+   if(!assets.has(id))assets.set(id,[]);assets.get(id).push(spot);return spot;
+  }
+  function windowArt(x,y,z,w,h,yaw=0){
+   const k=['wood','window','frame'][pick(x,z,3)];art(k,x,y,z,w,h,.15,yaw,'frame');const spot=art(k,x,y,z,w,h,.14,yaw,'glass');
+   const c=Math.abs(Math.cos(yaw)),a=Math.abs(Math.sin(yaw)),bound=solid(x,y,z,w*c+.13*a,h,w*a+.13*c,{glass:true,spot,refresh:()=>{dirty=true}});
+   return bound;
+  }
+  function doorArt(x,y,z,w,h,yaw=0){const k=pick(x,z,2)?'door':'steel';const spot=art(k,x,y,z,w,h,.12,yaw);return {spot,move(X,Z,a){const size=FieldKit.dims[k];spot.mat=mtx(X,y,Z,w/size[0],h/size[1],.12/size[2],0,a);dirty=true}}}
   function prop(id,x,y,z,h,yaw=0,collision=true){
-   const size=models[id].size,s=h/size.y;
-   const radius=.5*s*size.length()+.3;
-   const spot={x,z,bounds:new THREE.Sphere(new THREE.Vector3(x,y+h/2,z),radius),mat:mtx(x,y,z,s,s,s,0,yaw)};
-   if(!assets.has(id))assets.set(id,[]);assets.get(id).push(spot);
+   const source=models[id];if(!source)return null;const size=source.size,s=h/size.y,W=size.x*s,D=size.z*s;
+   const choices=furniture[id],variant=choices&&((pick(x,z,5)!==0)||id==='Barrel_02')?choices[pick(x,z,choices.length)]:null;
+   const spot=variant?art(variant,x,y,z,W,h,D,yaw):{x,z,bounds:new THREE.Sphere(new THREE.Vector3(x,y+h/2,z),.5*s*size.length()+.3),mat:mtx(x,y,z,s,s,s,0,yaw)};
+   if(!variant){if(!assets.has(id))assets.set(id,[]);assets.get(id).push(spot);}
    if(collision){
     const a=Math.abs(Math.cos(yaw)),b=Math.abs(Math.sin(yaw));
-    spot.bound=solid(x,y,z,(a*size.x+b*size.z)*s*.92,h,(a*size.z+b*size.x)*s*.92);
+    spot.bound=solid(x,y,z,(a*W+b*D)*.92,h,(a*D+b*W)*.92);
     if(id==='Barrel_02'||id==='wooden_crate_01')spot.bound.fragile={kind:id==='Barrel_02'?'barril':'caixa',hp:id==='Barrel_02'?55:110,spot,refresh:()=>{dirty=true;}};
    }
    return spot;
   }
+  const spotCells=new WeakMap();
   function stream(geometry,material,spots,range,limit,transform,nearOnly=false){
    const mesh=new THREE.InstancedMesh(geometry,material,Math.min(spots.length,limit));
    mesh.count=0;mesh.castShadow=range>26;mesh.frustumCulled=false;mesh.receiveShadow=true;
@@ -417,9 +436,10 @@ window.FortzoneCoast=(()=>{
     // Keep the complete surroundings in the simulation. Only upload the
     // instances inside the current camera frustum, nearest first.
     const candidates=[],shown=[];
+    let cells=spotCells.get(spots);if(!cells){cells=new Map();for(const s of spots){const k=Math.floor(s.x/128)+1024*Math.floor(s.z/128);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(s)}spotCells.set(spots,cells)}
     streams.push(p=>{
      candidates.length=0;shown.length=0;
-     if(!p.high)for(const s of spots){
+     if(!p.high)for(let i=Math.floor((p.x-range)/128);i<=Math.floor((p.x+range)/128);i++)for(let j=Math.floor((p.z-range)/128);j<=Math.floor((p.z+range)/128);j++)for(const s of cells.get(i+1024*j)||[]){
       const d=(p.x-s.x)**2+(p.z-s.z)**2;
       if(!s.gone&&d<=range*range){s.distance=d;candidates.push(s);}
      }
@@ -429,8 +449,8 @@ window.FortzoneCoast=(()=>{
      let n=0,changed=false;
      for(const s of candidates){
       if(frustum&&!frustum.intersectsSphere(s.bounds))continue;
-      if(shown[n]!==s){
-       shown[n]=s;changed=true;
+      if(shown[n]!==s.mat){
+       shown[n]=s.mat;changed=true;
        mesh.setMatrixAt(n,tmp.multiplyMatrices(s.mat,transform));
       }
       if(++n===limit)break;
@@ -508,7 +528,7 @@ window.FortzoneCoast=(()=>{
    shader.vertexShader='attribute float marking,pista; varying float laneFade;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
     #include <begin_vertex>
     laneFade=marking;
-    if(pista>.5)transformed.y+=clamp((distance(cameraPosition,position)-130.)*.011,0.,11.);
+    
    `);
    shader.fragmentShader='varying float laneFade;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
     #include <color_fragment>
@@ -604,9 +624,7 @@ window.FortzoneCoast=(()=>{
        piece(trim,x+X+t*(vaoJanela-.78),y+b+1.73,z+Z,.1,1.5,.28);
        piece(trim,x+X,y+b+1.725+t*.715,z+Z,meiaParede-2.86,.105,.38);
       }
-      piece(rainPane,x+X,y+b+1.73,z+Z,meiaParede-3.15,1.35,.018);
-      piece(slate,x+X,y+b+1.73,z+Z,.05,1.45,.064);
-      piece(slate,x+X,y+b+2,z+Z,meiaParede-3.15,.05,.07);
+      windowArt(x+X,y+b+1.01,z+Z,meiaParede-3.08,1.43,side<0?Math.PI:0);
      }
      const gap=side===1&&floor===0?2.42:0;
      panel(facade,0,b+gap,Z,1.4,S-gap,.22);
@@ -651,17 +669,16 @@ window.FortzoneCoast=(()=>{
 
    FZ2Casas.enfeita(casa,{x,y,z,f:1,w:W,d:D,H:h,h:S,up:house.storeys,rise:G,pitch:anguloTelhado,semente:variant*3+(variant>>2),parede:facade,telha,moldura:oak,
     janela:{x:centroParede,larg:meiaParede-.6,alto:2.52,baixo:1.0}});
-   const leaf=piece(oak,x,y+1.2,front,1.39,2.4,.11);
-   const knob=piece(0xbfa468,x+.54,y+1.1,front+.09,.19,.078,.09);
+   const visual=doorArt(x,y,front,1.39,2.4);
    const gate=solid(x,y,front,1.4,2.4,.14);
    const swung=solid(x-.7,y,front+.7,.14,2.4,1.4,{removed:true});
-   const door={x,y,z:front,open:false,set(value){
-    if(this.open===value)return;
-    if(typeof AudioSys!=='undefined')AudioSys.play(value?'doorOpen':'doorShut',this);
-    this.open=value;gate.removed=value;swung.removed=!value;dirty=true;
-    leaf.mat=value?mtx(x-.70,y+1.2,front+.7,1.39,2.4,.11,0,-Math.PI/2):mtx(x,y+1.2,front,1.39,2.4,.11);
-    knob.mat=value?mtx(x-.8,y+1.1,front+1.25,.19,.078,.09,0,-Math.PI/2):mtx(x+.54,y+1.1,front+.09,.19,.078,.09);
-   }};registerDestructibleDoor(door,[gate,swung],[leaf,knob],doorDamageMarks(piece,mtx,x,y,front,[leaf,leaf]),()=>{dirty=true;},null,"wood",100);doors.push(door);
+   const door={x,y,z:front,f:1,open:false,angle:0,set(value){
+    if(this.open===value)return;AudioSys.play(value?'doorOpen':'doorShut',this);this.open=value;classicDoors.add(this);dirty=true;
+   },tick(dt){this.angle=clamp(this.angle+(this.open?1:-1)*dt*4.4,0,1);
+    const a=-Math.PI*.5*this.angle;visual.move(x-.7+.7*Math.cos(a),front-.7*Math.sin(a),a);
+    gate.removed=this.angle>.88;swung.removed=this.angle<.12;
+    if(this.angle===+this.open)classicDoors.delete(this);
+   }};registerDestructibleDoor(door,[gate,swung],[visual.spot],[],()=>{dirty=true},classicDoors,"wood",100);doors.push(door);house.door=door;
    for(const s of [-1,1]){
     piece(oak,x+s*(W-.155),y+.083,z,.09,.16,D*2-.15);
     piece(oak,x+s*centroParede,y+.083,z+(D-.16),meiaParede-.31,.16,.09);
@@ -742,7 +759,7 @@ window.FortzoneCoast=(()=>{
   }
   const bosque=FZ2Bosque.cria({scene,models,renderer});
   if(theme?.arvores?.neve)bosque.nevar(theme.arvores.neve);
-  const env={mato,scene,bosque,towns,mountains,roads,random,roadDistance,piece,solid,prop,cottage,tree,wall,oak,tile,trim,slate,
+  const env={art,doorArt,windowArt,mato,scene,bosque,towns,mountains,roads,random,roadDistance,piece,solid,prop,cottage,tree,wall,oak,tile,trim,slate,
    mats,wedge,mtx,doors,houses,details,lootSpots,chestSpots,streams,assets,models,water,visibility,colliders,harvestables,color,fachadas,casa,theme,invalidate:()=>{dirty=true;}};
   const urban=buildCoastDistricts(env),wild=populateCoast(env,urban);
   const lighting=costaInteriors(env,urban);
@@ -768,7 +785,7 @@ window.FortzoneCoast=(()=>{
   for(const [id,spots] of assets){
    // 2.4.5: o mato existia mas quase nao aparecia -- 4 arbustos e 33 tufos
    // visiveis de cada vez, a 43 e 35 m. Agora o sub-bosque cobre o chao.
-   const [range,limit]=id.startsWith('tuft')?[92,390]:id.startsWith('carcaca')?[380,40]:[95,28];
+   const [range,limit]=id.startsWith('tuft')?[92,390]:id.startsWith('carcaca')?[380,40]:id.startsWith('field:')?[id.includes('factory')?350:155,id.includes('factory')?12:160]:[95,28];
    for(const part of models[id].parts)stream(part.geometry,part.material,spots,range,limit,part.transform,true);
   }
   bosque.fecha();streams.push(bosque.anda);visibility.push(bosque.olha);
@@ -791,7 +808,7 @@ window.FortzoneCoast=(()=>{
    }
    for(const check of visibility)check(view?frustum:null);
   }
-  function update(p,t,training=false,view=null){
+  function update(p,t,training=false,view=null){for(const d of classicDoors)d.tick(dt2(t));
    if(t-lastSurf>1.14&&p.y<9){
     lastSurf=t;
     for(let r=2;r<=42;r+=8){

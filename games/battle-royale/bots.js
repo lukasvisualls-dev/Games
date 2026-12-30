@@ -258,7 +258,7 @@ class Bot {
    pk.remove(game.scene);game.pickups.splice(game.pickups.indexOf(pk),1);this.lootTarget=null;return true;
   }
   chooseLoot(){
-   let best=null,score=Infinity;for(const pk of game.pickups){if(FZ2Bots.skipped(this,pk)||pk.onDisplay||pk.airdrop&&pk.item.kind!=='ammo'||!this.wants(pk.item,pk.airdrop))continue;const d=Math.hypot(pk.x-this.pos.x,pk.z-this.pos.z);if(d>(this.mate?26:60)&&this.weapon&&pk.item.kind!=='ammo'||d>(this.mate?55:420))continue;if(d<2.6&&Math.abs(pk.baseY-this.pos.y)>2.2)continue;const priority=pk.item.kind==='ammo'?(this.weapon?.ammo||this.rounds? .58:.06):pk.item.kind==='weapon'&&!this.weapon ? .1:pk.item.id==='bandagem'?.65:1;const n=d*priority+Math.abs(pk.baseY-this.pos.y)*3;if(n<score){score=n;best=pk;}}
+   let best=null,score=Infinity;for(const pk of PickupGrid.near(game,this.pos.x,this.pos.z,this.mate?55:420)){if(FZ2Bots.skipped(this,pk)||pk.onDisplay||pk.airdrop&&pk.item.kind!=='ammo'||!this.wants(pk.item,pk.airdrop))continue;const d=Math.hypot(pk.x-this.pos.x,pk.z-this.pos.z);if(d>(this.mate?26:60)&&this.weapon&&pk.item.kind!=='ammo'||d>(this.mate?55:420))continue;if(d<2.6&&Math.abs(pk.baseY-this.pos.y)>2.2)continue;const priority=pk.item.kind==='ammo'?(this.weapon?.ammo||this.rounds? .58:.06):pk.item.kind==='weapon'&&!this.weapon ? .1:pk.item.id==='bandagem'?.65:1;const n=d*priority+Math.abs(pk.baseY-this.pos.y)*3;if(n<score){score=n;best=pk;}}
    return best;
   }
   healStep(dt){

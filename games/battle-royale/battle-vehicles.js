@@ -296,8 +296,8 @@ const BattleVehicles=(()=>{
   Object.assign(v.collider,{minX:v.group.position.x-hX,maxX:v.group.position.x+hX,minZ:v.group.position.z-hZ,maxZ:v.group.position.z+hZ,bottom:v.group.position.y-(v.watercraft?.52:0),top:v.group.position.y+v.height});
  }
  function setPose(v,x,z,yaw,fit,distance=0,steer=0){
-  v.group.position.set(x,fit.y,z);if(v.harvest)v.harvest.cy=fit.y+v.height*.5;v.yaw=yaw;v.group.rotation.y=yaw;v.contact=fit;
-  if(!distance||v.watercraft||v.airborne){v.model.rotation.x=fit.pitch;v.model.rotation.z=fit.roll;}v.steer=steer;
+  const turn=Math.atan2(Math.sin(yaw-v.yaw),Math.cos(yaw-v.yaw));if(v.tank||v.train)Expedition.motion(v,0,distance,turn);v.group.position.set(x,fit.y,z);if(v.harvest)v.harvest.cy=fit.y+v.height*.5;v.yaw=yaw;v.group.rotation.y=yaw;v.contact=fit;
+  if(!distance||v.train||v.watercraft||v.airborne){v.model.rotation.x=fit.pitch;v.model.rotation.z=fit.roll;}v.steer=steer;if(v.lodModel)v.lodModel.rotation.copy(v.model.rotation);
   if(v.watercraft){
    v.motor.rotation.y=-steer*.46;v.prop.rotation.z=(v.prop.rotation.z-distance*6)%(2*Math.PI);
   }
@@ -770,7 +770,7 @@ const BattleVehicles=(()=>{
  }
  function state(){
   return game.vehicles.map(v=>[v.group.position.x,v.group.position.y,v.group.position.z,v.yaw,v.speed,v.steer,v.model.rotation.x,v.model.rotation.z,v.fuel,
-   (v.boost?1:0)|(v.lamps?2:0)|(v.filling?4:0)|(v.broken?8:0)|(v.airborne?16:0),v.tyres,Math.max(0,v.harvest.hp),v.events*16+(v.effect||0)]);
+   (v.boost?1:0)|(v.lamps?2:0)|(v.filling?4:0)|(v.broken?8:0)|(v.airborne?16:0),v.tyres,Math.max(0,v.harvest.hp),v.events*16+(v.effect||0),v.turret?.rotation.y||0,v.gun?.rotation.x||0,v.gearState||0]);
  }
  function animateBoat(v,t,rain){
   // Match the phase and amplitude of the two swells in the sea shader.
@@ -780,12 +780,12 @@ const BattleVehicles=(()=>{
   u.clock.value=t;u.storm.value=rain;u.thrust.value=v.speed/24;
  }
  function receiveState(values){
-  if(!Array.isArray(values)||values.length!==game.vehicles.length||!values.every(a=>Array.isArray(a)&&a.length===13&&a.every(Number.isFinite)&&a[8]>=0&&a[8]<=100&&Math.abs(a[0])<HALF_WORLD+10&&Math.abs(a[2])<HALF_WORLD+10&&Math.abs(a[1])<1000&&Math.abs(a[3])<1e7&&Math.abs(a[4])<100&&Math.abs(a[5])<=1&&Math.abs(a[6])<1.6&&Math.abs(a[7])<1.6&&Number.isInteger(a[9])&&a[9]>=0&&a[9]<32&&Number.isInteger(a[10])&&a[10]>=0&&a[10]<256&&a[11]>=0&&a[11]<=650&&Number.isInteger(a[12])&&a[12]>=0&&a[12]<1048576&&a[12]%16<effects.length))return false;
+  if(!Array.isArray(values)||values.length!==game.vehicles.length||!values.every(a=>Array.isArray(a)&&a.length===16&&a.every(Number.isFinite)&&Math.abs(a[13])<1e7&&Math.abs(a[14])<1.6&&a[15]>=0&&a[15]<=1&&a[8]>=0&&a[8]<=100&&Math.abs(a[0])<HALF_WORLD+10&&Math.abs(a[2])<HALF_WORLD+10&&Math.abs(a[1])<1000&&Math.abs(a[3])<1e7&&Math.abs(a[4])<100&&Math.abs(a[5])<=1&&Math.abs(a[6])<1.6&&Math.abs(a[7])<1.6&&Number.isInteger(a[9])&&a[9]>=0&&a[9]<32&&Number.isInteger(a[10])&&a[10]>=0&&a[10]<256&&a[11]>=0&&a[11]<=650&&Number.isInteger(a[12])&&a[12]>=0&&a[12]<1048576&&a[12]%16<effects.length))return false;
   values.forEach((a,i)=>{
    const v=game.vehicles[i],d=Math.hypot(a[0]-v.group.position.x,a[2]-v.group.position.z)*Math.sign(a[4]);
    v.speed=a[4];v.fuel=a[8];v.boost=!!(a[9]&1);v.lamps=!!(a[9]&2);v.filling=!!(a[9]&4);v.broken=!!(a[9]&8);v.airborne=!!(a[9]&16);v.tyres=a[10];v.harvest.hp=a[11];
    setPose(v,a[0],a[2],a[3],{y:a[1],pitch:a[6],roll:a[7]},d,a[5]);
-   v.driver=v.passenger=null;v.occupants.fill(null);
+   if(v.turret){v.turret.rotation.y=a[13];v.gun.rotation.x=a[14]}if(v.jet){v.gearState=a[15];Expedition.motion(v,0)}v.driver=v.passenger=null;v.occupants.fill(null);
    if((a[12]>>4)!==v.events){v.events=a[12]>>4;signal(v,effects[a[12]%16],true);}
    if(!a[11]&&!v.destroyed)destroyHarvestable(v.harvest);
   });return true;

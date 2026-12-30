@@ -538,7 +538,7 @@ function* buildMatchSteps(options={}) {
     spawnLoot(game,x,z,makeWeapon(imported[i%imported.length].id,rollRarity()),y);
     if(++count%24===0)yield 'Distribuindo armas e munição';
   }
-  FieldKit.seedEquipment(game);Expedition.setup(game);
+  FieldKit.seedEquipment(game);Expedition.setup(game);game.locationLabels=scene.children.filter(o=>o.userData.ownedLocationTexture);
   options.rivalStage?.(6);
   CostaStudio.loot(game);BattleEvents.init(game);FZ2Modes.setup(game);const startStudio=CostaStudio.items.filter(o=>o.t==='spawn').at(-1);if(startStudio&&options.studio==='test'){const {x,z}=startStudio;game.player.startFreefall();game.player.pos.set(x,terrainHeight(x,z)+.2,z);game.player.vy=0;game.player.land();game.player.mesh.visible=true;game.player.mesh.position.copy(game.player.pos);}if(game.training)BattleEvents.training(game);
   if (invOpen) toggleInventory();
@@ -605,6 +605,7 @@ function matColor(mat) {
 }
 
 function destroyHarvestable(h) {
+  h.destroyed=true;
   if(h.collider?.tree||h.collider?.rock)h.collider.removed=true;
   h.onDestroy?.();
   for (const m of h.meshes) game.scene.remove(m);
@@ -979,7 +980,7 @@ function updateInteraction() {
       game.interactTarget = { kind: 'chest', obj: c };
     }
   }
-  for (const pk of game.pickups) {
+  for (const pk of PickupGrid.near(game,p.pos.x,p.pos.z,3)) {
     if(input.interactQueued&&!input.pickupQueued||Math.abs(pk.baseY-p.pos.y)>2.2)continue;
     const d = Math.hypot(pk.x - p.pos.x, pk.z - p.pos.z);
     if (d < bestD) {
@@ -1767,7 +1768,7 @@ function update(dt, t, safeDt=dt) {
   updateKillfeed(dt);
   BorealFX.tick(game,dt);updateCamera(dt);Expedition.camera(game);CostaWaterFX.tick(game,dt,t);
   FZ2FX.update(dt);
-  for (const pk of game.pickups) pk.update(dt, t);
+  PickupGrid.update(game,dt,t);
   BattleEvents.render(dt);
 
   // ambiente sonoro conforme a situação
@@ -2208,7 +2209,8 @@ function updateBattleLOD(){
   for(const chest of game.chests)if(chest.coastal&&chest.eventKind!=='drop')chest.group.visible=(p.x-chest.x)**2+(p.z-chest.z)**2<130*130,chest.group.matrixWorldAutoUpdate=chest.group.visible;
   const swell=game.training?0:BattleEvents.weatherAt(t).rain,vehicleRenderRange=sniperAiming()?1280:960;
   for(const v of game.vehicles)if(!v.destroyed){
-   v.group.visible=(p.x-v.group.position.x)**2+(p.z-v.group.position.z)**2<vehicleRenderRange**2;
+   const distance=(p.x-v.group.position.x)**2+(p.z-v.group.position.z)**2;v.group.visible=distance<(v.train?690:vehicleRenderRange)**2;
+   if(v.lodModel){const detail=distance<(sniperAiming()?420:185)**2||v.occupants.includes(game.player);v.model.visible=detail;v.lodModel.visible=!detail;v.model.matrixWorldAutoUpdate=detail;v.lodModel.matrixWorldAutoUpdate=!detail}
    // 2.5: carro escondido nao precisa recalcular as 17 pecas dele por quadro.
    v.group.matrixWorldAutoUpdate=v.group.visible;
    if(v.group.visible&&v.watercraft)BattleVehicles.animateBoat(v,t,swell);

@@ -1244,20 +1244,25 @@ const Costa32=(()=>{
    piece(oak,x,y-.24,z,2*w,.48,2*d);solid(x,y-.48,z,2*w,.48,2*d,{supportOnly:true});
    panel(0,-d,w*2,H,.21);
    for(const s of sides){
-    panel(s*w,0,.21,H,d*2);
-    panel(s*(w+.95)/2,d,w-.95,H,.22);
-    piece(0x375369,x+s*(w*.59),y+1.68,z+f*(d+.13),1.48,1.36,.08);
-    piece(0xf4ddbb,x+s*(w*.59),y+.98,z+f*(d+.19),1.73,.12,.28);
-    piece(0x51757b,x+(w+.13)*s,y+1.72,z, .1,1.24,2.33);
+    const center=s*(w+.95)/2,half=(w-.95)/2,win=1.48;
+    panel(s*w,0,.21,1.05,d*2);panel(s*w,0,.21,H-2.4,d*2,2.4);
+    for(const t of [-1,1])panel(s*w,t*(d+1.16)/2,.21,1.35,d-1.16,1.05);
+    env.windowArt?.(x+s*w,y+1.05,z,2.32,1.35,s*Math.PI/2);
+    panel(center,d,w-.95,1,.22);panel(center,d,w-.95,H-2.36,.22,2.36);
+    for(const t of [-1,1])panel(center+t*(half+win/2)/2,d,half-win/2,1.36,.22,1);
+    env.windowArt?.(x+center,y+1,z+f*d,win,1.36,f<0?Math.PI:0);
     piece(roof,x+(w+.55)*.5*s,y+H+.68,z,(w+.55)*1.05,.22,2*d+1.15,0,0,-s*Math.atan(1.45/(w+.55)));
     piece(wall,x,y+H,z+s*d,w*2,1.52,1,0,s<0?Math.PI:0,0,env.wedge)
    }
    panel(0,d,1.9,H-2.38,.22,2.38);
    piece(roof,x,y+H,z,2*w,.13,2*d);solid(x,y+H,z,2*w,.31,2*d,{valeRoof:true});
    if(serial%3===0)piece(0x703d30,x+2,y+H+1.3,z-2,.74,2.3,.77);
-   piece(oak,x-2,y+.46,z,1.7,.92,1.1);solid(x-2,y,z,1.7,.92,1.1);
-   if(serial%4===0)lootSpots.push({x:x+1,z,y:y+.09});
-   buildings.push({x,y,z,width:w*2,depth:d*2,height:H+1.45,storeys:1,kind:'cabin',model:serial%24,city:0,f,vale:true});
+   const door=kit.gate(x,y,z+f*d,f,1.9,2.38,oak);
+   prop(serial%3===0?'GothicBed_01':serial%3===1?'sofa_02':'WoodenTable_01',x-w*.55,y,z-f*(d-1.45),serial%3===0?1.13:.9,f<0?Math.PI:0);
+   prop('drawer_cabinet',x+w*.66,y,z-f*(d-1),.91,f<0?Math.PI:0);
+   prop('WoodenChair_01',x-w*.57,y,z+f*(d-1.35),.88,Math.PI/2);
+   lootSpots.push({x:x+.35,z:z+f*1.2,y:y+.04});
+   const home={x,y,z,width:w*2,depth:d*2,height:H+1.45,storeys:1,kind:'cabin',model:serial%24,city:0,f,vale:true,door};buildings.push(home);env.houses.push(home);
    e.valleyHomes++;return true
   }
   function curb(route){

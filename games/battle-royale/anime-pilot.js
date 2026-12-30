@@ -1990,7 +1990,7 @@ void main() {
         const oneShot = /* @__PURE__ */ new Set(["Jump_Start", "Jump_Land", "Dash", "Shot", "Shot_Next", "Guard", "Idle_Glove", "Idle_Look", "Run_Shot", "Run_Guard"]);
         let current = "", clock = 0, airborne = false, wasRecoil = false, wasGuard = false, seat = false;
         const speed = new Vector3(), prev = new Vector3(), feet = new Vector3(), head = bone("Head");
-        let gaitSpeed=0,gaitRate=1,gaitInit=false;
+        let gaitSpeed=0,gaitRate=1,gaitInit=false,stride=0;
         const mats = [];
         model.traverse((m) => {
           if (!m.isMesh) return;
@@ -2021,10 +2021,6 @@ void main() {
         const wp=n=>n.getWorldPosition(new Vector3()), wq=n=>n.getWorldQuaternion(new Quaternion());
         const arms=['r','l'].map(s=>['upperarm','lowerarm','hand','middle_01'].map(k=>bone(k+'_'+s)));
         const socketHome=gunMount.position.clone();
-        const digits=arms.map((_,i)=>['index','middle','ring','pinky'].flatMap(name=>[1,2,3].map(j=>{
-          const n=model.getObjectByName(name+'_0'+j+(i?'_l':'_r'));
-          return n&&{n,base:n.quaternion.clone(),angle:(i?-1:1)*(name==='index'&&!i?.24:i?.52:.61)*(j===2?1.6:1.1)};
-        }).filter(Boolean)));
         let restorePose=null;
         function rotateWorld(n,q){n.quaternion.copy(wq(n.parent).invert().multiply(q));}
         function point(a,b,p){
@@ -2039,6 +2035,29 @@ void main() {
           const across=index.position.clone().sub(pinky.position).projectOnPlane(finger).normalize();
           const normal=new Vector3().crossVectors(across,finger).normalize();
           return new Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(across,finger,normal)).invert();
+        });
+        // Bake a separate pose for each phalanx in the anatomical palm frame.
+        // The imported local Z axes do not all bend toward the grip.
+        const digits=arms.map(([, ,hand],i)=>{
+          const result=[],suffix=i?'_l':'_r';
+          for(const name of ['index','middle','ring','pinky']){
+            const chain=[1,2,3].map(k=>model.getObjectByName(name+'_0'+k+suffix));
+            if(chain.some(n=>!n))continue;
+            const parent=palmBases[i].clone();
+            const angles=i?[.52,1.38,2.1]:name==='index'?[.23,.70,1.24]:[1.30,2.52,3.14];
+            for(let j=0;j<3;j++){
+              const n=chain[j],child=chain[j+1];
+              if(n.parent!==(j?chain[j-1]:hand))break;
+              const pose=n.quaternion.clone();
+              const dir=(child||n).position.clone().normalize().applyQuaternion(pose).applyQuaternion(parent);
+              const target=new Vector3(0,Math.cos(angles[j]),Math.sin(angles[j]));
+              const adjust=new Quaternion().setFromUnitVectors(dir,target);
+              pose.premultiply(parent.clone().invert().multiply(adjust).multiply(parent));
+              result.push({n,pose});
+              parent.multiply(pose);
+            }
+          }
+          return result;
         });
         function armPlan([a,b,h,f],target,along,pole,torso,floor){
           const start=wp(a),len=start.distanceTo(wp(b)),fore=wp(b).distanceTo(wp(h));
@@ -2088,12 +2107,15 @@ void main() {
             joints.forEach((n,i)=>n.quaternion.copy(saved[i]));
             gunMount.position.copy(socketHome);gunMount.quaternion.copy(grip);
           };
-          // Keep the support shoulder forward throughout the gait cycle.
+          const travel=!o.aim&&!o.prone?Math.min(1,gaitSpeed/5.7):0;
+          const swing=o.aim||o.prone||o.reload?0:stride;
+          // Keep the support shoulder forward while allowing a small counter-swing.
           // Counter-rotate the head so the sight direction stays independent.
           {
             const headQ=wq(head),span=wp(arms[1][0]).sub(wp(arms[0][0])).applyQuaternion(wq(group).invert());
             const yaw=Math.atan2(span.z,Math.abs(span.x));
-            const angle=MathUtils.clamp(yaw-(o.prone?.32:.46),-.88,.88)*Math.sign(span.x);
+            const stance=o.prone?.32:o.aim?.46:.63+.055*travel+.056*swing;
+            const angle=MathUtils.clamp(yaw-stance,-.88,.88)*Math.sign(span.x);
             rotateWorld(chest,new Quaternion().setFromAxisAngle(new Vector3(0,1,0),angle).multiply(wq(chest)));
             rotateWorld(head,headQ);
           }
@@ -2136,13 +2158,14 @@ void main() {
           };
           const carry=o.running&&!o.aim&&!o.prone;
           const faceCenter=wp(head).addScaledVector(ahead,.028);
-          const travel=!o.aim&&!o.prone?Math.min(1,gaitSpeed/5.7):0;
-          const pitch=MathUtils.clamp((carry?MathUtils.clamp(o.pitch||0,-.38,.22):o.pitch||0)-(o.aim?0: .13+.29*travel+.008*travel*Math.sin(clock*10))+.025*(o.recoil||0),o.prone?-.38:-1.2,o.prone?.40:1.2);
-          const desiredQ=bodyQ.clone().multiply(new Quaternion().setFromAxisAngle(axisX,-pitch));
+          const pitch=MathUtils.clamp((carry?MathUtils.clamp(o.pitch||0,-.38,.22):o.pitch||0)-(o.aim?0: .13+.255*travel+.022*swing)+.025*(o.recoil||0),o.prone?-.38:-1.2,o.prone?.40:1.2);
+          const desiredQ=bodyQ.clone();
+          if(!o.aim&&!o.prone)desiredQ.multiply(new Quaternion().setFromAxisAngle(new Vector3(0,1,0),.045+.025*travel));
+          desiredQ.multiply(new Quaternion().setFromAxisAngle(axisX,-pitch));
           const local=(x,y,z,q=desiredQ)=>new Vector3(x,y,z).applyQuaternion(q);
           // Anchor to the animated shoulder, not a point between the two arms.
-          const desired=R.clone().addScaledVector(ahead,o.prone?.022:.032)
-            .add(local(0,o.prone?.065:o.aim?.012:-.038-.026*travel,0,bodyQ));
+          const desired=R.clone().addScaledVector(ahead,o.prone?.022:.032+.016*travel)
+            .add(local(0,o.prone?.065:o.aim?.012:-.038-.012*travel+.005*swing,0,bodyQ));
           // Read sockets from the exact equipped model, with its current scale.
           const offsets=[handle,support,muzzle].map(n=>n?wp(n).sub(wp(butt)).applyQuaternion(wq(gunMount).invert()):null);
           const collision=o.phase==='playing'&&!o.preview&&typeof game!=='undefined'&&game?.world&&typeof equipmentLineClear==='function';
@@ -2152,7 +2175,9 @@ void main() {
           // Only fold the rifle for obstructions. Never retract through the shoulder.
           const variants=[[0,0,0,0],[0,.035,0,-.12],[0,.06,0,-.38],[0,.08,0,-.78],[0,.10,0,-1.14],[0,0,0,1.05]];
           const [upperL,lowerL,wristL,knuckleL]=arms[1].map(wp);
-          const reach=upperL.distanceTo(lowerL)+lowerL.distanceTo(wristL)-.025;
+          // Leave room for elbow flexion when the fore-end is long.
+          const reserve=o.prone||o.aim?.025:.036+.006*travel;
+          const reach=upperL.distanceTo(lowerL)+lowerL.distanceTo(wristL)-reserve;
           for(const [x,y,z,t] of (o.detail===false?variants.slice(0,5):variants)){
             const q=desiredQ.clone().multiply(new Quaternion().setFromAxisAngle(axisX,t));
             const origin=desired.clone().add(local(x,y,z,bodyQ));
@@ -2166,16 +2191,17 @@ void main() {
             }
             const [hand,front,tip]=offsets.map(v=>v?origin.clone().add(v.clone().applyQuaternion(q)):null);
             // Seat the palm on the outside of the rear grip, fingers pointing inward.
-            const forward=local(0,0,1,q),right=side.clone().projectOnPlane(forward).normalize();
-            const alongR=local(0,.14,1,q).addScaledVector(right,-.61).normalize(),alongL=local(.12,.13,1,q).normalize();
-            hand.addScaledVector(right,.022);
+            const forward=local(0,0,1,q),right=local(1,0,0,q);
+            if(right.dot(side)<0)right.negate();
+            const alongR=local(0,.20,1,q).addScaledVector(right,-.16).normalize(),alongL=local(.12,.13,1,q).normalize();
+            hand.addScaledVector(right,.025).addScaledVector(forward,-.004);
             // Let the support palm slide along the fore-end before pulling the stock through the shoulder.
             const wristDelta=front.clone().sub(L).addScaledVector(alongL,-.58*wristL.distanceTo(knuckleL));
             const axial=wristDelta.dot(forward),radial2=Math.max(0,wristDelta.lengthSq()-axial*axial);
             const slide=MathUtils.clamp(axial-Math.sqrt(Math.max(0,reach*reach-radial2)),0,Math.min(.15,Math.max(0,front.clone().sub(hand).dot(forward)-.092)));
             front.addScaledVector(forward,-slide);
-            const r=armPlan(arms[0],hand,alongR,local(0,-1,-.14,bodyQ).addScaledVector(right,.64),torso,floor);
-            const l=armPlan(arms[1],front,alongL,local(0,-1,.20,bodyQ).addScaledVector(side,-.95),torso,floor);
+            const r=armPlan(arms[0],hand,alongR,local(0,-1,-.14,bodyQ).addScaledVector(right,o.prone?.64:.52+.065*swing),torso,floor);
+            const l=armPlan(arms[1],front,alongL,local(0,-1,.13,bodyQ).addScaledVector(side,o.prone?-.95:-.55+.06*swing),torso,floor);
             const blocked=!!(collision&&tip&&(!equipmentLineClear(hand,tip,base.y,.045)||equipmentBlocked(front,base.y,.045)||(o.detail!==false&&(!equipmentLineClear(r.elbow,r.end,base.y,.025)||!o.reload&&!equipmentLineClear(l.elbow,l.end,base.y,.025)))));
             const highElbow=Math.max(0,r.elbow.y-R.y+(o.prone?0:.105));
             const nearest=origin.clone().addScaledVector(forward,MathUtils.clamp(faceCenter.clone().sub(origin).dot(forward),0,tip?origin.distanceTo(tip):.6));
@@ -2185,10 +2211,12 @@ void main() {
             if(!best||cost<best.cost)best={q,origin,r,l,cost,blocked};
             if(!blocked&&faceGap>=.125&&r.error<.008)break;
           }
-          applyArm(0,best.r,side.clone().projectOnPlane(local(0,0,1,best.q)).negate());
+          const palmIn=local(1,0,0,best.q);
+          if(palmIn.dot(side)>0)palmIn.negate();
+          applyArm(0,best.r,palmIn);
           if(!o.reload)applyArm(1,best.l,local(0,1,0,best.q));
-          digits.forEach((list,i)=>{if(!i||!o.reload)for(const {n,base,angle} of list){
-            n.quaternion.copy(base);n.rotateZ(angle);
+          digits.forEach((list,i)=>{if(!i||!o.reload)for(const {n,pose} of list){
+            n.quaternion.copy(pose);
           }});
           // Independent world transform: correcting the left arm cannot
           // drag the gun away from the right hand.
@@ -2252,6 +2280,11 @@ void main() {
           else actions.get(next)?.setEffectiveTimeScale(1);
           if (raised) raise.stop();
           mixer.update(dt);
+          // Carry follows the actual clip phase, including rate changes and fades.
+          const step=gait&&moving&&!air&&!o.prone&&!o.aim&&!o.reload
+            ? Math.sin(2*Math.PI*actions.get(next).time/actions.get(next).getClip().duration)*Math.min(1,gaitSpeed/4)
+            : 0;
+          stride+=(step-stride)*(1-Math.exp(-dt*18));
           raised = !!o.weapon && !seat && !o.preview && o.phase === "playing" && !o.swimming && !o.rollT && !o.ledge;
           const rifle=raised && gunMount.children[0]?.getObjectByName("FZ_butt");
           if (raised && !rifle) {

@@ -37,26 +37,6 @@
       "jetlod.glb"
     ]
   },
-  "upload/ultimate_animal_pack_100_animals__50_off.glb": {
-    "source": {
-      "author": "WildMesh 3D (https://sketchfab.com/WildMesh_3D)",
-      "license": "CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)",
-      "source": "https://sketchfab.com/3d-models/ultimate-animal-pack-100-animals-50-off-165f755e44fc477fbc4ee41085606dd1",
-      "title": "ULTIMATE ANIMAL PACK |100 ANIMALS | 50% OFF"
-    },
-    "textures": 42,
-    "materials": 47,
-    "rigs": 1,
-    "animations": 2,
-    "nodes": 255,
-    "triangles": 409847,
-    "changes": "Selection, transforms, geometry simplification and texture resizing; 2.11: separação de componentes, ajuste de escala/orientação, rig ou LOD conforme aplicável",
-    "derived_2_11": [
-      "fox.glb",
-      "boar.glb",
-      "bear.glb"
-    ]
-  },
   "upload/ps1ps2_kitchen_props_assets_free.glb": {
     "source": {
       "author": "GodNacha (https://sketchfab.com/GodNacha)",

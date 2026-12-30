@@ -3,7 +3,7 @@
 const FieldKit=(()=>{
  const dims={frag:[.14,.19,.14],jet:[8.6,4.71,15.23],tank:[3.36,2.75,8.87],train:[3.6,4.2,18.5],house:[8.2,6.75,8.2]};
  for(let i=1;i<=3;i++){dims['helmet-'+i]=[.31,.31,.34];dims['vest-'+i]=[.53,.56,.36];dims['backpack-'+i]=[.40+i*.035,.47+i*.055,.27+i*.035];}
- Object.assign(dims,{chair:[.53,.94,.5],table:[1.3,.77,1.3],counter:[1.5,.92,.62],door:[1.38,2.28,.1],steel:[1.38,2.28,.12],wood:[1.12,1.8,.14],window:[1.12,1.8,.14],garage:[6,2.8,3.8],barrel:[.62,.93,.62],sign:[.85,2.45,.12],bend:[.85,2.45,.12],fox:[.4,.78,1.36],boar:[.74,1.12,1.95],bear:[1.43,1.79,2.97],frame:[1.1,1.45,.13],armchair:[.9,1.08,.9],cabinet:[.8,.82,.42],nightstand:[.85,.65,.42],sideboard:[1.3,.8,.47],wardrobe:[1.65,1.8,.6],sofa:[1.8,.95,.78],factorywest:[37,22,29],factorytower:[14,22,11.5],factorymain:[42,32,34],factoryeast:[36,13,35]});
+ Object.assign(dims,{chair:[.53,.94,.5],table:[1.3,.77,1.3],counter:[1.5,.92,.62],door:[1.38,2.28,.1],steel:[1.38,2.28,.12],wood:[1.12,1.8,.14],window:[1.12,1.8,.14],garage:[6,2.8,3.8],barrel:[.62,.93,.62],sign:[.85,2.45,.12],bend:[.85,2.45,.12],frame:[1.1,1.45,.13],armchair:[.9,1.08,.9],cabinet:[.8,.82,.42],nightstand:[.85,.65,.42],sideboard:[1.3,.8,.47],wardrobe:[1.65,1.8,.6],sofa:[1.8,.95,.78],factorywest:[37,22,29],factorytower:[14,22,11.5],factorymain:[42,32,34],factoryeast:[36,13,35]});
  for(const k of ['tank','jet','train','house'])dims[k+'lod']=dims[k].slice();
  const cache=new Map(),skinCache=new Map(),keys=Object.keys(dims),shared=(o)=>{o.traverse(m=>{if(m.isMesh){m.userData.sharedBattleGeometry=true;m.userData.sharedBattleMaterial=true;m.castShadow=true;m.receiveShadow=true;}});return o;};
  let ready;
@@ -172,3 +172,4 @@ const FieldKit=(()=>{
  function dispose(g){Expedition.dispose(g);for(const r of g.fieldRail?.resources||[])r.dispose();}
  return {preload,model,parts,find,gear,mounts,expand,seedEquipment,spawnSpecial,advance,animate,drawRail,dispose,dims};
 })();
+

@@ -95,28 +95,10 @@ const Expedition=(()=>{
    else g.fieldRoadAudit.push({name:d.name,connected:false,x:d.x,z:d.z,nearest:Math.hypot(targets[0].x-d.x,targets[0].z-d.z),centerClear:plan.open(d.x,d.z,2.45)});
   }
  }
- const species={fox:{speed:4.8,walk:1.35,hp:35,sound:'foxCall'},boar:{speed:4.2,walk:1.2,hp:70,sound:'boarCall'},bear:{speed:4.1,walk:.95,hp:180,sound:'bearCall'}};
- function animal(g,k,x,z){
-  const rig=WildlifeRig.create(k),o=rig.o,meta=species[k];o.position.set(x,terrainHeight(x,z),z);g.scene.add(o);g.props.push(o);
-  const a={o,rig,k,hp:meta.hp,angle:Math.random()*6.28,heading:0,t:0,next:0,phase:0,speed:0,home:o.position.clone()};
-  const [w,h,d]=FieldKit.dims[k];a.collider=bounds(g,x,o.position.y,z,w,h,d,{animal:a});g.fauna.push(a);return a
- }
- function syncAnimal(a){const q=a.o.position,[w,h,l]=FieldKit.dims[a.k],c=a.collider,c0=Math.abs(Math.cos(a.heading)),s=Math.abs(Math.sin(a.heading));Object.assign(c,{minX:q.x-(w*c0+l*s)*.42,maxX:q.x+(w*c0+l*s)*.42,minZ:q.z-(l*c0+w*s)*.42,maxZ:q.z+(l*c0+w*s)*.42,bottom:q.y,top:q.y+h,removed:a.hp<=0});a.o.rotation.y=a.heading;a.o.rotation.z=a.hp<=0?Math.PI*.49:0;}
- function wildlife(g,a,dt){
-  const q=a.o.position,p=(friendBattle?.humans||[g.player]).reduce((a,b)=>a.pos.distanceToSquared(q)<b.pos.distanceToSquared(q)?a:b).pos,d=q.distanceTo(p),meta=species[a.k];if(d>160||a.hp<=0)return;
-  a.t+=dt;const shot=(g.botSounds||[]).find(s=>s.until>performance.now()&&Math.hypot(q.x-s.x,q.z-s.z)<85),fear=d<14||shot||a.scared>a.t;
-  if(fear){const danger=shot||p;a.angle=Math.atan2(q.x-danger.x,q.z-danger.z);if(!a.flee)AudioSys.play(meta.sound,q)}
-  else if(a.t>a.next){a.next=a.t+2+Math.random()*5;a.rest=Math.random()<.38;a.angle+=Math.random()*2-1;if(q.distanceTo(a.home)>38)a.angle=Math.atan2(a.home.x-q.x,a.home.z-q.z)}
-  a.flee=!!fear;const target=fear?meta.speed:a.rest?0:meta.walk;a.speed+=(target-a.speed)*(1-Math.exp(-dt*4));a.heading+=clamp(Math.atan2(Math.sin(a.angle-a.heading),Math.cos(a.angle-a.heading)),-dt*3,dt*3);
-  const x=q.x+Math.sin(a.heading)*a.speed*dt,z=q.z+Math.cos(a.heading)*a.speed*dt,y=terrainHeight(x,z);
-  if(y<.2||Math.abs(y-q.y)>.6||nearbyColliders(g.worldColliders,x,z,.4).some(c=>c!==a.collider&&!c.removed&&!c.supportOnly&&c.top>y+.2&&(c.bottom??-Infinity)<y+1.2&&circleRectOverlapXZ(x,z,.42,c))){a.angle+=1.45;a.speed*=.4}else q.set(x,y,z);
-  a.phase+=dt*(a.speed>.08?2*Math.PI*a.speed/(FieldKit.dims[a.k][2]*.55):1.5);syncAnimal(a);
-  // Skeletal pose updates do not rewrite geometry; far animals sleep.
-  if(d<95){a.rig.pose(a.phase,a.speed,a.rest&&!a.flee,dt)}
- }
- function hit(g,s,x,y,z){for(const a of g.fauna||[]){if(a.hp<=0)continue;const c=a.collider;if(x<c.minX||x>c.maxX||z<c.minZ||z>c.maxZ||y<c.bottom||y>c.top)continue;a.hp=Math.max(0,a.hp-s.damage);a.scared=a.t+5;syncAnimal(a);return true}return false}
- function animalState(g){return (g.fauna||[]).map(a=>[...a.o.position.toArray(),a.heading,a.speed,a.phase,a.hp,+!!a.rest])}
- function applyAnimals(g,state){if(!Array.isArray(state)||state.length!==g.fauna.length||!state.every(a=>Array.isArray(a)&&a.length===8&&a.every(Number.isFinite)))return false;state.forEach((s,i)=>{const a=g.fauna[i];a.o.position.fromArray(s);a.heading=s[3];a.speed=s[4];a.phase=s[5];a.hp=s[6];a.rest=!!s[7];syncAnimal(a);a.rig.pose(a.phase,a.speed,a.rest,.05)});return true}
+ // No expedition animals. Keep the wire format for empty fauna frames.
+ function hit(){return false}
+ function animalState(){return []}
+ function applyAnimals(g,state){return Array.isArray(state)&&state.length===0}
  function setup(g){
   g.props=[];g.fauna=[];g.extraDoors=[];
   const homes=g.world.houses.filter(h=>h.fieldKit);homes.forEach((h,i)=>house(g,h,i));
@@ -137,7 +119,7 @@ const Expedition=(()=>{
    if(validDrops.length)g.lootAudit.verified++;else g.lootAudit.missing.push([h.x,h.z]);
   }
   for(const [i,d] of g.fieldDistricts.entries()){
-   animal(g,['fox','boar','bear'][i%3],d.x+8,d.z+6);
+
    if(i%3===0)prop(g,'garage',d.x-9,terrainHeight(d.x-9,d.z),d.z);
    prop(g,'barrel',d.x-5,terrainHeight(d.x-5,d.z),d.z);
   }
@@ -146,7 +128,7 @@ const Expedition=(()=>{
   for(const [i,k] of ['factorywest','factorytower','factorymain','factoryeast'].entries()){const c=industrial[i%Math.max(1,industrial.length)]||CITIES[i],r=Math.hypot(FieldKit.dims[k][0],FieldKit.dims[k][2])*.5+3,s=FieldKit.find(g,c.x+c.r+100,c.z+70*i,r,0,280);if(s){g.industrialProps.push(prop(g,k,s.x,s.y,s.z,true,i%2*Math.PI/2));prepareWorldCollisionIndex(g.worldColliders)}}
   if(g.training){
    strip(g,{x:106,z:CAMP_NORTH-37},{x:106,z:CAMP_NORTH+94},16,0x494c50);
-   for(const [i,k] of ['fox','boar','bear'].entries())animal(g,k,-36+i*6,CAMP_NORTH+20);
+
    for(let i=0;i<5;i++)prop(g,'barrel',-45+i*2,13,CAMP_NORTH+34);
    prop(g,'garage',-55,13,CAMP_NORTH+34);
   }
@@ -169,7 +151,7 @@ const Expedition=(()=>{
   const weapon=document.createElement('select');weapon.style.cssText=select.style.cssText;for(const [id,w] of ARMORY)weapon.add(new Option(w.name||id,id));panel.append(weapon);
   button('Arma',()=>drop(makeWeapon(weapon.value,RARITIES[2])));button('Munição',()=>{if(ARMORY.get(weapon.value)?.cap)drop(makeAmmo(weapon.value))});
   for(const l of [1,2,3])button('Kit '+l,()=>[makeArmor('vest',l),makeArmor('helmet',l),makeBackpack(l)].forEach(drop));
-  for(const [k,n] of [['tank','Tiger II'],['jet','Gripen'],['car','Carro'],['fox','Raposa'],['boar','Javali'],['bear','Urso']])button(n,()=>{const x=p.pos.x+Math.sin(g.camYaw)*13,z=p.pos.z+Math.cos(g.camYaw)*13;if(k==='car')g.spawnCar(x,z);else if(k==='tank'||k==='jet')g.spawnField(k,x,z);else animal(g,k,x,z)});
+  for(const [k,n] of [['tank','Tiger II'],['jet','Gripen'],['car','Carro']])button(n,()=>{const x=p.pos.x+Math.sin(g.camYaw)*13,z=p.pos.z+Math.cos(g.camYaw)*13;if(k==='car')g.spawnCar(x,z);else g.spawnField(k,x,z)});
   button('Recuperar vida',()=>p.hp=100);button('Recarregar',()=>p.slots.forEach(w=>{if(w?.kind==='weapon'&&ARMORY.get(w.typeId)?.cap)w.ammo=magazineSize(w)}));
   const initial=g.vehicles.filter(v=>v.tank||v.jet||g.trainingCars?.includes(v)).map(v=>[v,v.group.position.clone(),v.yaw]);
   button('Reiniciar veículos',()=>{for(const [v,q,yaw] of initial){if(v.occupants.some(Boolean))continue;v.speed=0;v.airborne=false;v.destroyed=false;v.harvest.hp=v.maxHp||250;v.fuel=100;v.collider.removed=false;v.group.visible=true;v.wreckGroup?.removeFromParent();v.fzBurn=false;BattleVehicles.setPose(v,q.x,q.z,yaw,{y:q.y,pitch:0,roll:0})}});
@@ -180,7 +162,7 @@ const Expedition=(()=>{
  function step(g,dt){
   if(now()>(g.propTick||0)){g.propTick=now()+.22;for(const o of g.props||[]){o.visible=!o.userData.dead&&o.position.distanceToSquared(g.player.pos)<(o.userData.range||150)**2;o.matrixWorldAutoUpdate=o.visible}for(const o of g.fieldHouses||[]){const d=o.position.distanceToSquared(g.player.pos);o.visible=d<150**2;o.matrixWorldAutoUpdate=o.visible;if(o.lodModel){o.lodModel.visible=d>=150**2&&d<750**2;o.lodModel.matrixWorldAutoUpdate=o.lodModel.visible}}}
   for(const door of g.extraDoors||[])if(door.angle!==+door.open)door.tick(dt);
-  if(friendBattle?.role!=='guest')for(const a of g.fauna||[])wildlife(g,a,dt);
+
   const d=g.dev;if(!d)return;const p=g.player;
   d.frames++;d.time+=dt;if(d.time>.5){d.stats.textContent=Math.round(d.frames/Math.max(.001,now()-(d.lastReport||now()-d.time)))+' FPS · '+renderer.info.render.calls+' chamadas · '+d.speed+' m/s';d.lastReport=now();d.frames=d.time=0}
   if(!d.panel.hidden){input.mouseDown=false;input.keys={}}
@@ -194,5 +176,6 @@ const Expedition=(()=>{
  }
  function view(g){if(g.dev?.fly&&g.dev.free){camera.position.copy(g.dev.eye);camera.lookAt(g.dev.eye.clone().add(forwardVec(g.camYaw,g.camPitch)))}}
  function dispose(g){if(g.dev){window.removeEventListener('keydown',g.dev.key,true);g.dev.panel.remove()}}
- return {setup,step,dispose,camera:view,hit,rig,aim,motion,engines,track,animal,animalState,applyAnimals,house}
+ return {setup,step,dispose,camera:view,hit,rig,aim,motion,engines,track,animalState,applyAnimals,house}
 })();
+

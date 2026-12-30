@@ -1,0 +1,146 @@
+name: FORTZONE 2.11.2 — Pontos de treino opcionais na tela
+on:
+  push:
+    branches: [fortzone-2.11.2-markers]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Recuperar versão oficial e aplicar alterações
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir .candidate
+          gh release download fortzone-2.11.1 -p battle-royale.zip
+          echo '4851551e5177ebc502db74b55a43fe99772475cb00da36b6fc3eb2e50b6b44b6  battle-royale.zip' | sha256sum -c -
+          unzip -q battle-royale.zip -d .candidate
+          gh api repos/$GITHUB_REPOSITORY/releases/tags/fortzone-2.11.1 --jq '.assets[]|.name'
+          src=games/battle-royale
+          for f in battle-tactical-map.js battle-events.js index.html multiplayer.json; do
+            git show fbede0d245b4c5588fba5482a8c18ab30a10e058:"$src/$f" > /tmp/original
+            cmp /tmp/original ".candidate/$f"
+            cp "$src/$f" .candidate/
+          done
+          cp "$src/markers-test.cjs" .candidate/
+          cd .candidate
+          grep -q 'FORTZONE 2.11.2' index.html
+          for f in *.js; do node --check "$f"; done
+      - name: Chromium para testes de jogo
+        run: |
+          npm install --no-save --package-lock=false playwright
+          if command -v google-chrome >/dev/null; then
+            google-chrome --version
+            sed -i "s/chromium.launch({/chromium.launch({executablePath:'$(command -v google-chrome | sed 's|/|\\/|g')',/" .candidate/markers-test.cjs
+          else
+            npx playwright install --with-deps chromium
+          fi
+      - name: Testar os pontos de treino, o mapa e a persistência da escolha
+        run: node .candidate/markers-test.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fortzone-2.11.2-legend
+          path: /tmp/fz-legend/
+          if-no-files-found: error
+      - name: Criar pacote candidato e SHA256
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/fortzone-water
+          cd .candidate
+          zip -qr /tmp/fortzone-water/battle-royale.zip . -x 'markers-test.cjs'
+          cd /tmp/fortzone-water
+          sha256sum battle-royale.zip > SHA256SUMS.txt
+          unzip -tq battle-royale.zip
+          sha256sum -c SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fortzone-2.11.2-markers-candidate
+          path: /tmp/fortzone-water/
+          compression-level: 0
+  publish:
+    needs: validate
+    if: github.ref == 'refs/heads/fortzone-2.11.2-markers' && startsWith(github.event.head_commit.message, 'Release FORTZONE 2.11.2 ')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: fortzone-official-260
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: fortzone-2.11.2-markers-candidate
+          path: release-package
+      - name: Conferir e publicar somente o FORTZONE 2.11.2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "fbede0d245b4c5588fba5482a8c18ab30a10e058"
+          test "$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)" = fortzone-2.11.1
+          if gh release view fortzone-2.11.2 >/dev/null 2>&1; then echo 'Release already exists; refusing overwrite'; exit 1; fi
+          (cd release-package && sha256sum -c SHA256SUMS.txt && unzip -tq battle-royale.zip)
+          mkdir previous-catalogs next-catalogs verified-catalogs
+          gh release download fortzone-2.11.1 --pattern 'catalog*.json' --dir previous-catalogs
+          gh api repos/$GITHUB_REPOSITORY/releases/tags/fortzone-2.11.1 > previous-catalogs/release.json
+          python3 - <<'PY'
+          import hashlib,json,pathlib,os
+          old=pathlib.Path('previous-catalogs');new=pathlib.Path('next-catalogs');pkg=pathlib.Path('release-package/battle-royale.zip')
+          meta=json.loads((old/'release.json').read_text())
+          assert not meta['draft'] and not meta['prerelease']
+          assets={a['name']:a for a in meta['assets']}
+          sha=hashlib.file_digest(pkg.open('rb'),'sha256').hexdigest()
+          update={'version':'2.11.2','url':f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/fortzone-2.11.2/battle-royale.zip",'sha256':sha,'size':pkg.stat().st_size}
+          assert update['size']>100_000_000
+          for name in ('catalog.json','catalog-v2.json','catalog-v3.json'):
+              original=(old/name).read_bytes()
+              assert assets[name]['digest']=='sha256:'+hashlib.sha256(original).hexdigest()
+              data=json.loads(original)
+              assert data['games']['battle-royale']['version']=='2.11.1'
+              if name=='catalog-v3.json':
+                  assert data==json.loads(pathlib.Path(name).read_text()),'Main catalog diverges from latest'
+              data['games']['battle-royale'].update(update)
+              (new/name).write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n')
+          print(update)
+          PY
+          gh release create fortzone-2.11.2 release-package/battle-royale.zip release-package/SHA256SUMS.txt next-catalogs/catalog*.json --target "$GITHUB_SHA" --draft --title 'FORTZONE 2.11.2 — Pontos de treino opcionais na tela' --notes 'No treinamento, abra o mapa com M e marque Pontos de treino na tela para exibir os indicadores na partida, na bússola e no minimapa. Começam ocultos. A preferência fica salva no aparelho. O mapa tático mantém os locais de treino e os destinos manuais continuam visíveis.'
+          gh release edit fortzone-2.11.2 --draft=false --latest=false
+          gh api repos/$GITHUB_REPOSITORY/releases/tags/fortzone-2.11.2 > new-release.json
+          python3 - <<'PY'
+          import json,hashlib,pathlib
+          r=json.load(open('new-release.json'));assert not r['draft'] and not r['prerelease']
+          files={'battle-royale.zip':pathlib.Path('release-package/battle-royale.zip'), 'SHA256SUMS.txt':pathlib.Path('release-package/SHA256SUMS.txt')}
+          files.update({p.name:p for p in pathlib.Path('next-catalogs').glob('catalog*.json')})
+          for name,p in files.items():
+              a=next(a for a in r['assets'] if a['name']==name)
+              assert a['state']=='uploaded' and a['size']==p.stat().st_size and a['digest']=='sha256:'+hashlib.file_digest(p.open('rb'),'sha256').hexdigest()
+          PY
+          gh release download fortzone-2.11.2 --pattern 'catalog*.json' --dir verified-catalogs
+          for f in next-catalogs/catalog*.json; do cmp "$f" "verified-catalogs/$(basename "$f")"; done
+          cp next-catalogs/catalog-v3.json catalog-v3.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git fetch origin "$GITHUB_SHA"
+          git checkout "$GITHUB_SHA" -- games/battle-royale/{battle-events.js,battle-tactical-map.js,markers-test.cjs,index.html,multiplayer.json}
+          git add catalog-v3.json
+          git commit -m 'Publish FORTZONE 2.11.2 with optional training markers in the JARVIS games catalog'
+          git push origin HEAD:main
+          gh release edit fortzone-2.11.2 --latest
+          test "$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)" = fortzone-2.11.2
+          echo 'Official catalog updated and verified'
+
+

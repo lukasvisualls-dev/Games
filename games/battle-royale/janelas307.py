@@ -111,7 +111,10 @@ def frame(p,expected):
  for k in ('textures','images','samplers'):
   if not g[k]:del g[k]
  meta=json.dumps(g,separators=(',',':')).encode()
- assert not re.search(b'glass|_g_|BLEND',meta,re.I)
+ assert all(m.get('alphaMode','OPAQUE')=='OPAQUE' for m in g['materials'])
+ for group in ('nodes','meshes','materials'):
+  assert not any(re.search(r'glass|_g_',m.get('name',''),re.I) for m in g[group])
+ assert all(b['byteOffset']+b['byteLength']<=len(blob) for b in g['bufferViews'])
  meta+=b' '*(-len(meta)%4)
  out=struct.pack('<4sIII4s',b'glTF',2,28+len(meta)+len(blob),len(meta),b'JSON')+meta+struct.pack('<I4s',len(blob),b'BIN\0')+blob
  print('CHECK frame',p,len(data),len(out))

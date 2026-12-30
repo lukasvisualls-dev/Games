@@ -44,50 +44,6 @@
     "animations": 0
   },
   {
-    "file": "grass-chunks.glb",
-    "title": "Simple grass chunks",
-    "author": "3dhdscan (https://sketchfab.com/3dhdscan)",
-    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
-    "source": "https://sketchfab.com/3d-models/simple-grass-chunks-eb4f6dc9d4e3455ea3435385faf58b60",
-    "bytes": 20215408,
-    "sha256": "3ccf10773008eebda64018ac2a0a97c453c14127938141728b965c318851d009",
-    "skins": 0,
-    "animations": 0
-  },
-  {
-    "file": "grass-pack.glb",
-    "title": "Grass pack (lowpoly, game-ready)",
-    "author": "LOLIPOP (https://sketchfab.com/lolipop_1707)",
-    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
-    "source": "https://sketchfab.com/3d-models/grass-pack-lowpoly-game-ready-422f42f618d342c6958b02613dc57403",
-    "bytes": 3627136,
-    "sha256": "27cb21ce36285a307de055d68bf02cdf9d50a2a458e0a2044162e4765594155c",
-    "skins": 0,
-    "animations": 0
-  },
-  {
-    "file": "grass-patches.glb",
-    "title": "Grass Patches - Squares",
-    "author": "brandon_grey (https://sketchfab.com/brandondmc10)",
-    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
-    "source": "https://sketchfab.com/3d-models/grass-patches-squares-6e0f7a92845a4c9fa37532ffd402f953",
-    "bytes": 14663932,
-    "sha256": "0da11215bf9e1b7aab0166be9489d5c6f435869f3a52858cf6840e39f62045b6",
-    "skins": 0,
-    "animations": 0
-  },
-  {
-    "file": "jarvis-sentinel.glb",
-    "title": "Sentinela JARVIS — personagem original",
-    "author": "JARVIS / LukasVisualls",
-    "license": "CC0-1.0",
-    "source": "Original: scripts/build-battle-originals.mjs",
-    "bytes": 378160,
-    "sha256": "91f3df3bd1ef55facbb1c85a0a3f5698966b8294c28a7cb28adb94697c3e8c98",
-    "skins": 1,
-    "animations": 0
-  },
-  {
     "file": "office.glb",
     "title": "office is old abandoned FREE",
     "author": "dasy444 (https://sketchfab.com/dasy444)",
@@ -176,17 +132,6 @@
     "animations": 0
   },
   {
-    "file": "plants.glb",
-    "title": "Scanned Plants and Grass (Free Download)",
-    "author": "Kless (https://sketchfab.com/klessgyzen)",
-    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
-    "source": "https://sketchfab.com/3d-models/scanned-plants-and-grass-free-download-d0fbc8fecfbb40bf9029bc97b6e9e122",
-    "bytes": 28184776,
-    "sha256": "1298a7d0c6272c1024ffe68be5b490e8cac15b4f38036f3204e0cfb9bac8c711",
-    "skins": 0,
-    "animations": 0
-  },
-  {
     "file": "store.glb",
     "title": "Abandoned store for FREE",
     "author": "dasy444 (https://sketchfab.com/dasy444)",
@@ -194,17 +139,6 @@
     "source": "https://sketchfab.com/3d-models/abandoned-store-for-free-686d2839d77a4d4a95d433919c34c289",
     "bytes": 9453748,
     "sha256": "d08493c561731e58fcdd33dd901d43e6b71a87390bcb7c971aa27ccd0ee20d91",
-    "skins": 0,
-    "animations": 0
-  },
-  {
-    "file": "swat-bl.glb",
-    "title": "Swat BL",
-    "author": "marcosacevez57 (https://sketchfab.com/marcosacevez57)",
-    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
-    "source": "https://sketchfab.com/3d-models/swat-bl-a52f9d4c9cbd4443b50a4c46cb652d14",
-    "bytes": 2136776,
-    "sha256": "ab58eb9a05317390b916f35c3407c558299e15badd234c7a63ae73a949cf358f",
     "skins": 0,
     "animations": 0
   },
@@ -240,5 +174,281 @@
     "sha256": "3b523ffb30f860e4454bc83aeff03b256dc8ca4a84faf8e3398c8292f0d8c82f",
     "skins": 0,
     "animations": 0
+  },
+  {
+    "title": "soldier-male",
+    "author": "Grab3D",
+    "license": "CC0-1.0",
+    "source": "https://grab3d.com/models/characters/soldier/",
+    "file": "realism/soldier-rigged.glb",
+    "bytes": 13566236,
+    "sha256": "b1f32017868a6f951c21c45b84646696431e6b4c813d563af37944123f673a59"
+  },
+  {
+    "title": "soldier-female",
+    "author": "Grab3D",
+    "license": "CC0-1.0",
+    "source": "https://grab3d.com/models/characters/female-soldier/",
+    "file": "realism/female-soldier-rigged.glb",
+    "bytes": 15095236,
+    "sha256": "8cda1f60e5aa056cd2fc35ba38c0707f1fed8b2982349d7c2c951c2e0d8e325f"
+  },
+  {
+    "id": "28497",
+    "file": "weapon-previews/28497.glb",
+    "name": "Compact Pistol",
+    "source": "https://3dassets.dev/assets/arctic-station-fps-kit-compact-pistol-8b6fdbbd",
+    "license": "CC0-1.0",
+    "author": "3D Assets",
+    "sha256": "b1be888df197679cc67f5f914f594e8ee5ab78121c291b955205af9978741efe",
+    "bytes": 924172,
+    "triangles": 52764,
+    "clips": [
+      "magazine-open",
+      "magazine-close",
+      "slide-open",
+      "slide-close"
+    ],
+    "textures": 0,
+    "aiGenerated": true,
+    "previewOnly": true,
+    "title": "Compact Pistol"
+  },
+  {
+    "id": "28498",
+    "file": "weapon-previews/28498.glb",
+    "name": "Heavy Pistol",
+    "source": "https://3dassets.dev/assets/arctic-station-fps-kit-heavy-pistol-b3f99dfd",
+    "license": "CC0-1.0",
+    "author": "3D Assets",
+    "sha256": "757f8df07d4d1209b06de11dad86923cfdd093570222e12e9d9d018d8421f229",
+    "bytes": 932240,
+    "triangles": 53176,
+    "clips": [
+      "magazine-open",
+      "magazine-close",
+      "slide-open",
+      "slide-close"
+    ],
+    "textures": 0,
+    "aiGenerated": true,
+    "previewOnly": true,
+    "title": "Heavy Pistol"
+  },
+  {
+    "id": "28499",
+    "file": "weapon-previews/28499.glb",
+    "name": "Machine Pistol",
+    "source": "https://3dassets.dev/assets/arctic-station-fps-kit-machine-pistol-7971300b",
+    "license": "CC0-1.0",
+    "author": "3D Assets",
+    "sha256": "043a077275659474dfcfd4837d115c7e3c64fcba0aa8ab2cd0d52212eaac8bb2",
+    "bytes": 983164,
+    "triangles": 56020,
+    "clips": [
+      "magazine-open",
+      "magazine-close",
+      "slide-open",
+      "slide-close"
+    ],
+    "textures": 0,
+    "aiGenerated": true,
+    "previewOnly": true,
+    "title": "Machine Pistol"
+  },
+  {
+    "id": "28500",
+    "file": "weapon-previews/28500.glb",
+    "name": "Personal Defence Weapon",
+    "source": "https://3dassets.dev/assets/arctic-station-fps-kit-personal-defence-weapon-bf534b99",
+    "license": "CC0-1.0",
+    "author": "3D Assets",
+    "sha256": "f723603654f930443209a033084d9e812c0a335668ed2f2c7d867356bbff28c3",
+    "bytes": 754932,
+    "triangles": 42040,
+    "clips": [
+      "magazine-open",
+      "magazine-close",
+      "bolt-open",
+      "bolt-close",
+      "stock-open",
+      "stock-close"
+    ],
+    "textures": 0,
+    "aiGenerated": true,
+    "previewOnly": true,
+    "title": "Personal Defence Weapon"
+  },
+  {
+    "id": "28501",
+    "file": "weapon-previews/28501.glb",
+    "name": "Bullpup Carbine",
+    "source": "https://3dassets.dev/assets/arctic-station-fps-kit-bullpup-carbine-8f7dc561",
+    "license": "CC0-1.0",
+    "author": "3D Assets",
+    "sha256": "7f342efddbd5deaf2dcc08b71c7ee3dba981681831540bed4a610f3ac0b42268",
+    "bytes": 753552,
+    "triangles": 41460,
+    "clips": [
+      "magazine-open",
+      "magazine-close",
+      "bolt-open",
+      "bolt-close"
+    ],
+    "textures": 0,
+    "aiGenerated": true,
+    "previewOnly": true,
+    "title": "Bullpup Carbine"
+  },
+  {
+    "id": "28502",
+    "file": "weapon-previews/28502.glb",
+    "name": "Assault Rifle",
+    "source": "https://3dassets.dev/assets/arctic-station-fps-kit-assault-rifle-23a5401c",
+    "license": "CC0-1.0",
+    "author": "3D Assets",
+    "sha256": "8a4aa8d9cc880ff01889da37f691c1acd5ce12b4be427180f2174571e01f1b39",
+    "bytes": 898356,
+    "triangles": 49828,
+    "clips": [
+      "magazine-open",
+      "magazine-close",
+      "bolt-open",
+      "bolt-close",
+      "stock-open",
+      "stock-close"
+    ],
+    "textures": 0,
+    "aiGenerated": true,
+    "previewOnly": true,
+    "title": "Assault Rifle"
+  },
+  {
+    "id": "28503",
+    "file": "weapon-previews/28503.glb",
+    "name": "Battle Rifle",
+    "source": "https://3dassets.dev/assets/arctic-station-fps-kit-battle-rifle-32f51daf",
+    "license": "CC0-1.0",
+    "author": "3D Assets",
+    "sha256": "0e6660273ed9f2b118f90156cda771746fdac417c72f80125db826dd161f975c",
+    "bytes": 897676,
+    "triangles": 49692,
+    "clips": [
+      "magazine-open",
+      "magazine-close",
+      "bolt-open",
+      "bolt-close"
+    ],
+    "textures": 0,
+    "aiGenerated": true,
+    "previewOnly": true,
+    "title": "Battle Rifle"
+  },
+  {
+    "id": "28504",
+    "file": "weapon-previews/28504.glb",
+    "name": "Marksman Rifle",
+    "source": "https://3dassets.dev/assets/arctic-station-fps-kit-marksman-rifle-afdc4653",
+    "license": "CC0-1.0",
+    "author": "3D Assets",
+    "sha256": "95aef63eba60cff847529467cc3faa83649ed0f25d982aba2535769430dd9e50",
+    "bytes": 958524,
+    "triangles": 53232,
+    "clips": [
+      "magazine-open",
+      "magazine-close",
+      "bolt-open",
+      "bolt-close"
+    ],
+    "textures": 0,
+    "aiGenerated": true,
+    "previewOnly": true,
+    "title": "Marksman Rifle"
+  },
+  {
+    "id": "28505",
+    "file": "weapon-previews/28505.glb",
+    "name": "Pump Shotgun",
+    "source": "https://3dassets.dev/assets/arctic-station-fps-kit-pump-shotgun-28a3d6b1",
+    "license": "CC0-1.0",
+    "author": "3D Assets",
+    "sha256": "3a9d6504bcfcea76df3515ade57050b20ce8e10976de856907990c73ca039104",
+    "bytes": 1123860,
+    "triangles": 63096,
+    "clips": [
+      "open",
+      "close"
+    ],
+    "textures": 0,
+    "aiGenerated": true,
+    "previewOnly": true,
+    "title": "Pump Shotgun"
+  },
+  {
+    "id": "28506",
+    "file": "weapon-previews/28506.glb",
+    "name": "Anti Materiel Rifle",
+    "source": "https://3dassets.dev/assets/arctic-station-fps-kit-anti-materiel-rifle-44660388",
+    "license": "CC0-1.0",
+    "author": "3D Assets",
+    "sha256": "b4e7a7ce86f2fb05810d7227837c2f8266b8cc052d36b9527f4bca64f4fe265c",
+    "bytes": 1001976,
+    "triangles": 55556,
+    "clips": [
+      "magazine-open",
+      "magazine-close",
+      "bolt-open",
+      "bolt-close",
+      "bipod-open",
+      "bipod-close"
+    ],
+    "textures": 0,
+    "aiGenerated": true,
+    "previewOnly": true,
+    "title": "Anti Materiel Rifle"
+  },
+  {
+    "id": "28507",
+    "file": "weapon-previews/28507.glb",
+    "name": "Light Machine Gun",
+    "source": "https://3dassets.dev/assets/arctic-station-fps-kit-light-machine-gun-7dace329",
+    "license": "CC0-1.0",
+    "author": "3D Assets",
+    "sha256": "a0b0bca6e3ec8e8fa6ac62810a84ae0bda7cdbd0e86b372eabe1e1d757570ecc",
+    "bytes": 960904,
+    "triangles": 53376,
+    "clips": [
+      "magazine-open",
+      "magazine-close",
+      "bolt-open",
+      "bolt-close",
+      "bipod-open",
+      "bipod-close"
+    ],
+    "textures": 0,
+    "aiGenerated": true,
+    "previewOnly": true,
+    "title": "Light Machine Gun"
+  },
+  {
+    "id": "28508",
+    "file": "weapon-previews/28508.glb",
+    "name": "Grenade Launcher",
+    "source": "https://3dassets.dev/assets/arctic-station-fps-kit-grenade-launcher-f749c4b6",
+    "license": "CC0-1.0",
+    "author": "3D Assets",
+    "sha256": "c60e03de76e6a0c835fe8c0e443f743d1c42c87dc312d81c621f595d7ec76908",
+    "bytes": 709188,
+    "triangles": 39096,
+    "clips": [
+      "magazine-open",
+      "magazine-close",
+      "bolt-open",
+      "bolt-close"
+    ],
+    "textures": 0,
+    "aiGenerated": true,
+    "previewOnly": true,
+    "title": "Grenade Launcher"
   }
 ]

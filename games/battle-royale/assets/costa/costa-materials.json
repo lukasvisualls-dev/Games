@@ -1,0 +1,83 @@
+{
+  "mossy_rock-diff.jpg": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/mossy_rock/mossy_rock_diff_2k.jpg",
+    "source": "https://polyhaven.com/a/mossy_rock",
+    "license": "CC0-1.0",
+    "sha256": "98ecbd1d19953433f5909b79958992b1da2b45addbee772d1d4c27287f368499",
+    "size": 4535360,
+    "resolution": 2048,
+    "packagedSHA256": "25a58b9c9988a33c3c2871528c3c7a8ff1b01be37f6c37b9b0461e60d380fe75"
+  },
+  "mossy_rock-nor_gl.jpg": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/mossy_rock/mossy_rock_nor_gl_2k.jpg",
+    "source": "https://polyhaven.com/a/mossy_rock",
+    "license": "CC0-1.0",
+    "sha256": "78c05b52eb78617fcce4fde7a9ac4872a9725fb2d13aff33248cbdb9c6330563",
+    "size": 4033031,
+    "resolution": 2048,
+    "packagedSHA256": "4df68d37c52ab7464189ab4f3f18ed3236028df1f80ef631ed942c40d0c44c1d"
+  },
+  "mossy_rock-rough.jpg": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/mossy_rock/mossy_rock_rough_2k.jpg",
+    "source": "https://polyhaven.com/a/mossy_rock",
+    "license": "CC0-1.0",
+    "sha256": "341c4f85e9b350738d30e82e616177316cc5fcbc3e8b5ee9777db47dfc5e6b7a",
+    "size": 3205806,
+    "resolution": 2048,
+    "packagedSHA256": "76d91f27b4a4ea2882aba283a031abe258e8d0a4c804458d7cb99606d5758506"
+  },
+  "aerial_rocks_02-diff.jpg": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/aerial_rocks_02/aerial_rocks_02_diff_4k.jpg",
+    "source": "https://polyhaven.com/a/aerial_rocks_02",
+    "license": "CC0-1.0",
+    "sha256": "51bbf941f0f096d627811055bc826d04ea6506c0387c72a57267fcda10ae7e83",
+    "size": 9637440,
+    "resolution": 4096,
+    "packagedSHA256": "b0bb1bd55c651e968ae6a4a46913ee874251402fa2557565f2f0c6b368e396ff"
+  },
+  "aerial_rocks_02-nor_gl.jpg": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/aerial_rocks_02/aerial_rocks_02_nor_gl_4k.jpg",
+    "source": "https://polyhaven.com/a/aerial_rocks_02",
+    "license": "CC0-1.0",
+    "sha256": "b69bdd22166cb2696ba1bae203089316f370fb7cbf18574d8789b202337896cf",
+    "size": 14721376,
+    "resolution": 2048,
+    "packagedSHA256": "fd69bc2216883ceaf10c6d667e66614497a63b6c4c014b4a924824737a7462bc"
+  },
+  "aerial_rocks_02-rough.jpg": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/aerial_rocks_02/aerial_rocks_02_rough_4k.jpg",
+    "source": "https://polyhaven.com/a/aerial_rocks_02",
+    "license": "CC0-1.0",
+    "sha256": "c089e713c509a4d347c664932dbabd703bf5abb1468a5059f187f6df5c92d4ae",
+    "size": 5292573,
+    "resolution": 2048,
+    "packagedSHA256": "be2763d01bdc83a244790578299b4d54cf995f078346db49aa47691b6ea5194d"
+  },
+  "rough_plaster_brick-diff.jpg": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rough_plaster_brick/rough_plaster_brick_diff_2k.jpg",
+    "source": "https://polyhaven.com/a/rough_plaster_brick",
+    "license": "CC0-1.0",
+    "sha256": "b4a7f83bff72ea1e93836567d53ba86a1cc17f1836f9ff7dc81c6ac067d1a8e5",
+    "size": 3456196,
+    "resolution": 2048,
+    "packagedSHA256": "0c7ac1d821bef926f7e8c1d60456b72f2cb8b16ca8ef38e2c5455f40eeef11fd"
+  },
+  "rough_plaster_brick-nor_gl.jpg": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rough_plaster_brick/rough_plaster_brick_nor_gl_2k.jpg",
+    "source": "https://polyhaven.com/a/rough_plaster_brick",
+    "license": "CC0-1.0",
+    "sha256": "266526d00b68f4e136d422a0cf9d7c31a8c3e767b9f7a8fa364ef001e549e03a",
+    "size": 1779171,
+    "resolution": 2048,
+    "packagedSHA256": "a6bef334051a188a4a3c79e06d4d50cdf3f036119c85270e45742ce36eea3696"
+  },
+  "rough_plaster_brick-rough.jpg": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rough_plaster_brick/rough_plaster_brick_rough_2k.jpg",
+    "source": "https://polyhaven.com/a/rough_plaster_brick",
+    "license": "CC0-1.0",
+    "sha256": "c6814610599db13b69d2f80cf27e7dda2fafe9249c3343362498d5a433fbfe7c",
+    "size": 2684909,
+    "resolution": 2048,
+    "packagedSHA256": "3cf9277fb4f259a7e6e7fe2730ea656563221c4ff02e64954295e1ca5496d9c4"
+  }
+}

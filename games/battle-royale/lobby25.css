@@ -1,0 +1,154 @@
+/* 2.5 · Lobby em preto e branco. O ambar aparece em um lugar so: JOGAR
+   (e nos botoes que confirmam a acao da aba). Selecao e branco solido;
+   nada de brilho, contorno neon ou azul nos paineis. Carrega por ultimo. */
+#menu{--acao:#f2b632;--fz22-accent:#f4f4f4;--yellow:#fff;--gold:#fff;--fz22-panel:#0d0d0d;--fz22-border:#ffffff24;--fio:#ffffff24;--painel:#0b0b0be6;--header:clamp(50px,7vh,68px);--modes:clamp(34px,5vh,46px)}
+#menu .lobbyHeader{background:#0a0a0a;border-bottom:1px solid var(--fio);padding:0 clamp(14px,2.2vw,40px);height:var(--header);min-height:0;gap:clamp(12px,2vw,36px)}
+#menu .lobbyBrand{font-size:clamp(18px,1.9vw,32px)}
+#menu .lobbyBrand small{font-size:clamp(7px,.72vw,12px);color:#9b9b9b;letter-spacing:.06em;margin-top:3px}
+#menu #fzNav{gap:0;align-self:stretch;align-items:stretch;scrollbar-width:none}
+#menu #fzNav button,#menu[data-lobby-tab=home] #fzNav button:first-child{height:auto;background:none;border:0;border-radius:0;color:#a8a8a8;padding:0 clamp(8px,.95vw,18px);font:600 clamp(13px,1.05vw,18px)/1 var(--cond);box-shadow:none;border-bottom:3px solid transparent;border-top:3px solid transparent}
+#menu #fzNav button:hover,#menu[data-lobby-tab=home] #fzNav button:first-child:hover{background:#ffffff0f;color:#fff;border-color:transparent;box-shadow:none}
+#menu #fzNav button.fzActive,#menu[data-lobby-tab=home] #fzNav button.fzActive:first-child,#menu #fzNav button.fzActive:hover{background:none;color:#fff;border-bottom-color:#fff}
+#menu #fzNav button.fzActive{border-top-color:transparent!important}
+#menu #lobbyCoins{display:none}
+#menu #fzLevel b{background:#fff;color:#0a0a0a}
+#menu #gameModes{background:#0a0a0ad9;border-bottom:1px solid var(--fio);gap:clamp(14px,2vw,36px)}
+#menu #gameModes button{color:#a8a8a8;font-size:clamp(12px,1.05vw,18px);letter-spacing:.03em}
+#menu #gameModes button[aria-pressed=true]{color:#fff}
+#gameModes button[aria-pressed=true]:after{height:3px;background:#fff;box-shadow:none}
+#menu [data-lobby-panel=home] button:hover,#menu #gameModes button:hover{filter:none;text-shadow:none}
+#menu #gameModes button:hover{color:#fff}
+#menu button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+
+/* fundo: o mapa, com sombra so onde ha texto por cima */
+#menu[data-lobby-tab=home]{background:linear-gradient(90deg,#000000c4,#00000040 38%,transparent 62%,#00000059),linear-gradient(0deg,#000000a6,transparent 34%),var(--scene24) center 60%/cover!important}
+#menu .cinematicLobby .lobbyCharacter{background:none}
+#menu .lobbyCharacter #lobbyPreviewHome{left:57%}
+#menu .lobbyCharacter [data-lobby-tab=characters]{left:47%}
+#menu #lobbyPreviewHome:before{background:radial-gradient(ellipse,#000000b8 0%,#00000070 30%,transparent 66%)}
+
+/* coluna de jogar */
+#menu .cinematicLobby .lobbyActions{align-self:stretch;height:auto;left:clamp(14px,2.2vw,40px);top:calc(var(--modes) + 12px);bottom:clamp(14px,3.4vh,34px);width:clamp(250px,25vw,400px);max-height:none;padding:0;gap:8px;display:flex;flex-direction:column;justify-content:flex-end;overflow:auto;scrollbar-width:none}
+#menu .cinematicLobby .lobbyActions>*{flex:none}
+#menu .cinematicLobby #perspectives[hidden]{display:none!important}
+#menu .cinematicLobby #arenaCard{position:relative;padding:0;border-radius:4px;background:#0a0a0a;border:1px solid var(--fio);overflow:hidden;display:block}
+#menu #arenaCard .arenaImage,#menu .cinematicLobby #arenaCard .arenaImage{display:block;position:relative;width:100%;height:auto;aspect-ratio:16/9;max-height:34vh;border:0;border-radius:0;box-shadow:none;background:#111}
+#menu #arenaCard #lobbyMapArt{position:absolute;inset:0;mask-image:none;-webkit-mask-image:none}
+#menu #arenaCard #lobbyMapArt:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#000000d9,transparent 52%)}
+#menu #arenaCard :is(#prevMap,#nextMap){position:absolute;z-index:2;top:50%;transform:translateY(-50%);width:38px;height:44px;background:#0a0a0ab3;color:#fff;font-size:16px}
+#menu #arenaCard #prevMap{left:0}#menu #arenaCard #nextMap{right:0}
+#menu #arenaCard :is(#prevMap,#nextMap):hover{background:#fff;color:#0a0a0a}
+#menu #chooseArena{position:absolute;z-index:3;top:8px;right:8px;height:auto;padding:7px 10px;gap:6px;background:#0a0a0ab3;border-radius:3px;font:600 13px/1 var(--cond)}
+#menu #chooseArena:hover{background:#fff;color:#0a0a0a}
+#menu #chooseArena svg{color:inherit}
+#menu #lobbyMapName{position:absolute;z-index:2;left:14px;bottom:24px;margin:0;pointer-events:none;font:700 clamp(18px,1.75vw,28px)/1 var(--cond);text-transform:none;text-align:left}
+#menu #mapDots{position:absolute;z-index:2;left:14px;bottom:11px;gap:4px;pointer-events:none}
+#menu #mapDots i{width:16px;height:3px;border-radius:0;background:#ffffff59}
+#menu #mapDots i.current{background:#fff;box-shadow:none}
+#menu .cinematicLobby #modeCard{background:var(--painel);border:1px solid var(--fio);border-radius:4px;color:#fff;padding:11px 14px;min-height:54px;max-height:none}
+#menu .cinematicLobby #modeCard:hover{border-color:#fff}
+#menu .cinematicLobby #modeCard small{color:#b4b4b4;font-size:12px}
+#menu .cinematicLobby #modeCard i{color:#fff}
+#menu .cinematicLobby :is(#perspectives,.lobbyModes){height:44px;margin:0;gap:0;background:var(--painel);border:1px solid var(--fio);border-radius:4px;overflow:hidden}
+#menu .cinematicLobby :is(#perspectives,.lobbyModes) button{background:none;border:0;border-radius:0;color:#b4b4b4;font:600 clamp(14px,1.15vw,19px)/1 var(--cond)}
+#menu .cinematicLobby :is(#perspectives,.lobbyModes) button:not([aria-pressed=true]):hover{color:#fff}
+#menu .cinematicLobby :is(#perspectives,.lobbyModes) button[aria-pressed=true]{background:#fff;color:#0a0a0a;box-shadow:none}
+#menu .cinematicLobby .lobbyModes svg{width:26px;height:18px}
+#menu .cinematicLobby #playBtn{height:clamp(52px,8vh,72px);background:var(--acao);color:#0a0a0a;border-radius:4px;font:800 clamp(24px,2.3vw,38px)/1 var(--cond);letter-spacing:.02em;box-shadow:none;transition:background .12s,transform .08s}
+#menu .cinematicLobby #playBtn:hover{background:#ffcb57}
+#menu .cinematicLobby #playBtn:active{transform:translateY(1px)}
+#menu .cinematicLobby #playBtn:disabled{background:#5a5a5a;color:#d0d0d0}
+#menu #division23{background:var(--painel);border:1px solid var(--fio);border-radius:4px;color:#fff}
+#division23 progress{accent-color:#fff}
+
+/* operador e atalhos, a direita */
+#menu #atalhos25{position:absolute;z-index:7;right:clamp(14px,2.2vw,40px);bottom:clamp(14px,3.4vh,34px);width:clamp(128px,11.5vw,184px);display:flex;flex-direction:column;gap:6px}
+#menu #atalhos25 small{text-align:left;color:#d0d0d0;font:500 13px/1 var(--cond);text-shadow:0 1px 4px #000}
+#menu #atalhos25 h3,#menu .lobbyCharacter~#atalhos25 h3{display:block;margin:-2px 0 8px;color:#fff;font:700 clamp(18px,1.6vw,26px)/1.05 var(--cond);text-shadow:0 1px 5px #000;text-align:left}
+#menu #atalhos25 button{position:static;width:100%;margin:0;height:auto;min-height:40px;padding:0 14px;text-align:left;background:var(--painel);color:#fff;border:1px solid var(--fio);border-radius:4px;font:600 clamp(13px,1.05vw,17px)/1 var(--cond);cursor:pointer}
+#menu #atalhos25 button:hover,#menu #atalhos25 button[aria-expanded=true]{background:#fff;color:#0a0a0a;border-color:#fff}
+#menu #friends23 button:hover{background:#fff;color:#0a0a0a}
+#menu #friends23:not([hidden]){right:calc(clamp(14px,2.2vw,40px) + clamp(128px,11.5vw,184px) + 12px);background:#0b0b0bf7}
+
+/* vestiario, arsenal, garagem e as outras abas */
+#menu[data-lobby-tab]:not([data-lobby-tab=home]){background:radial-gradient(ellipse at 73% 96%,#2b2b2b,#0c0c0c 60%,#060606)!important}
+#menu #cabinet24{background:none;gap:8px}
+#menu #cabinet24>div{background:#0f0f0fcc;border:1px solid var(--fio);border-radius:4px}
+#menu #cabinet24 strong{color:#fff}
+#menu #cabinet24 button{border-color:#ffffff1f;color:#d8d8d8;border-radius:3px}
+#menu #cabinet24 nav button{border-width:0;border-left:3px solid transparent;background:none;align-items:flex-start;padding:5px 10px;color:#a8a8a8}
+#menu #cabinet24 button:hover{border-color:#fff;color:#fff;background:#ffffff14}
+#menu #cabinet24 button[aria-pressed=true]{border-color:#fff;color:#fff;background:#ffffff1c}
+#menu #cabinet24 nav button[aria-pressed=true]{background:#ffffff14;color:#fff;border-left-color:#fff}
+#menu #cabinet24 .traje25{width:100%;height:clamp(66px,6.4vw,120px);object-fit:contain}
+#menu #cabinet24 .tiles24 button[aria-pressed=true]:after{background:#fff;color:#0a0a0a}
+#menu #finishes23 button[aria-pressed=true]{border-color:#fff;color:#fff}
+#menu .lobbyConfirm{background:var(--acao);color:#0a0a0a;border:0;border-radius:4px;box-shadow:none}
+#menu .lobbyConfirm:disabled{background:#3a3a3a;color:#9a9a9a}
+#menu #fzModes{background:#090909fa}
+#menu #fzModes .grid button{border:1px solid var(--fio);border-radius:4px}
+#menu #fzModes .grid button[aria-pressed=true]{border-color:#fff;box-shadow:inset 0 -4px #fff;color:#fff;background:linear-gradient(0deg,#050505e0,#05050540),var(--vista) center/cover}
+#menu #fzModes footer{background:#0d0d0d;border-top-color:var(--fio)}
+/* cada cartao de modo mostra um mapa de verdade */
+#menu #fzModes .grid button{--vista:url(assets/mapas/costa.webp)}
+#menu #fzModes .grid button:nth-child(2n){--vista:url(assets/mapas/ilhas.webp)}
+#menu #fzModes .grid button:nth-child(3n){--vista:url(assets/mapas/cidade.webp)}
+#menu #fzModes .grid button:nth-child(4n),#menu #fzModes .grid button:only-child{--vista:url(assets/mapas/glacial.webp)}
+#menu #fzModes .grid button:nth-child(5n){--vista:url(assets/mapas/deserto.webp)}
+#menu #fzModes .grid button:nth-child(6n){--vista:url(assets/mapas/industrial.webp)}
+:is(#menu,#hud) .fzSettingRow:is(:hover,:focus-within){border-color:#ffffff80}
+:is(#menu,#hud) .matchSettingsTabs button[aria-pressed=true]{border-bottom-color:#fff}
+#menu .fz22Rewards{background:#0f0f0fe6;border-color:var(--fio);border-radius:4px}
+
+@media(max-width:900px){#menu .lobbyCharacter #lobbyPreviewHome{left:60%}#menu #atalhos25 small,#menu #atalhos25 h3{display:none!important}#menu #atalhos25{width:104px}#menu #atalhos25 button{min-height:34px;padding:0 10px}}
+@media(max-height:560px){#menu .cinematicLobby #modeCard small{display:none}#menu .cinematicLobby #modeCard{min-height:38px;padding:6px 12px}#menu .cinematicLobby .lobbyModes{height:34px}#menu #arenaCard .arenaImage{max-height:30vh}#menu #atalhos25 h3,#menu #atalhos25 small{text-align:left;display:none!important}#menu #atalhos25 button{min-height:32px}}
+/* seletores e botoes que ainda vinham azulados */
+#menu :is(select,input[type=text],input:not([type])){background-color:#121212;color:#fff;border:1px solid #ffffff38;border-radius:4px}
+#menu .lobbyNav button[data-lobby-tab=home]{background:none;border:1px solid #ffffff38;color:#fff;border-radius:4px;padding:9px 12px;font:600 13px/1 var(--cond)}
+#menu .lobbyNav button[data-lobby-tab=home]:hover{background:#fff;color:#0a0a0a}
+#menu #arsenalPaint button{background:#121212;color:#fff;border:1px solid #ffffff38;border-radius:4px}
+#menu{--fz:#fff}
+/* o aviso de salvamento so aparece quando algo falhou de verdade */
+#salvo25:not(.falha){display:none}
+
+/* perfil, mapas, caixas, configuracoes: mesma superficie neutra */
+#menu .lobbyContent{color:#eee}
+#menu .lobbyContent :is(h1,h2,h3,strong,summary){color:#fff;letter-spacing:0}
+#menu .lobbyContent>h2{font:600 14px/1.2 var(--cond);color:#9b9b9b}
+#menu .lobbyContent :is(p,label,small){color:#b4b4b4}
+#menu .lobbyContent h1{font:700 clamp(26px,2.6vw,42px)/1.05 var(--cond)}
+#menu .lobbyContent :is(.lobbyCard,.lobbyPersonal,.lobbyIntro,summary,#rankHistoryRows,article){background:#111;border-color:var(--fio);box-shadow:none}
+#menu .lobbyContent :not(.lobbyCharacter)>.lobbySecondary,#menu .lobbyContent .fzShortcuts button{background:#161616;border:1px solid #ffffff38;color:#fff;border-radius:4px;font:600 14px/1 var(--cond);padding:11px 14px;width:auto;box-shadow:none}
+#menu .lobbyContent .fzShortcuts button{flex:1}
+#menu .lobbyContent :not(.lobbyCharacter)>.lobbySecondary:not(:disabled):hover,#menu .lobbyContent .fzShortcuts button:hover{background:#fff;color:#0a0a0a}
+#menu .lobbyContent :not(.lobbyCharacter)>.lobbySecondary:disabled{color:#7d7d7d}
+#menu #lobbyRankBadge,#menu #lobbyRankBadge *{color:#fff}
+#menu #profileCardAvatar{color:#fff}
+#menu .lobbyContent progress{accent-color:#fff}
+#menu .mapCard{background:#111;border:1px solid var(--fio);border-radius:4px;overflow:hidden;color:#fff;font-family:var(--cond)}
+#menu .mapCard :is(strong){color:#fff;font:700 18px/1.1 var(--cond)}
+#menu .mapCard span{color:#b4b4b4;font:400 13px/1.35 var(--cond)}
+#menu .mapCard:hover{border-color:#ffffff80}
+#menu .mapCard[aria-pressed=true]{background:#1c1c1c;border-color:#fff;box-shadow:inset 0 -3px #fff}
+#menu .fz22Crate{background:#1a1a1a;border-color:#4a4a4a;box-shadow:inset 0 0 0 8px #0f0f0f}
+#menu #fz22RewardCollection article{border-radius:4px}#menu #fz22RewardCollection small{color:#b4b4b4}
+#menu #lobbyStatusSlot:not(.error){display:none!important}
+#menu #lobbyStatusSlot{grid-column:1/-1}
+#menu .fzSettingRow button,#menu #controls button,#menu [data-lobby-panel=settings] button{color:#fff}
+#menu .tiles24 button{padding-bottom:7px!important}
+#menu #assetStatus{background:#111;border:1px solid var(--fio);border-radius:4px;color:#d0d0d0;font:500 14px/1.3 var(--cond);padding:8px 14px;height:auto}
+#menu .fz22Rewards>#assetStatus{grid-column:1/-1;align-self:start}
+#menu .matchSettingsTabs button{box-shadow:none}
+
+/* mochila: o boneco aparece com a roupa que esta vestindo, nao em silhueta */
+#hud #inventory #invCharacter{filter:drop-shadow(0 4px 7px #0007)}
+#hud #inventory label:has(#showModel){display:none!important}
+#hud #inventory{background:linear-gradient(90deg,#060606d9,#0606069e 45%,#060606c7)}
+#hud #inventory .inventoryColumns h3 button,#orderItems{color:#fff!important}
+#hud #inventory #invEquipped .invCell.active,#hud #inventory #invEquipped .invCell:hover{outline-color:#fff}
+/* tela de resultado: so o botao que continua o jogo tem cor */
+#overlay{--fz:#f2b632}
+#overlay h1,#overlay .resultIcon,#overlay .resultIcon svg{color:#fff!important;stroke:#fff!important}
+#overlay #resultTabs button[aria-pressed=true]{border-color:#fff!important;color:#fff!important}
+
+#menu #animePilotPerspective:not([hidden]){min-height:52px;align-items:stretch;background:#0b0d0fee;border:1px solid #ffffff35;padding:4px;gap:4px}#menu #animePilotPerspective button{font-size:clamp(12px,1vw,17px);padding:9px 3px}#menu #animePilotPerspective button[aria-pressed=true]{background:#f4b733;color:#141414}

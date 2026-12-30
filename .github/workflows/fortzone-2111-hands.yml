@@ -1,0 +1,51 @@
+name: FORTZONE 2.11.1 — Empunhadura e movimento dos braços
+on:
+  push:
+    branches: [fortzone-2.11.1-hands]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Recuperar versão oficial e aplicar alterações
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir .candidate
+          gh release download fortzone-2.11.0 -p battle-royale.zip
+          echo '9c5d80539cd547727acc74d22475a0c24e685c666dc652062a72d34cb85332ca  battle-royale.zip' | sha256sum -c -
+          unzip -q battle-royale.zip -d .candidate
+          gh api repos/$GITHUB_REPOSITORY/releases/tags/fortzone-2.11.0 --jq '.assets[]|.name'
+          src=games/battle-royale
+          git show f0b8866005396f1f02a28aa343b2be3f32b281f8:games/battle-royale/anime-pilot.js > /tmp/original.js
+          cmp /tmp/original.js .candidate/anime-pilot.js
+          cp "$src/arm-test.cjs" "$src/anime-pilot.js" .candidate/
+          for f in index.html multiplayer.json; do
+            sed 's/2\.11\.0/2.11.1/g' ".candidate/$f" > /tmp/current
+            sed 's/2\.11\.0/2.11.1/g' "$src/$f" > /tmp/source
+            cmp /tmp/current /tmp/source
+            cp /tmp/current ".candidate/$f"
+          done
+          cd .candidate
+          grep -q 'FORTZONE 2.11.1' index.html
+          for f in *.js; do node --check "$f"; done
+      - name: Chromium para testes de jogo
+        run: |
+          npm install --no-save --package-lock=false playwright
+          if command -v google-chrome >/dev/null; then
+            google-chrome --version
+            sed -i "s/chromium.launch({/chromium.launch({executablePath:'$(command -v google-chrome | sed 's|/|\\/|g')',/" .candidate/arm-test.cjs
+          else
+            npx playwright install --with-deps chromium
+          fi
+      - name: Validar anatomia, locomoção, apoio da arma e braços em primeira pessoa
+        run: node .candidate/arm-test.cjs

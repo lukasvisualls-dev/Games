@@ -1,0 +1,231 @@
+--- a/pilot-motion.js
++++ b/pilot-motion.js
+@@ -13,6 +13,29 @@
+  Idle_zombie:'Infectado parado',Walk_zombie_forwards:'Andar de infectado',Strike_zombie_scratch:'Ataque de infectado',
+  Walk_forwards:'Passo KinemIQ',Run_jog_forwards:'Trote KinemIQ',Run_sprint:'Sprint KinemIQ',Jump_take_off:'Impulso KinemIQ',Jump_in_the_air:'No ar KinemIQ',Jump_landing:'Pouso KinemIQ'};
+  const T=THREE,V=()=>new T.Vector3(),Q=()=>new T.Quaternion(),{clamp,smoothstep:ss}=T.MathUtils;
++ // Shared vertex indices: retain extreme vertices for each skinning region.
++ // Sampling the deformed geometry (not the ankle bone) accounts for the
++ // actual heel, toe, boots, bent knees and differently rotated limbs.
++ const surfaceCache=new WeakMap();
++ function surfaceIndices(mesh,kind){
++  const g=mesh.geometry;if(surfaceCache.has(g))return surfaceCache.get(g);
++  const p=g.attributes.position,si=g.attributes.skinIndex,sw=g.attributes.skinWeight;
++  const groups=new Map(),dirs=[];
++  for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++)for(let z=-1;z<=1;z++)if(x||y||z)dirs.push([x,y,z]);
++  const access=['getX','getY','getZ','getW'];
++  for(let j=0;j<p.count;j++){
++   let weight=0,name='';
++   for(const a of access){const w=sw[a](j);if(w>weight){weight=w;name=mesh.skeleton.bones[si[a](j)]?.name||'';}}
++   const match=/^(foot|ball|calf|thigh|knee)_([lr])/.exec(name);
++   const key=kind==='legs'?(match?match[1]+'_'+match[2]:name==='pelvis'?'body':null):/^(pelvis|spine_0[123])$/.test(name)?'body':null;
++   if(!key)continue;
++   let bins=groups.get(key);if(!bins){bins=dirs.map(()=>[-Infinity,-1]);groups.set(key,bins);}
++   const x=p.getX(j),y=p.getY(j),z=p.getZ(j);
++   for(let k=0;k<dirs.length;k++){const d=dirs[k],v=x*d[0]+y*d[1]+z*d[2];if(v>bins[k][0])bins[k]=[v,j];}
++  }
++  const out=new Map([...groups].map(([k,b])=>[k,[...new Set(b.map(a=>a[1]).filter(i=>i>=0))]]));
++  surfaceCache.set(g,out);return out;
++ }
+  function bind(model,group,bone){
+   const names=['pelvis','spine_01','spine_02','spine_03','neck_01','Head',''];
+   for(const side of ['l','r'])for(const part of ['thigh','calf','foot','ball','upperarm','lowerarm','hand','middle_01','index_01','pinky_01'])names.push(part+'_'+side);
+@@ -41,7 +64,7 @@
+   function stance(o,dt,seated){
+    if(seated||!isGround(o)){stanceName='';stanceFrom=lastPose=null;clearContacts();return;}
+    const name=o.prone?'prone':o.crouch?'crouch':'stand';
+-   if(name!==stanceName){clearContacts();stanceDuration=name==='prone'||stanceName==='prone'?.72:.30;stanceElapsed=0;stanceFrom=lastPose?copyPose(transition,lastPose):null;stanceName=name;}
++   if(name!==stanceName){clearContacts();stanceDuration=name==='prone'||stanceName==='prone'?.78:.34;stanceElapsed=0;stanceFrom=lastPose?copyPose(transition,lastPose):null;stanceName=name;}
+    if(!stanceFrom)return;
+    stanceElapsed+=dt;const t=ss(stanceElapsed,0,stanceDuration);
+    if(t>=1){stanceFrom=null;return;}
+@@ -54,12 +77,15 @@
+   const world=n=>n.getWorldPosition(V()),worldQ=n=>n.getWorldQuaternion(Q());
+   function orient(n,q){n.quaternion.copy(worldQ(n.parent).invert().multiply(q));}
+   function point(n,next,target){const p=world(n),from=world(next).sub(p),to=target.clone().sub(p);if(from.lengthSq()>1e-9&&to.lengthSq()>1e-9)orient(n,Q().setFromUnitVectors(from.normalize(),to.normalize()).multiply(worldQ(n)));}
++  const floorRoot=V(),floorLocal=V(),floorInverse=new T.Matrix4(),floorMemo=new Map();
+   function floorAt(o,p){
+-   const root=world(group);
+-   if(o.floor){const q=group.worldToLocal(p.clone()),h=o.floor(q.x,q.z);return root.y+(Number.isFinite(h)?h:0);}
++   const root=floorRoot;
++   const key=Math.round((p.x-root.x)*20)+','+Math.round((p.z-root.z)*20);
++   if(floorMemo.has(key))return floorMemo.get(key);
++   if(o.floor){const q=floorLocal.copy(p).applyMatrix4(floorInverse),h=o.floor(q.x,q.z),y=root.y+(Number.isFinite(h)?h:0);floorMemo.set(key,y);return y;}
+    if(typeof game!=='undefined'&&game?.world&&typeof groundAt==='function'){
+     const h=groundAt(p.x,p.z,root.y+.18);
+-    if(Number.isFinite(h)&&Math.abs(h-root.y)<.65)return h;
++    if(Number.isFinite(h)&&Math.abs(h-root.y)<.65){floorMemo.set(key,h);return h;}
+    }
+    return root.y;
+   }
+@@ -94,52 +120,77 @@
+    }
+    orient(foot,fq);
+   }
++  const skinLegs=model.getObjectByName('Legs'),skinTorso=model.getObjectByName('Torso');
++  const shape=(mesh,kind)=>mesh?.isSkinnedMesh?surfaceIndices(mesh,kind):new Map();
++  const legShape=shape(skinLegs,'legs'),torsoShape=shape(skinTorso,'torso'),skinPoint=V();
++  const footSamples=['l','r'].map(side=>['foot','ball'].flatMap(n=>legShape.get(n+'_'+side)||[]));
++  const legSamples=['l','r'].map(side=>['foot','ball','calf','thigh','knee'].flatMap(n=>legShape.get(n+'_'+side)||[]));
++  const bodySamples=torsoShape.get('body')||[];
++  function meshGap(mesh,indices,o){
++   let low=Infinity;
++   for(const i of indices){
++    skinPoint.fromBufferAttribute(mesh.geometry.attributes.position,i);
++    if(mesh.applyBoneTransform)mesh.applyBoneTransform(i,skinPoint);
++    else if(mesh.boneTransform)mesh.boneTransform(i,skinPoint);
++    else continue;
++    skinPoint.applyMatrix4(mesh.matrixWorld);
++    low=Math.min(low,skinPoint.y-floorAt(o,skinPoint));
++   }
++   return low;
++  }
+   function ground(o,seated,dt=.016){
+    if(seated||!isGround(o)||o.emote||o.pickup>.1){clearContacts();return;}
+-   group.updateWorldMatrix(true,true);
++   group.updateMatrixWorld(true);
++   floorRoot.setFromMatrixPosition(group.matrixWorld);floorInverse.copy(group.matrixWorld).invert();floorMemo.clear();
++   const pad=.027; // pavement is rendered 2.5 cm above the collision surface
+    const gap=(i,r)=>{const p=world(bones[i]);return p.y-r-floorAt(o,p);};
+-   const shift=dy=>{model.position.y+=dy;group.updateWorldMatrix(true,true);};
++   const footGap=j=>{const g=meshGap(skinLegs,footSamples[j],o);return Number.isFinite(g)?g:Math.min(gap(j?19:9,.075),gap(j?20:10,.025));};
++   const bodyGap=()=>{const g=meshGap(skinTorso,bodySamples,o);return Number.isFinite(g)?g:Math.min(gap(0,.11),gap(1,.115),gap(2,.12),gap(3,.12));};
++   const lowLegs=()=>Math.min(...legSamples.map(ids=>meshGap(skinLegs,ids,o)),...footSamples.map((_,j)=>footGap(j)));
++   const shift=dy=>{if(Math.abs(dy)>.0001){model.position.y+=dy;group.updateMatrixWorld(true);}};
+    const changing=!!stanceFrom;
+    if(o.prone&&!changing){
+-    // Arms/weapon must never determine the height of the whole prone body.
+-    // Lower hips and chest to their support surface; then independently solve legs.
+-    const bodyGap=Math.min(gap(0,.11),gap(1,.115),gap(2,.12),gap(3,.12));
+-    if(Number.isFinite(bodyGap))shift(-clamp(bodyGap,-.65,.85));
++    const body=bodyGap();
++    if(Number.isFinite(body))shift(clamp(pad-body,-.75,.75));
+     saveGroundPose();
+-    for(const i of [7,17]){
+-     const target=world(bones[i+2]);target.y=floorAt(o,target)+.075;
++    for(const [j,i] of [7,17].entries()){
++     const target=world(bones[i+2]),g=footGap(j);
++     target.y+=clamp(pad-g,-.28,.24);
+      footPose(i,target,false,1,true);
+     }
++    group.updateMatrixWorld(true);
++    const low=Math.min(bodyGap(),lowLegs());
++    if(low<pad)shift(Math.min(.30,pad-low));
+     clearContacts();return;
+    }
+    if(changing&&(o.prone||stanceDuration>.5)){
+-    // During the rise/decent preserve interpolated body angle but prevent burial.
+-    const low=Math.min(gap(0,.10),gap(2,.10),gap(3,.10),gap(9,.07),gap(19,.07));
+-    if(low<-.015)shift(Math.min(.55,-low));clearContacts();return;
+-   }
+-   const lowest=Math.min(gap(9,.075),gap(10,.025),gap(19,.075),gap(20,.025));
+-   if(Number.isFinite(lowest))shift(-clamp(lowest,-.65,.65));
++    const low=Math.min(bodyGap(),lowLegs());
++    if(low<pad)shift(Math.min(.65,pad-low));clearContacts();return;
++   }
++   const lowest=Math.min(footGap(0),footGap(1));
++   if(Number.isFinite(lowest))shift(clamp(pad-lowest,-.65,.65));
+    saveGroundPose();
+    const feet=[world(bones[9]),world(bones[19])];
+-   const heights=feet.map(p=>p.y-floorAt(o,p)-.075),min=Math.min(...heights);
++   const heights=feet.map((_,j)=>footGap(j)),min=Math.min(...heights);
+    for(const [j,i] of [7,17].entries()){
+     const p=feet[j],c=contacts[j],h=heights[j];
+-    const planted=!o.moving||h<Math.max(.055,min+.045);
+-    // A bounded stance anchor removes sliding without locking a swinging foot
+-    // or stretching a limb after a sharp turn/teleport.
+-    if(!planted||p.distanceTo(c.anchor)>.26||changing)c.plant=false;
++    const planted=!o.moving||h<Math.max(.07,min+.045);
++    const span=o.running?.43:.29;
++    if(!planted||p.distanceTo(c.anchor)>span||changing)c.plant=false;
+     if(planted&&!c.plant){c.anchor.copy(p);c.plant=true;}
+-    const target=p.clone(),blend=o.crouch?.9:.86;
+-    if(c.plant){target.x=c.anchor.x;target.z=c.anchor.z;target.y=floorAt(o,target)+.075;}
+-    else if(h<0)target.y-=h;
+-    if(c.plant||h<0)footPose(i,target,c.plant,blend,false);
++    const target=p.clone(),blend=o.moving?.87:1;
++    if(c.plant){
++     target.x=c.anchor.x;target.z=c.anchor.z;
++     target.y+=pad-h+floorAt(o,target)-floorAt(o,p);
++    }else if(h<pad)target.y+=pad-h;
++    if(c.plant||h<pad)footPose(i,target,c.plant,blend,false);
+     c.prev.copy(p);c.valid=true;
+    }
+-   group.updateWorldMatrix(true,true);
+-   // Correct residual penetration after IK without raising the entire body
+-   // just because one animated foot is in the swing phase.
+-   const final=Math.min(gap(9,.068),gap(10,.018),gap(19,.068),gap(20,.018));
+-   if(final<-.012)shift(Math.min(.20,-final));
++   // Flattening/rotating the foot changes its lowest visible vertex.
++   // Resolve the rendered mesh a second time, after the final knee/ankle IK.
++   group.updateMatrixWorld(true);
++   const final=Math.min(footGap(0),footGap(1),o.crouch?lowLegs():Infinity);
++   if(Number.isFinite(final))shift(clamp(pad-final,-.20,.35));
+   }
+   function remember(o,seated){if(!seated&&isGround(o)){capture.y=model.position.y;capture.q.forEach((q,j)=>q.copy(bones[links[j]].quaternion));lastPose=capture;}}
+ 
+@@ -243,6 +294,16 @@
+    }
+    const t=clamp(phase,0,1)*(clip.length-1),a=clip[Math.floor(t)],b=clip[Math.ceil(t)];
+    for(let i=0;i<27;i++)pose[i].fromArray(a,i*3).lerp(dst.fromArray(b,i*3),t%1).multiplyScalar(.001);
++   if(key==='Idle_crouching'&&!test){
++    // A balanced low squat: both knees forward, both soles available for
++    // support. The source idle clip is a one-knee kneel.
++    for(const i of [7,17]){
++     const sign=i===7?1:-1;
++     pose[i+1].copy(pose[i]).add(dst.set(sign*.075,-.24,.31));
++     pose[i+2].copy(pose[i+1]).add(dst.set(-sign*.025,-.36,-.19));
++     pose[i+3].copy(pose[i+2]).add(dst.set(0,-.045,.135));
++    }
++   }
+    let height=pose[0].y*.985-.90;
+    if(key==='Move_climb_up_1_m'||vault)height=-.22*Math.sin(Math.PI*phase);
+    if(key==='Action_pick_up_from_a_table'){const bend=Math.sin(phase*Math.PI);height-=bend*.26;pose[3].z+=bend*.23;pose[23].y-=bend*.43;pose[23].z+=bend*.12}
+--- a/anime-pilot.js
++++ b/anime-pilot.js
+@@ -2189,8 +2189,8 @@
+           if (o.previewClip && oneShot.has(next) && current === next && !actions.get(next)?.isRunning()) current = "";
+           const gait=GAITS.find(g=>g.name===next);
+           const resumed=moving&&!air&&current.startsWith('Jump_');
+-          play(next,resumed?.065:gait?.name?.includes('Sprint')?.19:.17);
+-          const rate=gait?MathUtils.clamp(gaitSpeed/gait.speed,.64,1.65):1;
++          play(next,resumed?.045:gait?.name?.includes('Sprint')?.15:.13);
++          const rate=gait?MathUtils.clamp(gaitSpeed/gait.speed,.55,1.85):1;
+           gaitRate+=(rate-gaitRate)*(1-Math.exp(-dt*13));
+           if(gait)actions.get(next).setEffectiveTimeScale(gaitRate);
+           else actions.get(next)?.setEffectiveTimeScale(1);
+--- a/index.html
++++ b/index.html
+@@ -180,7 +180,7 @@
+ 
+   <!-- MENU INICIAL -->
+   <div id="menu">
+-    <header class="lobbyHeader"><div class="lobbyBrand"><span>FORTZONE</span><small>ARENA DE SOBREVIVÊNCIA</small></div><div class="lobbyHeaderActions"><span class="lobbyVersion">FORTZONE 2.8.4</span><span id="lineTime"></span><button id="lobbyCoins" title="Moedas coletadas na última partida"><b>N</b> <span>0</span> ＋</button>
++    <header class="lobbyHeader"><div class="lobbyBrand"><span>FORTZONE</span><small>ARENA DE SOBREVIVÊNCIA</small></div><div class="lobbyHeaderActions"><span class="lobbyVersion">FORTZONE 2.8.5</span><span id="lineTime"></span><button id="lobbyCoins" title="Moedas coletadas na última partida"><b>N</b> <span>0</span> ＋</button>
+       <button id="lobbyNews" title="Novidades" aria-label="Novidades"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M9 4a3 3 0 0 1 6 0c4 2 4 5 4 10l2 3v1H3v-1l2-3c0-5 0-8 4-10M9 20h6a3.1 3.1 0 0 1-6 0"/></svg></button><nav class="lobbyNav" aria-label="Navegação do jogo"><button type="button" data-lobby-tab="home" hidden>VOLTAR AO LOBBY</button><button type="button" class="lobbySettingsGear" data-lobby-tab="settings" aria-pressed="false" aria-label="Configurações" title="Configurações"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 1h4l.7 2.8 2.1.9L19.4 3 22 6l-1.5 2.3.8 2.1 2.7.6v3l-2.8.7-.9 2.1 1.5 2.3-2.8 2.8-2.3-1.5-2.1.9-.7 2.7h-4l-.7-2.7-2-.9-2.5 1.5L2 19l1.5-2.3-.8-2L0 14v-3l2.7-.6.8-2.1L2 6l2.7-3 2.5 1.7 2.1-.9zM8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0"/></svg></button></nav></div></header>
+ 
+     <div class="lobbyContent" data-lobby-panel="home">
+--- a/costa-wild.js
++++ b/costa-wild.js
+@@ -292,7 +292,20 @@
+  // Vegetação e geologia próprias de cada mapa novo.
+  if(T)T.nature({env,urban,scatter,rock,tunnel,outcrop,fir,bush,shrub,bosque,surge,spray,pebbles,free,wind,moss,granite,brine,stone,palettes,TAU,coast,g});
+  const meadowStyle=T?.meadow===undefined?{}:T.meadow;
+- const grass=new THREE.InstancedMesh(plant(false),shrub,20250),flowers=new THREE.InstancedMesh(plant(true),shrub,1600),farGrass=new THREE.InstancedMesh(plant(false,8),shrub,22000);
++ // Shrink only blades that intersect the immediate camera space. The
++ // surrounding meadow, distant grass and physical brush remain unchanged.
++ const meadowMaterial=shrub.clone();wind(meadowMaterial);
++ const meadowWind=meadowMaterial.onBeforeCompile;
++ meadowMaterial.onBeforeCompile=program=>{
++  meadowWind(program);
++  program.vertexShader=program.vertexShader.replace('#include <project_vertex>',`
++   vec3 rootWorld=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz;
++   transformed*=smoothstep(.24,.76,distance(cameraPosition,rootWorld));
++   #include <project_vertex>
++  `);
++ };
++ meadowMaterial.customProgramCacheKey=()=>'costa-close-camera-meadow';
++ const grass=new THREE.InstancedMesh(plant(false),meadowMaterial,20250),flowers=new THREE.InstancedMesh(plant(true),meadowMaterial,1600),farGrass=new THREE.InstancedMesh(plant(false,8),shrub,22000);
+  for(const m of [grass,flowers,farGrass]){m.frustumCulled=false;m.receiveShadow=true;m.name='Costa · prado';scene.add(m);}
+  farGrass.name='Costa · prado distante';
+  const pigment=new THREE.Color(),dummy=new THREE.Object3D();

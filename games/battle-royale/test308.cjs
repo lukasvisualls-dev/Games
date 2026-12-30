@@ -1,0 +1,39 @@
+const assert=require('node:assert/strict'),http=require('node:http'),fs=require('node:fs'),path=require('node:path');
+const {chromium}=require('playwright');
+const root=__dirname,mime={'.html':'text/html','.js':'application/javascript','.css':'text/css','.json':'application/json','.glb':'model/gltf-binary','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.ogg':'audio/ogg','.mp3':'audio/mpeg','.svg':'image/svg+xml'};
+const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURIComponent(new URL(req.url,'http://localhost').pathname));if(p===root)p=path.join(root,'index.html');if(!p.startsWith(root+path.sep)){res.writeHead(403).end();return}let stat;try{stat=fs.statSync(p)}catch{res.writeHead(404).end();return}if(!stat.isFile()){res.writeHead(404).end();return}res.setHeader('Content-Type',mime[path.extname(p)]||'application/octet-stream');fs.createReadStream(p).pipe(res)});
+(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;try{
+ browser=await chromium.launch({headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader','--disable-dev-shm-usage']});
+ const errors=[];const host=await browser.newPage({viewport:{width:800,height:550}});host.on('pageerror',e=>errors.push(String(e)));host.on('console',m=>{if(/THREE.WebGLProgram: Shader Error|VALIDATE_STATUS false|GL_INVALID_OPERATION/.test(m.text()))errors.push(m.text())});
+ await host.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'domcontentloaded',timeout:120000});await host.waitForFunction(()=>window.__jarvisGameReady===true,{}, {timeout:240000});
+ host.on('console',m=>{if(m.text().startsWith('CHECK'))console.log(m.text())});
+ await host.evaluate(()=>{renderer.setPixelRatio(.25);renderer.setSize(480,270,false);document.getElementById('chooseArena').click()});
+ await host.waitForFunction(()=>!document.getElementById('playBtn').disabled,null,{timeout:180000});
+ await host.evaluate(()=>document.querySelector('#fpsLaunch button').click());
+ await host.waitForFunction(()=>game?.lab?.g||document.querySelector('#lobbyStatusSlot.error'),null,{timeout:260000});
+ console.log(await host.evaluate(()=>{
+ const $=n=>document.getElementById('fps'+n);
+ if(!game?.lab?.g)throw Error(document.getElementById('assetStatus').textContent)
+ const a=game.lab;if(game.mapId!=='costa'||game.bots.length!==75||game.training||$('Panel').hidden)throw Error('start');
+ const counts=Object.fromEntries(Object.entries(a.groups).map(([k,s])=>[k,s.size]));
+ console.log('CHECK '+JSON.stringify(counts));
+ for(const k of ['trees','homes','grass','build','land','props','cars'])if(!counts[k])throw Error(k);
+ const h=game.world.houses.find(h=>h.fieldKit),near=()=>nearbyColliders(game.worldColliders,h.x,h.z,8).filter(c=>c.labHome).length;
+ if(!near())throw Error('home index');
+ $('homes').click();if(near())throw Error('home collision');
+ Lab308.render(()=>{for(const o of a.groups.homes)if(o.visible)throw Error('visible')},16);
+ $('homes').click();if(!near())throw Error('restore');
+ for(const n of [1,0]){$('Quick').children[n].click();if(game.bots.length!==n||game.botLOD.count!==n)throw Error('count')}
+ for(const c of $('Body').querySelectorAll('[type=checkbox]'))c.click();
+ $('Far').value='600';$('Far').dispatchEvent(new Event('change'));
+ return 'solo OK'
+ }));
+ await host.waitForTimeout(4500);
+ await host.keyboard.press('F8');
+ await host.evaluate(()=>{if(game.victory||game.lab.open||game.bots.length||camera.far!==600)throw Error('zero or f8 '+camera.far);});
+ await host.keyboard.press('F8');
+ await host.evaluate(()=>{document.querySelector('#fpsReset').click();if(game.bots.length!==75||!game.lab.homes||!game.lab.cars||!game.lab.open)throw Error('reset');});
+ await host.waitForTimeout(2000);
+ await host.evaluate(()=>{quitToMenu();if(!document.getElementById('fpsPanel').hidden)throw Error('cleanup')});
+ assert.deepEqual(errors,[]);console.log('CHECK lab passed')
+ }finally{await browser?.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1});

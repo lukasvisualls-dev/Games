@@ -1,0 +1,157 @@
+name: FORTZONE 3.0.8 — Teste FPS na Costa Boreal
+on:
+  push:
+    branches: [fortzone-3.0.8-fps]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Recuperar versão oficial e aplicar alterações
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir .candidate
+          gh release download fortzone-3.0.7 -p battle-royale.zip
+          echo 'ff832604ca960e24ac0c3bf2a3bb4b7663768068369dc44632d421d4341e7214  battle-royale.zip' | sha256sum -c -
+          unzip -q battle-royale.zip -d .candidate
+          gh api repos/$GITHUB_REPOSITORY/releases/tags/fortzone-3.0.7 --jq '.assets[]|.name'
+          src=games/battle-royale
+          cp "$src/lab308.js" .candidate/
+          python3 "$src/patch308.py" "$src"
+          python3 "$src/patch308.py" .candidate
+          git diff --stat -- "$src"
+          git diff --binary -- "$src" > /tmp/test308.patch
+          cp "$src/test308.cjs" .candidate/
+          cd .candidate
+          grep -q 'FORTZONE 3.0.8' index.html
+          if grep -ilE 'CostaStudio|costa-studio|studioCar|studioBiome|startStudio|atalhos25|social23|Editar Costa Boreal' *.js *.html *.css; then exit 1; fi
+          if grep -inE 'RailNetwork|rail-network|drawRail|fieldRail|installRail|train(Rolling|Idle|lod|-rig)|\\.train\\b|Trem Expresso|FieldKit\\.(advance|animate|dispose)' *.js index.html | cut -c1-100; then exit 1; fi
+          if find assets -iname 'train*' -type f |grep -v -i 'training'; then exit 1; fi
+          test ! -f rail-network.js
+          for f in *.js; do node --check "$f"; done
+      - name: Chromium
+        run: |
+          npm install --no-save --package-lock=false playwright
+          if command -v google-chrome >/dev/null; then
+            sed -i "s@chromium.launch({@chromium.launch({executablePath:'$(command -v google-chrome)',@" .candidate/test308.cjs
+          else
+            npx playwright install --with-deps chromium
+          fi
+      - name: Verificar painel, casas, colisões, bots e F8
+        run: |
+          node .candidate/test308.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fps-changes
+          path: /tmp/test308.patch
+      - name: Criar pacote candidato e SHA256
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/fortzone-water
+          cd .candidate
+          zip -qr /tmp/fortzone-water/battle-royale.zip . -x 'test308.cjs'
+          cd /tmp/fortzone-water
+          sha256sum battle-royale.zip > SHA256SUMS.txt
+          unzip -tq battle-royale.zip
+          sha256sum -c SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fortzone-3.0.8-fps-candidate
+          path: /tmp/fortzone-water/
+          compression-level: 0
+  publish:
+    needs: validate
+    if: github.ref == 'refs/heads/fortzone-3.0.8-fps' && startsWith(github.event.head_commit.message, 'Release FORTZONE 3.0.8 ')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: fortzone-official-260
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: fortzone-3.0.8-fps-candidate
+          path: release-package
+      - uses: actions/download-artifact@v4
+        with:
+          name: fps-changes
+          path: changes
+      - name: Conferir e publicar somente o FORTZONE 3.0.8
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "d0669fa0cf055fd16e8f392c40faf9655d7c59ab"
+          test "$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)" = fortzone-3.0.7
+          if gh release view fortzone-3.0.8 >/dev/null 2>&1; then echo 'Release already exists; refusing overwrite'; exit 1; fi
+          (cd release-package && sha256sum -c SHA256SUMS.txt && unzip -tq battle-royale.zip)
+          git apply --index --whitespace=nowarn changes/test308.patch
+          test ! -f games/battle-royale/rail-network.js
+          mkdir previous-catalogs next-catalogs verified-catalogs
+          gh release download fortzone-3.0.7 --pattern 'catalog*.json' --dir previous-catalogs
+          gh api repos/$GITHUB_REPOSITORY/releases/tags/fortzone-3.0.7 > previous-catalogs/release.json
+          python3 - <<'PY'
+          import hashlib,json,pathlib,os
+          old=pathlib.Path('previous-catalogs');new=pathlib.Path('next-catalogs');pkg=pathlib.Path('release-package/battle-royale.zip')
+          meta=json.loads((old/'release.json').read_text())
+          assert not meta['draft'] and not meta['prerelease']
+          assets={a['name']:a for a in meta['assets']}
+          sha=hashlib.file_digest(pkg.open('rb'),'sha256').hexdigest()
+          update={'version':'3.0.8','url':f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/fortzone-3.0.8/battle-royale.zip",'sha256':sha,'size':pkg.stat().st_size}
+          assert update['size']>100_000_000
+          for name in ('catalog.json','catalog-v2.json','catalog-v3.json'):
+              original=(old/name).read_bytes()
+              assert assets[name]['digest']=='sha256:'+hashlib.sha256(original).hexdigest()
+              data=json.loads(original)
+              assert data['games']['battle-royale']['version']=='3.0.7'
+              if name=='catalog-v3.json':
+                  assert data==json.loads(pathlib.Path(name).read_text()),'Main catalog diverges from latest'
+              data['games']['battle-royale'].update(update)
+              (new/name).write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n')
+          print(update)
+          PY
+          cp next-catalogs/catalog-v3.json catalog-v3.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout "$GITHUB_SHA" -- games/battle-royale/lab308.js
+          git add catalog-v3.json
+          git commit -m 'Publish FORTZONE 3.0.8 with solo FPS diagnostics'
+          git push origin HEAD:refs/heads/fortzone-3.0.8-verificado
+          gh release create fortzone-3.0.8 release-package/battle-royale.zip release-package/SHA256SUMS.txt next-catalogs/catalog*.json --target "$(git rev-parse HEAD)" --draft --title 'FORTZONE 3.0.8 — Teste FPS na Costa Boreal' --notes 'Mapa → Testar FPS. Partida solo com painel F8, 0 a 75 bots, casas novas, vegetação, terreno, veículos, sombras, neblina, colisões e distância.'
+          gh release edit fortzone-3.0.8 --draft=false --latest=false
+          gh api repos/$GITHUB_REPOSITORY/releases/tags/fortzone-3.0.8 > new-release.json
+          python3 - <<'PY'
+          import json,hashlib,pathlib
+          r=json.load(open('new-release.json'));assert not r['draft'] and not r['prerelease']
+          files={'battle-royale.zip':pathlib.Path('release-package/battle-royale.zip'), 'SHA256SUMS.txt':pathlib.Path('release-package/SHA256SUMS.txt')}
+          files.update({p.name:p for p in pathlib.Path('next-catalogs').glob('catalog*.json')})
+          for name,p in files.items():
+              a=next(a for a in r['assets'] if a['name']==name)
+              assert a['state']=='uploaded' and a['size']==p.stat().st_size and a['digest']=='sha256:'+hashlib.file_digest(p.open('rb'),'sha256').hexdigest()
+          PY
+          gh release download fortzone-3.0.8 --pattern 'catalog*.json' --dir verified-catalogs
+          for f in next-catalogs/catalog*.json; do cmp "$f" "verified-catalogs/$(basename "$f")"; done
+          git push origin HEAD:main
+          gh release edit fortzone-3.0.8 --latest
+          test "$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)" = fortzone-3.0.8
+          echo 'Official catalog updated and verified'
+
+
+
+

@@ -173,8 +173,9 @@ const PilotMotion=(()=>{
    orient(bones[0],twist.multiply(roll).multiply(hip));
    orient(bones[1],worldQ(bones[1]).slerp(spine,.88));
    model.position.x+=transfer*(.014-.006*run);
-   const compression=amount*(.013+.012*run+.011*transfer*transfer);
-   shift(lift-compression);
+   // Absorb impact most at mid-stance and extend as the feet separate.
+   const compression=amount*(.006+.009*transfer*transfer+.004*run)*(1-.55*Math.abs(lead));
+   shift(lift+(offset-lift)*.62-compression);
    for(const [j,i] of [7,17].entries()){
     const foot=feet[j],c=contacts[j],h=gaps[j]-low;
     const support=(1-ss(h,.006,.105))*(1-ss(flight,0,.045));

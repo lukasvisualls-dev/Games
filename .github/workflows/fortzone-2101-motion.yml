@@ -32,7 +32,12 @@ jobs:
       - name: Chromium para testes de jogo
         run: |
           npm install --no-save --package-lock=false playwright
-          npx playwright install --with-deps chromium
+          if command -v google-chrome >/dev/null; then
+            google-chrome --version
+            sed -i "s/chromium.launch({/chromium.launch({executablePath:'$(command -v google-chrome | sed 's|/|\\/|g')',/" .candidate/{ground,studio}-test.cjs
+          else
+            npx playwright install --with-deps chromium
+          fi
       - name: Validar anatomia, locomoção, arma, luneta, mapa e zonas
         run: node .candidate/ground-test.cjs
       - name: Editar e salvar um galpão a 12 km do centro e testar a pé

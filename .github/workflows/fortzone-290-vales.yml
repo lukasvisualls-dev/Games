@@ -87,7 +87,7 @@ jobs:
           compression-level: 0
   publish:
     needs: validate
-    if: github.ref == 'refs/heads/fortzone-2.9.0-vales'
+    if: false
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -5,17 +5,17 @@ import {createPlantGeometry} from './weeds/src/geometry.js'
 const out={},b64=a=>Buffer.from(a.buffer,a.byteOffset,a.byteLength).toString('base64')
 function pack(g){
  const p=g.getAttribute('position'),c=g.getAttribute('color')
- if(!p||!c||!p.count||p.count>65535||!p.array.every(Number.isFinite))throw Error(g.name+' invalid plant')
+ if(!p||!c||!p.count||!p.array.every(Number.isFinite))throw Error(g.name+' invalid model '+p?.count+' color='+!!c)
  const v=new Int16Array(p.count*3),rgb=new Uint8Array(v.length)
  for(let j=0;j<p.count;j++)for(let k=0;k<3;k++){
   v[j*3+k]=Math.round(1000*p.array[j*p.itemSize+k])
   rgb[j*3+k]=Math.round(255*Math.min(1,Math.max(0,c.array[j*c.itemSize+k])))
  }
- const idx=g.index?new Uint16Array(g.index.array):Uint16Array.from({length:p.count},(_,i)=>i)
- return {p:b64(v),c:b64(rgb),i:b64(idx)}
+ const I=p.count>=65535?Uint32Array:Uint16Array,idx=g.index?new I(g.index.array):I.from({length:p.count},(_,i)=>i)
+ return {wide:I===Uint32Array,p:b64(v),c:b64(rgb),i:b64(idx)}
 }
 for(const [i,key] of ['apple','pear','cherry','citrus'].entries()){
- const t=growTree(key,{detail:'mid',seed:145+i,fruit:.92,blossom:.07})
+ const t=growTree(key,{detail:'low',seed:145+i,fruit:.92,blossom:.07})
  out[key]=[pack(t.wood),pack(t.leaves)]
 }
 for(const key of ['strawberry','blueberry','gooseberry','raspberry','fig','oxeyeDaisy','lavender','calendula','dahlia','shrubRose','tomato','cabbage','redCurrant','carrot']){
@@ -46,9 +46,16 @@ import {buildObject,planObject} from './everyday/src/index.js'
 import {BufferGeometry,Float32BufferAttribute,Vector3} from 'three'
 import {buildStructure} from './structures/src/structure.js'
 fs.copyFileSync('structures/LICENSE','.candidate/KonstruktJS-LICENSE.txt')
+import {example,terrain,modelOptions} from './structures/demo/catalog.js'
+const expected={"arcade": 61908, "basin": 4290, "boulders": 20736, "clothesline": 1420, "culvert": 2808, "driveway": 1392, "edging": 3168, "estateFence": 18586, "gardenPortal": 245634, "gazebo": 16006, "hillside": 17628, "hybrid": 29640, "labyrinth": 40512, "palisade": 11232, "platform": 17424, "playFrame": 552, "polygonal": 23040, "post-rail": 7656, "ramp": 10776, "roadJunction": 7040, "roundabout": 28904, "stake": 7764, "terraceRail": 2664, "vineyardWall": 163620, "waterMill": 28208, "worm": 6252}
+function build(name){
+ const recipe=example(name)
+ if(recipe.kind!==name)throw Error(name)
+ return buildStructure(name,recipe.points,modelOptions(recipe),terrain(recipe.slope,name,recipe.points))
+}
 const everyday={}
-for(const name of ['wheelbarrow','wateringCan','handPump','mailbox','dustbin','bikeRack','foldingChair','crate','bollard','pergola','road']){
- const object=name==='pergola'?buildStructure('pergola',[{x:-3.9,z:0},{x:0,z:-.45},{x:3.9,z:0}],{width:2.2,height:2.5,bay:2.6,trellis:'left'},()=>0):
+for(const name of [...Object.keys(expected),'wheelbarrow','wateringCan','handPump','mailbox','dustbin','bikeRack','foldingChair','crate','bollard','pergola','road']){
+ const object=expected[name]?build(name):name==='pergola'?buildStructure('pergola',[{x:-3.9,z:0},{x:0,z:-.45},{x:3.9,z:0}],{width:2.2,height:2.5,bay:2.6,trellis:'left'},()=>0):
  name==='road'?buildStructure('road',[{x:-8,z:0},{x:0,z:.45},{x:8,z:0}],{width:2.5,sidewalk:'both',sidewalkPattern:'slabs',sidewalkWidth:1},()=>0):
  buildObject(planObject(name,{seed:1981}),{lod:'mid'})
  const pos=[],colors=[],indices=[],v=new Vector3()
@@ -63,6 +70,7 @@ for(const name of ['wheelbarrow','wateringCan','handPump','mailbox','dustbin','b
  })
  const g=new BufferGeometry()
  g.setAttribute('position',new Float32BufferAttribute(pos,3));g.setAttribute('color',new Float32BufferAttribute(colors,3));g.setIndex(indices)
+ console.log('mesh',name,pos.length/3,expected[name])
  everyday[name]=pack(g);object.dispose()
 }
 fs.appendFileSync('orchard.data','const BorealProps='+JSON.stringify(everyday)+';\n')

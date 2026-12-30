@@ -43,3 +43,4 @@ patch('battle-tactical-map.js',
  ['c.lineWidth=3.5;c.strokeStyle=',"c.lineWidth=2;c.strokeStyle="])
 patch('index.html',['class="lobbyVersion">FORTZONE 2.8.5','class="lobbyVersion">FORTZONE 2.9.0'])
 
+patch('costa-nature.js',['i=new Uint16Array(b(a.i).buffer)','i=new (a.wide?Uint32Array:Uint16Array)(b(a.i).buffer)'])

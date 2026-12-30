@@ -385,9 +385,14 @@ const BattleEvents=(()=>{
  if(v.drops)v.drops.forEach((d,i)=>{const c=state().drops[i];if(d.site)setSite(c,d.site);else c.site=null;c.skipped=d.skipped;c.eventAt=d.at===null?Infinity:d.at;c.ordinal=d.ordinal;c.opened=d.opened;});v.flights.forEach((r,i)=>{state().flights[i].route=r;});state().time=v.time;state().effects=v.effects;return true;}
  function botEffect(b){const e=state();if(!e)return null;return e.effects.find(f=>!f.flight&&f.kind!==3&&Math.hypot(f.x-b.pos.x,f.z-b.pos.z)<(f.kind===2?18:7));}
  function obscured(b,target){return state()?.effects.some(f=>!f.flight&&f.kind===0&&(Math.hypot(f.x-target.pos.x,f.z-target.pos.z)<6||Math.hypot(f.x-b.pos.x,f.z-b.pos.z)<6));}
- function markers(){const e=state();if(!e)return [];
+ const practiceToggle=ui('tacPractice'),practiceKey='fortzone.showPracticeMarkers';
+ try{practiceToggle.checked=localStorage.getItem(practiceKey)==='1';}catch{}
+ practiceToggle.addEventListener('change',()=>{
+  try{localStorage.setItem(practiceKey,practiceToggle.checked?'1':'0');}catch{}
+ });
+ function markers({tactical=false}={}){const e=state();if(!e)return [];
   const out=[]; // Sem coordenadas de entregas no HUD, bússola ou mapas.
-  if(game.training)out.push(...(game.practiceMarks||[]));
+  if(game.training&&(tactical||practiceToggle.checked))out.push(...(game.practiceMarks||[]));
   const m=playerState(game.player).ping;if(m){
    const key=m.x+':'+m.z;
    if(e.pingGround?.key!==key)e.pingGround={key,y:groundAt(m.x,m.z,activeMapId==='serra'?arenaMeshHeight(m.x,m.z):terrainHeight(m.x,m.z))+3};

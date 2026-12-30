@@ -34,7 +34,7 @@ const FieldKit=(()=>{
  const concrete=new THREE.MeshStandardMaterial({color:0x8b8981,roughness:.95}),metal=new THREE.MeshStandardMaterial({color:0x5f686b,roughness:.65,metalness:.65}),floor=new THREE.MeshStandardMaterial({color:0x77716a,roughness:.94});
  // Shared materials, individual house floors/wall bounds.
  function ownMat(mesh){mesh.userData.sharedBattleMaterial=true;return mesh;}
- function addHouse(g,world,s){
+ function addHouse(g,world,s){const start308=g.scene.children.length,coll308=g.worldColliders.length;
   const {x,y,z}=s,o=model('house');o.position.set(x,y-.04,z);g.scene.add(o);const lod=model('houselod');lod.position.copy(o.position);lod.visible=false;g.scene.add(lod);o.lodModel=lod;
   const wall=(X,Y,Z,w,h,d)=>g.worldColliders.push({minX:X-w/2,maxX:X+w/2,minZ:Z-d/2,maxZ:Z+d/2,bottom:Y-h/2,top:Y+h/2,material:'stone'});
   // Front opening cut in source GLB (at x~1, +Z). Wall collision has same gap.
@@ -62,7 +62,7 @@ const FieldKit=(()=>{
   for(let j=0;j<14;j++){const yy=y+(j+1)*.203,Z=z+2.61-j*.325;ownMat(box(g,g.scene,ox,yy-.10,Z,1.78,.20,.36,floor,true,true));}
   const home={x,z,y:base,f:1,width:8,depth:8,fieldKit:true,storeys:2,openings};world.houses.push(home);
   world.lootSpots.push({x:x-.9,z:z-1.1,y:base},{x:x+1.3,z:z-1.3,y:base},{x:x-2,z:z+1.6,y:base},{x:x-.8,z:z-1.1,y:y+2.85});
-  (g.fieldHouses??=[]).push(o);prepareWorldCollisionIndex(g.worldColliders);
+  if(g.lab){for(const o of g.scene.children.slice(start308))o.userData.lab308="homes";for(const c of g.worldColliders.slice(coll308))c.labHome=true;}(g.fieldHouses??=[]).push(o);prepareWorldCollisionIndex(g.worldColliders);
  }
  function expand(g,world){
   const cities=CITIES.slice(),names=['Vila do Vale','Vila Serrana','Residencial do Norte','Vila das Pedras','Bairro do Cedro','Vila do Mirante','Vila do Horizonte','Bairro dos Pinhais','Vila da Colina','Bairro do Sol','Vila do Rio','Bairro do Campo'];

@@ -421,12 +421,12 @@ window.FortzoneCoast=(()=>{
    return spot;
   }
   const spotCells=new WeakMap();
-  function stream(geometry,material,spots,range,limit,transform,nearOnly=false){
+  function stream(geometry,material,spots,range,limit,transform,nearOnly=false,labId=""){
    const mesh=new THREE.InstancedMesh(geometry,material,Math.min(spots.length,limit));
    mesh.count=0;mesh.castShadow=range>26;mesh.frustumCulled=false;mesh.receiveShadow=true;
    if(transform){mesh.userData.sharedBattleGeometry=true;shared(mesh);}
    if(mats.includes(material))shared(mesh);
-   mesh.name='Costa · '+(transform?'modelo':'arquitetura');scene.add(mesh);
+   if(game?.lab&&labId)mesh.userData.lab308=/tuft|grass|flower|bush|shrub|reed/i.test(labId)?'grass':/house|garage|factory|building|barn/i.test(labId)?'build':'props';mesh.name='Costa · '+(transform?'modelo':'arquitetura');scene.add(mesh);
    const tmp=new THREE.Matrix4();
    if(nearOnly){
     // Keep the complete surroundings in the simulation. Only upload the
@@ -803,7 +803,7 @@ window.FortzoneCoast=(()=>{
    // 2.4.5: o mato existia mas quase nao aparecia -- 4 arbustos e 33 tufos
    // visiveis de cada vez, a 43 e 35 m. Agora o sub-bosque cobre o chao.
    const [range,limit]=id.startsWith('tuft')?[92,390]:id.startsWith('carcaca')?[380,40]:id.startsWith('field:')?[id.includes('factory')?350:155,id.includes('factory')?12:160]:[95,28];
-   for(const part of models[id].parts)stream(part.geometry,part.material,spots,range,limit,part.transform,true);
+   for(const part of models[id].parts)stream(part.geometry,part.material,spots,range,limit,part.transform,true,id);
   }
   bosque.fecha();streams.push(bosque.anda);visibility.push(bosque.olha);
   let lastTick=0;const dt2=t=>Math.max(0,Math.min(.1,t-lastTick));

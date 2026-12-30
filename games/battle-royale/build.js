@@ -4,15 +4,15 @@ function registerTreeCollider(list,a){
  let grid=treeColliderIndexes.get(list);if(!grid){grid=new Map();treeColliderIndexes.set(list,grid);}
  for(let x=Math.floor(a.minX/16);x<=Math.floor(a.maxX/16);x++)for(let z=Math.floor(a.minZ/16);z<=Math.floor(a.maxZ/16);z++){const key=x+','+z;let cell=grid.get(key);if(!cell)grid.set(key,cell=[]);cell.push(a);}
 }
-function nearbyColliders(list,x,z,r=0){
+function nearbyColliders(list,x,z,r=0){const lab=game?.lab;if(lab?.collision===false)return [];
  if(!list)return [];
  const grid=treeColliderIndexes.get(list);
  if(!grid)return list;
- const out=(treeColliderNonTrees.get(list)||list).filter(a=>a.minX<=x+r&&a.maxX>=x-r&&a.minZ<=z+r&&a.maxZ>=z-r),seen=new Set();
+ const out=(treeColliderNonTrees.get(list)||list).filter(a=>(lab?.homes!==false||!a.labHome)&&a.minX<=x+r&&a.maxX>=x-r&&a.minZ<=z+r&&a.maxZ>=z-r),seen=new Set();
  for(let gx=Math.floor((x-r)/16);gx<=Math.floor((x+r)/16);gx++)for(let gz=Math.floor((z-r)/16);gz<=Math.floor((z+r)/16);gz++){
   const cell=grid.get(gx+','+gz);if(cell)for(const a of cell)if(!a.removed&&!seen.has(a)){seen.add(a);out.push(a);}
  }
- return out;
+ return lab?.g&&(!lab.cars||!lab.homes)?out.filter(a=>(lab.cars||a.vehicleId==null)&&(lab.homes||!a.labHome)):out;
 }
 function prepareWorldCollisionIndex(list){if(!treeColliderIndexes.has(list))for(const a of list)if(a.tree||a.rock||a.coastStatic)registerTreeCollider(list,a);treeColliderNonTrees.set(list,list.filter(a=>!a.tree&&!a.rock&&!a.coastStatic));}
 function frameCollisionList(world){const list=(treeColliderNonTrees.get(world)||world).slice();const grid=treeColliderIndexes.get(world);if(grid)treeColliderIndexes.set(list,grid);return list;}
@@ -105,7 +105,7 @@ function circleRectOverlapXZ(x, z, r, aabb) {
 }
 
 // move uma entidade resolvendo colisão eixo a eixo (permite deslizar)
-function resolveMovement3D(ent, dx, dz, colliders) {
+function resolveMovement3D(ent, dx, dz, colliders) {if(game?.lab?.collision===false){const edge=HALF_WORLD-1;ent.pos.x=clamp(ent.pos.x+dx,-edge,edge);ent.pos.z=clamp(ent.pos.z+dz,-edge,edge);return}
   const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.24)),sx=dx/steps,sz=dz/steps;
   const edge=HALF_WORLD-1;
   const tryMove=(x,z)=>{

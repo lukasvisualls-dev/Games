@@ -42,7 +42,7 @@ const Expedition=(()=>{
   const c={minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,bottom:y,top:y+h,...extra};g.worldColliders.push(c);if(c.coastStatic)registerTreeCollider(g.worldColliders,c);return c
  }
  function prop(g,k,x,y,z,solid=true,yaw=0){
-  const o=FieldKit.model(k);o.position.set(x,y,z);o.rotation.y=yaw;g.scene.add(o);g.props.push(o);o.userData.range=Math.max(...FieldKit.dims[k])>10?750:130;
+  const o=FieldKit.model(k);if(g.lab)o.userData.labBuilding=k.startsWith("factory")||k==="garage";o.position.set(x,y,z);o.rotation.y=yaw;g.scene.add(o);g.props.push(o);o.userData.range=Math.max(...FieldKit.dims[k])>10?750:130;
   if(solid){const [w,h,d]=FieldKit.dims[k],a=Math.abs(Math.cos(yaw)),b=Math.abs(Math.sin(yaw));bounds(g,x,y,z,a*w+b*d,h,a*d+b*w,{coastStatic:true})}return o
  }
  function house(g,h,i){
@@ -144,7 +144,7 @@ const Expedition=(()=>{
  function applyAnimals(g,state){return Array.isArray(state)&&state.length===0}
  function setup(g){
   g.props=[];g.fauna=[];g.extraDoors=[];
-  const homes=g.world.houses.filter(h=>h.fieldKit);homes.forEach((h,i)=>house(g,h,i));
+  const homes=g.world.houses.filter(h=>h.fieldKit);homes.forEach((h,i)=>{const start308=g.scene.children.length,coll308=g.worldColliders.length;house(g,h,i);if(g.lab){for(const o of g.scene.children.slice(start308))o.userData.lab308="homes";for(const c of g.worldColliders.slice(coll308))c.labHome=true;}});
   prepareWorldCollisionIndex(g.worldColliders);
   // Every residence gets at least one physically accessible pickup. Check
   // the real AABB and actual floor, not a district-wide random density.
@@ -204,7 +204,7 @@ const Expedition=(()=>{
  }
  function step(g,dt){
   if(now()>(g.propTick||0)){g.propTick=now()+.22;for(const o of g.props||[]){o.visible=!o.userData.dead&&o.position.distanceToSquared(g.player.pos)<(o.userData.range||150)**2;o.matrixWorldAutoUpdate=o.visible}for(const o of g.fieldHouses||[]){const d=o.position.distanceToSquared(g.player.pos);o.visible=d<150**2;o.matrixWorldAutoUpdate=o.visible;if(o.lodModel){o.lodModel.visible=d>=150**2&&d<750**2;o.lodModel.matrixWorldAutoUpdate=o.lodModel.visible}}}
-  for(const door of g.extraDoors||[])if(door.angle!==+door.open)door.tick(dt);
+  if(g.lab?.homes!==false)for(const door of g.extraDoors||[])if(door.angle!==+door.open)door.tick(dt);
 
   const d=g.dev;if(!d)return;const p=g.player;
   d.frames++;d.time+=dt;if(d.time>.5){d.stats.textContent=Math.round(d.frames/Math.max(.001,now()-(d.lastReport||now()-d.time)))+' FPS · '+renderer.info.render.calls+' chamadas · '+d.speed+' m/s';d.lastReport=now();d.frames=d.time=0}

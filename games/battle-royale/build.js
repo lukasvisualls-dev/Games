@@ -8,14 +8,42 @@ function nearbyColliders(list,x,z,r=0){const lab=game?.lab;if(lab?.collision===f
  if(!list)return [];
  const grid=treeColliderIndexes.get(list);
  if(!grid)return list;
- const out=(treeColliderNonTrees.get(list)||list).filter(a=>(lab?.homes!==false||!a.labHome)&&a.minX<=x+r&&a.maxX>=x-r&&a.minZ<=z+r&&a.maxZ>=z-r),seen=new Set();
- for(let gx=Math.floor((x-r)/16);gx<=Math.floor((x+r)/16);gx++)for(let gz=Math.floor((z-r)/16);gz<=Math.floor((z+r)/16);gz++){
-  const cell=grid.get(gx+','+gz);if(cell)for(const a of cell)if(!a.removed&&!seen.has(a)){seen.add(a);out.push(a);}
+ // Reuse the floor grid for walls and stairs. Preserve insertion order for contacts.
+ const extras=treeColliderNonTrees.get(list)||list;
+ const source=frameSources309.get(list);
+ const index=source&&source.length===extras.length?groundIndexFor(source):groundIndexFor(extras);
+ const out=[],x0=x-r,x1=x+r,z0=z-r,z1=z+r;
+ const i0=Math.floor(x0/16),i1=Math.floor(x1/16),j0=Math.floor(z0/16),j1=Math.floor(z1/16);
+ const multi=i0!==i1||j0!==j1,seen=multi?new Set():null;
+ const scan=bucket=>{
+  if(!bucket)return;
+  for(let i=0;i<bucket.length;i++){
+   const a=bucket[i];
+   if(a.minX<=x1&&a.maxX>=x0&&a.minZ<=z1&&a.maxZ>=z0&&
+      !(lab?.homes===false&&a.labHome)&&!(lab?.cars===false&&a.vehicleId!=null)){
+     if(seen){if(seen.has(a))continue;seen.add(a)}
+     out.push(a);
+   }
+  }
+ };
+ // Vehicles and objects with mutable bounds are always tested at their current position.
+ scan(index.live);
+ for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++)scan(index.cells.get(i+','+j));
+ if(out.length>1)out.sort((a,b)=>index.order.get(a)-index.order.get(b));
+ seen?.clear();
+ for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){
+  const cell=grid.get(i+','+j);if(!cell)continue;
+  for(const a of cell){
+   if(a.removed||(lab?.homes===false&&a.labHome)||(lab?.cars===false&&a.vehicleId!=null))continue;
+   if(seen){if(seen.has(a))continue;seen.add(a)}
+   out.push(a);
+  }
  }
- return lab?.g&&(!lab.cars||!lab.homes)?out.filter(a=>(lab.cars||a.vehicleId==null)&&(lab.homes||!a.labHome)):out;
+ return out;
 }
+const frameSources309=new WeakMap();
 function prepareWorldCollisionIndex(list){if(!treeColliderIndexes.has(list))for(const a of list)if(a.tree||a.rock||a.coastStatic)registerTreeCollider(list,a);treeColliderNonTrees.set(list,list.filter(a=>!a.tree&&!a.rock&&!a.coastStatic));}
-function frameCollisionList(world){const list=(treeColliderNonTrees.get(world)||world).slice();const grid=treeColliderIndexes.get(world);if(grid)treeColliderIndexes.set(list,grid);return list;}
+function frameCollisionList(world){const source=treeColliderNonTrees.get(world)||world,list=source.slice();frameSources309.set(list,source);const grid=treeColliderIndexes.get(world);if(grid)treeColliderIndexes.set(list,grid);return list;}
 // The ground support of a rock is its actual upper triangles, not the top
 // of its bounding box. Bake once at creation; no raycaster per actor/frame.
 function rockSurfaceCollider(geometry,matrix){
@@ -48,9 +76,9 @@ function coastContact(a,x,z,r=0){
 const groundIndexes=new WeakMap();
 function groundIndexFor(extras){
  let index=groundIndexes.get(extras);
- if(index)return index;
- const cells=new Map(),live=[];
- for(const a of extras){
+ if(index&&index.size===extras.length)return index;
+ const cells=new Map(),live=[],order=new Map();
+ for(const a of extras){order.set(a,order.size);
   const {minX,maxX,minZ,maxZ}=a;
   // Keep moving bodies, accessors and very large surfaces on the live path.
   if(a.vehicleId!=null||a.door||a.dynamic||a.moving||a.movable||
@@ -65,12 +93,13 @@ function groundIndexFor(extras){
    bucket.push(a);
   }
  }
- index={cells,live};groundIndexes.set(extras,index);return index;
+ index={cells,live,order,size:extras.length};groundIndexes.set(extras,index);return index;
 }
 function supportHeight(list,x,z,curY,g){
  if(!list)return g;
  for(let i=0;i<list.length;i++){
   const a=list[i];
+  if((game.lab?.homes===false&&a.labHome)||(game.lab?.cars===false&&a.vehicleId!=null))continue;
   if(!(x>=a.minX&&x<=a.maxX&&z>=a.minZ&&z<=a.maxZ)||a.removed||a.bridgeDeck)continue;
   const top=typeof a.surfaceY==='function'?a.surfaceY(x,z):a.top;
   if(top<=curY+.6&&top>g)g=top;
@@ -82,6 +111,7 @@ function groundAt(x, z, curY) {
   // The swimming capsule is supported by the waterline. Bridges and
   // player-built platforms still take precedence over buoyancy.
   if(true)g=Math.max(g,-1.12);
+  if(game.lab?.collision===false)return g;
   const list=game.worldColliders;
   const grid=treeColliderIndexes.get(list);
   const extras=grid&&treeColliderNonTrees.get(list);
@@ -108,6 +138,9 @@ function circleRectOverlapXZ(x, z, r, aabb) {
 function resolveMovement3D(ent, dx, dz, colliders) {if(game?.lab?.collision===false){const edge=HALF_WORLD-1;ent.pos.x=clamp(ent.pos.x+dx,-edge,edge);ent.pos.z=clamp(ent.pos.z+dz,-edge,edge);return}
   const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.24)),sx=dx/steps,sz=dz/steps;
   const edge=HALF_WORLD-1;
+  // One conservative sweep per move instead of scanning for every axis of every substep.
+  const span=Math.max(Math.abs(dx),Math.abs(dz));
+  const sweep=span<=10?nearbyColliders(colliders,ent.pos.x,ent.pos.z,ent.radius+span+.00001):null;
   const tryMove=(x,z)=>{
     const p=ent.pos,oldY=p.y;
     const playing=ent.phase==='playing';
@@ -137,7 +170,7 @@ function resolveMovement3D(ent, dx, dz, colliders) {if(game?.lab?.collision===fa
       if(ex||ez)return Math.max(0,ent.radius-Math.hypot(ex,ez));
       return ent.radius+Math.min(px-a.minX,a.maxX-px,pz-a.minZ,a.maxZ-pz);
     };
-    for(const a of nearbyColliders(colliders,x,z,ent.radius)){
+    for(const a of sweep||nearbyColliders(colliders,x,z,ent.radius)){
       const after=penetration(x,z,feet,a);
       if(after>0&&after>penetration(p.x,p.z,oldY,a)+1e-7)return;
     }

@@ -11,7 +11,7 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
  const cp=require('node:child_process');
  const dir=fs.mkdtempSync('/tmp/fz-base-');
  for(const file of ['anime-pilot.js','pilot-motion.js'])fs.copyFileSync(path.join(root,file),path.join(dir,file));
- cp.execFileSync('patch',['-R','-p1','--batch','--fuzz=0'],{cwd:dir,input:fs.readFileSync('games/battle-royale/motion.patch','utf8').split('--- a/index.html')[0]});
+ cp.execFileSync('patch',['-R','-p1','--batch','--fuzz=0'],{cwd:dir,input:fs.readFileSync('games/battle-royale/grip.patch','utf8').split('--- a/index.html')[0]});
  await basePage.route(/\/(anime-pilot|pilot-motion)\.js(\?.*)?$/,route=>route.fulfill({path:path.join(dir,path.basename(new URL(route.request().url()).pathname)),contentType:'application/javascript'}));
  await basePage.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'domcontentloaded',timeout:120000});await basePage.waitForFunction(()=>window.__jarvisGameReady===true,{}, {timeout:240000});
 
@@ -198,12 +198,13 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
   for(const typeId of ['fuzil','sniper']){
    const item=makeWeapon(typeId,RARITIES[2]),gun=buildGunMesh(item,null,true);
    probeActor.gunMount.add(gun);
-   for(const state of [{},{moving:true,running:true},{crouch:true},{prone:true},{aim:true}]){
+   for(const state of [{},{moving:true,running:true},{crouch:true},{prone:true},{aim:true},{moving:true},{aim:true,pitch:.28},{reload:.55}]){
     sample({...state,weapon:true,heldKind:'weapon'},25,state.moving?5:0);
     const grip=gun.getObjectByName('FZ_grip').getWorldPosition(P()),support=gun.getObjectByName('FZ_support').getWorldPosition(P());
     const r=boneAt('hand_r').lerp(boneAt('middle_01_r'),.58),l=boneAt('hand_l').lerp(boneAt('middle_01_l'),.58);
     verify([r.x,r.y,r.z,l.x,l.y,l.z].every(Number.isFinite),'finite arm pose');
-    verify(r.distanceTo(grip)<.18&&l.distanceTo(support)<.23,'weapon sockets '+JSON.stringify({typeId,state,r:r.distanceTo(grip),l:l.distanceTo(support)}));
+    console.log('CHECK grip '+JSON.stringify({typeId,state,right:r.distanceTo(grip),left:l.distanceTo(support),drop:boneAt('upperarm_r').y-boneAt('lowerarm_r').y}));
+    verify(r.distanceTo(grip)<.035&&(state.reload||l.distanceTo(support)<.16),'weapon sockets '+JSON.stringify({typeId,state,r:r.distanceTo(grip),l:l.distanceTo(support)}));
     if(state.prone)verify(bodySurface()>-.04&&bodySurface()<.22,'armed prone body contact');
    }
    probeActor.gunMount.remove(gun);

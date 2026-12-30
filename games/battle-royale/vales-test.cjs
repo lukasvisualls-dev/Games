@@ -9,12 +9,14 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
  host.on('console',m=>{if(m.text().startsWith('CHECK'))console.log(m.text())});
  const result=await host.evaluate(async()=>{
   const verify=(cond,label)=>{if(!cond)throw Error(label)};
-  await FortzoneCoast.load();renderer.setPixelRatio(.5);
+  await FortzoneCoast.load();await FieldKit.preload();renderer.setPixelRatio(.5);
   verify(document.querySelector('#costaStudio'),'studio');
   console.log('CHECK world load');
   startMatch({mapId:'costa',characterId:'anime-pilot'});
   const w=game.world,e=w.details.expansion;
   console.log('CHECK world '+JSON.stringify(e));
+  console.log('CHECK transport '+game.vehicles.filter(v=>v.id.startsWith('field-')).map(v=>v.id)+' stations '+game.fieldRail?.stops.length);
+  verify(game.fieldRail?.stops.length>=3&&['tank','jet','train'].every(k=>game.vehicles.some(v=>v.id==='field-'+k)),'special transport');
   verify(Object.keys(e.distribution).length===38,'incomplete design or tree distribution '+Object.keys(e.distribution))
   verify(w.urban.occupied(-12000+29,-12000+65),'reserved lot index');
   verify(WORLD_SIZE===32000&&HALF_WORLD===16000&&CITIES.length===50,'size or towns '+CITIES.length);

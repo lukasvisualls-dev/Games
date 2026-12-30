@@ -7,7 +7,7 @@ function patch(name,...rules){
  fs.writeFileSync(name,s)
 }
 patch('arena-content.js',[/const Costa32=\(\(\)=>\{[\s\S]*?return \{towns,roads,landmarks,caves,[^\n]+\n\}\)\(\);/,read('../orchard.data')+read(__dirname+'/vales.js')],
- [/32 × 32 km · 50 localidades[^']*/,'32 × 32 km · Cidades, rios e fazendas · 90 min'])
+ [/32 × 32 km · até 62 localidades[^']*/,'32 × 32 km · Cidades, rios e fazendas · 90 min'])
 patch('fortzone-coast.js',
  ['function height(x,z){if(!theme&&Math.max(Math.abs(x),Math.abs(z))>4000)return Costa32.height(x,z);',
  `function height(x,z){
@@ -38,10 +38,10 @@ patch('costa-nature.js', ['const dummy=new THREE.Object3D();',`
  ['if(Math.hypot(m.position.x-a.x,m.position.z-a.z)>45)','if(a.pen?(Math.abs(m.position.x-a.x)>16||Math.abs(m.position.z-a.z)>6.6):Math.hypot(m.position.x-a.x,m.position.z-a.z)>45)'])
 patch('battle-tactical-map.js',
  ['for(const {a,b} of MAP_ROADS){line(',`for(const {a,b} of MAP_ROADS){if(Math.min(a.x,b.x)>at.x+span||Math.max(a.x,b.x)<at.x-span||Math.min(a.z,b.z)>at.z+span||Math.max(a.z,b.z)<at.z-span)continue;line(`],
- ['for(const c of CITIES){\n   const v=screen',`for(const c of activeMapId==='costa'?[{name:'Ilha do Mel',x:0,z:0},...Costa32.landmarks.filter(c=>c.name==='Cachoeira do Mel'||c.metro||c.name.startsWith('Fazenda do Arroz')||zoom>=2.4&&(c.name.startsWith('Ferro-velho')||c.name.startsWith('Moinho '))),...CITIES,...(zoom>=2.4?Costa32.hamlets:[])]:CITIES){
+ ['for(const c of [...CITIES,...(game.fieldDistricts||[])]){\n   const v=screen',`for(const c of activeMapId==='costa'?[{name:'Ilha do Mel',x:0,z:0},...Costa32.landmarks.filter(c=>c.name==='Cachoeira do Mel'||c.metro||c.name.startsWith('Fazenda do Arroz')||zoom>=2.4&&(c.name.startsWith('Ferro-velho')||c.name.startsWith('Moinho '))),...CITIES,...(game.fieldDistricts||[]),...(zoom>=2.4?Costa32.hamlets:[])]:[...CITIES,...(game.fieldDistricts||[])]){
    const v=screen`],
  ['c.lineWidth=3.5;c.strokeStyle=',"c.lineWidth=2;c.strokeStyle="])
-patch('index.html',['class="lobbyVersion">FORTZONE 2.8.5','class="lobbyVersion">FORTZONE 2.9.0'])
+patch('index.html',['class="lobbyVersion">FORTZONE 2.9.0','class="lobbyVersion">FORTZONE 2.9.1'])
 
 patch('costa-nature.js',['i=new Uint16Array(b(a.i).buffer)','i=new (a.wide?Uint32Array:Uint16Array)(b(a.i).buffer)'])
 patch('costa-nature.js',

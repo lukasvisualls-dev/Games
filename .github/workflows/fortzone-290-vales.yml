@@ -1,7 +1,7 @@
-name: FORTZONE 2.9.0 — Costa Boreal • Rios e vilarejos
+name: FORTZONE 2.9.1 — Costa Boreal • Rios e vilarejos
 on:
   push:
-    branches: [fortzone-2.9.0-vales]
+    branches: [fortzone-2.9.1-vales]
 permissions:
   contents: read
 jobs:
@@ -61,8 +61,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir .candidate
-          gh release download fortzone-2.8.5 -p battle-royale.zip
-          echo 'b8443a8a383922bfd169b0c0bb43f7f3d24d8912b69c21c75e524bfa11223b1c  battle-royale.zip' | sha256sum -c -
+          gh release download fortzone-2.9.0 -p battle-royale.zip
+          echo 'a0aff47d761129753cc89582411a72632c12e76463a20671b06bcdeef1060458  battle-royale.zip' | sha256sum -c -
           unzip -q battle-royale.zip -d .candidate
           cp games/battle-royale/vales-test.cjs .candidate/
           cp games/battle-royale/vales-studio.cjs .candidate/
@@ -94,12 +94,12 @@ jobs:
           sha256sum -c SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: fortzone-2.9.0-vales-candidate
+          name: fortzone-2.9.1-vales-candidate
           path: /tmp/fortzone-water/
           compression-level: 0
   publish:
     needs: validate
-    if: github.ref == 'refs/heads/fortzone-2.9.0-vales'
+    if: github.ref == 'refs/heads/fortzone-2.9.1-vales'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -113,20 +113,20 @@ jobs:
           fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
-          name: fortzone-2.9.0-vales-candidate
+          name: fortzone-2.9.1-vales-candidate
           path: release-package
-      - name: Conferir e publicar somente o FORTZONE 2.9.0
+      - name: Conferir e publicar somente o FORTZONE 2.9.1
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "60c8b543e98a220afc0513782c1a4f89539769c1"
-          test "$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)" = fortzone-2.8.5
-          if gh release view fortzone-2.9.0 >/dev/null 2>&1; then echo 'Release already exists; refusing overwrite'; exit 1; fi
+          test "$(git rev-parse HEAD)" = "81d520c61ac036a4df6ffc3540853019930f4e2e"
+          test "$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)" = fortzone-2.9.0
+          if gh release view fortzone-2.9.1 >/dev/null 2>&1; then echo 'Release already exists; refusing overwrite'; exit 1; fi
           (cd release-package && sha256sum -c SHA256SUMS.txt && unzip -tq battle-royale.zip)
           mkdir previous-catalogs next-catalogs verified-catalogs
-          gh release download fortzone-2.8.5 --pattern 'catalog*.json' --dir previous-catalogs
-          gh api repos/$GITHUB_REPOSITORY/releases/tags/fortzone-2.8.5 > previous-catalogs/release.json
+          gh release download fortzone-2.9.0 --pattern 'catalog*.json' --dir previous-catalogs
+          gh api repos/$GITHUB_REPOSITORY/releases/tags/fortzone-2.9.0 > previous-catalogs/release.json
           python3 - <<'PY'
           import hashlib,json,pathlib,os
           old=pathlib.Path('previous-catalogs');new=pathlib.Path('next-catalogs');pkg=pathlib.Path('release-package/battle-royale.zip')
@@ -134,22 +134,22 @@ jobs:
           assert not meta['draft'] and not meta['prerelease']
           assets={a['name']:a for a in meta['assets']}
           sha=hashlib.file_digest(pkg.open('rb'),'sha256').hexdigest()
-          update={'version':'2.9.0','url':f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/fortzone-2.9.0/battle-royale.zip",'sha256':sha,'size':pkg.stat().st_size}
+          update={'version':'2.9.1','url':f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/fortzone-2.9.1/battle-royale.zip",'sha256':sha,'size':pkg.stat().st_size}
           assert update['size']>100_000_000
           for name in ('catalog.json','catalog-v2.json','catalog-v3.json'):
               original=(old/name).read_bytes()
               assert assets[name]['digest']=='sha256:'+hashlib.sha256(original).hexdigest()
               data=json.loads(original)
-              assert data['games']['battle-royale']['version']=='2.8.5'
+              assert data['games']['battle-royale']['version']=='2.9.0'
               if name=='catalog-v3.json':
                   assert data==json.loads(pathlib.Path(name).read_text()),'Main catalog diverges from latest'
               data['games']['battle-royale'].update(update)
               (new/name).write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n')
           print(update)
           PY
-          gh release create fortzone-2.9.0 release-package/battle-royale.zip release-package/Costa-Boreal.png release-package/SHA256SUMS.txt next-catalogs/catalog*.json --target "$GITHUB_SHA" --draft --title 'FORTZONE 2.9.0 — Costa Boreal • Rios e vilarejos' --notes 'Rodovias sinuosas, bairros, ferros-velhos e galpões acessíveis. Ilha do Mel conectada por terra ao sul. Rios, lagos e Cachoeira do Mel. Neve suave com AllWeatherJS. O editor ganhou 12 árvores de ProcThreeTree e 26 peças de KonstruktJS. Use o seletor do editor para encontrar as Fazendas do Arroz, pomares e currais. Preserva as cinco fases de 90 minutos no total, o editor e os ajustes do personagem. Modo solo. Créditos e licenças no pacote. A geografia mudou, confira suas edições antigas.'
-          gh release edit fortzone-2.9.0 --draft=false --latest=false
-          gh api repos/$GITHUB_REPOSITORY/releases/tags/fortzone-2.9.0 > new-release.json
+          gh release create fortzone-2.9.1 release-package/battle-royale.zip release-package/Costa-Boreal.png release-package/SHA256SUMS.txt next-catalogs/catalog*.json --target "$GITHUB_SHA" --draft --title 'FORTZONE 2.9.1 — Costa Boreal • Rios e vilarejos' --notes 'Rodovias sinuosas, bairros, ferros-velhos e galpões acessíveis. Ilha do Mel conectada por terra ao sul. Rios, lagos e Cachoeira do Mel. Neve suave com AllWeatherJS. O editor ganhou 12 árvores de ProcThreeTree e 26 peças de KonstruktJS. Use o seletor do editor para encontrar as Fazendas do Arroz, pomares e currais. Preserva os equipamentos e transportes da versão 2.9.0, as cinco fases de 90 minutos no total, o editor e os ajustes do personagem. Modo solo. Créditos e licenças no pacote. A geografia mudou, confira suas edições antigas.'
+          gh release edit fortzone-2.9.1 --draft=false --latest=false
+          gh api repos/$GITHUB_REPOSITORY/releases/tags/fortzone-2.9.1 > new-release.json
           python3 - <<'PY'
           import json,hashlib,pathlib
           r=json.load(open('new-release.json'));assert not r['draft'] and not r['prerelease']
@@ -159,16 +159,16 @@ jobs:
               a=next(a for a in r['assets'] if a['name']==name)
               assert a['state']=='uploaded' and a['size']==p.stat().st_size and a['digest']=='sha256:'+hashlib.file_digest(p.open('rb'),'sha256').hexdigest()
           PY
-          gh release download fortzone-2.9.0 --pattern 'catalog*.json' --dir verified-catalogs
+          gh release download fortzone-2.9.1 --pattern 'catalog*.json' --dir verified-catalogs
           for f in next-catalogs/catalog*.json; do cmp "$f" "verified-catalogs/$(basename "$f")"; done
           cp next-catalogs/catalog-v3.json catalog-v3.json
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add catalog-v3.json
-          git commit -m 'Publish FORTZONE 2.9.0 in the JARVIS games catalog'
+          git commit -m 'Publish FORTZONE 2.9.1 in the JARVIS games catalog'
           git push origin HEAD:main
-          gh release edit fortzone-2.9.0 --latest
-          test "$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)" = fortzone-2.9.0
+          gh release edit fortzone-2.9.1 --latest
+          test "$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)" = fortzone-2.9.1
           echo 'Official catalog updated and verified'
 
 

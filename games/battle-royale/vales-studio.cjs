@@ -6,7 +6,7 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
  browser=await chromium.launch({headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader','--disable-dev-shm-usage']});
  const errors=[];const host=await browser.newPage({viewport:{width:800,height:550}});host.on('pageerror',e=>errors.push(String(e)));host.on('console',m=>{if(/THREE.WebGLProgram: Shader Error|VALIDATE_STATUS false|GL_INVALID_OPERATION/.test(m.text()))errors.push(m.text())});
  await host.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'domcontentloaded',timeout:120000});await host.waitForFunction(()=>window.__jarvisGameReady===true,{}, {timeout:240000});
- await host.evaluate(async()=>{await FortzoneCoast.load();renderer.setPixelRatio(.5);if(!document.querySelector('#costaStudio'))throw Error('Missing studio');
+ await host.evaluate(async()=>{await FortzoneCoast.load();await FieldKit.preload();renderer.setPixelRatio(.5);if(!document.querySelector('#costaStudio'))throw Error('Missing studio');
  });
  host.on('console',m=>{if(m.type()==='error')console.log('browser',m.text().slice(0,250))});
  host.on('response',r=>{if(r.status()>=400)console.log('HTTP',r.url())});host.on('pageerror',e=>console.log('browser failure',String(e)));

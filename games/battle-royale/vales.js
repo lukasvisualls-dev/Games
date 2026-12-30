@@ -747,7 +747,7 @@ const Costa32=(()=>{
     for(const sign of [-1,1])piece(0x877338,X+sign*6.57,y+.10,Z,.27,.2,77);
     for(let i=0;i<24;i++)for(let k=0;k<149;k++){
      const a=X-6.07+i*.526+rng()*.06,b=Z-37.3+k*.5+rng()*.08;
-     const sz=.96+rng()*.08;piece(straw,a,g(a,b),b,1,sz,1,0,tau*rng(),0,riceGeo).range=176;e.rice++
+     const sz=(2/1.73)*(.98+rng()*.04);piece(straw,a,g(a,b),b,1,sz,1,0,tau*rng(),0,riceGeo).range=176;e.rice++
     }
    }
   }

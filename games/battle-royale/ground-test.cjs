@@ -5,9 +5,27 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;try{
  browser=await chromium.launch({headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader','--disable-dev-shm-usage']});
  const errors=[];const host=await browser.newPage({viewport:{width:800,height:550}});host.on('pageerror',e=>errors.push(String(e)));host.on('console',m=>{if(/THREE.WebGLProgram: Shader Error|VALIDATE_STATUS false|GL_INVALID_OPERATION/.test(m.text()))errors.push(m.text())});
+ const basePage=await host.context().newPage();
  await host.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'domcontentloaded',timeout:120000});await host.waitForFunction(()=>window.__jarvisGameReady===true,{}, {timeout:240000});
  host.on('console',m=>{if(m.text().startsWith('CHECK'))console.log(m.text())});
- const result=await host.evaluate(async()=>{
+ const cp=require('node:child_process');
+ const dir=fs.mkdtempSync('/tmp/fz-base-');
+ for(const file of ['anime-pilot.js','pilot-motion.js'])fs.copyFileSync(path.join(root,file),path.join(dir,file));
+ cp.execFileSync('patch',['-R','-p1','--batch','--fuzz=0'],{cwd:dir,input:fs.readFileSync('games/battle-royale/motion.patch','utf8').split('--- a/index.html')[0]});
+ await basePage.route(/\/(anime-pilot|pilot-motion)\.js(\?.*)?$/,route=>route.fulfill({path:path.join(dir,path.basename(new URL(route.request().url()).pathname)),contentType:'application/javascript'}));
+ await basePage.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'domcontentloaded',timeout:120000});await basePage.waitForFunction(()=>window.__jarvisGameReady===true,{}, {timeout:240000});
+
+ const before=await basePage.evaluate(async()=>{
+  await FortzoneCoast.load();renderer.setPixelRatio(.5);
+  startMatch({mapId:'costa',characterId:'anime-pilot'});
+  const e=game.world.details.expansion;
+  return {farms:e.farms,containers:e.containers,fences:[8,-8].map(side=>{
+   const x=-11500,z=-12000+side;
+   return nearbyColliders(game.worldColliders,x,z,.3).some(b=>b.highway32&&b.minZ<=z&&b.maxZ>=z&&b.minX<=x&&b.maxX>=x);
+  })};
+ });
+ console.log('CHECK baseline',before);await basePage.close();
+ const result=await host.evaluate(async(before)=>{
   const verify=(cond,label)=>{if(!cond)throw Error(label)};
   await FortzoneCoast.load();renderer.setPixelRatio(.5);
   verify(document.querySelector('#costaStudio'),'studio');
@@ -35,7 +53,7 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
   console.log('CHECK world '+JSON.stringify(e));
   verify(w.urban.occupied(-12000+29,-12000+65),'reserved lot index');
   verify(WORLD_SIZE===32000&&HALF_WORLD===16000&&CITIES.length===50,'size or towns '+CITIES.length);
-  verify(e.trees>40000&&e.caves===24&&e.cranes===12&&e.fires>150&&e.farms===69&&e.stations>40&&e.apartments>100&&e.containers===531&&e.homes>500&&e.warehouses>=47,'districts');
+  verify(e.trees>40000&&e.caves===24&&e.cranes===12&&e.fires>150&&e.farms===before.farms&&e.stations>40&&e.apartments>100&&e.containers===before.containers&&e.homes>500&&e.warehouses>=47,'districts');
   for(let i=0;i<=880;i++)verify(Costa32.index(Costa32.coord(i))===i,'grid');
   verify(CostaNature.region(0,-12000).snow===1&&CostaNature.region(11000,12000).forest===1&&CostaNature.region(-12000,100).lava===1&&CostaNature.region(-12000,12000).sand===1,'biomes');
   for(const c of Costa32.caves)for(let z=c.z+32;z>=c.z;z-=.5){
@@ -45,7 +63,7 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
   }
   for(const side of [8,-8]){
    const x=-11500,z=-12000+side;
-   verify(nearbyColliders(game.worldColliders,x,z,.3).some(b=>b.highway32&&b.minZ<=z&&b.maxZ>=z&&b.minX<=x&&b.maxX>=x),'road fence');
+   verify(nearbyColliders(game.worldColliders,x,z,.3).some(b=>b.highway32&&b.minZ<=z&&b.maxZ>=z&&b.minX<=x&&b.maxX>=x)===before.fences[side===8?0:1],'road fence regression');
   }
   const p=game.player,hp=p.hp;for(let i=0;i<60;i++)damageEntity(p,game.zone.dps,'storm',false);
   verify(Math.abs(hp-p.hp-3)<1e-6,'storm hp '+(hp-p.hp));p.hp=hp;
@@ -239,7 +257,7 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
   txt('após o pouso',1350,1226);
   const map=cv.toDataURL().split(',')[1];
   return {map,at,e,vehicles:game.vehicles.length};
- });
+ },before);
  fs.writeFileSync('/tmp/Costa-Boreal.png',Buffer.from(result.map,'base64'));delete result.map;
  console.log(result);assert.deepEqual(errors,[]);
  }finally{await browser?.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1});

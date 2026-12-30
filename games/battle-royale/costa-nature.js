@@ -20,7 +20,7 @@ const CostaNature=(()=>{
   }};
  }
  const rng=(seed)=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
- function decode(a){const b=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0)),p=new Int16Array(b(a.p).buffer),c=b(a.c),i=new Uint16Array(b(a.i).buffer),g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(Float32Array.from(p,x=>x/1000),3));g.setAttribute('color',new THREE.BufferAttribute(Float32Array.from(c,x=>x/255),3));g.setIndex(new THREE.BufferAttribute(i,1));g.computeVertexNormals();g.computeBoundingSphere();return g}
+ function decode(a){const b=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0)),p=new Int16Array(b(a.p).buffer),c=b(a.c),i=new (a.wide?Uint32Array:Uint16Array)(b(a.i).buffer),g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(Float32Array.from(p,x=>x/1000),3));g.setAttribute('color',new THREE.BufferAttribute(Float32Array.from(c,x=>x/255),3));g.setIndex(new THREE.BufferAttribute(i,1));g.computeVertexNormals();g.computeBoundingSphere();return g}
 
  function install(env,urban){
   const {scene,roadDistance,colliders,solid}=env,ground=arenaMeshHeight,random=rng(65482),h=HALF_WORLD,root=new THREE.Group();root.name='Costa · biomas e fauna 2.6';scene.add(root);
@@ -38,6 +38,16 @@ const CostaNature=(()=>{
    if(wet.has(key)){z=-1250+random()*2800;x=river(z)+(random()<.5?-1:1)*(key==='mallard'?random()*24:35+random()*55);}
    if(!valid(key,x,z))continue;const r=rig(key,geo('animals',key),material),m=r.mesh;m.position.set(x,height(key,x,z),z);m.visible=false;root.add(m);animals.push({key,r,m,x,z,phase:random()*6.28,clock:0,mode:'idle'});total++;
   }}
+  
+  // Grazing groups stay within the two paddocks on each farm.
+  for(const p of env.ranches||[])for(const key of ['sheep','horse']){
+   if(!CostaMotion[key]||!CostaAssets.animals[key])throw Error('animal '+key);
+   for(let j=0;j<5;j++){
+    const r=rig(key,geo('animals',key),material),m=r.mesh,x=p.x-25,z=p.z-(key==='sheep'?40:14);
+    m.position.set(x-14+j*7,ground(x,z),z+3*Math.sin(j*5));m.visible=false;root.add(m);
+    animals.push({key,r,m,x,z,phase:random()*6.28,clock:0,mode:'idle',pen:true})
+   }
+  }
   const dummy=new THREE.Object3D();
   for(let x=-2500;x<=2500;x+=240)for(let z=-1600;z<2600;z+=240){if(!land(x,z))continue;const group=new THREE.Group();group.position.set(x,0,z);group.visible=false;root.add(group);const keys=region(x,z).forest>.55?['ostrichFern','bramble','meadow']:['meadow','poppy','lavender'];if(z>600&&Math.abs(x)<1000)keys.push('maize','wheat','sunflower');
    for(const key of keys){const spots=[];for(let i=0;i<30;i++){const X=x+(random()-.5)*210,Z=z+(random()-.5)*210;if(land(X,Z))spots.push([X,Z]);}if(!spots.length)continue;const m=new THREE.InstancedMesh(geo('plants',key),material,spots.length);for(let i=0;i<spots.length;i++){const [X,Z]=spots[i];dummy.position.set(X-x,ground(X,Z),Z-z);dummy.rotation.y=random()*6.28;dummy.scale.setScalar(.8+random()*.6);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix)}m.instanceMatrix.needsUpdate=true;m.frustumCulled=false;group.add(m);}chunks.push(group);
@@ -54,14 +64,22 @@ const CostaNature=(()=>{
  if(typeof CostaStudio!=='undefined')ventsAt.push(...CostaStudio.items.filter(o=>o.t==='lava'));
  for(const {x,z} of ventsAt){const y=ground(x,z);if(y<4||region(x,z).lava<.65||!clear(x,z,8))continue;const positions=[];for(let k=0;k<12;k++){const a=k*Math.PI/6,b=(k+1)*Math.PI/6;for(const [X,Z] of [[x,z],[x+9*Math.cos(a),z+5*Math.sin(a)],[x+9*Math.cos(b),z+5*Math.sin(b)]])positions.push(X,ground(X,Z)+.15,Z);}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));const m=new THREE.Mesh(g,lava);root.add(m);vents.push({x,z,y});}
   root.add(fire.root);fire.root.visible=false;
-  const sg=new THREE.BufferGeometry(),sp=new Float32Array(180*3);sg.setAttribute('position',new THREE.BufferAttribute(sp,3));const snow=new THREE.Points(sg,new THREE.PointsMaterial({color:0xf2fbff,size:.19,transparent:true,opacity:.7,depthWrite:false}));snow.frustumCulled=false;snow.visible=false;root.add(snow);
-  let next=0,last=0;return {animals,chunks,vents,update(p,t){const dt=Math.min(.1,Math.max(0,t-last));last=t;const low=p.y<ground(p.x,p.z)+100,lowPlants=p.y<ground(p.x,p.z)+120;lava.uniforms.clock.value=t;if(t>=next){next=t+.3;for(const g of chunks)g.visible=lowPlants&&Math.hypot(g.position.x-p.x,g.position.z-p.z)<330;}
+  const weather=BorealWeather({scene:root,quality:'medium',seed:290,groundAt:(x,z)=>Math.max(0,ground(x,z)),
+   roofAt(x,z){
+    let roof=null;
+    for(const b of (cells.get(Math.floor(x/80)+1024*Math.floor(z/80))||[]))if(!b.removed&&b.maxX-b.minX>2&&b.maxZ-b.minZ>2&&x>b.minX&&x<b.maxX&&z>b.minZ&&z<b.maxZ&&(roof===null||b.top>roof))roof=b.top;
+    return roof
+   }});
+  weather.group.visible=false;
+  let next=0,last=0;return {weather,animals,chunks,vents,update(p,t){const dt=Math.min(.1,Math.max(0,t-last));last=t;const low=p.y<ground(p.x,p.z)+100,lowPlants=p.y<ground(p.x,p.z)+120;lava.uniforms.clock.value=t;if(t>=next){next=t+.3;for(const g of chunks)g.visible=lowPlants&&Math.hypot(g.position.x-p.x,g.position.z-p.z)<330;}
    for(const a of animals){const {m,key}=a,near=Math.hypot(m.position.x-p.x,m.position.z-p.z);m.visible=near<(fine.has(key)?30:180)&&low;if(!m.visible)continue;
     const phase=(t+a.phase*6)%35,mode=near<12?'run':phase<14?'walk':phase<22?'feed':phase<27?'idle':'rest',speed=(mode==='run'?2.8:mode==='walk'?1:0)*(fine.has(key)?.15:key==='hen'?.35:1);
-    if(speed){let ang=near<12?Math.atan2(m.position.z-p.z,m.position.x-p.x):t*.06+a.phase;if(Math.hypot(m.position.x-a.x,m.position.z-a.z)>45)ang=Math.atan2(a.z-m.position.z,a.x-m.position.x);const x=m.position.x+dt*speed*Math.cos(ang),z=m.position.z+dt*speed*Math.sin(ang);if(valid(key,x,z)){m.position.set(x,height(key,x,z),z);m.rotation.y=-ang;}else a.phase+=.5;}
+    if(speed){let ang=near<12?Math.atan2(m.position.z-p.z,m.position.x-p.x):t*.06+a.phase;if(a.pen?(Math.abs(m.position.x-a.x)>16||Math.abs(m.position.z-a.z)>6.6):Math.hypot(m.position.x-a.x,m.position.z-a.z)>45)ang=Math.atan2(a.z-m.position.z,a.x-m.position.x);const x=m.position.x+dt*speed*Math.cos(ang),z=m.position.z+dt*speed*Math.sin(ang);if(a.pen?Math.abs(x-a.x)<17.8&&Math.abs(z-a.z)<7.9:valid(key,x,z)){m.position.set(x,height(key,x,z),z);m.rotation.y=-ang;}else a.phase+=.5;}
     if(a.mode!==mode){a.mode=mode;a.clock=0;}a.clock+=dt;a.r.pose(mode,a.clock);}
    const vent=vents.find(v=>Math.hypot(v.x-p.x,v.z-p.z)<65);fire.root.visible=!!vent&&low;if(fire.root.visible){fire.root.position.set(vent.x,vent.y,vent.z);fire.update(t);}
-   snow.visible=region(p.x,p.z).snow>.55&&low;if(snow.visible){snow.position.copy(p);for(let i=0;i<180;i++){sp[i*3]=((i*73%101)/101-.5)*38;sp[i*3+1]=((i*.77-t)%22+22)%22-4;sp[i*3+2]=((i*41%103)/103-.5)*38;}sg.attributes.position.needsUpdate=true;}
+   const strength=low?Math.max(0,(region(p.x,p.z).snow-.39)/.61):0;
+   weather.group.visible=strength>0;
+   if(strength)weather.update(camera,{time:t,season:'winter',snow:strength,wind:.34,windX:1.1+.45*Math.sin(t*.22),windZ:.41*Math.cos(t*.16)},dt);
   }};
  }
  return {region,install,rig,decode};

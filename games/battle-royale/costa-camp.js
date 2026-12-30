@@ -1,5 +1,5 @@
 // Shared layout for display furniture, item support and navigation.
-const CAMP_NORTH=-3100,CAMP_SOUTH=3200;
+const CAMP_NORTH=-3100,CAMP_SOUTH=-2980;
 function campClear(x,z){return Math.abs(x)<128&&Math.min(Math.abs(z-CAMP_NORTH),Math.abs(z-CAMP_SOUTH))<86}
 function rangeHit(dy,dz,damage){
  // Match the canvas bullseye and the visible rings on the 1.06 by 1.70 m board.

@@ -153,7 +153,12 @@ window.FortzoneCoast=(()=>{
   }
   return g;
  }
- function height(x,z){if(!theme&&Math.max(Math.abs(x),Math.abs(z))>4000)return Costa32.height(x,z);
+ function height(x,z){
+    if(theme)return island(x,z);
+    if(Math.max(Math.abs(x),Math.abs(z))>4000)return Costa32.height(x,z);
+    return Costa32.interior(x,z,island(x,z))
+   }
+   function island(x,z){
   let y=terrain(x,z);
   if(theme&&!theme.grade)return y;
   if(!theme&&x<-2000&&x>-2200&&z<-1650&&z>-1850){
@@ -457,7 +462,7 @@ window.FortzoneCoast=(()=>{
   }
   // The asphalt shares the same sampled height and lane width as the driving surface.
   const xyz=[],uv=[],idx=[],markings=[];
-  for(const {a,dx,dz,len} of roads.concat(Costa32.roads)){
+  for(const {a,dx,dz,len,n0,n1,kind:roadKind} of roads.concat(Costa32.roads)){
    const n=Math.ceil(len/5),nx=dz/len,nz=-dx/len;
    let over=false;
    for(let i=0;i<=n;i++){
@@ -465,12 +470,13 @@ window.FortzoneCoast=(()=>{
     if(deck&&!over)details.bridges++;
     over=deck;
     for(const off of [-5,0,5]){
-     const xx=x+nx*off,zz=z+nz*off;
-     markings.push(smooth((Math.min(i,n-i)*len/n-17)/14));
+     const normal=i===0?n0:i===n?n1:null;
+     const xx=x+(normal?normal[0]:nx)*off,zz=z+(normal?normal[1]:nz)*off;
+     markings.push(n0?1:smooth((Math.min(i,n-i)*len/n-17)/14));
      xyz.push(xx,arenaRoadHeight(xx,zz),zz);uv.push(off/5,i*len/n/5);
     }
     if(i)for(const j of [k,k+1])idx.push(j-3,j,j-2,j,j+1,j-2);
-    if(deck){
+    if(deck&&(!n1||i<n)){
      const yaw=Math.atan2(dx,dz);
      piece(0x5b6160,x,1.16,z,10,.50,len/n+.05,0,yaw);
      const c=Math.cos(yaw),s=Math.sin(yaw),l=(len/n+.05)/2;solid(x,.91,z,2*(Math.abs(c)*5+Math.abs(s)*l),.50,2*(Math.abs(s)*5+Math.abs(c)*l),{bridgeDeck:true,supportOnly:true,bridgeBox:{x,z,c,s,w:5,l}});

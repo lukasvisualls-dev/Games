@@ -21,7 +21,7 @@ const BattleTacticalMap=(()=>{
   }
   const temp=document.createElement('canvas');temp.width=temp.height=N;temp.getContext('2d').putImageData(img,0,0);c.drawImage(temp,0,0,S,S);
   game.mapCanvas=temp;
-  for(const {a,b} of MAP_ROADS){const p=project(a.x,a.z),q=project(b.x,b.z);c.beginPath();c.moveTo(p.x,p.y);c.lineTo(q.x,q.y);c.lineWidth=3.5;c.strokeStyle='#35434b';c.stroke();c.lineWidth=1;c.strokeStyle='#c4c5aa';c.stroke();}
+  for(const {a,b} of MAP_ROADS){const p=project(a.x,a.z),q=project(b.x,b.z);c.beginPath();c.moveTo(p.x,p.y);c.lineTo(q.x,q.y);c.lineWidth=2;c.strokeStyle='#35434b';c.stroke();c.lineWidth=1;c.strokeStyle='#c4c5aa';c.stroke();}
   for(const lane of game.world.urban?.lanes||[]){
    const p=project(lane.a,lane.z),q=project(lane.b,lane.z);
    c.strokeStyle='#cabf99';c.beginPath();c.moveTo(p.x,p.y);c.lineTo(q.x,q.y);c.stroke();
@@ -48,7 +48,7 @@ const BattleTacticalMap=(()=>{
   circle(z.x,z.z,z.radius,'#b37bf9');if(z.state!=='done')circle(z.targetX,z.targetZ,z.targetRadius,'#effbf0',[7,5]);
   FieldKit.drawRail(ctx,screen,game);
   const labels=[];
-  for(const c of [...CITIES,...(game.fieldDistricts||[])]){
+  for(const c of activeMapId==='costa'?[{name:'Ilha do Mel',x:0,z:0},...Costa32.landmarks.filter(c=>c.name==='Cachoeira do Mel'||c.metro||c.name.startsWith('Fazenda do Arroz')||zoom>=2.4&&(c.name.startsWith('Ferro-velho')||c.name.startsWith('Moinho '))),...CITIES,...(game.fieldDistricts||[]),...(zoom>=2.4?Costa32.hamlets:[])]:[...CITIES,...(game.fieldDistricts||[])]){
    const v=screen(c.x,c.z),w=c.name.length*(zoom>1.4?3.9:3.3);
    if(v.x<-w||v.y<0||v.x>S+w||v.y>S+20)continue;
    if(labels.some(l=>Math.abs(l.x-v.x)<l.w+w+8&&Math.abs(l.y-v.y)<17))continue;
@@ -97,7 +97,7 @@ const BattleTacticalMap=(()=>{
   c.save();c.fillStyle='#203f46';c.fillRect(0,0,d,d);
   c.drawImage(game.mapCanvas,X(-HALF_WORLD),Z(-HALF_WORLD),WORLD_SIZE*k,WORLD_SIZE*k);
   const line=(x,z,u,v,w,color)=>{c.lineWidth=w;c.strokeStyle=color;c.beginPath();c.moveTo(X(x),Z(z));c.lineTo(X(u),Z(v));c.stroke();};
-  for(const {a,b} of MAP_ROADS){line(a.x,a.z,b.x,b.z,10*k,'#3e4137');line(a.x,a.z,b.x,b.z,7*k,'#cbc2a5');}
+  for(const {a,b} of MAP_ROADS){if(Math.min(a.x,b.x)>at.x+span||Math.max(a.x,b.x)<at.x-span||Math.min(a.z,b.z)>at.z+span||Math.max(a.z,b.z)<at.z-span)continue;line(a.x,a.z,b.x,b.z,10*k,'#3e4137');line(a.x,a.z,b.x,b.z,7*k,'#cbc2a5');}
   for(const {a,b,z} of game.world.urban?.lanes||[])if(Math.abs(at.z-z)<span)line(a,z,b,z,5.5*k,'#b0a78d');
   for(const b of game.world.wild?.boulders||[]){
    if(Math.abs(b.cx-at.x)>span||Math.abs(b.cz-at.z)>span)continue;

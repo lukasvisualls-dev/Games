@@ -1,11 +1,12 @@
 /* FORTZONE 2.9 — player-supplied field assets, cover, transport and railway.
    One cached GLB per asset. Shared geometry/materials are never disposed by pickups. */
 const FieldKit=(()=>{
- const dims={frag:[.14,.19,.14],jet:[12.2,4.5,15.8],tank:[6.3,2.8,6.7],train:[3.6,4.2,18.5],house:[8.2,6.75,8.2]};
+ const dims={frag:[.14,.19,.14],jet:[8.6,4.71,15.23],tank:[3.36,2.75,8.87],train:[3.6,4.2,18.5],house:[8.2,6.75,8.2]};
  for(let i=1;i<=3;i++){dims['helmet-'+i]=[.31,.31,.34];dims['vest-'+i]=[.53,.56,.36];dims['backpack-'+i]=[.40+i*.035,.47+i*.055,.27+i*.035];}
+ Object.assign(dims,{chair:[.53,.94,.5],table:[1.3,.77,1.3],counter:[1.5,.92,.62],door:[1.38,2.28,.1],steel:[1.38,2.28,.12],wood:[1.12,1.8,.14],window:[1.12,1.8,.14],garage:[6,2.8,3.8],barrel:[.62,.93,.62],sign:[.85,2.45,.12],bend:[.85,2.45,.12],fox:[.4,.78,1.36],boar:[.74,1.12,1.95],bear:[1.43,1.79,2.97]});
  const cache=new Map(),skinCache=new Map(),keys=Object.keys(dims),shared=(o)=>{o.traverse(m=>{if(m.isMesh){m.userData.sharedBattleGeometry=true;m.userData.sharedBattleMaterial=true;m.castShadow=true;m.receiveShadow=true;}});return o;};
  let ready;
- function preload(){return ready??=(async()=>{const loader=new BattleGLTF.GLTFLoader();for(const k of keys){const gltf=await new Promise((resolve,reject)=>loader.load('assets/field-kit/'+k+'.glb',resolve,undefined,reject));const s=gltf.scene,b=new THREE.Box3().setFromObject(s),size=b.getSize(new THREE.Vector3()),mid=b.getCenter(new THREE.Vector3()),d=new THREE.Vector3(...dims[k]);if(['jet','tank','train','house','frag'].includes(k))mid.y=b.min.y;const wrapper=new THREE.Group(),pivot=new THREE.Group();s.position.sub(mid);pivot.scale.set(d.x/size.x,d.y/size.y,d.z/size.z);pivot.add(s);wrapper.add(pivot);if(k==='house')s.traverse(o=>{if(o.isMesh)for(const mat of [].concat(o.material))mat.side=THREE.DoubleSide;});cache.set(k,shared(wrapper));}})();}
+ function preload(){return ready??=(async()=>{const loader=new BattleGLTF.GLTFLoader();for(const k of keys){const gltf=await new Promise((resolve,reject)=>loader.load((k==='jet'||k==='tank'||!['house','frag','train'].includes(k)&&!k.includes('-')?'assets/expedition/':'assets/field-kit/')+({tank:'tiger',jet:'gripen'}[k]||k)+'.glb',resolve,undefined,reject));const s=gltf.scene;const rot={'backpack-1':Math.PI,'backpack-2':Math.PI/2,'backpack-3':Math.PI,'vest-1':-Math.PI/2};s.rotation.y=rot[k]||0;const b=new THREE.Box3().setFromObject(s),size=b.getSize(new THREE.Vector3()),mid=b.getCenter(new THREE.Vector3()),d=new THREE.Vector3(...dims[k]);if(!k.includes('-'))mid.y=b.min.y;const wrapper=new THREE.Group(),pivot=new THREE.Group();s.position.sub(mid);pivot.scale.set(d.x/size.x,d.y/size.y,d.z/size.z);pivot.add(s);wrapper.add(pivot);if(k==='house')s.traverse(o=>{if(o.isMesh)for(const mat of [].concat(o.material))mat.side=THREE.DoubleSide;});cache.set(k,shared(wrapper));}})();}
  function model(k){return cache.get(k)?.clone(true)||null;}
  function gear(kind,level,skin,center){let o=model(kind+'-'+level);if(!o)return null;
   if(skin&&skin!=='original'){const key=kind+'-'+level+'-'+skin,entry=fortzoneSkin(kind,skin);if(!skinCache.has(key)){o.traverse(m=>{if(!m.isMesh)return;const recolor=mat=>{const c=mat.clone();if(c.color&&entry.colors?.[0]!=null)c.color.lerp(new THREE.Color(entry.colors[0]),.52);return c;};m.material=Array.isArray(m.material)?m.material.map(recolor):recolor(m.material);});skinCache.set(key,o);}o=skinCache.get(key).clone(true);}
@@ -14,7 +15,7 @@ const FieldKit=(()=>{
  function mounts(group,head,spine){
   group.updateMatrixWorld(true);
   const socket=(bone,x,y,z)=>{const w=bone.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(x,y,z)),s=new THREE.Group(),q=bone.getWorldQuaternion(new THREE.Quaternion()).invert(),scale=bone.getWorldScale(new THREE.Vector3());s.position.copy(bone.worldToLocal(w));s.quaternion.copy(q);s.scale.set(1/scale.x,1/scale.y,1/scale.z);bone.add(s);return s;};
-  return {helmetMount:socket(head,0,.105,0),vestMount:socket(spine,0,-.12,0),packMount:socket(spine,0,-.14,-.23),gearFit:{helmet:[1,1,1],vest:[1,1,1],backpack:[1,1,1]}};
+  return {helmetMount:socket(head,0,.145,.015),vestMount:socket(spine,0,-.065,.015),packMount:socket(spine,0,-.095,-.21),gearFit:{helmet:[1.14,1.12,1.14],vest:[.89,.91,.96],backpack:[.86,.91,.9]}};
  }
  const clear=(g,x,z,r)=>Math.abs(x)<HALF_WORLD-r-10&&Math.abs(z)<HALF_WORLD-r-10&&!nearbyColliders(g.worldColliders,x,z,r).some(c=>!c.removed&&!c.supportOnly&&circleRectOverlapXZ(x,z,r,c));
  const height=(x,z)=>terrainHeight(x,z);
@@ -40,6 +41,7 @@ const FieldKit=(()=>{
  function expand(g,world){
   const cities=CITIES.slice(),names=['Vila do Vale','Vila Serrana','Residencial do Norte','Vila das Pedras','Bairro do Cedro','Vila da Estação','Vila do Horizonte','Bairro dos Pinhais','Vila da Colina','Bairro do Sol','Vila do Rio','Bairro do Campo'];
   g.fieldDistricts=[];
+  if(g.training)for(const x of [-62,-44])addHouse(g,world,{x,y:13,z:CAMP_NORTH+66});
   for(let i=0;i<Math.min(12,cities.length);i++){
    const c=cities[Math.floor(i*cities.length/Math.min(12,cities.length))],a=i*2.39996;const center=find(g,c.x+Math.cos(a)*(c.r+130),c.z+Math.sin(a)*(c.r+130),13,0,240);if(!center)continue;
    let n=0;for(let j=0;j<5;j++){const ang=j*Math.PI*2/5+a,s=find(g,center.x+Math.cos(ang)*22,center.z+Math.sin(ang)*22,7,0,30);if(s){addHouse(g,world,s);n++;}}
@@ -49,21 +51,21 @@ const FieldKit=(()=>{
  function seedEquipment(g){
   const spots=g.world.lootSpots;let n=0;
   for(let i=0;i<spots.length;i+=9){const s=spots[i],kind=['vest','helmet','backpack'][n%3],r=((Math.imul(n+17,0x9e3779b1)>>>0)%100),level=r<12?3:r<43?2:1;let x=s.x,z=s.z;const y=Number.isFinite(s.y)?s.y:height(x,z);for(const [dx,dz] of [[.75,0],[-.75,0],[0,.75],[0,-.75]]){const X=x+dx,Z=z+dz;if(Math.abs(groundAt(X,Z,y+.25)-y)<.35&&!nearbyColliders(g.worldColliders,X,Z,.18).some(c=>!c.supportOnly&&c.top>y+.45&&(c.bottom??-Infinity)<y+.45&&circleRectOverlapXZ(X,Z,.18,c))){x=X;z=Z;break;}}spawnPickup(g,x,z,kind==='backpack'?makeBackpack(level):makeArmor(kind,level),y);n++;}
-  for(const [i,h] of g.world.houses.filter(h=>h.fieldKit).entries()){const kind=['vest','helmet','backpack'][i%3],level=1+Math.floor(i/3)%3;spawnPickup(g,h.x+2.3,h.z+1.7,kind==='backpack'?makeBackpack(level):makeArmor(kind,level),h.y);}
+  for(const [i,h] of g.world.houses.filter(h=>h.fieldKit).entries()){const kind=['vest','helmet','backpack'][i%3],level=Math.random()<.13?3:Math.random()<.38?2:1;spawnPickup(g,h.x+2.3,h.z+2.3,kind==='backpack'?makeBackpack(level):makeArmor(kind,level),h.y);}
   if(g.training&&g.fieldPractice){const s=g.fieldPractice;for(let i=0;i<9;i++){const kind=['vest','helmet','backpack'][Math.floor(i/3)],level=i%3+1,x=s.x-5+(i%3)*5,z=s.z-4+Math.floor(i/3)*4;spawnPickup(g,x,z,kind==='backpack'?makeBackpack(level):makeArmor(kind,level),groundAt(x,z,s.y+.45));}}
  }
  function makeVehicle(k,index,city){
   const [width,height,length]=dims[k],group=new THREE.Group(),body=model(k);group.add(body);
   const train=k==='train',jet=k==='jet',tank=k==='tank',seats=train?8:jet?1:2;
-  const layout=Array.from({length:seats},(_,i)=>train?[(i%2?1:-1)*.75,1.5,-5+Math.floor(i/2)*3.1]:jet?[0,2.5,2]:[(i?1:-1)*.75,2,.4]);
-  return {id:'field-'+k,index,city,name:train?'Trem Expresso':jet?'Jato de combate':'Tanque Aranha',group,model:body,wheels:[],collider:{vehicleId:index},width,height,length,seats,layout,yaw:0,speed:0,steer:0,fuel:100,driver:null,passenger:null,train,jet,tank,glider:jet,heavy:tank||train,maxHp:train?650:tank?650:450,max:jet?75:tank?18:52,accel:jet?15:6,hz:train?34:tank?45:90};
+  const layout=Array.from({length:seats},(_,i)=>train?[(i%2?1:-1)*.75,1.5,-5+Math.floor(i/2)*3.1]:jet?[0,1.98,2.75]:[(i?1:-1)*.53,1.12,-.7]);
+  return {id:'field-'+k,index,city,name:train?'Trem Expresso':jet?'Jato de combate':'Tiger II',group,model:body,wheels:[],collider:{vehicleId:index},width,height,length,seats,layout,yaw:0,speed:0,steer:0,fuel:100,driver:null,passenger:null,train,jet,tank,glider:jet,heavy:tank||train,maxHp:train?650:tank?650:450,max:jet?75:tank?18:52,accel:jet?15:6,hz:train?34:tank?45:90};
  }
  function spawnSpecial(g,vehicles,api){
   const {register,setPose,groundFit,footprint}=api;
   function spawn(k,center,city,limit){
    const v=makeVehicle(k,vehicles.length,city),r=k==='jet'?12:6;let s=null,f;
    for(let attempt=0;attempt<9&&!s;attempt++){const a=attempt*2.399,loc=find(g,center.x+Math.sin(a)*attempt*18,center.z+Math.cos(a)*attempt*18,r,0,limit);if(!loc)continue;f=groundFit(v,loc.x,loc.z,0,loc.y,true);if(f&&footprint(v,loc.x,loc.z,0,f.y,g.worldColliders,f))s=loc;}
-   if(!s)return null;setPose(v,s.x,s.z,0,f);g.scene.add(v.group);vehicles.push(v);g.worldColliders.push(v.collider);register(v);prepareWorldCollisionIndex(g.worldColliders);
+   if(!s)return null;setPose(v,s.x,s.z,0,f);Expedition.rig(v);g.scene.add(v.group);vehicles.push(v);g.worldColliders.push(v.collider);register(v);prepareWorldCollisionIndex(g.worldColliders);
    if(k==='jet'){const apron=new THREE.Group();for(let i=0;i<7;i++){const z=s.z+6+i*5,y=height(s.x,z);if(Math.abs(y-s.y)<1.2&&clear(g,s.x,z,3)){ownMat(box(g,apron,s.x,y+.015,z,7,.025,4.9,floor,false));}}g.scene.add(apron);addBattleLocationLabel(g.scene,'PISTA DO JATO',s.x,s.z,7);}
    return v;
   }
@@ -83,12 +85,12 @@ const FieldKit=(()=>{
     const j=CITIES[Math.floor((i+.5)*CITIES.length/3)];spawn('jet',{x:j.x-j.r-120,z:j.z+80},i,320);
    }
   }
-  createRail(g,vehicles,api);
+  createRail(g,vehicles,api);g.spawnField=(k,x,z)=>spawn(k,{x,z},0,70);
  }
  function createRail(g,vehicles,{register,setPose}){
   let stations=[];
   if(g.training){
-   for(const [x,z] of [[-85,CAMP_NORTH+55],[85,CAMP_NORTH+55],[85,CAMP_NORTH-52],[-85,CAMP_NORTH-52]]){const s=find(g,x,z,12,0,80);if(s)stations.push(s);}
+   for(const [x,z] of [[-117,CAMP_NORTH+10],[-109,CAMP_NORTH-70],[0,CAMP_NORTH-82],[61,CAMP_NORTH-63],[65,CAMP_NORTH+8],[0,CAMP_NORTH+12]]){const s=find(g,x,z,12,0,80);if(s)stations.push(s);}
   }else{
    // Select geographic sectors, with station entrances outside populated blocks.
    const pool=CITIES.slice(),used=new Set();for(let i=0;i<12;i++){const a=i*Math.PI/6,tx=Math.cos(a)*HALF_WORLD*.72,tz=Math.sin(a)*HALF_WORLD*.72;
@@ -99,10 +101,18 @@ const FieldKit=(()=>{
    if(inner.length>2){for(const c of [inner[inner.length-1],inner[0]]){const s=find(g,c.x+c.r+95,c.z,12,0,240);if(s)stations.push({...s,name:c.name});}}
   }
   if(stations.length<3)return;
-  const curve=new THREE.CatmullRomCurve3(stations.map(s=>new THREE.Vector3(s.x,0,s.z)),true,'centripetal');const length=curve.getLength(),step=g.training?3:20,N=Math.max(40,Math.ceil(length/step)),points=[];
+  const curve=new THREE.CatmullRomCurve3(stations.map(s=>new THREE.Vector3(s.x,0,s.z)),true,'centripetal');curve.arcLengthDivisions=2400;curve.updateArcLengths();const length=curve.getLength(),step=g.training?2:6,N=Math.max(40,Math.ceil(length/step)),points=[];
   for(let i=0;i<N;i++){const p=curve.getPointAt(i/N),y=height(p.x,p.z);p.y=Math.max(.15,y+.28);points.push(p);}
-  // Gentle grade on elevated portions, no underground track. Keep stations on flat sections.
-  for(let pass=0;pass<3;pass++){for(let i=0;i<N;i++){const a=points[i],b=points[(i+1)%N];b.y=Math.max(b.y,a.y-step*.13);}for(let i=N-1;i>=0;i--){const a=points[i],b=points[(i+N-1)%N];b.y=Math.max(b.y,a.y-step*.13);}}
+  // Each segment samples the same terrain surface used by the player.
+  for(const p of points)p.y=height(p.x,p.z)+.19;
+  // Shift short obstructed sections sideways and taper the offset into both approaches.
+  const blocked=(x,z)=>nearbyColliders(g.worldColliders,x,z,2.3).some(c=>!c.removed&&!c.supportOnly&&!c.rail&&!c.bridgeDeck&&c.top>height(x,z)+.4&&(c.bottom??-Infinity)<height(x,z)+4&&circleRectOverlapXZ(x,z,2.3,c));
+  for(let i=0;i<N;i++){
+   const p=points[i];if(!blocked(p.x,p.z))continue;
+   const b=points[(i+1)%N],a=points[(i+N-1)%N],yaw=Math.atan2(b.x-a.x,b.z-a.z),dx=Math.cos(yaw),dz=-Math.sin(yaw);
+   for(const m of [3,-3,6,-6,10,-10,16,-16]){if(blocked(p.x+dx*m,p.z+dz*m))continue;
+    const n=Math.ceil(32/step);for(let j=-n;j<=n;j++){const q=points[(N+i+j)%N],k=m*(1+Math.cos(Math.PI*j/n))*.5;q.x+=dx*k;q.z+=dz*k;q.y=height(q.x,q.z)+.19}break}
+  }
   const railGeom=new THREE.BoxGeometry(.11,.12,1),tieGeom=new THREE.BoxGeometry(3.25,.16,.65),ballastGeom=new THREE.BoxGeometry(4,.22,1),railMat=new THREE.MeshStandardMaterial({color:0x929a9a,metalness:.8,roughness:.4}),tieMat=new THREE.MeshStandardMaterial({color:0x4c4036,roughness:1}),bedMat=new THREE.MeshStandardMaterial({color:0x77726c,roughness:1}),chunks=[];
   const temp=new THREE.Object3D();
   for(let start=0;start<N;start+=24){const end=Math.min(N,start+24),count=end-start,chunk=new THREE.Group();const rails=new THREE.InstancedMesh(railGeom,railMat,count*2),bed=new THREE.InstancedMesh(ballastGeom,bedMat,count),ties=new THREE.InstancedMesh(tieGeom,tieMat,count*(g.training?2:6));
@@ -113,7 +123,7 @@ const FieldKit=(()=>{
    }
    for(const m of [rails,bed,ties]){m.frustumCulled=false;m.userData.sharedBattleGeometry=true;m.userData.sharedBattleMaterial=true;m.receiveShadow=true;chunk.add(m);}chunk.visible=false;g.scene.add(chunk);chunks.push({group:chunk,center:points[Math.floor((start+end)/2)],radius:step*24*.6});
   }
-  const stops=[];for(const s of stations){let best=0,d=Infinity;for(let i=0;i<N;i++){const dist=(points[i].x-s.x)**2+(points[i].z-s.z)**2;if(dist<d){d=dist;best=i;}}const p=points[best];if(Math.abs(p.y-height(p.x,p.z))>1.5)continue;stops.push(best);addBattleLocationLabel(g.scene,'ESTAÇÃO '+(s.name||'TREINAMENTO'),p.x,p.z,6);
+  Expedition.track(g,points);const stops=[];for(const s of stations){let best=0,d=Infinity;for(let i=0;i<N;i++){const dist=(points[i].x-s.x)**2+(points[i].z-s.z)**2;if(dist<d){d=dist;best=i;}}const p=points[best];if(Math.abs(p.y-height(p.x,p.z))>1.5)continue;stops.push(best);addBattleLocationLabel(g.scene,'ESTAÇÃO '+(s.name||'TREINAMENTO'),p.x,p.z,6);
    const nxt=points[(best+1)%N],yaw=Math.atan2(nxt.x-p.x,nxt.z-p.z),px=p.x+Math.cos(yaw)*3.7,pz=p.z-Math.sin(yaw)*3.7,py=height(px,pz);
    if(clear(g,px,pz,2.2)&&Math.abs(py-p.y)<1.3){const platform=ownMat(box(g,g.scene,px,py+.08,pz,3.3,.18,3.3,concrete,true,true));platform.rotation.y=yaw;ownMat(box(g,g.scene,px,py+1.0,pz,.15,1.8,.15,metal,false));}
   }
@@ -126,7 +136,7 @@ const FieldKit=(()=>{
   const r=g.fieldRail;if(!r)return;const {v,points,step,stops}=r,N=points.length;
   if(r.wait>0){r.wait-=dt;v.speed=0;}else{
    const remaining=((r.nextStop-r.at+N)%N)*step,top=g.training?12:55,target=Math.min(top,Math.sqrt(Math.max(0,remaining*2*2.8)));
-   v.speed+=(target-v.speed)*Math.min(1,dt*2);
+   v.speed+=clamp(target-v.speed,-3.4*dt,3*dt);
    const d=v.speed*dt/step;if(remaining<=Math.max(.8,v.speed*dt)){r.at=r.nextStop;r.nextStop=stops[(stops.indexOf(r.nextStop)+1)%stops.length];r.wait=10;v.speed=0;}else r.at=(r.at+d)%N;
   }
   const i=Math.floor(r.at),a=points[i],b=points[(i+1)%N],q=a.clone().lerp(b,r.at-i);setPose(v,q.x,q.z,Math.atan2(b.x-a.x,b.z-a.z),{y:q.y+.10,pitch:-Math.atan2(b.y-a.y,Math.hypot(b.x-a.x,b.z-a.z)),roll:0},0);for(const p of v.occupants)if(p)sync(p,v);
@@ -139,6 +149,6 @@ const FieldKit=(()=>{
  function drawRail(ctx,screen,g){
   const p=g.fieldRail?.points;if(!p)return;ctx.save();ctx.strokeStyle='#d1b48e';ctx.lineWidth=1.5;ctx.setLineDash([4,3]);ctx.beginPath();p.forEach((q,i)=>{const s=screen(q.x,q.z);i?ctx.lineTo(s.x,s.y):ctx.moveTo(s.x,s.y);});ctx.closePath();ctx.stroke();ctx.setLineDash([]);for(const i of g.fieldRail.stops){const s=screen(p[i].x,p[i].z);ctx.fillStyle='#efc884';ctx.fillRect(s.x-2,s.y-2,4,4);}ctx.restore();
  }
- function dispose(g){for(const r of g.fieldRail?.resources||[])r.dispose();}
+ function dispose(g){Expedition.dispose(g);for(const r of g.fieldRail?.resources||[])r.dispose();}
  return {preload,model,gear,mounts,expand,seedEquipment,spawnSpecial,advance,animate,drawRail,dispose,dims};
 })();

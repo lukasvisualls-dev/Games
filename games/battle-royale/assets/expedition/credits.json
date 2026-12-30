@@ -1,0 +1,212 @@
+{
+  "upload/tank_tiger_2.glb": {
+    "source": {
+      "author": "maximus0075550 (https://sketchfab.com/maximus0075550)",
+      "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+      "source": "https://sketchfab.com/3d-models/tank-tiger-2-f23650309a294143a7811737ca314219",
+      "title": "Tank Tiger 2"
+    },
+    "textures": 13,
+    "materials": 4,
+    "rigs": 0,
+    "animations": 0,
+    "nodes": 22,
+    "triangles": 460820,
+    "changes": "Selection, transforms, geometry simplification and texture resizing"
+  },
+  "upload/saab_jas_39_gripen_-_fighter_jet_-_free.glb": {
+    "source": {
+      "author": "bohmerang (https://sketchfab.com/bohmerang)",
+      "license": "CC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)",
+      "source": "https://sketchfab.com/3d-models/saab-jas-39-gripen-fighter-jet-free-03d4f4f0f7e94f469299ba7db4c707c4",
+      "title": "Saab JAS 39 Gripen - Fighter Jet - Free"
+    },
+    "textures": 3,
+    "materials": 5,
+    "rigs": 0,
+    "animations": 0,
+    "nodes": 16,
+    "triangles": 29535,
+    "changes": "Selection, transforms, geometry simplification and texture resizing"
+  },
+  "upload/ultimate_animal_pack_100_animals__50_off.glb": {
+    "source": {
+      "author": "WildMesh 3D (https://sketchfab.com/WildMesh_3D)",
+      "license": "CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)",
+      "source": "https://sketchfab.com/3d-models/ultimate-animal-pack-100-animals-50-off-165f755e44fc477fbc4ee41085606dd1",
+      "title": "ULTIMATE ANIMAL PACK |100 ANIMALS | 50% OFF"
+    },
+    "textures": 42,
+    "materials": 47,
+    "rigs": 1,
+    "animations": 2,
+    "nodes": 255,
+    "triangles": 409847,
+    "changes": "Selection, transforms, geometry simplification and texture resizing"
+  },
+  "upload/ps1ps2_kitchen_props_assets_free.glb": {
+    "source": {
+      "author": "GodNacha (https://sketchfab.com/GodNacha)",
+      "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+      "source": "https://sketchfab.com/3d-models/ps1ps2-kitchen-props-assets-free-5b2ba064ce2b4493b3184f914d2c29e6",
+      "title": "PS1/PS2 Kitchen Props Assets FREE"
+    },
+    "textures": 1,
+    "materials": 3,
+    "rigs": 0,
+    "animations": 0,
+    "nodes": 94,
+    "triangles": 3419,
+    "changes": "Selection, transforms, geometry simplification and texture resizing"
+  },
+  "upload/soviet_furniture_pack_lowpoly.glb": {
+    "source": {
+      "author": "damir CGI (https://sketchfab.com/damir_cgi)",
+      "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+      "source": "https://sketchfab.com/3d-models/soviet-furniture-pack-lowpoly-6888ffe47ea4447ebffc6745a2a8296f",
+      "title": "Soviet Furniture Pack (LowPoly)"
+    },
+    "textures": 11,
+    "materials": 13,
+    "rigs": 0,
+    "animations": 0,
+    "nodes": 23,
+    "triangles": 6625,
+    "changes": "Selection, transforms, geometry simplification and texture resizing"
+  },
+  "upload/barrel_pack_-_low_poly_props.glb": {
+    "source": {
+      "author": "Vlaxled (https://sketchfab.com/Vo_plex)",
+      "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+      "source": "https://sketchfab.com/3d-models/barrel-pack-low-poly-props-99483dc2d26548e1955898b063ad87cb",
+      "title": "Barrel Pack - Low Poly Props"
+    },
+    "textures": 5,
+    "materials": 5,
+    "rigs": 0,
+    "animations": 0,
+    "nodes": 13,
+    "triangles": 1900,
+    "changes": "Selection, transforms, geometry simplification and texture resizing"
+  },
+  "upload/american_road_signs_pack.glb": {
+    "source": {
+      "author": "CGMeller (https://sketchfab.com/CGMeller)",
+      "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+      "source": "https://sketchfab.com/3d-models/american-road-signs-pack-1d9e706981d94beb82afd4c63dc986fc",
+      "title": "American Road Signs Pack"
+    },
+    "textures": 6,
+    "materials": 2,
+    "rigs": 0,
+    "animations": 0,
+    "nodes": 41,
+    "triangles": 36294,
+    "changes": "Selection, transforms, geometry simplification and texture resizing"
+  },
+  "upload/low-poly_psx_style_industrial_metal_doors_pack.glb": {
+    "source": {
+      "author": "vanillao03 (https://sketchfab.com/vanillao03)",
+      "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+      "source": "https://sketchfab.com/3d-models/low-poly-psx-style-industrial-metal-doors-pack-4f5561bbc441414587e3650ceae5593a",
+      "title": "Low-Poly PSX Style Industrial Metal Doors Pack"
+    },
+    "textures": 1,
+    "materials": 1,
+    "rigs": 0,
+    "animations": 0,
+    "nodes": 35,
+    "triangles": 1704,
+    "changes": "Selection, transforms, geometry simplification and texture resizing"
+  },
+  "upload/door_metal_door_window.glb": {
+    "source": {
+      "author": "ahmagh2e (https://sketchfab.com/ahmagh2e)",
+      "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+      "source": "https://sketchfab.com/3d-models/door-metal-door-window-10c8a0789ed3474baf53b8a185809cb7",
+      "title": "Door Metal door window"
+    },
+    "textures": 4,
+    "materials": 2,
+    "rigs": 0,
+    "animations": 0,
+    "nodes": 5,
+    "triangles": 1910,
+    "changes": "Selection, transforms, geometry simplification and texture resizing"
+  },
+  "upload/window.glb": {
+    "source": {
+      "author": "adventurer (https://sketchfab.com/ahmagh2e)",
+      "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+      "source": "https://sketchfab.com/3d-models/window-c6527c429ad04bc08698da1fd246d46c",
+      "title": "Window"
+    },
+    "textures": 4,
+    "materials": 2,
+    "rigs": 0,
+    "animations": 0,
+    "nodes": 21,
+    "triangles": 3132,
+    "changes": "Selection, transforms, geometry simplification and texture resizing"
+  },
+  "upload/window__wooden_4_mb.glb": {
+    "source": {
+      "author": "Mehdi Shahsavan (https://sketchfab.com/ahmagh2e)",
+      "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+      "source": "https://sketchfab.com/3d-models/window--wooden-4-mb-60505a220aee482bb4e52359b4bfbfba",
+      "title": "Window_ Wooden_4_MB"
+    },
+    "textures": 3,
+    "materials": 2,
+    "rigs": 0,
+    "animations": 0,
+    "nodes": 9,
+    "triangles": 1348,
+    "changes": "Selection, transforms, geometry simplification and texture resizing"
+  },
+  "upload/window__wodden_4_mb.glb": {
+    "source": {
+      "author": "Mehdi Shahsavan (https://sketchfab.com/ahmagh2e)",
+      "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+      "source": "https://sketchfab.com/3d-models/window--wodden-4-mb-1e0ba724fc4f4816bc19be1040ec06fe",
+      "title": "Window_ Wodden_4_MB"
+    },
+    "textures": 3,
+    "materials": 3,
+    "rigs": 0,
+    "animations": 0,
+    "nodes": 201,
+    "triangles": 4191,
+    "changes": "Selection, transforms, geometry simplification and texture resizing"
+  },
+  "upload/abandoned_soviet_garages_pack_game-ready.glb": {
+    "source": {
+      "author": "olegolegperepelica (https://sketchfab.com/olegolegperepelica)",
+      "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+      "source": "https://sketchfab.com/3d-models/abandoned-soviet-garages-pack-game-ready-fcf453872c2d4cfbad12197d072fbfc4",
+      "title": "Abandoned Soviet Garages Pack Game-Ready"
+    },
+    "textures": 10,
+    "materials": 4,
+    "rigs": 0,
+    "animations": 0,
+    "nodes": 17,
+    "triangles": 9780,
+    "changes": "Selection, transforms, geometry simplification and texture resizing"
+  },
+  "upload/industrial_wasteland_pack.glb": {
+    "source": {
+      "author": "George Hager (https://sketchfab.com/adjective.george)",
+      "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+      "source": "https://sketchfab.com/3d-models/industrial-wasteland-pack-5f3dbff1ca9d4a7fa487ec24600f46d9",
+      "title": "Industrial Wasteland Pack"
+    },
+    "textures": 21,
+    "materials": 7,
+    "rigs": 0,
+    "animations": 0,
+    "nodes": 9,
+    "triangles": 22870,
+    "changes": "Selection, transforms, geometry simplification and texture resizing"
+  }
+}

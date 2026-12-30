@@ -538,7 +538,7 @@ function* buildMatchSteps(options={}) {
     spawnLoot(game,x,z,makeWeapon(imported[i%imported.length].id,rollRarity()),y);
     if(++count%24===0)yield 'Distribuindo armas e munição';
   }
-  FieldKit.seedEquipment(game);
+  FieldKit.seedEquipment(game);Expedition.setup(game);
   options.rivalStage?.(6);
   CostaStudio.loot(game);BattleEvents.init(game);FZ2Modes.setup(game);const startStudio=CostaStudio.items.filter(o=>o.t==='spawn').at(-1);if(startStudio&&options.studio==='test'){const {x,z}=startStudio;game.player.startFreefall();game.player.pos.set(x,terrainHeight(x,z)+.2,z);game.player.vy=0;game.player.land();game.player.mesh.visible=true;game.player.mesh.position.copy(game.player.pos);}if(game.training)BattleEvents.training(game);
   if (invOpen) toggleInventory();
@@ -732,6 +732,7 @@ function updateProjectiles(dt) {
       const py = p.mesh.position.y;
       const pz = p.mesh.position.z;
 
+      if(Expedition.hit(game,p,px,py,pz)){dead=true;break;}
       if (Math.abs(px) > HALF_WORLD || Math.abs(pz) > HALF_WORLD || py <= (activeMapId==='serra'?arenaGroundBase(px,pz):terrainHeight(px, pz)) || BattleAssets.solidAt(px,pz,py)) {
         recordImpact('ground',px,py,pz);
         dead = true;
@@ -793,6 +794,7 @@ function updateProjectiles(dt) {
     }
 
     if (dead) {
+      if(p.vehicleShot&&p.life>0){const q=p.mesh.position;FZ2FX.explosion(q.x,q.y,q.z,3);AudioSys.play("grenadeBlast",q);}
       game.scene.remove(p.mesh);
       game.projectiles.splice(i, 1);
     }
@@ -828,6 +830,7 @@ function jarvisRecordBattle(won) {
   jarvisShowBattleStats();
 }
 function damageEntity(ent, dmg, source, fx = true, weaponId='other', head=false,origin=null) {
+  if(game.training&&game.dev?.god&&ent===game.player)return;
   if (!ent.alive||game.training&&ent===game.player) return;
   if(source===ent||game.matchEnded||friendBattle?.role==='guest')return;
   if(FZ2Bots.same(source,ent)||source!=='storm'&&FZ2Modes.shield(ent))return;
@@ -963,7 +966,7 @@ function updateInteraction() {
     if(input.interactQueued&&BattleVehicles.interact(p))p.usedInteract=true;input.pickupQueued=input.interactQueued=false;return;
   }
   let bestD = 3;
-  if((!input.pickupQueued||input.interactQueued)&&game.world?.doors)for(const door of game.world.urban?.doorsAt(p.pos.x,p.pos.z)||game.world.doors){
+  if((!input.pickupQueued||input.interactQueued)&&game.world?.doors)for(const door of [...(game.world.urban?.doorsAt(p.pos.x,p.pos.z)||game.world.doors),...(game.extraDoors||[])]){
     if(door.destroyed)continue;
     const distance=Math.hypot(Math.max(0,Math.abs(door.x-p.pos.x)-(door.garage||0)),door.z-p.pos.z);
     if(distance<Math.min(2.3,bestD)&&Math.abs(p.pos.y-door.y)<1.7){bestD=distance;game.interactTarget={kind:'door',obj:door};}
@@ -1642,7 +1645,7 @@ function updateCamera(dt=0) {
       const eye=p.char.rig?.head?.getWorldPosition(new THREE.Vector3())||target.clone();
       eye.y+=.12;camera.position.copy(eye);camera.lookAt(eye.clone().addScaledVector(f,10));return;
     }
-    p.char.firstPerson?.(false);p.mesh.visible=true;
+    p.char.firstPerson?.(false);p.mesh.visible=!(vehicle.tank||vehicle.jet||vehicle.train);
     const dist=Math.max(5,(vehicle.length||4)*1.6);
     camera.position.copy(target).addScaledVector(f,-dist);
     camera.position.y=Math.max(camera.position.y+2,terrainHeight(camera.position.x,camera.position.z)+1.2);
@@ -1720,7 +1723,7 @@ function update(dt, t, safeDt=dt) {
     BattleEvents.advance(dt);
     BattleVehicles.advance(dt);
 
-    game.player.update(dt);
+    Expedition.step(game,dt);if(!game.dev?.fly)game.player.update(dt);
     // 2.4.8: o corpo do jogador tambem precisa do passo da queda.
     if(!game.player.alive)game.player.corpseStep?.(dt);
     friendBattle?.hostStep(dt);
@@ -1762,7 +1765,7 @@ function update(dt, t, safeDt=dt) {
   FZ2Modes.update(dt);FZ2Combat.update(dt);
   updateParticles(dt);
   updateKillfeed(dt);
-  BorealFX.tick(game,dt);updateCamera(dt);CostaWaterFX.tick(game,dt,t);
+  BorealFX.tick(game,dt);updateCamera(dt);Expedition.camera(game);CostaWaterFX.tick(game,dt,t);
   FZ2FX.update(dt);
   for (const pk of game.pickups) pk.update(dt, t);
   BattleEvents.render(dt);

@@ -173,6 +173,21 @@ const CostaBoats=(()=>{
    let support=fit(x,z,yaw,0,0);
    if(!support&&ACTIVE_MAP.world)for(let i=1;i<90&&!support;i++){const a=i*2.4,r=i*1.1,X=x+Math.cos(a)*r,Z=z+Math.sin(a)*r;support=fit(X,Z,yaw,0,0);if(support){x=X;z=Z;v.home={x,z};}}
    if(!support&&ACTIVE_MAP.world)continue;
+   if(!support&&activeMapId==='costa'){
+    // Shoreline moved. Find a tested berth near the closest river bank or natural lake.
+    const sites=Costa32.lakes.map(l=>({x:l.x,z:l.z-l.d*.60}));
+    for(let i=-13500;i<=13500;i+=410){
+     sites.push({x:i,z:Costa32.streamZ(i)+55},{x:i,z:Costa32.streamZ(i)-55});
+     if(i>-3600)sites.push({x:Costa32.forkX(i)+46,z:i})
+    }
+    const d=a=>Math.hypot(a.x-x,a.z-z);
+    for(const q of sites.sort((a,b)=>d(a)-d(b))){
+     if(Costa32.distance(q.x,q.z)<25||vehicles.some(u=>u.watercraft&&Math.hypot(u.home.x-q.x,u.home.z-q.z)<65))continue;
+     const floor=fit(q.x,q.z,yaw,0,0);if(!floor)continue;
+     if(nearbyColliders(gameRef.worldColliders,q.x,q.z,6).some(b=>!b.removed&&q.x>b.minX-4&&q.x<b.maxX+4&&q.z>b.minZ-4&&q.z<b.maxZ+4&&b.top>-.65))continue;
+     support=floor;x=q.x;z=q.z;v.home={x,z};break
+    }
+   }
    if(!support)throw Error('Fundeio sem profundidade em Costa Boreal · '+city);
    pose(v,x,z,yaw,support);gameRef.scene.add(group);gameRef.worldColliders.push(v.collider);vehicles.push(v);register(v);
   }
@@ -410,7 +425,7 @@ const BattleVehicles=(()=>{
    v.rotors=v.model.children.filter(o=>o.name.startsWith('propeller'));
    v.harvest={kind:'car',aabb:v.collider,collider:v.collider,meshes:[v.group],hp:v.maxHp||(v.amphibious?650:250),material:'metal',yield:10,cy:v.group.position.y+v.height*.5,onDestroy(){
     if(friendBattle?.role!=='guest')for(const item of v.cargo253||[])if(item)spawnPickup(game,v.group.position.x,v.group.position.z,item,v.group.position.y+.2);
-    v.cargo253=[];FZ2Destroy.burn(v);FZ2Modes.wreck(v);
+    if(v.jet||v.tank){const q=v.group.position;FZ2FX.explosion(q.x,q.y+1,q.z,8);AudioSys.play('grenadeBlast',q);}v.cargo253=[];FZ2Destroy.burn(v);FZ2Modes.wreck(v);
     for(const person of [...v.occupants])if(person)leave(person,true);
     v.destroyed=true;v.speed=0;v.group.visible=false;v.filling=v.boost=false;
    }};
@@ -479,7 +494,7 @@ const BattleVehicles=(()=>{
   buildFuelStations(gameRef);
   if(true){outskirts(gameRef,vehicles,register);CostaBoats.spawn(gameRef,vehicles,setPose,register);}
   FieldKit.spawnSpecial(gameRef,vehicles,{register,setPose,groundFit,footprint});
-  return vehicles;
+  gameRef.spawnCar=(x,z)=>{const v=instantiate(first[0],vehicles.length,0),fit=groundFit(v,x,z,0,0,true);if(!fit||!footprint(v,x,z,0,fit.y,gameRef.worldColliders,fit))return;setPose(v,x,z,0,fit);gameRef.scene.add(v.group);gameRef.worldColliders.push(v.collider);vehicles.push(v);register(v);prepareWorldCollisionIndex(gameRef.worldColliders);return v;};return vehicles;
  }
  function current(p){const v=Number.isInteger(p.vehicleId)&&p.vehicleId>=0?game?.vehicles?.[p.vehicleId]:null;return v&&!v.destroyed?v:null;}
  function nearby(p,availableOnly=false){
@@ -496,6 +511,7 @@ const BattleVehicles=(()=>{
   return v.group.localToWorld(new THREE.Vector3(x,seatY-.74,z));
  }
  function sync(p,v){
+  if(v.jet||v.train||v.tank)p.mesh.visible=false;
   p.pos.copy(seatPosition(v,p));p.vy=0;p.onGround=true;p.crouching=false;
   p.prone=false;p.radius=.5;p.mesh.position.copy(p.pos);p.mesh.rotation.set(0,v.yaw,0);p.mesh.scale.setScalar(.82);p.height=1.38;
   const cast=p.visualItem()?.kind==='heal';p.char.gunMount.visible=cast;p.shadow.visible=false;
@@ -582,7 +598,7 @@ const BattleVehicles=(()=>{
   const v=current(p);if(!v)return false;
   if(v.jet&&v.airborne){
    const x=v.group.position.x-Math.sin(v.yaw)*(v.length*.65+3),z=v.group.position.z-Math.cos(v.yaw)*(v.length*.65+3),y=v.group.position.y+v.height+1;
-   const momentum=v.speed;release(v,p);v.speed=momentum;p.pos.set(x,y,z);restoreOnFoot(p);p.onGround=false;p.startFreefall();p.deployGlider();p.vehicleExitUntil=performance.now()+900;return true;
+   const momentum=v.speed;release(v,p);v.speed=momentum;p.pos.set(x,y,z);restoreOnFoot(p);p.onGround=false;p.startFreefall();if(y-baseGround(x,z)<45)p.deployGlider();p.vehicleExitUntil=performance.now()+900;return true;
   }
   if(!force&&(Math.abs(v.speed)>2.5||v.airborne))return false;
   const target=exitPoint(p,v,force);
@@ -603,6 +619,7 @@ const BattleVehicles=(()=>{
   const v=current(p);if(!v)return false;
   if(predictionOnly||v.train||p.vehicleSeat!==0){sync(p,v);return true;}
   const c=p.aiDrive||(p.friendRemote?input.driveKeys||{}:FleetControls.sample());
+  if(v.tank){Expedition.aim(v,dt);if(Math.abs(v.speed)<2)v.yaw+=(Number(!!c.left)-Number(!!c.right))*dt*.75;}
   if(v.jet)return flyJet(p,v,c,dt);
   const throttle=Number(!!c.throttle)-Number(!!c.reverse),brake=c.brake||p===game.player&&invOpen,ice=!v.watercraft&&!v.airborne&&!!FortzoneCoast.iced?.(v.group.position.x,v.group.position.z);
   const steering=Number(!!c.left)-Number(!!c.right);
@@ -658,7 +675,8 @@ const BattleVehicles=(()=>{
  function fireTank(p,v){
   if(performance.now()<(v.nextCannon||0))return;
   v.nextCannon=performance.now()+1350;
-  const yaw=game.camYaw,pitch=clamp(game.camPitch,-.16,.38),dir=forwardVec(yaw,pitch),muzzle=v.group.position.clone().add(new THREE.Vector3(0,v.height*.77,0)).addScaledVector(dir,Math.max(v.length,v.width)*.72);
+  const yaw=v.yaw+v.turret.rotation.y,pitch=-v.gun.rotation.x,dir=forwardVec(yaw,pitch),muzzle=v.group.position.clone().add(new THREE.Vector3(0,v.height*.77,0)).addScaledVector(dir,Math.max(v.length,v.width)*.72);
+  muzzle.copy(v.tip.getWorldPosition(new THREE.Vector3()));FZ2FX.explosion(muzzle.x,muzzle.y,muzzle.z,1.4);FZ2FX.smoke(muzzle.x,muzzle.y,muzzle.z,1);v.recoil=.22;
   const mesh=new THREE.Mesh(projectileShape,projectileFinish);mesh.position.copy(muzzle);tracer(mesh,dir,125);mesh.scale.setScalar(2.4);game.scene.add(mesh);
   game.projectiles.push({mesh,vel:dir.multiplyScalar(125),damage:92,stats:null,owner:p,weaponId:'other',origin:muzzle.clone(),life:3,vehicleShot:true});
   AudioSys.play('tankShot',muzzle);FZ2Combat.shake?.(.5);
@@ -672,14 +690,15 @@ const BattleVehicles=(()=>{
   const turn=steer*Math.min(1,Math.abs(v.speed)/7)*(v.airborne?.63:1.1)*dt,yaw=v.yaw+turn,d=v.speed*dt,old=v.group.position;
   const x=clamp(old.x+Math.sin(yaw)*d,-HALF_WORLD+12,HALF_WORLD-12),z=clamp(old.z+Math.cos(yaw)*d,-HALF_WORLD+12,HALF_WORLD-12),floor=Math.max(.06,baseGround(x,z)+.08);
   let dy=0;
-  if(v.airborne)dy=v.speed<21||v.fuel<=0?-8:c.down?-9:c.up?11:0;
-  else if(c.up&&v.speed>25){v.airborne=true;dy=10;}
+  if(v.airborne){const target=v.speed<18||!v.fuel?-13:c.down?-10:c.up?15:v.climb>0&&old.y-floor<12?6:0;v.climb+=(target-v.climb)*(1-Math.exp(-2*dt));dy=v.climb;}
+  else if((c.up||c.throttle)&&v.speed>21){v.airborne=true;dy=v.climb=9;}
+  v.bank=(v.bank||0)+(steer*.64-(v.bank||0))*(1-Math.exp(-3*dt));
   let y=v.airborne?Math.min(460,old.y+dy*dt):floor;
   if(v.airborne&&y<=floor+.08){if(v.speed>35)damage(v,Math.min(100,(v.speed-35)*3));v.airborne=false;v.speed=Math.min(v.speed,30);y=floor;}
-  const fit=v.airborne?{y,pitch:-dy*.028,roll:steer*.32}:groundFit(v,x,z,yaw,old.y)||{y:floor,pitch:0,roll:0};
+  const fit=v.airborne?{y,pitch:-dy*.028,roll:v.bank}:groundFit(v,x,z,yaw,old.y)||{y:floor,pitch:0,roll:0};
   if(!v.destroyed){
    if(footprint(v,x,z,yaw,fit.y,game.frameColliders,fit)){setPose(v,x,z,yaw,fit,d,steer);v.fuel=fuelAfter(v.fuel,d,dt,false);if(p===game.player)game.camYaw+=turn;}
-   else{if(Math.abs(prev)>9)damage(v,Math.min(120,Math.abs(prev)*1.2));v.speed=0;v.airborne=false;}
+   else{if(v.airborne){damage(v,999);return true;}if(Math.abs(prev)>9)damage(v,Math.min(120,Math.abs(prev)*1.2));v.speed=0;}
   }
   if(!v.destroyed)for(const occupant of v.occupants)if(occupant)sync(occupant,v);
   if(p===game.player){input.jumpQueued=false;input.slotQueued=-1;}return true;
@@ -687,11 +706,11 @@ const BattleVehicles=(()=>{
  function advance(dt){
   FieldKit.advance(game,dt,setPose,sync);
   for(const v of game.vehicles||[]){if(!v.jet||!v.airborne||v.driver||v.destroyed)continue;
-   const prev=v.group.position,dist=v.speed*dt,x=clamp(prev.x+Math.sin(v.yaw)*dist,-HALF_WORLD+12,HALF_WORLD-12),z=clamp(prev.z+Math.cos(v.yaw)*dist,-HALF_WORLD+12,HALF_WORLD-12),groundY=Math.max(.06,baseGround(x,z)+.08),y=prev.y-8*dt;
+   const prev=v.group.position,dist=v.speed*dt,x=clamp(prev.x+Math.sin(v.yaw)*dist,-HALF_WORLD+12,HALF_WORLD-12),z=clamp(prev.z+Math.cos(v.yaw)*dist,-HALF_WORLD+12,HALF_WORLD-12),groundY=Math.max(.06,baseGround(x,z)+.08),y=prev.y-(v.fallSpeed=Math.min(80,(v.fallSpeed||2)+9.81*dt))*dt;
    v.speed*=Math.exp(-dt*.2);
-   if(y<=groundY+.1){v.airborne=false;v.speed=0;setPose(v,x,z,v.yaw,{y:groundY,pitch:0,roll:0});damage(v,160);}
+   if(y<=groundY+.1){v.airborne=false;v.speed=0;setPose(v,x,z,v.yaw,{y:groundY,pitch:0,roll:0});damage(v,999);}
    else if(footprint(v,x,z,v.yaw,y,game.frameColliders,{pitch:.15,roll:0})){setPose(v,x,z,v.yaw,{y,pitch:.15,roll:0},dist);}
-   else {setPose(v,prev.x,prev.z,v.yaw,{y:Math.max(baseGround(prev.x,prev.z)+.08,y),pitch:.15,roll:0});damage(v,dt*40);}
+   else {setPose(v,prev.x,prev.z,v.yaw,{y:Math.max(baseGround(prev.x,prev.z)+.08,y),pitch:.15,roll:0});damage(v,999);}
   }
  }
  function interact(p){const v=current(p);if(v)return leave(p);const n=nearby(p,true);return n?enter(p,n):false;}
@@ -797,7 +816,7 @@ const BattleVehicles=(()=>{
     if(nearest)nearest.rotation.z=1.03;
    }
   }
-  FieldKit.animate(game,p);
+  FieldKit.animate(game,p);Expedition.engines(game,p);
   farol(p);
   for(const v of game.vehicles){
    if(v.destroyed||v.group.position.distanceToSquared(p)>250*250)continue;

@@ -1,7 +1,14 @@
 // Costa Boreal • independent, declarative solo map layers
 const CostaStudio=(()=>{
 const types={select:'Selecionar / mover',house:'Casa',cabin:'Cabana',apartments:'Prédio',warehouse:'Galpão',barn:'Celeiro',factory:'Fábrica',shop:'Loja',school:'Escola',church:'Igreja',ruin:'Ruína',clinic:'Clínica',workshop:'Oficina',cargo:'Contêiner',station:'Posto',fence:'Cerca',wall:'Muro',road:'Asfalto',dirt:'Terra',tree:'Árvore',forest:'Bosque',bush:'Arbusto',grass:'Mato',raise:'Elevar',lower:'Escavar',level:'Aplainar',lake:'Lago',river:'Rio',snow:'Neve',lava:'Vulcânico',woods:'Bioma florestal',plain:'Campo',sedan25:'Sedã',hatch25:'Hatch',coupe25:'Cupê',van25:'Van',offroad25:'Off-road',suv25:'SUV',chest:'Baú',fuzil:'M4',sniper:'AWM',grenade:'Granada',spawn:'Início do jogador',bot:'Pouso de bot',relocate:'Mover prédio original',remove:'Retirar prédio original'};
-const buildings=Object.keys(types).slice(1,13),lines=['fence','road','dirt','wall','river'],soil=['raise','lower','level','lake','river'],biomes=['snow','lava','woods','plain'];
+const designs={
+  'post-rail':'Cerca com portão',worm:'Cerca zigue-zague',hybrid:'Cerca mista',stake:'Estacas cruzadas',palisade:'Paliçada',estateFence:'Grade residencial',polygonal:'Muro de pedras',vineyardWall:'Muro de vinhedo',terraceRail:'Guarda-corpo',
+  clothesline:'Varal',gardenPortal:'Portal de jardim',gazebo:'Coreto',arcade:'Arcada',playFrame:'Brinquedo',labyrinth:'Labirinto',basin:'Tanque',edging:'Borda de canteiro',waterMill:'Moinho de água',
+  driveway:'Entrada de garagem',platform:'Plataforma',roadJunction:'Cruzamento',roundabout:'Rotatória',culvert:'Bueiro',hillside:'Caminho de encosta',ramp:'Rampa',boulders:'Rochas'
+ };
+ const speciesNames=['Abeto azul','Pinheiro silvestre','Lariço','Bétula','Araucária','Carvalho','Bordo japonês','Abeto norueguês','Salgueiro','Acácia','Cedro do Atlas','Baobá'];
+ const species=Object.fromEntries(speciesNames.map((s,i)=>['grove'+i,s]));
+Object.assign(types,designs,species);const buildings=Object.keys(types).slice(1,13),lines=['fence','road','dirt','wall','river'],soil=['raise','lower','level','lake','river'],biomes=['snow','lava','woods','plain'];
 const key='fortzone.costa.studio.v1',clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
 let draft=[],active=[],undo=[],redo=[],current=-1,name='Minha Costa',panel,layer,launch,mode='',pos,anchor,drag,keys={},az=0,pitch=-.64,land=new Map(),bio=new Map(),original=[],last;
 const valid=n=>Number.isFinite(n)&&Math.abs(n)<=15980;
@@ -108,7 +115,10 @@ function object(o,registry,thumb=false){
  }
  const wx=(u,w)=>x+C*u+S*w,wz=(u,w)=>z-S*u+C*w;
  const ground=(u,w)=>thumb?0:arenaMeshHeight(wx(u,w),wz(u,w))-y;
- if(structure(t)){
+ if(Object.hasOwn(designs,t)||Object.hasOwn(species,t)){
+  for(const {geo,m} of Costa32.models(t))piece(m,0,0,0,1,1,1,0,0,0,geo);
+  if(registry)Costa32.bounds(t,solid)
+ }else if(structure(t)){
   const kit=makeNative(o,{piece,solid,prop,root});
   if(registry){
    const seen=new Set(),transform=p=>{if(!p||seen.has(p))return;seen.add(p);const X=p.x,Z=p.z;p.x=wx(X,Z);p.z=wz(X,Z);if(Number.isFinite(p.y))p.y+=y};
@@ -207,6 +217,8 @@ function load(n,d){const items=check(d);edit(items);$('name').value=name=n}
 let walking=false,baseWorld,flight,hover,ghost,ghostKey,choice='',stamp='',outline,markers=[],turning=null;
 const tabs={
  'Construções':buildings.concat('cargo','station'),
+ 'Konstrukt':Object.keys(designs),
+ 'Árvores':Object.keys(species),
  'Natureza':['tree','forest','bush','grass','woods','snow','lava','plain'],
  'Vias e cercas':['road','dirt','wall','fence'],
  'Terreno':['raise','lower','level','lake','river'],
@@ -434,7 +446,7 @@ function rebuildWalk(){
  const before=[env.doors.length,env.houses.length,env.lootSpots.length,prev.length];
  try{
   for(const o of draft){
-   if(structure(o)||['wall','fence','forest','tree'].includes(o.t))layer.add(object(o,kit));
+   if(structure(o.t)||Object.hasOwn(designs,o.t)||Object.hasOwn(species,o.t)||['wall','fence','forest','tree'].includes(o.t))layer.add(object(o,kit));
    else if(o.t.endsWith('25')){
     const y=arenaMeshHeight(o.x,o.z);env.solid(o.x,y,o.z,2,1.65,4.2,{})
    }
@@ -452,7 +464,7 @@ function walk(){
  if(!walking){
   save();flight={p:camera.position.clone(),az,pitch};
   const hit=pointAt(innerWidth/2,innerHeight/2)||camera.position;
-  for(let i=0;i<draft.length;i++)if(structure(draft[i].t)||['wall','fence','forest','tree'].includes(draft[i].t))markers[i].visible=false;
+  for(let i=0;i<draft.length;i++)if(structure(draft[i].t)||Object.hasOwn(designs,draft[i].t)||Object.hasOwn(species,draft[i].t)||['wall','fence','forest','tree'].includes(draft[i].t))markers[i].visible=false;
   if(outline)outline.visible=false;
   rebuildWalk();
   let x=hit.x,z=hit.z,y=terrainHeight(x,z);

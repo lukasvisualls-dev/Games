@@ -904,9 +904,9 @@ if(!env.theme)Costa32.districts(env,kit);if(!env.theme)for(const [idx,s] of stat
    }
   }
  }
- Object.assign(details,{counts,cargo:containers.length,service:stations.length,stores:stations.filter(s=>s.store).length});
+ env.fillValleys?.();Object.assign(details,{counts,cargo:containers.length,service:stations.length,stores:stations.filter(s=>s.store).length});
  const byCell=new Map();
- if(game?.training)buildCostaCamp(env,buildings,shutter);
+ if(game?.training){buildCostaCamp(env,buildings,shutter);for(const x of [-75,-69]){cargo(x,CAMP_NORTH+33,ground(x,CAMP_NORTH+33),1,1);for(const d of containers.at(-1).leaves)d.set(true);}}
  for(const d of doors)for(const x of [-4,0,4])for(const z of [-4,4]){
   const k=cell(d.x+x,d.z+z);
   if(!byCell.has(k))byCell.set(k,[]);

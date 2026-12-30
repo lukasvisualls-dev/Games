@@ -103,7 +103,6 @@ const FZ2Audio=(()=>{
    case 'natureInsect':{
     P=T('ambientNature',.15*ch('ambient'),.04);if(P)for(let i=0;i<5;i++)noise(t+i*.16,.045,'bandpass',5100,4500,.30,P.in,12);return true;
    }
-   case 'glass':P=T('break',.5*ch('impacts'),.25);if(P){noise(t,.28,'highpass',5200,2800,.9,P.in);for(let i=0;i<9;i++)osc(t+.02+Math.random()*.34,.09+Math.random()*.12,'sine',2600+Math.random()*4200,2300,.13,P.in);}return true;
    case 'blast':P=T('grenadeBlast',1.25*ch('impacts'),.7);if(P){const q=t+P.delay;sample("blast24",P.in,q,1,.88);noise(q,.05,'highpass',2600,900,1,P.in);noise(q,.95,'lowpass',2400,70,2.1,P.in,.4);osc(q,.8,'sine',96,24,1.9,P.in);noise(q+.12,1.7,'lowpass',620,90,.65,P.in);for(let i=0;i<8;i++)noise(q+.4+Math.random()*1.1,.06,'bandpass',700+Math.random()*1600,500,.12,P.in,2);}return true;
    case 'blastFar':P=T('grenadeBlast',1.1*ch('impacts'),1);if(P){const q=t+P.delay;noise(q,1.6,'lowpass',420,50,1.7,P.in,.3);osc(q,1.1,'sine',62,24,1.2,P.in);}return true;
    case 'splash':P=T('steps',.55*ch('impacts'),.1);if(P){noise(t,.26,'bandpass',1500,500,.8,P.in);noise(t+.05,.3,'highpass',3200,2400,.3,P.in);}return true;

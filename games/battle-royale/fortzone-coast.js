@@ -396,20 +396,16 @@ window.FortzoneCoast=(()=>{
   }
   // All imported props use the original sector-instancing system. Scale the
   // replacement to the original collision footprint so stairs and doors stay clear.
-  const importedModels=new Map(),furniture={sofa_02:['sofa','armchair'],modern_arm_chair_01:['armchair'],WoodenChair_01:['chair'],WoodenTable_01:['table'],drawer_cabinet:['cabinet','nightstand','sideboard'],Shelf_01:['wardrobe','sideboard'],electric_stove:['counter'],Barrel_02:['barrel']};
+  const furniture={sofa_02:['sofa','armchair'],modern_arm_chair_01:['armchair'],WoodenChair_01:['chair'],WoodenTable_01:['table'],drawer_cabinet:['cabinet','nightstand','sideboard'],Shelf_01:['wardrobe','sideboard'],electric_stove:['counter'],Barrel_02:['barrel']};
   const pick=(x,z,n)=>((Math.imul(Math.floor(x*19),73856093)^Math.imul(Math.floor(z*19),19349663))>>>0)%n;
-  function artModel(k,filter='all'){
-   const id='field:'+k+':'+filter;if(!importedModels.has(id)){const m=FieldKit.parts(k);const parts=m.parts.filter(p=>filter==='all'||(/glass|_g_/i.test(p.name+' '+p.material.name)||p.material.transparent) === (filter==='glass'));models[id]={size:m.size,parts};importedModels.set(id,true)}return id;
-  }
-  function art(k,x,y,z,w,h,d,yaw=0,filter='all'){
-   const id=artModel(k,filter),size=models[id].size;
+  function art(k,x,y,z,w,h,d,yaw=0){
+   const id='field:'+k;
+   const {size}=models[id]??=FieldKit.parts(k);
    const spot={x,z,bounds:new THREE.Sphere(new THREE.Vector3(x,y+h/2,z),Math.hypot(w,h,d)*.65+.5),mat:mtx(x,y,z,w/size.x,h/size.y,d/size.z,0,yaw)};
    if(!assets.has(id))assets.set(id,[]);assets.get(id).push(spot);return spot;
   }
   function windowArt(x,y,z,w,h,yaw=0){
-   const k=['wood','window','frame'][pick(x,z,3)];art(k,x,y,z,w,h,.15,yaw,'frame');const spot=art(k,x,y,z,w,h,.14,yaw,'glass');
-   const c=Math.abs(Math.cos(yaw)),a=Math.abs(Math.sin(yaw)),bound=solid(x,y,z,w*c+.13*a,h,w*a+.13*c,{glass:true,spot,refresh:()=>{dirty=true}});
-   return bound;
+   art(['wood','window','frame'][pick(x,z,3)],x,y,z,w,h,.15,yaw);
   }
   function doorArt(x,y,z,w,h,yaw=0){const k=pick(x,z,2)?'door':'steel';const spot=art(k,x,y,z,w,h,.12,yaw);return {spot,move(X,Z,a){const size=FieldKit.dims[k];spot.mat=mtx(X,y,Z,w/size[0],h/size[1],.12/size[2],0,a);dirty=true}}}
   function prop(id,x,y,z,h,yaw=0,collision=true){

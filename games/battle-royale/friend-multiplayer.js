@@ -121,33 +121,31 @@ function bindFortzoneRivals({role,room,name,remoteName,send,settings}){
  // World generation is deterministic for a room. Send only mutations,
  // never the tens of thousands of original drops/colliders each revision.
  const doors=[...(game.world?.doors||[]),...(game.extraDoors||[])];
- const glass=game.worldColliders.filter(c=>c.glass);
  const initialLoot=[...game.pickups];initialLoot.forEach((p,i)=>p.netLoot=i);
  const lootWire=p=>[p.x,p.z,itemOut(p.item),p.baseY];
  const initialWire=initialLoot.map(p=>JSON.stringify(lootWire(p)));
  // A checksum catches differences in procedural asset generation before play.
  let checksum=2166136261;for(const v of initialWire)for(let i=0;i<v.length;i++)checksum=Math.imul(checksum^v.charCodeAt(i),16777619);
- const identity=[initialLoot.length,doors.length,glass.length,game.chests.length,initialHarvest.length,checksum>>>0];
+ const identity=[initialLoot.length,doors.length,game.chests.length,initialHarvest.length,checksum>>>0];
  const worldOut=()=>{
-  const loot=[],gone=[],hs=[],ds=[],ws=[],cs=[];
+  const loot=[],gone=[],hs=[],ds=[],cs=[];
   for(const p of initialLoot)if(p.disposed)gone.push(p.netLoot);
   for(const p of game.pickups)if(p.netLoot===undefined)loot.push(lootWire(p));
   for(let i=0;i<initialHarvest.length;i++)if(initialHarvest[i].dead||initialHarvest[i].destroyed||initialHarvest[i].hp<=0)hs.push(i);
   doors.forEach((d,i)=>{const v=d.destroyed?0:(d.open?-1:1)*(d.hp??1);if(v!==(d.maxHp??1))ds.push([i,v])});
-  glass.forEach((c,i)=>{if(c.removed)ws.push(i)});game.chests.forEach((c,i)=>{if(c.opened)cs.push(i)});
-  return {type:'world',revision:++net.revision,identity,systems:FZ253.pack(game,itemOut),harvest:hs,doors:ds,glass:ws,chests:cs,gone,loot}
+  game.chests.forEach((c,i)=>{if(c.opened)cs.push(i)});
+  return {type:'world',revision:++net.revision,identity,systems:FZ253.pack(game,itemOut),harvest:hs,doors:ds,chests:cs,gone,loot}
  };
  let worldSignature='',closed=false,guestRevision=0;
  const ids=(a,n)=>Array.isArray(a)&&a.length<=n&&a.every(i=>Number.isInteger(i)&&i>=0&&i<n);
  const worldIn=body=>{
   if(JSON.stringify(body.identity)!==JSON.stringify(identity))return;
-  if(!ids(body.harvest,initialHarvest.length)||!ids(body.chests,game.chests.length)||!ids(body.glass,glass.length)||!ids(body.gone,initialLoot.length)||!Array.isArray(body.loot)||body.loot.length>12000)return;
+  if(!ids(body.harvest,initialHarvest.length)||!ids(body.chests,game.chests.length)||!ids(body.gone,initialLoot.length)||!Array.isArray(body.loot)||body.loot.length>12000)return;
   if(!Array.isArray(body.doors)||body.doors.length>doors.length||!body.doors.every(v=>Array.isArray(v)&&v.length===2&&ids([v[0]],doors.length)&&Number.isInteger(v[1])&&Math.abs(v[1])<=(doors[v[0]].maxHp??1)))return;
   if(!body.loot.every(v=>Array.isArray(v)&&v.length===4&&finite(v.slice(0,2),2)&&itemIn(v[2])&&Number.isFinite(v[3])&&Math.abs(v[3])<10000))return;
   if(!FZ253.unpack(game,body.systems,itemIn))return;
   const dead=new Set(body.harvest);for(const h of [...game.harvestables])if(dead.has(h.netId))destroyHarvestable(h);
   const ds=new Map(body.doors);doors.forEach((d,i)=>{const value=ds.get(i)??d.maxHp??1;if(d.applyDoorState)d.applyDoorState(value);else d.set(value<0)});
-  for(const i of body.glass){glass[i].removed=true;if(glass[i].spot)glass[i].spot.gone=true;glass[i].refresh?.();}
   const opened=new Set(body.chests);game.chests.forEach((c,i)=>{c.opened=opened.has(i)});
   const gone=new Set(body.gone),spare=new Map();
   for(const p of game.pickups){if(p.netLoot!==undefined){if(gone.has(p.netLoot))p.remove(game.scene);continue}const k=JSON.stringify(lootWire(p));if(!spare.has(k))spare.set(k,[]);spare.get(k).push(p)}
@@ -346,7 +344,6 @@ window.JarvisFriendMultiplayer=(()=>{
    let seed=Array.from(String(room)).reduce((v,c)=>Math.imul(v^c.charCodeAt(0),16777619),2166136261)>>>0;
    const roomSeed=seed;
    const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-   for(const cache of [_texCache])for(const k of Object.keys(cache)){cache[k].dispose();delete cache[k];}
    // Yield between batches without changing Math.random for unrelated tasks.
    while(!stopped()){
     const original=Math.random,until=performance.now()+14;

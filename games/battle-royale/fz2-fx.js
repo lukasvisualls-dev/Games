@@ -41,7 +41,7 @@ const FZ2FX=(()=>{
  function far(x,z,d=220){const p=camera.position;return (p.x-x)**2+(p.z-z)**2>d*d;}
  function flash(x,y,z,power,life){if(!light)return;light.position.set(x,y,z);light.intensity=lightMax=power;lightT=lightLife=life;}
  function explosion(x,y,z,r=7){
-  ensure();const d=camera.position.distanceTo(new THREE.Vector3(x,y,z));FZ2Combat.shake(Math.max(0,1.5*(1-d/60)));FZ2Destroy.blast(x,y,z,r*1.7);flash(x,y+1,z,16,.42);if(far(x,z,420))return;const q=amount(),k=r/7;
+  ensure();const d=camera.position.distanceTo(new THREE.Vector3(x,y,z));FZ2Combat.shake(Math.max(0,1.5*(1-d/60)));flash(x,y+1,z,16,.42);if(far(x,z,420))return;const q=amount(),k=r/7;
   for(let i=0;i<26*q;i++){const a=Math.random()*6.28,u=Math.random()*5*k;emit(glow,x+Math.cos(a)*u*.2,y+.5+Math.random()*k,z+Math.sin(a)*u*.2,Math.cos(a)*u*1.7,1.6+Math.random()*5*k,Math.sin(a)*u*1.7,.32+Math.random()*.42,[6+R(2),2.1+R(.8),.45],.95,1.1*k,3.9*k,1,3);}
   for(let i=0;i<34*q;i++){const a=Math.random()*6.28,u=Math.random()*4*k,g=.10+Math.random()*.14;emit(soft,x+Math.cos(a)*u*.35,y+.4+Math.random()*1.4,z+Math.sin(a)*u*.35,Math.cos(a)*u*1.5,1.4+Math.random()*4.6*k,Math.sin(a)*u*1.5,1.8+Math.random()*2.6,[g*1.1,g,g*.92],.85,1.3*k,5.8*k,.25,1.6);}
   for(let i=0;i<20*q;i++){const a=i/20*6.28;emit(soft,x,y+.25,z,Math.cos(a)*13*k,.4,Math.sin(a)*13*k,.9+Math.random()*.5,[.50,.43,.34],.42,1,3.8*k,0,3.2);}
@@ -95,7 +95,6 @@ const FZ2FX=(()=>{
  function update(dt){
   if(!game)return;ensure();const t=now();soft.material.uniforms.now.value=glow.material.uniforms.now.value=t;
   if(lightT>0){lightT-=dt;light.intensity=lightMax*Math.max(0,lightT/lightLife);}else if(light.intensity)light.intensity=0;
-  FZ2Destroy.update(dt);
   // Veículos danificados: fumaça progressiva e fogo.
   for(const v of game.vehicles||[]){if(v.destroyed||far(v.group.position.x,v.group.position.z,160))continue;const full=v.amphibious?650:250,h=v.harvest.hp/full;
    if(h<.5&&Math.random()<dt*(h<.25?22:9)){const p=v.group.localToWorld(new THREE.Vector3(R(.4),v.height*.62,v.length*.34)),g=h<.25?.07:.36;emit(soft,p.x,p.y,p.z,R(.3),1.4,R(.3),1.6,[g,g,g],.6,.4,1.9,.4,.6);if(h<.25)emit(glow,p.x,p.y-.1,p.z,R(.3),1.3,R(.3),.42,[5,1.8,.35],.8,.55,.2,.6,1);}

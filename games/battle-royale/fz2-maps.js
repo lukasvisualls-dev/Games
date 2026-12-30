@@ -13,26 +13,18 @@
  // ================= construtor geral de edifícios com andares =================
  function block(K,o){
   const {env,buildings}=K,{piece,solid,lootSpots,chestSpots,prop,random}=env;
-  const {x,z,w,d,up=1,f=1,skin,trim:trim0=0x8d8a80,floor=env.oak,glass=null,frame=0x2c3236,kind='bloco',open=false,doorW=1.8,level}=o,h=3.2,y=(level??env.arena(x,z))+.17,H=up*h,trim=trim0??skin;
+  const {x,z,w,d,up=1,f=1,skin,trim:trim0=0x8d8a80,floor=env.oak,tallWindows=false,frame=0x2c3236,kind='bloco',open=false,doorW=1.8,level}=o,h=3.2,y=(level??env.arena(x,z))+.17,H=up*h,trim=trim0??skin;
   const draw=(m,X,Y,Z,W,B,D,rx=0,ry=0,rz=0)=>piece(m,x+X,y+Y,z+f*Z,W,B,D,f*rx,ry,rz);
   const botDoor={x,y,z:z+f*d,f};
   const panel=(m,X,Y,Z,W,B,D,support=false,extra)=>{if(W<.05||D<.05||B<.05)return;draw(m,X,Y+B/2,Z,W,B,D);return solid(x+X,y+Y,z+f*Z,W,B,D,{supportOnly:support,botDoor,...extra});};
   const info={x,y,z,kind,city:o.city||0,model:o.serial||0,storeys:up,width:2*w,depth:2*d,height:H+1,f,roofAccess:true,door:null};buildings.push(info);K.reserve(x,z,w+2.4,d+2.4);
   panel(o.base||skin,0,-.9,0,w*2+.5,.9,d*2+.5,true);draw(floor,0,.012,0,w*2,.024,d*2);
-  const pane=(X,Y,Z,W,B,D)=>{if(!glass)return;const spot=draw(glass,X,Y+B/2,Z,W,B,D),c=solid(x+X,y+Y,z+f*Z,W,B,Math.max(D,.08),{glass:true,botDoor});c.spot=spot;c.refresh=env.invalidate;};
-  // Uma parede: peitoril e verga contínuos, montantes e vidro por vão.
   function wall(k,alongX,at,half,gap){
-   const b=k*h,L=2*half,n=Math.max(1,Math.round(L/(o.bay||3.3))),step=L/n,sill=glass?(o.sill??.72):1.02,top=glass?(o.top??2.72):2.35,T=.24;
+   const b=k*h,L=2*half,n=Math.max(1,Math.round(L/(o.bay||3.3))),step=L/n,sill=tallWindows?(o.sill??.72):1.02,top=tallWindows?(o.top??2.72):2.35,T=.24;
    const p=(m,c,Y,len,B,t=T,sup=false)=>alongX?panel(m,c,Y,at,len,B,t,sup):panel(m,at,Y,c,t,B,len,sup);
    const v=(m,c,Y,len,B,t)=>alongX?draw(m,c,Y+B/2,at,len,B,t):draw(m,at,Y+B/2,c,t,B,len);
    if(gap){for(const s of S)p(skin,s*(gap/2+(half-gap/2)/2),b,half-gap/2,sill);}else p(skin,0,b,L,sill);
    p(skin,0,b+top,L,h-top);
-   // 2.4.8: montante e vidro eram pulados olhando so o CENTRO deles. Como
-   // cada um tem largura propria -- o vidro chega a 2,88 m nas torres --, o
-   // vizinho do vao avancava por cima da porta. Numa porta de 1,80 sobravam
-   // 46 cm: 39 das 207 entradas da cidade nao davam passagem para o jogador,
-   // que tem 1 m de largura. Agora a conta usa a borda, e o que invade o vao
-   // e cortado na ombreira em vez de sumir.
    const ombreira=gap?gap/2+.28:0;
    for(let i=0;i<=n;i++){const c=-half+i*step;const m=i===0||i===n?.5:(o.pier??.46);
     if(gap&&Math.abs(c)<ombreira+m/2)continue;
@@ -46,7 +38,6 @@
       else{m=e1-ombreira;c=e1-m/2;}                   // sobra o pedaco da direita
       if(m<.3)continue;
      }}
-    if(glass){alongX?pane(c,b+sill,at,m,top-sill,.05):pane(at,b+sill,c,.05,top-sill,m);v(frame,c,b+sill+(top-sill)*.5-.025,m,.05,.1);}
     v(trim,c,b+sill-.05,m+.16,.1,.36);}
    if(gap)v(frame,0,b+top-.06,gap+.3,.12,.34);
   }
@@ -114,9 +105,6 @@
   const cloth=(k,c,s=.8,o={})=>{const q=FZ2Terrain.surface(k);return std({map:q.map,normalMap:q.normalMap,normalScale:new THREE.Vector2(s,s),color:c,roughness:.97,envMapIntensity:.6,...o});};
   K.clay=(list)=>list.map(c=>cloth('barro',c));K.straw=(list)=>list.map(c=>cloth('palha',c,1.1,{envMapIntensity:.35}));
   K.lampMat=new THREE.MeshBasicMaterial({color:new THREE.Color(2.6,2.25,1.65)});K.redLamp=new THREE.MeshBasicMaterial({color:new THREE.Color(3,.25,.16)});
-  K.glass=std({color:0x223640,metalness:.86,roughness:.07,transparent:true,opacity:.66,depthWrite:false,envMapIntensity:1.5});
-  K.glassBlue=std({color:0x1d4256,metalness:.9,roughness:.05,transparent:true,opacity:.72,depthWrite:false,envMapIntensity:1.6});
-  K.clearGlass=std({color:0x9fb8bd,metalness:.35,roughness:.05,transparent:true,opacity:.24,depthWrite:false,envMapIntensity:1.7});
   K.steel=std({color:0x6d757a,metalness:.72,roughness:.42});K.yellow=std({color:0xc98d1c,metalness:.35,roughness:.5});K.rust=std({color:0x7c4a30,metalness:.45,roughness:.72});
   K.sphere=new THREE.SphereGeometry(1,20,14);K.half=new THREE.SphereGeometry(1,28,12,0,TAU,0,Math.PI/2);K.tube=new THREE.CylinderGeometry(1,1,1,14);
   K.pole=(x,y,z,h,r=.07,m=K.steel)=>{piece(m,x,y+h/2,z,r,h,r,0,0,0,K.tube);solid(x,y,z,r*2.2,h,r*2.2);};
@@ -262,8 +250,8 @@
    plan(K){
     common(K);const {env}=K,{random,piece,solid,lootSpots,chestSpots,prop,mats}=env,C=K.concrete,brick=K.tinted(mats[3],[0xb9a394,0x9d8f86,0xc7b29b]),pl=K.clay([0xd8d3c6,0xa9b2b6,0xbfa88f,0x84929a,0xe2d8c0]);
     const level=base+.14,mid=v=>(v+.5)*P,pitAt=(x,z)=>pits.some(p=>Math.abs(p.x-x)<p.a+step+4&&Math.abs(p.z-z)<p.b+step+4);let n=0;
-    const tower=(x,z,w,d,up,i,f=1)=>block(K,{x,z,w,d,up,f,level,skin:[C[0],C[1],C[3],pl[0],C[2]][i%5],trim:[0x5e6468,0x3a4146,0xb8b2a4][i%3],glass:i%2?K.glassBlue:K.glass,floor:C[1],inner:pl[0],serial:i,kind:'torre',doorW:2.6,bay:i%3?3.4:2.5,sill:i%3===2?.3:.72,top:i%3===2?2.95:2.72,pier:i%3===2?.16:.46,chest:.8,city:1});
-    const flats=(x,z,w,d,up,i,f=1)=>block(K,{x,z,w,d,up,f,level,skin:i%2?brick[i%3]:pl[i%5],trim:0xc9c2b2,glass:i%4===3?null:K.clearGlass,floor:env.mats[5],inner:pl[0],serial:i,kind:'prédio',chest:.6,city:2});
+    const tower=(x,z,w,d,up,i,f=1)=>block(K,{x,z,w,d,up,f,level,skin:[C[0],C[1],C[3],pl[0],C[2]][i%5],trim:[0x5e6468,0x3a4146,0xb8b2a4][i%3],tallWindows:true,floor:C[1],inner:pl[0],serial:i,kind:'torre',doorW:2.6,bay:i%3?3.4:2.5,sill:i%3===2?.3:.72,top:i%3===2?2.95:2.72,pier:i%3===2?.16:.46,chest:.8,city:1});
+    const flats=(x,z,w,d,up,i,f=1)=>block(K,{x,z,w,d,up,f,level,skin:i%2?brick[i%3]:pl[i%5],trim:0xc9c2b2,tallWindows:i%4!==3,floor:env.mats[5],inner:pl[0],serial:i,kind:'prédio',chest:.6,city:2});
     const sidewalk=(X,Z)=>{const w=P-15;piece(C[2],X,base+.05,Z,w,.17,w);solid(X,base-.1,Z,w,.24,w,{supportOnly:true});for(const s of S){piece(0x9d9d98,X+s*w/2,base+.07,Z,.3,.2,w+.3);piece(0x9d9d98,X,base+.07,Z+s*w/2,w+.3,.2,.3);}
      for(const a of S)for(const b of S)if(!pitAt(X+a*44,Z+b*44)){K.lamp(X+a*45.5,Z+b*28,a>0?0:Math.PI);}};
     /* 2.5: mobilia de calcada. A cidade tinha predio, poste e chao cinza; agora
@@ -278,7 +266,7 @@
     const banca=(x,z,q)=>{const m=K.metal[q%6],cor=toldos[q%4];for(const s of S)piece(m,x+s*1.55,base+1.36,z,.1,2.4,2);piece(m,x,base+1.36,z+.95,3.2,2.4,.1);piece(m,x,base+.7,z-.9,3.2,1.05,.3);piece(m,x,base+2.62,z,3.5,.14,2.3);piece(cor,x,base+2.35,z-1.45,3.4,.06,1.1,-.36);
      for(let k=0;k<6;k++)piece([0xc9a13a,0x3f6c8f,0xa8443a,0xd8d6cc,0x4f7a55,0x7c5a8a][(k+q)%6],x-1.2+k*.48,base+1.34,z-.86,.38,.24,.24);solid(x,base,z,3.3,2.7,2.1);lootSpots.push({x:x+2.4,z,y:base+.16});};
     const ponto=(x,z,longo)=>{const p=(m,X,Y,Z,w,h,d)=>longo?piece(m,x+X,base+Y,z+Z,w,h,d):piece(m,x+Z,base+Y,z+X,d,h,w);
-     for(const s of S)p(K.steel,s*1.9,1.4,.55,.09,2.5,.09);p(K.steel,0,2.68,.1,4.2,.1,1.5);p(K.clearGlass,0,1.5,.6,3.7,1.7,.05);p(env.oak,0,.62,.32,2.8,.08,.42);for(const s of S)p(K.steel,s*1.1,.38,.32,.08,.46,.36);p(0x1f4f78,2.35,2.2,-.3,.06,.62,.5);
+     for(const s of S)p(K.steel,s*1.9,1.4,.55,.09,2.5,.09);p(K.steel,0,2.68,.1,4.2,.1,1.5);p(env.oak,0,.62,.32,2.8,.08,.42);for(const s of S)p(K.steel,s*1.1,.38,.32,.08,.46,.36);p(0x1f4f78,2.35,2.2,-.3,.06,.62,.5);
      longo?solid(x,base,z+.55,3.9,2.4,.16):solid(x+.55,base,z,.16,2.4,3.9);};
     const mobilia=(X,Z,q)=>{const B=44.6;
      for(const s of S)for(const v of [-36,-10,10,36]){if(!pitAt(X+v,Z+s*B)&&K.chance(.72))canteiro(X+v,Z+s*B);if(!pitAt(X+s*B,Z+v)&&K.chance(.72))canteiro(X+s*B,Z+v);}
@@ -299,10 +287,10 @@
      if(k==='torre'||k==='torre2'){
       const big=k==='torre';if(n%3===0&&big){tower(X-22,Z-2,18,22,17+n%5,n);tower(X+22,Z-23,17,16,11,n+1,-1);tower(X+22,Z+23,17,16,8,n+2);}else for(const a of S)for(const b of S)tower(X+a*23,Z+b*23,16.5+(n%2)*1.6,15.5+(n%3),big?9+(n*7+a*3+b*2+9)%9:6+(n+a+b*2+3)%5,n*4+a+b*2+3,b);
      }else if(k==='predio')for(const a of S)for(const b of S){const q=n*3+a+b*2+4;if(random()<.12){K.crates(X+a*22,Z+b*20,5,random);continue;}flats(X+a*23,Z+b*23,15+(q%3)*1.7,14.5+(q%2)*2,4+q%5,q,b);}
-     else if(k==='hospital'){const b=block(K,{x:X,z:Z-8,w:34,d:15,up:5,f:1,level,skin:C[2],trim:0xe6e6e2,glass:K.clearGlass,floor:C[2],inner:pl[0],serial:3,kind:'hospital',doorW:4,chest:1});for(let q=0;q<4;q++)for(let u=0;u<8;u++){prop('GothicBed_01',X-29+u*7,b.y+q*3.2+.03,Z-8-11.6,1.3);if(u%2)lootSpots.push({x:X-27+u*7,z:Z-13,y:b.y+q*3.2+.04});}
+     else if(k==='hospital'){const b=block(K,{x:X,z:Z-8,w:34,d:15,up:5,f:1,level,skin:C[2],trim:0xe6e6e2,tallWindows:true,floor:C[2],inner:pl[0],serial:3,kind:'hospital',doorW:4,chest:1});for(let q=0;q<4;q++)for(let u=0;u<8;u++){prop('GothicBed_01',X-29+u*7,b.y+q*3.2+.03,Z-8-11.6,1.3);if(u%2)lootSpots.push({x:X-27+u*7,z:Z-13,y:b.y+q*3.2+.04});}
       for(const [w,h] of [[1.7,6],[6,1.7]])piece(new THREE.MeshBasicMaterial({color:new THREE.Color(1.5,.12,.1)}),X+24,b.y+12.6,Z+7.3,w,h,.2);piece(C[1],X,b.y+3.5,Z+12,16,.35,9);for(const s of S)K.pole(X+s*7,base,Z+16,3.4,.16);for(let u=0;u<4;u++)chestSpots.push({x:X-24+u*15,z:Z-15,y:b.y+(u%4)*3.2+.04});}
-     else if(k==='policia'){const b=block(K,{x:X-6,z:Z-6,w:24,d:14,up:3,f:1,level,skin:pl[3],trim:0x24384a,glass:K.glassBlue,floor:C[1],inner:C[0],serial:5,kind:'delegacia',doorW:3,chest:1});piece(new THREE.MeshBasicMaterial({color:new THREE.Color(.2,.7,2.2)}),X-6,b.y+3.1,Z+8.4,12,.45,.12);for(let u=0;u<6;u++){chestSpots.push({x:X-26+u*7,z:Z-15,y:b.y+(u%3)*3.2+.04});for(let q=0;q<6;q++)piece(K.steel,X-24+u*5+q*.35,b.y+1.5,Z-14,.05,3,.05);}for(let u=0;u<4;u++)K.wreck(X-24+u*9,Z+26,0);K.sandbags(X+12,Z+20,0);K.sandbags(X-10,Z+20,0);}
-     else if(k==='shopping'){const b=block(K,{x:X+4,z:Z,w:43,d:34,up:3,f:1,level,skin:C[0],trim:0xc78f2c,glass:K.clearGlass,floor:C[2],inner:pl[4],serial:9,kind:'shopping',doorW:7,bay:5,sill:.25,top:2.95,chest:1});for(let q=0;q<3;q++)for(let u=0;u<7;u++)for(const v of S){const x=X-34+u*11,z=Z+v*22,y=b.y+q*3.2+.02;if(x>X+42||Math.hypot(x-X-45,z-Z)<8)continue;piece(pl[(u+q)%5],x+5,y+1.45,z+v*4,.18,2.9,15);solid(x+5,y,z+v*4,.18,2.9,15);prop('Shelf_01',x,y,z+v*7,1.9,v>0?Math.PI:0);prop('Shelf_01',x+2.4,y,z+v*2,1.8,Math.PI/2);lootSpots.push({x,z:z+v,y:y+.03});if((u+q)%3===0)chestSpots.push({x:x+2,z:z+v*5,y:y+.03});}piece(new THREE.MeshBasicMaterial({color:new THREE.Color(2,1.25,.3)}),X+4,b.y+8.4,Z+34.3,22,1.2,.2);}
+     else if(k==='policia'){const b=block(K,{x:X-6,z:Z-6,w:24,d:14,up:3,f:1,level,skin:pl[3],trim:0x24384a,tallWindows:true,floor:C[1],inner:C[0],serial:5,kind:'delegacia',doorW:3,chest:1});piece(new THREE.MeshBasicMaterial({color:new THREE.Color(.2,.7,2.2)}),X-6,b.y+3.1,Z+8.4,12,.45,.12);for(let u=0;u<6;u++){chestSpots.push({x:X-26+u*7,z:Z-15,y:b.y+(u%3)*3.2+.04});for(let q=0;q<6;q++)piece(K.steel,X-24+u*5+q*.35,b.y+1.5,Z-14,.05,3,.05);}for(let u=0;u<4;u++)K.wreck(X-24+u*9,Z+26,0);K.sandbags(X+12,Z+20,0);K.sandbags(X-10,Z+20,0);}
+     else if(k==='shopping'){const b=block(K,{x:X+4,z:Z,w:43,d:34,up:3,f:1,level,skin:C[0],trim:0xc78f2c,tallWindows:true,floor:C[2],inner:pl[4],serial:9,kind:'shopping',doorW:7,bay:5,sill:.25,top:2.95,chest:1});for(let q=0;q<3;q++)for(let u=0;u<7;u++)for(const v of S){const x=X-34+u*11,z=Z+v*22,y=b.y+q*3.2+.02;if(x>X+42||Math.hypot(x-X-45,z-Z)<8)continue;piece(pl[(u+q)%5],x+5,y+1.45,z+v*4,.18,2.9,15);solid(x+5,y,z+v*4,.18,2.9,15);prop('Shelf_01',x,y,z+v*7,1.9,v>0?Math.PI:0);prop('Shelf_01',x+2.4,y,z+v*2,1.8,Math.PI/2);lootSpots.push({x,z:z+v,y:y+.03});if((u+q)%3===0)chestSpots.push({x:x+2,z:z+v*5,y:y+.03});}piece(new THREE.MeshBasicMaterial({color:new THREE.Color(2,1.25,.3)}),X+4,b.y+8.4,Z+34.3,22,1.2,.2);}
      else if(k==='shopping2'){for(const a of S)for(const b of S)flats(X+a*23,Z+b*23,18,17,3,n+a+b+2,b);}
      else if(k==='parque'){for(let q=0;q<26;q++){const x=X+(random()-.5)*88,z=Z+(random()-.5)*88;if(Math.abs(x-X)>5&&Math.abs(z-Z)>5)env.tree(x,z,true);}for(const r of [0,Math.PI/2])piece(C[2],X,base+.03,Z,r?96:3.2,.09,r?3.2:96);
       if(j===1){piece(C[0],X,base+.4,Z,9,.9,9);solid(X,base,Z,9,.85,9);piece(C[3],X,base+5,Z,2.2,9,2.2);solid(X,base,Z,2.4,10,2.4);piece(K.yellow,X,base+10.6,Z,1.2,1.2,1.2,.6,.7,0,K.sphere);}for(let q=0;q<6;q++){const x=X-40+q*16;piece(env.oak,x,base+.55,Z+3.2,1.8,.1,.5);solid(x,base,Z+3.2,1.8,.6,.5);}lootSpots.push({x:X+8,z:Z+8,y:base+.06},{x:X-20,z:Z+10,y:base+.06},{x:X+24,z:Z-20,y:base+.06});}
@@ -504,7 +492,7 @@
     for(let i=0;i<9;i++){K.beam(K.rust,[86+i*10,Y+5.6,-100],[96+i*10,Y+5.6,-100],.5);K.beam(K.steel,[86+i*10,Y+6.4,-101],[96+i*10,Y+6.4,-101],.3);if(i%2===0)K.pole(86+i*10,Y,-100.5,6.2,.14);}
     // Canteiro de obras com esqueleto, guindaste e andaimes.
     block(K,{x:164,z:112,w:19,d:17,up:6,level:Y,skin:C[1],trim:null,floor:C[1],open:true,serial:4,kind:'obra',chest:1});for(let q=1;q<=6;q++)for(let u=0;u<3;u++)lootSpots.push({x:152+u*9,z:102+u*8,y:Y+.2+q*3.2});
-    block(K,{x:120,z:172,w:12,d:10,up:4,level:Y,skin:C[3],trim:0x6e6e6a,floor:C[1],serial:7,kind:'escritório',glass:K.clearGlass,chest:1});block(K,{x:214,z:206,w:11,d:10,up:3,level:Y,skin:brick,trim:0xa89c86,floor:C[1],serial:8,kind:'escritório',glass:K.glass,chest:1});block(K,{x:-214,z:-8,w:11,d:9,up:3,level:Y,skin:C[2],trim:0x4b5b62,floor:C[1],serial:9,kind:'escritório',glass:K.glassBlue,chest:1});
+    block(K,{x:120,z:172,w:12,d:10,up:4,level:Y,skin:C[3],trim:0x6e6e6a,floor:C[1],serial:7,kind:'escritório',tallWindows:true,chest:1});block(K,{x:214,z:206,w:11,d:10,up:3,level:Y,skin:brick,trim:0xa89c86,floor:C[1],serial:8,kind:'escritório',tallWindows:true,chest:1});block(K,{x:-214,z:-8,w:11,d:9,up:3,level:Y,skin:C[2],trim:0x4b5b62,floor:C[1],serial:9,kind:'escritório',tallWindows:true,chest:1});
     tcrane(196,122);for(let i=0;i<12;i++){const x=100+i%4*12,z=84+Math.floor(i/4)*17;if(K.occupied(x,z)||env.roadDistance(x,z)<8)continue;i%2?K.crates(x,z,4,random):(piece(C[0],x,Y+.6,z,2.4,1.1,.8),solid(x,Y,z,2.4,1.15,.8));}
     underground(K,pits[0],C[1]);addBattleLocationLabel(env.scene,'Galeria Técnica',0,96,7);
     function gantry(x,z){const m=K.yellow;for(const a of S)for(const b of S){K.beam(m,[x+a*46,Y,z+b*7],[x+a*46,Y+17,z+b*3],.7);solid(x+a*46,Y,z+b*6,1.2,15,1.6);}for(const b of S)K.beam(m,[x-56,Y+17,z+b*2.4],[x+56,Y+17,z+b*2.4],.9);for(let i=0;i<28;i++)K.beam(m,[x-55+i*4,Y+17,z-2.4],[x-53+i*4,Y+17,z+2.4],.16);piece(0x35424a,x+12,Y+15,z,3,2.6,3);K.beam(K.steel,[x+12,Y+14,z],[x+12,Y+9,z],.1);piece(tin[3],x+12,Y+7.8,z,2.5,2.6,6.1);}

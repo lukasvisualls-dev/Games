@@ -71,7 +71,6 @@ function aimRaycast() {
     p.add(step);
     if (p.y <= (activeMapId==='serra'?arenaGroundBase(p.x,p.z):terrainHeight(p.x,p.z)) || BattleAssets.solidAt(p.x,p.z,p.y)) return p;
     for (const a of nearbyColliders(game.worldColliders,p.x,p.z)) {
-      if (a.glass) continue;
       if (p.y <= a.top && (!(a.coastRock||a.mineRoof)||p.y<=a.surfaceY(p.x,p.z)) && (!Number.isFinite(a.bottom)||p.y>=a.bottom) && p.x >= a.minX && p.x <= a.maxX && p.z >= a.minZ && p.z <= a.maxZ) return p;
     }
     for (const e of livingEntities()) {
@@ -758,7 +757,6 @@ function updateProjectiles(dt) {
       for (const a of nearbyColliders(game.worldColliders,px,pz,.15)) {
         if (py <= a.top && (!(a.coastRock||a.mineRoof)||py<=a.surfaceY(px,pz)) && (!Number.isFinite(a.bottom)||py>=a.bottom) && circleRectOverlapXZ(px, pz, 0.15, a)) {
           if(a.removed||p.vehicleShot&&a.vehicleId===p.owner.vehicleId)continue;
-          if(a.glass){FZ2Destroy.glass(a,px,py,pz,p.vel);continue;}
           if(p.arcadeSurfaces?.has(a))continue;
           if(a.door){
             const d=a.door,kind=d.material;

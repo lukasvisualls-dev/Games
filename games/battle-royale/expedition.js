@@ -59,8 +59,7 @@ const Expedition=(()=>{
   registerDestructibleDoor(door,[c,side],[],[],()=>{if(door.destroyed){pivot.visible=false;pivot.userData.dead=true}},null,'metal',150);
   g.extraDoors.push(door);h.door=door;
   for(const w of h.openings||[]){const X=w.axis==='x'?x+w.side*3.83:x+w.center,Z=w.axis==='z'?z+w.side*3.83:z+w.center,k=['wood','window','frame'][(i+Math.round(w.center*10)+60)%3],window=prop(g,k,X,w.y,Z,false,w.axis==='x'?w.side*Math.PI/2:w.side===1?0:Math.PI);
-   const [W,H,D]=FieldKit.dims[k];window.scale.set(w.w/W,w.h/H,1);const glass=[];window.traverse(m=>{if(m.isMesh&&(/glass|_g_/i.test(m.material?.name+' '+m.name)||m.material?.transparent))glass.push(m)});
-   const c=bounds(g,X,w.y,Z,w.axis==='x'?.12:w.w,w.h,w.axis==='z'?.12:w.w,{glass:true,coastStatic:true});c.refresh=()=>glass.forEach(m=>m.visible=!c.removed);
+   const [W,H]=FieldKit.dims[k];window.scale.set(w.w/W,w.h/H,1);
   }
  }
  function strip(g,a,b,width,color,route=[a,b]){
@@ -81,7 +80,7 @@ const Expedition=(()=>{
    const y=h(x,z);
    for(let i=Math.floor((x-r)/16);i<=Math.floor((x+r)/16);i++)for(let j=Math.floor((z-r)/16);j<=Math.floor((z+r)/16);j++){
     for(const list of [indexed?.get(cell(i,j)),extra.get(cell(i,j))])for(const c of list||[]){
-     if(c.removed||c.supportOnly||c.glass||c.rail||c.bridgePier||c.top<y+.15||(c.bottom??-Infinity)>y+4.5)continue;
+     if(c.removed||c.supportOnly||c.rail||c.bridgePier||c.top<y+.15||(c.bottom??-Infinity)>y+4.5)continue;
      if(circleRectOverlapXZ(x,z,r,c))return false;
     }
    }

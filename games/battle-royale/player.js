@@ -922,7 +922,7 @@ class Player {
           ray.normalize();
           for(let d=.05;d<Math.min(.71,distance);d+=.05){
             const q=muzzle.clone().addScaledVector(ray,d),r=.055;
-            if(BattleAssets.solidAt(q.x,q.z,q.y,r)||nearbyColliders(game.worldColliders,q.x,q.z,r).some(a=>!a.removed&&!a.supportOnly&&!a.glass&&q.y<coastContact(a,q.x,q.z,r)+r&&q.y>=(a.bottom??-Infinity)-r&&circleRectOverlapXZ(q.x,q.z,r,a))){this.fireCooldown=.09;break;}
+            if(BattleAssets.solidAt(q.x,q.z,q.y,r)||nearbyColliders(game.worldColliders,q.x,q.z,r).some(a=>!a.removed&&!a.supportOnly&&q.y<coastContact(a,q.x,q.z,r)+r&&q.y>=(a.bottom??-Infinity)-r&&circleRectOverlapXZ(q.x,q.z,r,a))){this.fireCooldown=.09;break;}
           }
           if(distance<.71)this.fireCooldown=.09;
           if(this.fireCooldown>0){if(this===game.player)FZ2HUD.toast('Cano obstruído');}

@@ -16,38 +16,6 @@ function isBlockedAt(x, z, r, colliders) {
   return colliders.some((a) => circleRectOverlapXZ(x, z, r, a));
 }
 
-// ---------- texturas procedurais ----------
-const _texCache = {};
-
-function makeWindowTexture(baseColor) {
-  if (_texCache[baseColor]) return _texCache[baseColor];
-  const cv = document.createElement('canvas');
-  cv.width = 128;
-  cv.height = 256;
-  const c = cv.getContext('2d');
-  c.fillStyle = baseColor;
-  c.fillRect(0, 0, 128, 256);
-  // sujeira/sombreamento leve para dar realismo
-  for (let i = 0; i < 160; i++) {
-    c.fillStyle = `rgba(0,0,0,${Math.random() * 0.06})`;
-    c.fillRect(Math.random() * 128, Math.random() * 256, 6, 6);
-  }
-  for (let row = 0; row < 8; row++) {
-    for (let col = 0; col < 4; col++) {
-      const lit = Math.random() < 0.25;
-      c.fillStyle = lit ? '#f5e6a8' : '#18222e';
-      c.fillRect(10 + col * 30, 12 + row * 30, 18, 20);
-      c.fillStyle = 'rgba(255,255,255,0.18)';
-      c.fillRect(10 + col * 30, 12 + row * 30, 18, 4); // reflexo do vidro
-    }
-  }
-  c.fillStyle = 'rgba(0,0,0,0.35)';
-  c.fillRect(0, 244, 128, 12);
-  const tex = new THREE.CanvasTexture(cv);
-  _texCache[baseColor] = tex;
-  return tex;
-}
-
 // Keep the finished floor above the full ground footprint, not just its center.
 function battleFoundationTop(x,z,w,d,heightAt){
  let high=heightAt(x,z);

@@ -43,7 +43,7 @@ s=rep(s,'for (const c of game.chests) c.update(dt, t);','for (const c of game.ch
 s=rep(s,'if(true){\n  for(const chest of game.chests)',"const scoped=sniperAiming();\n {\n  for(const chest of game.chests)")
 s=s.replace('vehicleRenderRange=sniperAiming()?1280:960','vehicleRenderRange=scoped?1280:960').replace('distance<(sniperAiming()?420:185)','distance<(scoped?420:185)')
 s=rep(s,'b.shadow.visible=b.mesh.visible','b.mesh.matrixWorldAutoUpdate=b.mesh.visible;b.shadow.visible=b.mesh.visible')
-s=rep(s,'const rain=game.training?0:BattleEvents.weatherAt(t).rain;\n for(const a of friendBattle','const rain=game.training?0:BattleEvents.weatherAt(t).rain;\n for(const a of friendBattle')
+
 s=rep(s,'const scoped=sniperAiming();\n {','const scoped=sniperAiming(),rain=game.training?0:BattleEvents.weatherAt(t).rain;\n {')
 s=rep(s,'const swell=game.training?0:BattleEvents.weatherAt(t).rain,vehicleRenderRange','const swell=rain,vehicleRenderRange')
 s=rep(s,'const rain=game.training?0:BattleEvents.weatherAt(t).rain;\n for(const a of friendBattle','for(const a of friendBattle')
@@ -71,7 +71,7 @@ s=cut(s,'for(const o of CostaStudio.items)','if(gameRef.training){')
 s=rep(s,'studioCar:id=>instantiate(have(id),0,0).group,','')
 save('battle-vehicles.js',s)
 s=read('costa-districts.js')
-s=s[:s.index(' if(!env.theme)CostaStudio.populate')]+s[s.rindex(' function service(idx,s){'):]
+s=s[:s.index(' if(!env.theme)CostaStudio.populate')]+s[s.index('if(!env.theme)Costa32.districts(env,kit);'):]
 s=rep(s,'if(!site.custom&&CostaStudio.omit(site))return;','')
 s=rep(s,'if(CostaStudio.omit(site))continue;','')
 save('costa-districts.js',s)
@@ -137,7 +137,7 @@ for f in ('campo22.css','campo23.css','lobby25.css','hangar.css'):
   s=cut(s,'#loadingMatch{','#rivalLink{')
   s=rep(s,'#rivalLink{',"""#menu.preparing #playBtn{visibility:hidden;pointer-events:none}
 #loadingMatch[hidden]{display:none}
-#loadingMatch{position:fixed;z-index:10000;left:56%;transform:translateX(-50%);bottom:max(16px,2.8vh);display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr) auto;gap:clamp(10px,1.1vw,22px);width:clamp(440px,37vw,720px);max-width:94vw;box-sizing:border-box;background:linear-gradient(90deg,#09080552,#09080580 42%,#09080547);border-block:1px solid #f9d99638;border-radius:4px;color:#fff;text-shadow:0 1px 4px #000,0 0 10px #000;font:600 clamp(14px,1.08vw,21px)/1.15 var(--cond);padding:.56em .92em}
+#loadingMatch{position:fixed;z-index:10000;left:56%;transform:translateX(-50%);bottom:max(8px,1.2vh);display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr) auto;gap:clamp(10px,1.1vw,22px);width:clamp(440px,37vw,720px);max-width:94vw;box-sizing:border-box;background:linear-gradient(90deg,#09080552,#09080580 42%,#09080547);border-block:1px solid #f9d99638;border-radius:4px;color:#fff;text-shadow:0 1px 4px #000,0 0 10px #000;font:600 clamp(14px,1.08vw,21px)/1.15 var(--cond);padding:.56em .92em}
 #loadingMatch time{font-variant-numeric:tabular-nums;color:#ffc554;font-size:1.22em}
 #loadingMatch button{background:#100e0973;border:1px solid #f2b63294;border-radius:3px;color:#ffd477;font:inherit;cursor:pointer;padding:.46em .88em;margin:0}
 #loadingMatch button:hover,#loadingMatch button:focus-visible{background:#f2b632;color:#141009}
@@ -145,6 +145,7 @@ for f in ('campo22.css','campo23.css','lobby25.css','hangar.css'):
 #rivalLink{""")
   s=rep(s,'#rivalLink a{color:var(--yellow)}','#rivalLink a{color:#ffdb8c}')
  if f=='lobby25.css':
+  s=s.replace('/* operador e atalhos, a direita */','')
   s=rep(s,'#menu #lobbyPreviewHome:before{background:radial-gradient(ellipse,#000000b8 0%,#00000070 30%,transparent 66%)}',"""#menu #lobbyPreviewHome:before{inset:auto 22% 4.2%;height:5%;pointer-events:none;background:radial-gradient(ellipse,#080401e0 0%,#0a050394 20%,transparent 69%)}
 #menu #lobbyPreviewHome canvas,#menu #lobbyPreviewCharacters canvas{touch-action:none;pointer-events:auto;cursor:grab;user-select:none}
 #menu #characterPreview:active{cursor:grabbing}

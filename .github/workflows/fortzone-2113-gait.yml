@@ -59,7 +59,7 @@ jobs:
           assert len(rows)==4
           for a,b in rows:
               print('Gait comparison',a['pace'],a['armed'],a['thighAccelRMS'],b['thighAccelRMS'])
-          assert sum(b['thighAccelRMS'] for a,b in rows)<sum(a['thighAccelRMS'] for a,b in rows)
+              assert b['thighAccelRMS']<a['thighAccelRMS']
           PY
       - uses: actions/upload-artifact@v4
         with:

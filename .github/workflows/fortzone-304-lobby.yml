@@ -16,11 +16,15 @@ jobs:
           gh release download fortzone-3.0.3 -p battle-royale.zip
           echo 'b3fa738f1f86be652578e7d33216512efdc75256f56fa7dfcab531e23b629b84  battle-royale.zip' | sha256sum -c -
           unzip -q battle-royale.zip -d .base
-          git ls-files games/battle-royale | grep -iE 'studio|costa.*edit|edit.*costa' || true
-          cd .base
-          find . -iname '*studio*'
-          for f in *.js *.html *.css; do cmp -s "$f" "../games/battle-royale/$f" || echo CHECK divergence "$f"; done
-          grep -inE 'CostaStudio|studioBiome|studioCar|costa-studio|startStudio|\.studio\b|vStudio|social23|atalhos25|queue300' *.js *.html *.css | grep -v '^costa-studio.js' | cut -c1-170 || true
-          grep -inE 'REVISION|matrixWorldAutoUpdate' engine/three.min.js | cut -c1-100 || true
-          ls -lh arena-content.js
-          ls -lh *.js | tail -15
+          mkdir inspection
+          for f in index.html game.js fz2-terrain.js net300.js battle-events.js field-kit.js bots.js player.js fz2-render.js; do cp .base/$f inspection/; done
+          sed -n '1628,1728p' .base/arena-content.js | cut -c1-500 > inspection/arena-tail.txt
+          sed -n '1177,1193p;1225,1242p' .base/arena-content.js | cut -c1-500 > inspection/arena-cabins.txt
+          for f in arena-content.js costa-studio.js; do sha256sum .base/$f games/battle-royale/$f; done
+          grep -oE 'REVISION=.{1,12}|matrixWorldAutoUpdate' .base/engine/three.min.js | head
+          git ls-files games/battle-royale | grep -Ei 'costa-studio|studio|arena-content|net300|lobby' || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source-inspection
+          path: inspection
+          retention-days: 1

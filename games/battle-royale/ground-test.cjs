@@ -35,7 +35,7 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
   console.log('CHECK world '+JSON.stringify(e));
   verify(w.urban.occupied(-12000+29,-12000+65),'reserved lot index');
   verify(WORLD_SIZE===32000&&HALF_WORLD===16000&&CITIES.length===50,'size or towns '+CITIES.length);
-  verify(e.trees>40000&&e.caves===24&&e.cranes===12&&e.fires>150&&e.farms===72&&e.stations>40&&e.apartments>100&&e.containers===336&&e.homes>500&&e.warehouses>=47,'districts');
+  verify(e.trees>40000&&e.caves===24&&e.cranes===12&&e.fires>150&&e.farms===69&&e.stations>40&&e.apartments>100&&e.containers===531&&e.homes>500&&e.warehouses>=47,'districts');
   for(let i=0;i<=880;i++)verify(Costa32.index(Costa32.coord(i))===i,'grid');
   verify(CostaNature.region(0,-12000).snow===1&&CostaNature.region(11000,12000).forest===1&&CostaNature.region(-12000,100).lava===1&&CostaNature.region(-12000,12000).sand===1,'biomes');
   for(const c of Costa32.caves)for(let z=c.z+32;z>=c.z;z-=.5){

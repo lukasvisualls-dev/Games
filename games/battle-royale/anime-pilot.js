@@ -2274,7 +2274,9 @@ void main() {
           const gait=GAITS.find(g=>g.name===next);
           const resumed=moving&&!air&&current.startsWith('Jump_');
           play(next,resumed?.045:gait?.name?.includes('Sprint')?.15:.13);
-          const rate=gait?MathUtils.clamp(gaitSpeed/gait.speed,.55,1.85):1;
+          // Soften cadence above the authored speed without changing player travel.
+          const ratio=gait?gaitSpeed/gait.speed:1;
+          const rate=ratio>1?1+.32*Math.tanh((ratio-1)/.32):Math.max(.55,ratio);
           gaitRate+=(rate-gaitRate)*(1-Math.exp(-dt*13));
           if(gait)actions.get(next).setEffectiveTimeScale(gaitRate);
           else actions.get(next)?.setEffectiveTimeScale(1);

@@ -59,7 +59,7 @@ const PilotMotion=(()=>{
    const frame=Q().setFromRotationMatrix(new T.Matrix4().makeBasis(right,up,flat));
    return frame.invert().multiply(q);
   });
-  const clearContacts=()=>contacts.forEach(c=>{c.plant=c.valid=false});
+  const clearContacts=()=>{flowing=false;transfer=lead=lift=0;contacts.forEach(c=>{c.plant=c.valid=false});};
   const isGround=o=>o.phase==='playing'&&o.grounded!==false&&!o.swimming&&!o.ledge&&!o.rollT&&o.death==null&&!o.preview;
   function stance(o,dt,seated){
    if(seated||!isGround(o)){stanceName='';stanceFrom=lastPose=null;clearContacts();return;}
@@ -138,6 +138,68 @@ const PilotMotion=(()=>{
    }
    return low;
   }
+  // Follow the mixed clip, including reversals and fades. Never start a second
+  // oscillator for the pelvis: the passing foot and knee define its phase.
+  const gaitJoints=[7,8,9,17,18,19],filtered=gaitJoints.map(()=>Q());
+  let flowing=false,transfer=0,lead=0,lift=0;
+  function stride(o,dt,pad,footGap,shift){
+   saveGroundPose();
+   const speed=o.locomotionSpeed||0,run=ss(speed,2,6.8),amount=ss(speed,.25,1.45);
+   const smoothing=1-Math.exp(-(32+run*14)*dt);
+   for(let j=0;j<gaitJoints.length;j++){
+    const q=bones[gaitJoints[j]].quaternion;
+    if(!flowing)filtered[j].copy(q);
+    else q.copy(filtered[j].slerp(q,smoothing));
+   }
+   group.updateMatrixWorld(true);
+   const feet=[world(bones[9]),world(bones[19])],rot=[worldQ(bones[9]),worldQ(bones[19])];
+   const gaps=[footGap(0),footGap(1)],low=Math.min(...gaps);
+   const frame=worldQ(group),forward=V().set(0,0,1).applyQuaternion(frame);
+   const across=V().set(1,0,0).applyQuaternion(frame);
+   const side=Math.sign(world(bones[7]).sub(world(bones[17])).dot(across))||1;
+   const load=side*Math.tanh((gaps[1]-gaps[0])/(.07+.10*run));
+   const split=world(bones[8]).sub(world(bones[18])).dot(forward);
+   const response=1-Math.exp(-dt*(18+run*9));
+   transfer+=(load*amount-transfer)*response;
+   lead+=(side*Math.tanh(split/.32)*amount-lead)*response;
+   // Let the stance hip take weight, leave room for knee flexion, and
+   // preserve a brief flight interval in faster clips.
+   const flight=run*clamp(low-pad,0,.055);
+   const offset=clamp(pad+flight-low,-.38,.38);
+   lift=flowing?lift+(offset-lift)*response:offset;
+   const spine=worldQ(bones[1]),hip=worldQ(bones[0]);
+   const twist=Q().setFromAxisAngle(V().set(0,1,0),-lead*(.044+.018*run));
+   const roll=Q().setFromAxisAngle(forward,transfer*(.035-.011*run));
+   orient(bones[0],twist.multiply(roll).multiply(hip));
+   orient(bones[1],worldQ(bones[1]).slerp(spine,.88));
+   model.position.x+=transfer*(.014-.006*run);
+   // Absorb impact most at mid-stance and extend as the feet separate.
+   const compression=amount*(.006+.009*transfer*transfer+.004*run)*(1-.55*Math.abs(lead));
+   shift(lift+(offset-lift)*.62-compression);
+   for(const [j,i] of [7,17].entries()){
+    const foot=feet[j],c=contacts[j],h=gaps[j]-low;
+    const support=(1-ss(h,.006,.105))*(1-ss(flight,0,.045));
+    // A yielding anchor releases progressively on toe-off. Bounding the
+    // correction smoothly avoids a position reset at a fixed travel distance.
+    if(!flowing||!c.valid||c.prev.distanceToSquared(foot)>.64)c.anchor.copy(foot);
+    c.prev.copy(foot);c.valid=true;c.plant=false;
+    const delta=c.anchor.sub(foot);delta.y=0;
+    const radius=.055+run*.027;
+    delta.multiplyScalar(support*Math.exp(-dt*3)/Math.sqrt(1+delta.lengthSq()/(radius*radius)));
+    c.anchor.add(foot);
+    const target=c.anchor.clone();
+    target.y+=offset+floorAt(o,target)-floorAt(o,foot);
+    // Lower the trailing heel slightly at speed without dragging the toe.
+    const rear=-foot.clone().sub(floorRoot).dot(forward);
+    target.y-=run*.062*ss(h,.15,.46)*ss(rear,.08,.42);
+    footPose(i,target,false,1,false);
+    orient(bones[i+2],rot[j]);
+   }
+   group.updateMatrixWorld(true);
+   const final=Math.min(footGap(0),footGap(1));
+   shift(clamp(pad+flight-final,-.22,.35));
+   flowing=true;
+  }
   function ground(o,seated,dt=.016){
    if(seated||!isGround(o)||o.emote||o.pickup>.1){clearContacts();return;}
    group.updateMatrixWorld(true);
@@ -175,6 +237,10 @@ const PilotMotion=(()=>{
     const low=Math.min(bodyGap(),lowLegs());
     if(Number.isFinite(low))shift(clamp(pad-low,-.75,.75));clearContacts();return;
    }
+   if(!changing&&!o.crouch&&!o.prone&&o.moving&&!back&&swimWeight<.02){
+    stride(o,dt,pad,footGap,shift);return;
+   }
+   if(flowing)clearContacts();
    const lowest=Math.min(footGap(0),footGap(1));
    if(Number.isFinite(lowest))shift(clamp(pad-lowest,-.65,.65));
    saveGroundPose();
@@ -280,7 +346,6 @@ const PilotMotion=(()=>{
     else if(o.grounded!==false){
      if(o.crouch)key=o.moving?back?'Reference_crouch_back':'Walk_crouched_forwards':'Idle_crouching';
      else if(o.moving&&back)key='Reference_walk_back';
-     else if(o.moving&&!o.running&&o.weapon&&(o.locomotionSpeed??0)<3.2)key='Reference_swat_walk';
     }
    }
    if(!dead&&!seated&&!o.preview&&load)mag=Math.sin(Math.PI*clamp(o.reload/load,0,1));

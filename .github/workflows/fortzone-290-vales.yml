@@ -43,6 +43,12 @@ jobs:
           ref: 05b9cf5c39d4513c89bf5618be7c2c1feae9a08b
           persist-credentials: false
           path: structures
+      - uses: actions/checkout@v4
+        with:
+          repository: maxliebscher/AllWeatherJS
+          ref: eb04c91ada805248ee08fdd4af4ead5b0bbccd3b
+          persist-credentials: false
+          path: allweather
       - name: Recuperar versão oficial e aplicar alterações
         env:
           GH_TOKEN: ${{ github.token }}

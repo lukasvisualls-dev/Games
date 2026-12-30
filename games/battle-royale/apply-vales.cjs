@@ -20,8 +20,8 @@ patch('fortzone-coast.js',
  ['const xx=x+nx*off,zz=z+nz*off;',`const normal=i===0?n0:i===n?n1:null;
      const xx=x+(normal?normal[0]:nx)*off,zz=z+(normal?normal[1]:nz)*off;`],
  ['markings.push(smooth((Math.min(i,n-i)*len/n-17)/14));','markings.push(n0?1:smooth((Math.min(i,n-i)*len/n-17)/14));'],
- ['if(deck){\n     const yaw=', 'if(deck&&(!n1||i<n)){\n     const yaw='],
- ["id.startsWith('carcaca')?[230,26]","id.startsWith('carcaca')?[260,54]"])
+ ['if(deck){\n     const yaw=', 'if(deck&&(!n1||i<n)){\n     const yaw='])
+
 patch('costa-districts.js',['Object.assign(details,{counts,cargo:', 'env.fillValleys?.();Object.assign(details,{counts,cargo:'])
 patch('costa-nature.js', ['const dummy=new THREE.Object3D();',`
   // Grazing groups stay within the two paddocks on each farm.
@@ -44,3 +44,16 @@ patch('battle-tactical-map.js',
 patch('index.html',['class="lobbyVersion">FORTZONE 2.8.5','class="lobbyVersion">FORTZONE 2.9.0'])
 
 patch('costa-nature.js',['i=new Uint16Array(b(a.i).buffer)','i=new (a.wide?Uint32Array:Uint16Array)(b(a.i).buffer)'])
+patch('costa-nature.js',
+ [/const sg=new THREE.BufferGeometry\(\),sp=new Float32Array\(180\*3\);[^\n]+/, `const weather=BorealWeather({scene:root,quality:'medium',seed:290,groundAt:(x,z)=>Math.max(0,ground(x,z)),
+   roofAt(x,z){
+    let roof=null;
+    for(const b of nearbyColliders(colliders,x,z,.1))if(!b.removed&&b.maxX-b.minX>2&&b.maxZ-b.minZ>2&&x>b.minX&&x<b.maxX&&z>b.minZ&&z<b.maxZ&&(roof===null||b.top>roof))roof=b.top;
+    return roof
+   }});
+  weather.group.visible=false;`],
+ ['return {animals,chunks,vents,update(p,t){','return {weather,animals,chunks,vents,update(p,t){'],
+ [/snow.visible=region\(p.x,p.z\).snow>\.55[^\n]+/,`const strength=low?Math.max(0,(region(p.x,p.z).snow-.39)/.61):0;
+   weather.group.visible=strength>0;
+   if(strength)weather.update(camera,{time:t,season:'winter',snow:strength,wind:.34,windX:1.1+.45*Math.sin(t*.22),windZ:.41*Math.cos(t*.16)},dt);`])
+

@@ -20,6 +20,12 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
   verify(e.trees>40000&&e.caves===24&&e.cranes===12&&e.fires>150&&e.farms>=55&&e.stations>40&&e.apartments>100&&e.containers>=450&&e.homes>500&&e.warehouses>=47,'districts');
   for(let i=0;i<=880;i++)verify(Costa32.index(Costa32.coord(i))===i,'grid');
   verify(CostaNature.region(0,-12000).snow===1&&CostaNature.region(11000,12000).forest===1&&CostaNature.region(-12000,100).lava===1&&CostaNature.region(-12000,12000).sand===1,'biomes');
+  camera.position.set(0,arenaMeshHeight(0,-12000)+6,-12000);camera.lookAt(0,camera.position.y,-12050);camera.updateMatrixWorld(true);
+  w.nature.update(camera.position,2);renderer.render(game.scene,camera);
+  const flakes=game.scene.getObjectByName('Precipitation snow'),pixels=flakes.material.map.image.data;
+  verify(flakes.count>0&&pixels[3]===0&&pixels[(32*64+32)*4+3]>170&&pixels.at(-1)===0,'soft snow')
+  console.log('CHECK AllWeatherJS '+flakes.count+' visible flakes, transparent corners');
+  w.nature.update({x:-12000,y:25,z:12000},2.1);verify(!w.nature.weather.group.visible,'snow in desert');
   for(const c of Costa32.caves)for(let z=c.z+32;z>=c.z;z-=.5){
    const x=c.x,y=arenaMeshHeight(x,z);
    const obstacle=nearbyColliders(game.worldColliders,x,z,.32).find(b=>!b.removed&&!b.supportOnly&&b.bottom<y+1.78&&b.top>y+.32&&x+.32>b.minX&&x-.32<b.maxX&&z+.32>b.minZ&&z-.32<b.maxZ);

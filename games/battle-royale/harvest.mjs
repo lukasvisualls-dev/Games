@@ -71,7 +71,13 @@ for(const name of [...Object.keys(expected),'wheelbarrow','wateringCan','handPum
  const g=new BufferGeometry()
  g.setAttribute('position',new Float32BufferAttribute(pos,3));g.setAttribute('color',new Float32BufferAttribute(colors,3));g.setIndex(indices)
  console.log('mesh',name,pos.length/3,expected[name])
+ if(expected[name] && expected[name]!==pos.length/3)throw Error('GLB reference '+name)
  everyday[name]=pack(g);object.dispose()
 }
 fs.appendFileSync('orchard.data','const BorealProps='+JSON.stringify(everyday)+';\n')
 fs.copyFileSync('everyday/LICENSE','.candidate/AlltagJS-LICENSE.txt')
+// Bundle the two MIT weather modules in isolated scopes for the offline classic client.
+const weatherFile=n=>fs.readFileSync('allweather/src/precipitation'+n+'.js','utf8').replaceAll('export ','')
+const precipitation=weatherFile('').replace("import {","const {").replace("from 'three'","=THREE;").replace("import { createPrecipitationField } from './precipitation-core.js'","").replace('attr.clearUpdateRanges()', 'attr.clearUpdateRanges?.()').replace('attr.addUpdateRange(', 'attr.addUpdateRange?.(')
+fs.appendFileSync('orchard.data','const BorealWeather=(()=>{\nconst createPrecipitationField=(()=>{\n'+weatherFile('-core')+'\nreturn createPrecipitationField})();\n'+precipitation+'\nreturn createPrecipitation})();\n')
+fs.copyFileSync('allweather/LICENSE','.candidate/AllWeatherJS-LICENSE.txt')

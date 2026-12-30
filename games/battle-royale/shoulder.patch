@@ -13,10 +13,10 @@
            };
 +          // Keep the support shoulder forward throughout the gait cycle.
 +          // Counter-rotate the head so the sight direction stays independent.
-+          if(!o.prone){
++          {
 +            const headQ=wq(head),span=wp(arms[1][0]).sub(wp(arms[0][0])).applyQuaternion(wq(group).invert());
 +            const yaw=Math.atan2(span.z,Math.abs(span.x));
-+            const angle=MathUtils.clamp(yaw-.46,-.88,.88)*Math.sign(span.x);
++            const angle=MathUtils.clamp(yaw-(o.prone?.32:.46),-.88,.88)*Math.sign(span.x);
 +            rotateWorld(chest,new Quaternion().setFromAxisAngle(new Vector3(0,1,0),angle).multiply(wq(chest)));
 +            rotateWorld(head,headQ);
 +          }

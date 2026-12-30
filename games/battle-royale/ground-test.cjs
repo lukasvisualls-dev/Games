@@ -10,8 +10,8 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
  host.on('console',m=>{if(m.text().startsWith('CHECK'))console.log(m.text())});
  const cp=require('node:child_process');
  const dir=fs.mkdtempSync('/tmp/fz-base-');
- for(const file of ['anime-pilot.js','pilot-motion.js'])fs.copyFileSync(path.join(root,file),path.join(dir,file));
- cp.execFileSync('patch',['-R','-p1','--batch','--fuzz=0'],{cwd:dir,input:fs.readFileSync('games/battle-royale/contact.patch','utf8').split('--- a/index.html')[0]});
+ for(const file of ['anime-pilot.js','pilot-motion.js','game.js'])fs.copyFileSync(path.join(root,file),path.join(dir,file));
+ cp.execFileSync('patch',['-R','-p1','--batch','--fuzz=0'],{cwd:dir,input:fs.readFileSync('games/battle-royale/pose.patch','utf8').split('--- a/index.html')[0]});
  await basePage.route(/\/(anime-pilot|pilot-motion)\.js(\?.*)?$/,route=>route.fulfill({path:path.join(dir,path.basename(new URL(route.request().url()).pathname)),contentType:'application/javascript'}));
  await basePage.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'domcontentloaded',timeout:120000});await basePage.waitForFunction(()=>window.__jarvisGameReady===true,{}, {timeout:240000});
 
@@ -109,6 +109,18 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
   verify(fp.optical.lens.material.map&&fp.group.parent===game.scene&&fp.hands.visible,'physical lens texture and hands rendered');
   verify(FZ2Render.opticalCamera.fov<camera.fov*.35&&FZ2Render.opticalCamera.aspect===1,'independent optical projection');
   verify(renderer.getContext().getError()===0,'scope GL');
+  const originalEye=camera.position.clone(),originalRotation=camera.quaternion.clone(),wasProne=p.prone;
+  p.prone=true;
+  for(const angle of [0,-.15,-.34]){
+   camera.position.copy(p.pos).add(new THREE.Vector3(0,.29,0));
+   camera.quaternion.copy(originalRotation);camera.rotateX(angle);camera.updateMatrixWorld(true);
+   for(let j=0;j<8;j++)updateFirstPersonView(.04);
+   const lens=fp.optical.lens.getWorldPosition(new THREE.Vector3()).project(camera);
+   const rear=fp.held.getObjectByName('FZ_grip').getWorldPosition(new THREE.Vector3()).project(camera);
+   verify(fp.group.visible&&fp.optical.lens.visible&&Math.hypot(lens.x,lens.y)<.025&&rear.y<lens.y-.08,'prone sight '+JSON.stringify({angle,lens,rear,visible:fp.group.visible}));
+   console.log('CHECK prone optic '+JSON.stringify({angle,lens,scale:fp.group.scale.z}));
+  }
+  p.prone=wasProne;camera.position.copy(originalEye);camera.quaternion.copy(originalRotation);camera.updateMatrixWorld(true);
   releaseSniper();renderSniper(.1);updateFirstPersonView(.04);
   const oldPosition=p.pos.clone(),oldYaw=p.bodyYaw;
   let samples=[];
@@ -212,8 +224,11 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
       const v=stock.clone().lerp(tip,j/100).sub(center);
       clearance=Math.min(clearance,Math.hypot(v.dot(lateral)/(R.distanceTo(L)*.45+.061),v.dot(vertical)/(mid.distanceTo(pelvis)*.46+.091),v.dot(normal)/.186));
     }
+    const face=boneAt('Head').add(new THREE.Vector3(0,0,.028));
+    const faceGap=new THREE.Line3(stock,tip).closestPointToPoint(face,true,P()).distanceTo(face);
+    verify(faceGap>.10,'stock near face '+JSON.stringify({typeId,state,faceGap}));
     verify(clearance>=.999,'torso contact '+JSON.stringify({typeId,state,clearance}));
-    console.log('CHECK grip '+JSON.stringify({typeId,state,clearance,right:r.distanceTo(grip),left:l.distanceTo(support),drop:boneAt('upperarm_r').y-boneAt('lowerarm_r').y}));
+    console.log('CHECK grip '+JSON.stringify({typeId,state,faceGap,clearance,right:r.distanceTo(grip),left:l.distanceTo(support),drop:boneAt('upperarm_r').y-boneAt('lowerarm_r').y}));
     verify(r.distanceTo(grip)<.035&&(state.reload||l.distanceTo(support)<.16),'weapon sockets '+JSON.stringify({typeId,state,r:r.distanceTo(grip),l:l.distanceTo(support)}));
     if(state.prone)verify(bodySurface()>-.04&&bodySurface()<.22,'armed prone body contact');
    }

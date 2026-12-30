@@ -7,7 +7,7 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
  const errors=[];const host=await browser.newPage({viewport:{width:800,height:550}});host.on('pageerror',e=>errors.push(String(e)));host.on('console',m=>{if(/THREE.WebGLProgram: Shader Error|VALIDATE_STATUS false|GL_INVALID_OPERATION/.test(m.text()))errors.push(m.text())});
  await host.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'domcontentloaded',timeout:120000});await host.waitForFunction(()=>window.__jarvisGameReady===true,{}, {timeout:240000});
  host.on('console',m=>{if(m.text().startsWith('CHECK'))console.log(m.text())});
- const shots=await host.evaluate(async()=>{
+ const {stats,frames:shots}=await host.evaluate(async(baseline)=>{
   const frames={};
   const verify=(cond,label)=>{if(!cond)throw Error(label)};
   await FortzoneCoast.load();renderer.setPixelRatio(.5);
@@ -71,6 +71,37 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
   checkFeet('bot squat on slope',slope,botProbe);
   sample({grounded:false},8);sample({moving:true},2,2);
   verify(!probeActor.clip.startsWith('Jump_'),'walking resumes after landing');
+  // Same rig, time step, movement speeds and floor for the reference and build.
+  const stats=[];
+  const rifle=buildGunMesh(makeWeapon('fuzil',RARITIES[2]),null,true);
+  for(const [pace,armed] of [[1.7,true],[6.5,true],[10.075,false],[10.075,true]]){
+   if(armed)probeActor.gunMount.add(rifle);
+   sample({},20);
+   const dt=1/60,angles=[],bend=[],roll=[],jerk=[],height=[],gaps=[];
+   for(let i=0;i<156;i++){
+    probeActor.group.position.z+=pace*dt;
+    probeActor.animate({phase:'playing',moving:true,grounded:true,running:pace>7,weapon:armed,heldKind:armed?'weapon':null,dt,floor:()=>0});
+    if(i<36)continue;
+    const l=boneAt('thigh_l'),r=boneAt('thigh_r'),k=boneAt('calf_l'),foot=boneAt('foot_l');
+    const a=Math.atan2(k.z-l.z,l.y-k.y)*180/Math.PI;
+    const b=180-k.clone().sub(l).angleTo(k.clone().sub(foot))*180/Math.PI;
+    const n=angles.length;
+    if(n>=2)jerk.push(Math.abs(a-2*angles[n-1]+angles[n-2]));
+    angles.push(a);bend.push(b);roll.push(Math.atan2(l.y-r.y,Math.abs(l.x-r.x))*180/Math.PI);
+    height.push(boneAt('pelvis').y-100);
+    if(i%6===0)gaps.push(sole());
+   }
+   if(armed)probeActor.gunMount.remove(rifle);
+   const range=v=>Math.max(...v)-Math.min(...v);
+   const m={pace,armed,thigh:range(angles),kneeMin:Math.min(...bend),kneeRange:range(bend),hipRoll:range(roll),hipBounce:range(height),minSole:Math.min(...gaps),maxSole:Math.max(...gaps),thighAccelRMS:Math.sqrt(jerk.reduce((s,x)=>s+x*x,0)/jerk.length)};
+   stats.push(m);
+   console.log('CHECK gait '+JSON.stringify(m));
+   if(!baseline){
+    verify(m.thigh>18&&m.kneeRange>20&&m.hipRoll>1&&m.hipBounce<.25,'leg motion '+JSON.stringify(m));
+    verify(m.minSole>-.035&&m.maxSole<.12,'boot contact '+JSON.stringify(m));
+   }
+  }
+  if(baseline)return {stats,frames};
   for(const typeId of ['fuzil','sniper','g36']){
    const item=makeWeapon(typeId,RARITIES[2]),gun=buildGunMesh(item,null,true);
    probeActor.gunMount.add(gun);
@@ -109,15 +140,15 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
    for(const pace of [0,1.6,3,5.8,7,3,1.6,0]){
     for(let frame=0;frame<30;frame++){
      sample({weapon:true,heldKind:'weapon',moving:pace>0,running:pace>4},1,pace);
-     if(typeId==='fuzil'&&frame===18&&(pace===1.6||pace===7)&&!frames[pace]){
-       const view=new THREE.Scene(),cam=new THREE.OrthographicCamera(-.72,.72,.495,-.495,.05,8);
+     if(typeId==='fuzil'&&frame>=12&&frame<22&&frame%3===0&&(pace===1.6||pace===7)&&!frames[pace+'-'+frame]){
+       const view=new THREE.Scene(),cam=new THREE.OrthographicCamera(-1.62,1.62,1.114,-1.114,.05,8);
        view.background=new THREE.Color(0x859ba8);
        const key=new THREE.DirectionalLight(0xfff6eb,1.5);key.position.set(-4,6,3);
        view.add(new THREE.HemisphereLight(0xffffff,0xd4d2dc,1.6),key,probeActor.group);
-       const target=boneAt('upperarm_r').add(new THREE.Vector3(.04,-.105,.26));
+       const target=probeActor.group.getWorldPosition(P()).add(new THREE.Vector3(0,1,0));
        cam.position.copy(target).add(new THREE.Vector3(-2,.05,.42));cam.lookAt(target);
        renderer.setPixelRatio(1);renderer.render(view,cam);
-       frames[pace]=renderer.domElement.toDataURL('image/png').split(',')[1];
+       frames[pace+"-"+frame]=renderer.domElement.toDataURL('image/png').split(',')[1];
        view.remove(probeActor.group);renderer.setPixelRatio(.5);
      }
      const get=n=>gun.getObjectByName('FZ_'+n).getWorldPosition(P());
@@ -159,8 +190,9 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
    }
   }
   console.log('CHECK pose contacts '+JSON.stringify({stand,crouch,crouchGap,prone,hips,chest}));
-  return frames;
- });
+  return {stats,frames};
+ },!!process.env.BASELINE);
+ fs.writeFileSync(process.env.BASELINE?'/tmp/original.json':'/tmp/candidate.json',JSON.stringify(stats));
  assert.deepEqual(errors,[]);
  fs.mkdirSync('/tmp/fz-pose',{recursive:true});
  for(const [pace,data] of Object.entries(shots))fs.writeFileSync('/tmp/fz-pose/pose-'+pace+'.png',Buffer.from(data,'base64'));

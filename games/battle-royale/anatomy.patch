@@ -1,0 +1,455 @@
+--- a/anime-pilot.js
++++ b/anime-pilot.js
+@@ -2031,35 +2031,56 @@
+           const start=wp(a);
+           rotateWorld(a,new Quaternion().setFromUnitVectors(wp(b).sub(start).normalize(),p.clone().sub(start).normalize()).multiply(wq(a)));
+         }
+-        function fitArm([a,b,h,f],target,along,pole,torso){
++        // Solve the weapon and both arms together, instead of moving a
++        // support socket out of reach after the skeleton has been posed.
++        const palmBases=arms.map(([, ,h,f],i)=>{
++          const finger=f.position.clone().normalize();
++          const suffix=i?'_l':'_r',index=bone('index_01'+suffix),pinky=bone('pinky_01'+suffix);
++          const across=index.position.clone().sub(pinky.position).projectOnPlane(finger).normalize();
++          const normal=new Vector3().crossVectors(across,finger).normalize();
++          return new Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(across,finger,normal)).invert();
++        });
++        function armPlan([a,b,h,f],target,along,pole,torso,floor){
+           const start=wp(a),len=start.distanceTo(wp(b)),fore=wp(b).distanceTo(wp(h));
+-          const wrist=target.clone().addScaledVector(along,-wp(h).distanceTo(wp(f))*.78);
+-          const dir=wrist.clone().sub(start),d=MathUtils.clamp(dir.length(),Math.abs(len-fore)+.001,len+fore-.001);
+-          dir.normalize();
++          const wrist=target.clone().addScaledVector(along,-wp(h).distanceTo(wp(f))*.58);
++          const dir=wrist.clone().sub(start),raw=dir.length(),d=MathUtils.clamp(raw,Math.abs(len-fore)+.002,len+fore-.004);
++          if(raw<.0001)dir.copy(torso.front);else dir.normalize();
+           const x=(len*len-fore*fore+d*d)/(2*d);
+-          pole.addScaledVector(dir,-pole.dot(dir)).normalize();
+-          const bend=Math.sqrt(Math.max(0,len*len-x*x)),mid=start.clone().addScaledVector(dir,x);
+-          let elbow=mid.clone().addScaledVector(pole,bend);
+-          if(torso){
+-            const v=new Vector3(),cost=pt=>{
+-              v.copy(pt).sub(torso.center);
+-              const a=v.dot(torso.side)/torso.width,b=v.dot(torso.up)/.235,c=v.dot(torso.front)/.145;
+-              return Math.max(0,1.16-Math.sqrt(a*a+b*b+c*c));
+-            };
+-            const probe=new Vector3(),candidate=new Vector3();
+-            const score=(e,theta)=>{let n=Math.abs(theta)*.025;for(const t of [.34,.58,.82,1])n+=cost(probe.copy(start).lerp(e,t))*1.8;for(const t of [.22,.45,.68,.90])n+=cost(probe.copy(e).lerp(wrist,t))*2.7;return n;};
+-            let best=score(elbow,0);
+-            if(best>.025)for(const theta of [.38,-.38,.78,-.78,1.19,-1.19,1.65,-1.65,2.2,-2.2,Math.PI]){
+-              candidate.copy(pole).applyAxisAngle(dir,theta).multiplyScalar(bend).add(mid);
+-              const n=score(candidate,theta);if(n<best){best=n;elbow.copy(candidate);}if(best<.04)break;
++          pole.addScaledVector(dir,-pole.dot(dir));
++          if(pole.lengthSq()<.00001)pole.copy(torso.side).addScaledVector(dir,-torso.side.dot(dir));
++          pole.normalize();
++          const bend=Math.sqrt(Math.max(0,len*len-x*x)),mid=start.clone().addScaledVector(dir,x),end=start.clone().addScaledVector(dir,d);
++          const v=new Vector3(),probe=new Vector3();
++          const cost=pt=>{
++            v.copy(pt).sub(torso.center);
++            const a=v.dot(torso.side)/torso.width,b=v.dot(torso.up)/torso.height,c=v.dot(torso.front)/torso.depth;
++            const penetration=Math.max(0,1.04-Math.sqrt(a*a+b*b+c*c));
++            return penetration*penetration*14+Math.max(0,floor(pt)+.035-pt.y)*12;
++          };
++          const score=(e,theta)=>{
++            let n=Math.abs(theta)*.035+Math.abs(raw-d)*24;
++            for(const t of [.38,.62,.86,1])n+=cost(probe.copy(start).lerp(e,t));
++            for(const t of [.2,.4,.6,.8,1])n+=cost(probe.copy(e).lerp(end,t))*1.55;
++            return n;
++          };
++          let elbow=mid.clone().addScaledVector(pole,bend),best=score(elbow,0);
++          if(best>.05){
++            for(const theta of [.4,-.4,.8,-.8,1.25,-1.25,1.75,-1.75,2.4,-2.4,Math.PI]){
++              const e=pole.clone().applyAxisAngle(dir,theta).multiplyScalar(bend).add(mid),n=score(e,theta);
++              if(n<best){best=n;elbow=e;}if(best<.05)break;
+             }
+           }
+-          point(a,b,elbow);
+-          point(b,h,start.addScaledVector(dir,d));
+-          point(h,f,wp(h).add(along));
++          return {elbow,end,along,score:best,error:Math.abs(raw-d)};
++        }
++        function applyArm(i,plan,normal){
++          const [a,b,h]=arms[i];
++          point(a,b,plan.elbow);point(b,h,plan.end);
++          const y=plan.along.clone(),z=normal.clone().projectOnPlane(y).normalize(),x=new Vector3().crossVectors(y,z).normalize();
++          z.crossVectors(x,y).normalize();
++          if(x.lengthSq()>.001)rotateWorld(h,new Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,z)).multiply(palmBases[i]));
+         }
+         function twoHands(o,gun){
+-          const butt=gun.getObjectByName('FZ_butt'),handle=gun.getObjectByName('FZ_grip'),support=gun.getObjectByName('FZ_support');
++          const butt=gun.getObjectByName('FZ_butt'),handle=gun.getObjectByName('FZ_grip'),support=gun.getObjectByName('FZ_support'),muzzle=gun.getObjectByName('FZ_muzzle');
+           if(!butt||!handle||!support)return;
+           const joints=arms.flat().concat(digits.flat().map(d=>d.n));
+           const saved=joints.map(n=>n.quaternion.clone());
+@@ -2067,48 +2088,57 @@
+             joints.forEach((n,i)=>n.quaternion.copy(saved[i]));
+             gunMount.position.copy(socketHome);gunMount.quaternion.copy(grip);
+           };
+-          const q=wq(group).multiply(new Quaternion().setFromAxisAngle(axisX,-MathUtils.clamp((o.pitch||0)-(o.aim?0:o.running?.27+.022*Math.sin(clock*11):.15)+.035*(o.recoil||0),-1.3,1.3)));
+-          const local=(x,y,z)=>new Vector3(x,y,z).applyQuaternion(q);
+-          const R=wp(arms[0][0]),L=wp(arms[1][0]);
+-          const side=R.clone().sub(L).normalize(),bodyQ=wq(group),up=new Vector3(0,1,0).applyQuaternion(bodyQ),ahead=new Vector3(0,0,1).applyQuaternion(bodyQ);
+-          const torso=o.prone?null:{center:R.clone().lerp(L,.5).addScaledVector(up,-.115),side,up,front:ahead,width:R.distanceTo(L)*.5+.035};
+-          // The stock and support wrist stay in front of the torso, not inside the chest.
+-          const origin=R.clone().lerp(L,.17).add(local(0,o.aim?.025:-.048,(o.prone?.022:.105)-.028*(o.recoil||0))); 
+-          function mount(){
+-            rotateWorld(gunMount,q);
+-            gunMount.position.copy(hand2.worldToLocal(wp(gunMount).add(origin).sub(wp(butt))));
+-          }
+-          mount();
+-          let contactOK=true;
+-          if(o.phase==='playing'&&!o.preview&&typeof game!=='undefined'&&game&&typeof equipmentLineClear==='function'){
+-            const muzzle=gun.getObjectByName('FZ_muzzle'),baseY=wp(group).y,home=origin.clone(),orientation=q.clone();
+-            if(muzzle){
+-              contactOK=false;
+-              for(let i=0;i<=7;i++){
+-                origin.copy(home);origin.y+=i*.038;origin.add(local(0,0,-i*.019));
+-                q.copy(orientation).multiply(new Quaternion().setFromAxisAngle(axisX,-i*.13));
+-                mount();
+-                if(equipmentLineClear(wp(handle),wp(muzzle),baseY,.055)&&!equipmentBlocked(wp(support),baseY,.07)){contactOK=true;break;}
+-              }
++          const bodyQ=wq(group),base=wp(group),R=wp(arms[0][0]),L=wp(arms[1][0]),shoulders=R.clone().lerp(L,.5);
++          const side=R.clone().sub(L).normalize(),up=shoulders.clone().sub(wp(bone('pelvis'))).projectOnPlane(side).normalize();
++          const chestFront=new Vector3().crossVectors(side,up).normalize();
++          const ahead=new Vector3(0,0,1).applyQuaternion(bodyQ);
++          // Derive the chest capsule from the posed skeleton, including prone.
++          if(chestFront.dot(ahead)<0&&!o.prone)chestFront.negate();
++          const torso={center:shoulders.clone().lerp(wp(bone('pelvis')),.42),side,up,front:chestFront,width:R.distanceTo(L)*.45+.025,height:shoulders.distanceTo(wp(bone('pelvis')))*.46+.055,depth:.115};
++          const floorCache=new Map(),floor=p=>{
++            if(o.grounded===false||o.swimming||p.y>base.y+.7)return -Infinity;
++            const key=Math.round(p.x*10)+','+Math.round(p.z*10);
++            if(floorCache.has(key))return floorCache.get(key);
++            let y=base.y;
++            if(o.floor){const local=group.worldToLocal(p.clone()),h=o.floor(local.x,local.z);if(Number.isFinite(h))y+=h;}
++            else if(typeof game!=='undefined'&&game?.world&&typeof groundAt==='function'){
++              const h=groundAt(p.x,p.z,base.y+.18);if(Number.isFinite(h)&&Math.abs(h-base.y)<.65)y=h;
+             }
++            floorCache.set(key,y);return y;
++          };
++          const pitch=MathUtils.clamp((o.pitch||0)-(o.aim?0:o.running?.28+.018*Math.sin(clock*11):.13)+.025*(o.recoil||0),o.prone?-.38:-1.2,o.prone?.40:1.2);
++          const desiredQ=bodyQ.clone().multiply(new Quaternion().setFromAxisAngle(axisX,-pitch));
++          const local=(x,y,z,q=desiredQ)=>new Vector3(x,y,z).applyQuaternion(q);
++          const desired=R.clone().lerp(L,.22).add(local(0,o.prone?.065:o.aim?.018:-.055,o.prone?.10:.075));
++          // Read sockets from the exact equipped model, with its current scale.
++          const offsets=[handle,support,muzzle].map(n=>n?wp(n).sub(wp(butt)).applyQuaternion(wq(gunMount).invert()):null);
++          const collision=o.phase==='playing'&&!o.preview&&typeof game!=='undefined'&&game?.world&&typeof equipmentLineClear==='function';
++          let best=null;
++          // Prefer the natural grip; shift the whole weapon to a mutually
++          // reachable pose if either wrist or a solid surface blocks it.
++          const variants=[[0,0,0,0],[0,.045,-.07,0],[0,.085,-.12,0],[-.045,.04,-.10,0],[.04,.04,-.14,0],[-.07,.08,-.18,0],[0,.13,-.17,-.14],[0,.18,-.22,-.28],[-.08,.16,-.23,-.35],[.03,.20,-.25,-.48],[0,.22,-.20,-.72],[0,.14,-.28,.35]];
++          for(const [x,y,z,t] of (o.detail===false?variants.slice(0,5):variants)){
++            const q=desiredQ.clone().multiply(new Quaternion().setFromAxisAngle(axisX,t));
++            const origin=desired.clone().add(local(x,y,z,bodyQ));
++            const [hand,front,tip]=offsets.map(v=>v?origin.clone().add(v.clone().applyQuaternion(q)):null);
++            const alongR=local(0,-.35,1,q).normalize(),alongL=local(.12,.13,1,q).normalize();
++            const r=armPlan(arms[0],hand,alongR,local(0,-1,.18,bodyQ).addScaledVector(side,.95),torso,floor);
++            const l=armPlan(arms[1],front,alongL,local(0,-1,.20,bodyQ).addScaledVector(side,-.95),torso,floor);
++            const blocked=!!(collision&&tip&&(!equipmentLineClear(hand,tip,base.y,.045)||equipmentBlocked(front,base.y,.045)||(o.detail!==false&&(!equipmentLineClear(r.elbow,r.end,base.y,.025)||!o.reload&&!equipmentLineClear(l.elbow,l.end,base.y,.025)))));
++            const cost=r.score+(o.reload?0:l.score)+Math.hypot(x,y,z)*1.1+Math.abs(t)*.25+(blocked?80:0);
++            if(!best||cost<best.cost)best={q,origin,r,l,cost,blocked};
++            if(cost<.10)break;
+           }
+-          const hand=wp(handle),front=wp(support);
+-          fitArm(arms[0],hand,local(0,.45,1).normalize(),local(0,-1,.18).addScaledVector(side,.82),torso);
+-          // Slide the palm along the fore-end to the reachable intersection with the arm sphere.
+-          if(!o.reload){
+-            const [a,b,h,f]=arms[1],along=local(0,.2,1).normalize(),axis=local(0,0,1);
+-            const radius=L.distanceTo(wp(b))+wp(b).distanceTo(wp(h))-.018;
+-            const v=front.clone().sub(L).addScaledVector(along,-wp(h).distanceTo(wp(f))*.78);
+-            const z=v.dot(axis),lateral=v.lengthSq()-z*z;
+-            const slide=MathUtils.clamp(z-Math.sqrt(Math.max(0,radius*radius-lateral)),0,Math.max(0,front.clone().sub(hand).dot(axis)-.085));
+-            front.addScaledVector(axis,-slide);
+-            fitArm(arms[1],front,along,local(0,-1,.22).addScaledVector(side,-.82),torso);
+-          }
++          applyArm(0,best.r,side.clone().negate());
++          if(!o.reload)applyArm(1,best.l,local(0,1,0,best.q));
+           digits.forEach((list,i)=>{if(!i||!o.reload)for(const {n,base,angle} of list){
+             n.quaternion.copy(base);n.rotateZ(angle);
+           }});
+-          mount();
+-          return contactOK;
++          // Independent world transform: correcting the left arm cannot
++          // drag the gun away from the right hand.
++          rotateWorld(gunMount,best.q);
++          gunMount.position.copy(hand2.worldToLocal(wp(gunMount).add(best.origin).sub(wp(butt))));
++          return !best.blocked;
+         }
+         let shotTime = 0.2, raised = false;
+         function play(n,fade=.13) {
+@@ -2186,9 +2216,9 @@
+           wasRecoil = recoil;
+           motion.update(o,dt,raised,seat);
+           motion.stance(o,dt,seat);
+-          motion.ground(o,seat);
+-          motion.remember(o,seat);
+           if(!seat)motion.lean(o);
++          motion.ground(o,seat,dt);
++          motion.remember(o,seat);
+           group.updateMatrixWorld(true);
+           knees.update();
+           let contactOK=true;if(rifle)contactOK=twoHands(o,gunMount.children[0])!==false;
+--- a/pilot-motion.js
++++ b/pilot-motion.js
+@@ -20,16 +20,28 @@
+   const base=links.map(i=>bones[i].quaternion.clone()),previous=base.map(q=>q.clone());
+   const pose=names.map(V),turn=Q(),inv=Q(),axis=V(),dst=V(),local=V(),last=V(),orig=model.position.clone();
+   const left=Q(),right=Q();
+-  let active=false,prior='',elapsed=0,weight=0,down=0,hit=0,hitName='',load=0,back=false,preview='',timer=0;
++  let active=false,prior='',elapsed=0,locomotionPhase=0,weight=0,down=0,hit=0,hitName='',load=0,back=false,preview='',timer=0;
+   const beforeLean=Q(),rollAxis=V();let swimWeight=0,swimTime=0,swimPace=0,swimLift=0;const swimDirs=links.map(V);
+   let tilted=false,stanceName='',stanceElapsed=0,stanceDuration=0,stanceFrom=null,lastPose=null;
+   const capture={y:0,q:links.map(()=>Q())},transition={y:0,q:links.map(()=>Q())};
+   const copyPose=(to,from)=>{to.y=from.y;to.q.forEach((q,i)=>q.copy(from.q[i]));return to;};
++  // Contact anchors are in world coordinates, not in the moving model.
++  const contacts=[{plant:false,anchor:V(),prev:V(),valid:false},{plant:false,anchor:V(),prev:V(),valid:false}];
++  const legRest=[7,17].map(i=>{
++   const foot=bones[i+2],ball=bones[i+3];
++   foot.updateWorldMatrix(true,true);
++   const direction=ball.getWorldPosition(V()).sub(foot.getWorldPosition(V())).normalize();
++   const up=V().set(0,1,0),q=foot.getWorldQuaternion(Q()),right=V().crossVectors(up,direction).normalize();
++   const flat=V().crossVectors(right,up).normalize();
++   const frame=Q().setFromRotationMatrix(new T.Matrix4().makeBasis(right,up,flat));
++   return frame.invert().multiply(q);
++  });
++  const clearContacts=()=>contacts.forEach(c=>{c.plant=c.valid=false});
+   const isGround=o=>o.phase==='playing'&&o.grounded!==false&&!o.swimming&&!o.ledge&&!o.rollT&&o.death==null&&!o.preview;
+   function stance(o,dt,seated){
+-   if(seated||!isGround(o)){stanceName='';stanceFrom=lastPose=null;return;}
++   if(seated||!isGround(o)){stanceName='';stanceFrom=lastPose=null;clearContacts();return;}
+    const name=o.prone?'prone':o.crouch?'crouch':'stand';
+-   if(name!==stanceName){stanceDuration=name==='prone'||stanceName==='prone'?.72:.30;stanceElapsed=0;stanceFrom=lastPose?copyPose(transition,lastPose):null;stanceName=name;}
++   if(name!==stanceName){clearContacts();stanceDuration=name==='prone'||stanceName==='prone'?.72:.30;stanceElapsed=0;stanceFrom=lastPose?copyPose(transition,lastPose):null;stanceName=name;}
+    if(!stanceFrom)return;
+    stanceElapsed+=dt;const t=ss(stanceElapsed,0,stanceDuration);
+    if(t>=1){stanceFrom=null;return;}
+@@ -37,20 +49,97 @@
+    for(const [j,i] of links.entries())bones[i].quaternion.slerp(stanceFrom.q[j],1-t);
+    model.position.y=stanceFrom.y+(model.position.y-stanceFrom.y)*t;
+   }
+-  // Keep the lowest boot sole on the actual terrain, rather than floating
+-  // with the original clip's baked root height. No correction in air/water.
+-  function ground(o,seated){
+-   if(seated||!isGround(o))return;
++  // Resolve foot contact after the clip and lean, using the actual terrain
++  // height under each foot. The torso is the support in a prone pose.
++  const world=n=>n.getWorldPosition(V()),worldQ=n=>n.getWorldQuaternion(Q());
++  function orient(n,q){n.quaternion.copy(worldQ(n.parent).invert().multiply(q));}
++  function point(n,next,target){const p=world(n),from=world(next).sub(p),to=target.clone().sub(p);if(from.lengthSq()>1e-9&&to.lengthSq()>1e-9)orient(n,Q().setFromUnitVectors(from.normalize(),to.normalize()).multiply(worldQ(n)));}
++  function floorAt(o,p){
++   const root=world(group);
++   if(o.floor){const q=group.worldToLocal(p.clone()),h=o.floor(q.x,q.z);return root.y+(Number.isFinite(h)?h:0);}
++   if(typeof game!=='undefined'&&game?.world&&typeof groundAt==='function'){
++    const h=groundAt(p.x,p.z,root.y+.18);
++    if(Number.isFinite(h)&&Math.abs(h-root.y)<.65)return h;
++   }
++   return root.y;
++  }
++  function saveGroundPose(){
++   if(!active){links.forEach((i,j)=>base[j].copy(bones[i].quaternion));active=true;}
++  }
++  function footPose(i,target,flat,blend,prone){
++   const hip=bones[i],knee=bones[i+1],foot=bones[i+2],ball=bones[i+3];
++   const a=world(hip),k=world(knee),f=world(foot),l1=a.distanceTo(k),l2=k.distanceTo(f);
++   const diff=target.clone().sub(a),len=diff.length();if(len<.001||l1<.001||l2<.001)return;
++   const dir=diff.divideScalar(len),d=clamp(len,Math.abs(l1-l2)+.006,l1+l2-.006);
++   const x=(l1*l1-l2*l2+d*d)/(2*d),middle=a.clone().addScaledVector(dir,x);
++   const forward=V().set(0,0,1).applyQuaternion(worldQ(group));
++   // Prevent sideways/reversed knees while respecting the original bend.
++   const pole=k.clone().sub(a).addScaledVector(dir,-k.clone().sub(a).dot(dir));
++   const guide=forward.clone().addScaledVector(dir,-forward.dot(dir));
++   if(!prone&&guide.lengthSq()>.00001){guide.normalize();if(pole.lengthSq()<.00001||pole.normalize().dot(guide)<.12)pole.copy(guide);else pole.lerp(guide,.24);}
++   if(pole.lengthSq()<.00001)pole.set(i===7?1:-1,0,0).addScaledVector(dir,-(i===7?1:-1)*dir.x);
++   pole.normalize();
++   const e=middle.addScaledVector(pole,Math.sqrt(Math.max(0,l1*l1-x*x)));
++   const h0=hip.quaternion.clone(),k0=knee.quaternion.clone(),fq=worldQ(foot);
++   point(hip,knee,e);point(knee,foot,a.clone().addScaledVector(dir,d));
++   hip.quaternion.slerp(h0,1-blend);knee.quaternion.slerp(k0,1-blend);
++   // Keep the animated foot world rotation when not planted; flatten only
++   // the actual support boot and retain the natural toe-off in the swing.
++   if(flat&&!prone){
++    const n=V().set(0,1,0),toe=world(ball).sub(world(foot));toe.y=0;
++    if(toe.lengthSq()<.001||toe.normalize().dot(forward)<.55)toe.copy(forward);
++    const side=V().crossVectors(n,toe).normalize(),front=V().crossVectors(side,n).normalize();
++    const q=Q().setFromRotationMatrix(new T.Matrix4().makeBasis(side,n,front)).multiply(legRest[i===7?0:1]);
++    fq.slerp(q,blend);
++   }
++   orient(foot,fq);
++  }
++  function ground(o,seated,dt=.016){
++   if(seated||!isGround(o)||o.emote||o.pickup>.1){clearContacts();return;}
+    group.updateWorldMatrix(true,true);
+-   const y=group.getWorldPosition(local).y;
+-   let gap=Infinity;
+-   for(const [i,sole] of (o.prone?[[0,.10],[2,.12],[9,.065],[19,.065],[12,.075],[13,.048],[22,.075],[23,.048]]:[[9,.075],[10,.025],[19,.075],[20,.025]])){
+-    bones[i].getWorldPosition(dst);const bottom=dst.y-y-sole;
+-    group.worldToLocal(dst);const offset=o.floor?o.floor(dst.x,dst.z):0;
+-    gap=Math.min(gap,bottom-(Number.isFinite(offset)?offset:0));
++   const gap=(i,r)=>{const p=world(bones[i]);return p.y-r-floorAt(o,p);};
++   const shift=dy=>{model.position.y+=dy;group.updateWorldMatrix(true,true);};
++   const changing=!!stanceFrom;
++   if(o.prone&&!changing){
++    // Arms/weapon must never determine the height of the whole prone body.
++    // Lower hips and chest to their support surface; then independently solve legs.
++    const bodyGap=Math.min(gap(0,.11),gap(1,.115),gap(2,.12),gap(3,.12));
++    if(Number.isFinite(bodyGap))shift(-clamp(bodyGap,-.65,.85));
++    saveGroundPose();
++    for(const i of [7,17]){
++     const target=world(bones[i+2]);target.y=floorAt(o,target)+.075;
++     footPose(i,target,false,1,true);
++    }
++    clearContacts();return;
++   }
++   if(changing&&(o.prone||stanceName==='stand'&&stanceDuration>.5)){
++    // During the rise/decent preserve interpolated body angle but prevent burial.
++    const low=Math.min(gap(0,.10),gap(2,.10),gap(3,.10),gap(9,.07),gap(19,.07));
++    if(low<-.015)shift(Math.min(.55,-low));clearContacts();return;
++   }
++   const lowest=Math.min(gap(9,.075),gap(10,.025),gap(19,.075),gap(20,.025));
++   if(Number.isFinite(lowest))shift(-clamp(lowest,-.65,.65));
++   saveGroundPose();
++   const feet=[world(bones[9]),world(bones[19])];
++   const heights=feet.map(p=>p.y-floorAt(o,p)-.075),min=Math.min(...heights);
++   for(const [j,i] of [7,17].entries()){
++    const p=feet[j],c=contacts[j],h=heights[j];
++    const planted=!o.moving||h<Math.max(.055,min+.045);
++    // A bounded stance anchor removes sliding without locking a swinging foot
++    // or stretching a limb after a sharp turn/teleport.
++    if(!planted||p.distanceTo(c.anchor)>.26||changing)c.plant=false;
++    if(planted&&!c.plant){c.anchor.copy(p);c.plant=true;}
++    const target=p.clone(),blend=o.crouch?.9:.86;
++    if(c.plant){target.x=c.anchor.x;target.z=c.anchor.z;target.y=floorAt(o,target)+.075;}
++    else if(h<0)target.y-=h;
++    if(c.plant||h<0)footPose(i,target,c.plant,blend,false);
++    c.prev.copy(p);c.valid=true;
+    }
+-   if(Number.isFinite(gap))model.position.y-=o.prone?clamp(gap,-.28,.035):clamp(gap,-.42,.42);
+    group.updateWorldMatrix(true,true);
++   // Correct residual penetration after IK without raising the entire body
++   // just because one animated foot is in the swing phase.
++   const final=Math.min(gap(9,.068),gap(10,.018),gap(19,.068),gap(20,.018));
++   if(final<-.012)shift(Math.min(.20,-final));
+   }
+   function remember(o,seated){if(!seated&&isGround(o)){capture.y=model.position.y;capture.q.forEach((q,j)=>q.copy(bones[links[j]].quaternion));lastPose=capture;}}
+ 
+@@ -146,7 +235,12 @@
+    if(key==='crawl'||key==='prone'){low=true;if(test!=='rise')reach=1}
+    const vault=key==='vault';
+    const clip=bank[vault?'Jump_in_the_air':low?'Idle_crouching':key]||bank.Idle_relaxed;
+-   if(phase<0){const pacing=key==='Reference_swat_walk'||key==='Reference_walk_back'?clamp((o.locomotionSpeed||2)/2.25,.55,1.65):1;phase=(elapsed*30*pacing/(clip.length-1))%1;}
++   if(phase<0){
++    const locomotion=['Reference_swat_walk','Reference_walk_back','Walk_crouched_forwards','Reference_crouch_back','crawl'].includes(key);
++    const nominal=key.includes('crouch')?1.5:key==='crawl'?.8:2.25;
++    if(locomotion){locomotionPhase=(locomotionPhase+dt*30*clamp((o.locomotionSpeed||nominal)/nominal,.55,1.65)/(clip.length-1))%1;phase=locomotionPhase;}
++    else phase=(elapsed*30/(clip.length-1))%1;
++   }
+    const t=clamp(phase,0,1)*(clip.length-1),a=clip[Math.floor(t)],b=clip[Math.ceil(t)];
+    for(let i=0;i<27;i++)pose[i].fromArray(a,i*3).lerp(dst.fromArray(b,i*3),t%1).multiplyScalar(.001);
+    let height=pose[0].y*.985-.90;
+@@ -154,13 +248,13 @@
+    if(key==='Action_pick_up_from_a_table'){const bend=Math.sin(phase*Math.PI);height-=bend*.26;pose[3].z+=bend*.23;pose[23].y-=bend*.43;pose[23].z+=bend*.12}
+    if(low){
+     const wave=key==='crawl'?Math.sin(elapsed*7):0;
+-    height=-.73+.018*Math.abs(wave);
++    height=-.80+.012*Math.abs(wave);
+     for(let i=0;i<5;i++)pose[i+1].copy(pose[i]).add(dst.set(0,i===4?.12:.018,i===4?.035:.15));
+     for(const i of [7,17]){
+      const sign=i===7?1:-1,s=wave*sign;
+-     pose[i+1].copy(pose[i]).add(dst.set(sign*(.065+.105*Math.max(0,s)),-.08,-.39+.10*s));
++     pose[i+1].copy(pose[i]).add(dst.set(sign*(.065+.105*Math.max(0,s)),-.065,-.39+.10*s));
+      pose[i+2].copy(pose[i+1]).add(dst.set(-sign*.035,.015,-.42));
+-     pose[i+3].copy(pose[i+2]).add(dst.set(0,-.035,-.125));
++     pose[i+3].copy(pose[i+2]).add(dst.set(0,-.050,-.125));
+      pose[i+5].copy(pose[i+4]).add(dst.set(sign*.10,-.21,.105-.085*s));
+      pose[i+6].copy(pose[i+5]).add(dst.set(-sign*.075,.012,.25+.06*s));
+      pose[i+7].copy(pose[i+6]).add(dst.set(-sign*.023,-.009,.10));
+@@ -200,7 +294,7 @@
+     if(weight&&elapsed<.095&&!dead&&chosen)node.quaternion.slerp(previous[j],Math.exp(-dt*32));
+     previous[j].copy(node.quaternion);
+    }
+-   if(key.includes("crouch")||low||dead||key==="Death_fall_backwards"){
++   if(dead||test&&(key.includes("crouch")||low)){
+     let floor=Infinity;
+     const groundY=group.getWorldPosition(dst).y;
+     const crouched=key.includes("crouch");
+--- a/pilot-arms.js
++++ b/pilot-arms.js
+@@ -9,7 +9,7 @@
+   if(!m.isMesh)return;
+   if(!/^(Torso|Coat)( outline)?$/.test(m.name)||!m.isSkinnedMesh){m.visible=false;return}
+   const g=m.geometry,idx=g.attributes.skinIndex,weights=g.attributes.skinWeight;
+-  const arm=m.skeleton.bones.map(b=>/lowerarm|hand_|thumb_|index_|middle_|ring_|pinky_|forearm/.test(b.name));
++  const arm=m.skeleton.bones.map(b=>/upperarm|lowerarm|hand_|thumb_|index_|middle_|ring_|pinky_|forearm/.test(b.name));
+   const keep=new Uint8Array(idx.count);
+   for(let i=0;i<idx.count;i++)for(let j=0;j<4;j++){
+    const n=i*4+j;
+@@ -29,13 +29,13 @@
+   m.userData.sharedBattleGeometry=false;m.frustumCulled=false;
+  });
+  for(const side of ['L','R']){
+-  const id=side.toLowerCase(),fore=bone('lowerarm_'+id),hand=bone('hand_'+id);
++  const id=side.toLowerCase(),upper=bone('upperarm_'+id),fore=bone('lowerarm_'+id),hand=bone('hand_'+id);
+   const fingers=['thumb','index','middle','ring','pinky'].map(n=>[1,2,3].map(i=>bone(n+'_0'+i+'_'+id)).filter(Boolean).map(b=>[b,b.quaternion.clone()]));
+-  rig[side]={fore,hand,fingers};
++  rig[side]={upper,fore,hand,fingers,elbowLocal:fore.position.clone()};
+  }
+  return {group:root,rig,viewPose(sockets){
+   for(const side of ['L','R']){
+-   const {fore,hand,fingers}=rig[side],s=sockets[side],sign=side==='L'?1:-1;
++   const {upper,fore,hand,fingers,elbowLocal}=rig[side],s=sockets[side],sign=side==='L'?1:-1;
+    const y=s.facing.clone().normalize();
+    // Bound wrist flexion around the forearm, preserving the palm roll.
+    const bend=y.angleTo(s.axis);
+@@ -44,9 +44,20 @@
+    const z=V().crossVectors(x,y).normalize();
+    const world=Q().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z));
+    const axis=s.axis.clone().normalize(),desired=Q().setFromUnitVectors(y,axis).multiply(world);
+-   const parent=fore.parent;parent.updateWorldMatrix(true,false);
+-   const relative=root.parent.matrixWorld.clone().invert().multiply(parent.matrixWorld);
+-   fore.position.copy(s.wrist).addScaledVector(axis,-hand.position.length()).applyMatrix4(relative.clone().invert());
++   // Retain the original upper-arm geometry and build a continuous elbow.
++   // The shoulder is directed below/behind the camera instead of ending in
++   // an open cut at the forearm (visible when raising the weapon at a wall).
++   const elbow=s.wrist.clone().addScaledVector(axis,-hand.position.length());
++   const shoulder=elbow.clone().add(V(-sign*.20,-.40,.30).normalize().multiplyScalar(elbowLocal.length()));
++   const upperParent=upper.parent;upperParent.updateWorldMatrix(true,false);
++   const upperRelative=root.parent.matrixWorld.clone().invert().multiply(upperParent.matrixWorld);
++   const upperWorld=Q().setFromUnitVectors(elbowLocal.clone().normalize(),elbow.clone().sub(shoulder).normalize());
++   upper.position.copy(shoulder).applyMatrix4(upperRelative.clone().invert());
++   upper.quaternion.copy(Q().setFromRotationMatrix(new T.Matrix4().extractRotation(upperRelative)).invert()).multiply(upperWorld);
++   upper.updateWorldMatrix(true,false);
++   const parent=fore.parent,relative=root.parent.matrixWorld.clone().invert().multiply(parent.matrixWorld);
++   // Preserve the precise wrist socket even on scaled view models.
++   fore.position.copy(elbow).applyMatrix4(relative.clone().invert());
+    fore.quaternion.copy(Q().setFromRotationMatrix(new T.Matrix4().extractRotation(relative)).invert()).multiply(desired);
+    hand.quaternion.copy(desired.invert()).multiply(world);
+    fingers.forEach((chain,i)=>chain.forEach(([b,q],j)=>{
+--- a/game.js
++++ b/game.js
+@@ -1567,10 +1567,13 @@
+    return true;
+   }
+   let fit=false;
+-  // Raise the complete hands-and-weapon assembly, then fold it if a wall is close.
+-  for(let i=0;i<=8;i++){
+-   group.position.copy(original).addScaledVector(back,i*.028);group.position.y+=i*.045;
+-   group.quaternion.copy(rotation);group.rotateX(i*.105);
++  // Retract before tilting. A wall must not throw the weapon and the elbows
++  // into the top of the screen. In prone, prefer a small lift for the floor.
++  const choices=p.prone?[[0,0,0],[.04,.025,.035],[.08,.055,.07],[.13,.09,.12],[.19,.13,.17],[.24,.16,.23]]:
++   [[0,0,0],[.045,0,0],[.09,0,-.07],[.14,-.025,-.14],[.19,-.045,-.22],[.22,-.07,-.3],[.19,.015,.09],[.23,.035,.16]];
++  for(const [retract,lift,angle] of choices){
++   group.position.copy(original).addScaledVector(back,retract);group.position.y+=lift;
++   group.quaternion.copy(rotation);group.rotateX(angle);
+    if(clear()){fit=true;break;}
+   }
+   group.visible=fit;
+--- a/index.html
++++ b/index.html
+@@ -180,7 +180,7 @@
+ 
+   <!-- MENU INICIAL -->
+   <div id="menu">
+-    <header class="lobbyHeader"><div class="lobbyBrand"><span>FORTZONE</span><small>ARENA DE SOBREVIVÊNCIA</small></div><div class="lobbyHeaderActions"><span class="lobbyVersion">FORTZONE 2.8.3</span><span id="lineTime"></span><button id="lobbyCoins" title="Moedas coletadas na última partida"><b>N</b> <span>0</span> ＋</button>
++    <header class="lobbyHeader"><div class="lobbyBrand"><span>FORTZONE</span><small>ARENA DE SOBREVIVÊNCIA</small></div><div class="lobbyHeaderActions"><span class="lobbyVersion">FORTZONE 2.8.4</span><span id="lineTime"></span><button id="lobbyCoins" title="Moedas coletadas na última partida"><b>N</b> <span>0</span> ＋</button>
+       <button id="lobbyNews" title="Novidades" aria-label="Novidades"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M9 4a3 3 0 0 1 6 0c4 2 4 5 4 10l2 3v1H3v-1l2-3c0-5 0-8 4-10M9 20h6a3.1 3.1 0 0 1-6 0"/></svg></button><nav class="lobbyNav" aria-label="Navegação do jogo"><button type="button" data-lobby-tab="home" hidden>VOLTAR AO LOBBY</button><button type="button" class="lobbySettingsGear" data-lobby-tab="settings" aria-pressed="false" aria-label="Configurações" title="Configurações"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 1h4l.7 2.8 2.1.9L19.4 3 22 6l-1.5 2.3.8 2.1 2.7.6v3l-2.8.7-.9 2.1 1.5 2.3-2.8 2.8-2.3-1.5-2.1.9-.7 2.7h-4l-.7-2.7-2-.9-2.5 1.5L2 19l1.5-2.3-.8-2L0 14v-3l2.7-.6.8-2.1L2 6l2.7-3 2.5 1.7 2.1-.9zM8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0"/></svg></button></nav></div></header>
+ 
+     <div class="lobbyContent" data-lobby-panel="home">

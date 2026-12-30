@@ -298,7 +298,7 @@
 +    }
 +    clearContacts();return;
 +   }
-+   if(changing&&(o.prone||stanceName==='stand'&&stanceDuration>.5)){
++   if(changing&&(o.prone||stanceDuration>.5)){
 +    // During the rise/decent preserve interpolated body angle but prevent burial.
 +    const low=Math.min(gap(0,.10),gap(2,.10),gap(3,.10),gap(9,.07),gap(19,.07));
 +    if(low<-.015)shift(Math.min(.55,-low));clearContacts();return;
@@ -381,7 +381,7 @@
    const keep=new Uint8Array(idx.count);
    for(let i=0;i<idx.count;i++)for(let j=0;j<4;j++){
     const n=i*4+j;
-@@ -29,13 +29,13 @@
+@@ -29,13 +29,15 @@
    m.userData.sharedBattleGeometry=false;m.frustumCulled=false;
   });
   for(const side of ['L','R']){
@@ -389,27 +389,31 @@
 +  const id=side.toLowerCase(),upper=bone('upperarm_'+id),fore=bone('lowerarm_'+id),hand=bone('hand_'+id);
    const fingers=['thumb','index','middle','ring','pinky'].map(n=>[1,2,3].map(i=>bone(n+'_0'+i+'_'+id)).filter(Boolean).map(b=>[b,b.quaternion.clone()]));
 -  rig[side]={fore,hand,fingers};
-+  rig[side]={upper,fore,hand,fingers,elbowLocal:fore.position.clone()};
++  const upperReach=upper.getWorldPosition(V()).distanceTo(fore.getWorldPosition(V()));
++  const foreReach=fore.getWorldPosition(V()).distanceTo(hand.getWorldPosition(V()));
++  rig[side]={upper,fore,hand,fingers,elbowLocal:fore.position.clone(),upperReach,foreReach};
   }
   return {group:root,rig,viewPose(sockets){
    for(const side of ['L','R']){
 -   const {fore,hand,fingers}=rig[side],s=sockets[side],sign=side==='L'?1:-1;
-+   const {upper,fore,hand,fingers,elbowLocal}=rig[side],s=sockets[side],sign=side==='L'?1:-1;
++   const {upper,fore,hand,fingers,elbowLocal,upperReach,foreReach}=rig[side],s=sockets[side],sign=side==='L'?1:-1;
     const y=s.facing.clone().normalize();
     // Bound wrist flexion around the forearm, preserving the palm roll.
     const bend=y.angleTo(s.axis);
-@@ -44,9 +44,20 @@
+@@ -43,10 +45,21 @@
+    const x=s.normal.clone().projectOnPlane(y).normalize().multiplyScalar(sign);
     const z=V().crossVectors(x,y).normalize();
     const world=Q().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z));
-    const axis=s.axis.clone().normalize(),desired=Q().setFromUnitVectors(y,axis).multiply(world);
+-   const axis=s.axis.clone().normalize(),desired=Q().setFromUnitVectors(y,axis).multiply(world);
 -   const parent=fore.parent;parent.updateWorldMatrix(true,false);
 -   const relative=root.parent.matrixWorld.clone().invert().multiply(parent.matrixWorld);
 -   fore.position.copy(s.wrist).addScaledVector(axis,-hand.position.length()).applyMatrix4(relative.clone().invert());
++   const axis=s.axis.clone().normalize(),desired=Q().setFromUnitVectors(hand.position.clone().normalize().applyQuaternion(world),axis).multiply(world);
 +   // Retain the original upper-arm geometry and build a continuous elbow.
 +   // The shoulder is directed below/behind the camera instead of ending in
 +   // an open cut at the forearm (visible when raising the weapon at a wall).
-+   const elbow=s.wrist.clone().addScaledVector(axis,-hand.position.length());
-+   const shoulder=elbow.clone().add(V(-sign*.20,-.40,.30).normalize().multiplyScalar(elbowLocal.length()));
++   const elbow=s.wrist.clone().addScaledVector(axis,-foreReach);
++   const shoulder=elbow.clone().add(V(-sign*.20,-.40,.30).normalize().multiplyScalar(upperReach));
 +   const upperParent=upper.parent;upperParent.updateWorldMatrix(true,false);
 +   const upperRelative=root.parent.matrixWorld.clone().invert().multiply(upperParent.matrixWorld);
 +   const upperWorld=Q().setFromUnitVectors(elbowLocal.clone().normalize(),elbow.clone().sub(shoulder).normalize());

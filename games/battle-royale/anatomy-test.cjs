@@ -163,8 +163,8 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
      verify(a.upper?.isBone&&a.fore.parent===a.upper,'continuous upper arm');
      root.updateMatrixWorld(true);
      const elbow=a.fore.getWorldPosition(P()),shoulder=a.upper.getWorldPosition(P());
-     verify(Math.abs(elbow.distanceTo(shoulder)-a.elbowLocal.length())<.055,'upper arm attached');
-     verify(a.hand.getWorldPosition(P()).distanceTo(root.localToWorld(hands.contacts[side].wrist.clone()))<.035,'wrist contact');
+     verify(Math.abs(elbow.distanceTo(shoulder)-a.upperReach)<.035,'upper arm attached '+JSON.stringify({side,actual:elbow.distanceTo(shoulder),expected:a.upperReach}));
+     verify(a.hand.getWorldPosition(P()).distanceTo(root.localToWorld(hands.contacts[side].wrist.clone()))<.035,'wrist contact '+JSON.stringify({side,d:a.hand.getWorldPosition(P()).distanceTo(root.localToWorld(hands.contacts[side].wrist.clone()))}));
     }
    }
   }

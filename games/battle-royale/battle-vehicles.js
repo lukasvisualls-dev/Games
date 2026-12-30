@@ -296,8 +296,8 @@ const BattleVehicles=(()=>{
   Object.assign(v.collider,{minX:v.group.position.x-hX,maxX:v.group.position.x+hX,minZ:v.group.position.z-hZ,maxZ:v.group.position.z+hZ,bottom:v.group.position.y-(v.watercraft?.52:0),top:v.group.position.y+v.height});
  }
  function setPose(v,x,z,yaw,fit,distance=0,steer=0){
-  const turn=Math.atan2(Math.sin(yaw-v.yaw),Math.cos(yaw-v.yaw));if(v.tank||v.train)Expedition.motion(v,0,distance,turn);v.group.position.set(x,fit.y,z);if(v.harvest)v.harvest.cy=fit.y+v.height*.5;v.yaw=yaw;v.group.rotation.y=yaw;v.contact=fit;
-  if(!distance||v.train||v.watercraft||v.airborne){v.model.rotation.x=fit.pitch;v.model.rotation.z=fit.roll;}v.steer=steer;if(v.lodModel)v.lodModel.rotation.copy(v.model.rotation);
+  const turn=Math.atan2(Math.sin(yaw-v.yaw),Math.cos(yaw-v.yaw));if(v.tank)Expedition.motion(v,0,distance,turn);v.group.position.set(x,fit.y,z);if(v.harvest)v.harvest.cy=fit.y+v.height*.5;v.yaw=yaw;v.group.rotation.y=yaw;v.contact=fit;
+  if(!distance||v.watercraft||v.airborne){v.model.rotation.x=fit.pitch;v.model.rotation.z=fit.roll;}v.steer=steer;if(v.lodModel)v.lodModel.rotation.copy(v.model.rotation);
   if(v.watercraft){
    v.motor.rotation.y=-steer*.46;v.prop.rotation.z=(v.prop.rotation.z-distance*6)%(2*Math.PI);
   }
@@ -429,7 +429,7 @@ const BattleVehicles=(()=>{
     for(const person of [...v.occupants])if(person)leave(person,true);
     v.destroyed=true;v.speed=0;v.group.visible=false;v.filling=v.boost=false;
    }};
-   if(!v.train)gameRef.harvestables.push(v.harvest);
+   gameRef.harvestables.push(v.harvest);
   }
   const byRegion={
    town:['sedan25','hatch25','coupe25','suv25'],
@@ -506,7 +506,7 @@ const BattleVehicles=(()=>{
   return v.group.localToWorld(new THREE.Vector3(x,seatY-.74,z));
  }
  function sync(p,v){
-  if(v.jet||v.train||v.tank)p.mesh.visible=false;
+  if(v.jet||v.tank)p.mesh.visible=false;
   p.pos.copy(seatPosition(v,p));p.vy=0;p.onGround=true;p.crouching=false;
   p.prone=false;p.radius=.5;p.mesh.position.copy(p.pos);p.mesh.rotation.set(0,v.yaw,0);p.mesh.scale.setScalar(.82);p.height=1.38;
   const cast=p.visualItem()?.kind==='heal';p.char.gunMount.visible=cast;p.shadow.visible=false;
@@ -517,24 +517,24 @@ const BattleVehicles=(()=>{
   if(!Number.isInteger(seat)||seat<0||seat>=v.seats||v.occupants[seat]||v.destroyed||!p.alive||p.phase!=='playing')return false;
   const old=current(p);
   if(old&&old!==v||!old&&Math.abs(v.speed)>2.5)return false;
-  if(old&&!v.train&&p.vehicleSeat===0&&(Math.abs(v.speed)>2.5||v.airborne))return false;
+  if(old&&p.vehicleSeat===0&&(Math.abs(v.speed)>2.5||v.airborne))return false;
   if(old)release(v,p);
   else p.vehicleFirstPerson=false;
   p.vehicleId=v.index;p.vehicleSeat=seat;v.occupants[seat]=p;
-  v.driver=v.train?null:v.occupants[0];v.passenger=v.occupants[1]||null;
+  v.driver=v.occupants[0];v.passenger=v.occupants[1]||null;
   if(p===game.player){game.camYaw=v.yaw;input.boostOn=false;}v.heading=v.yaw;
   if(!old)door(v,seat);
-  if(seat===0&&!v.train)signal(v,'start');
+  if(seat===0)signal(v,'start');
   sync(p,v);return true;
  }
  function release(v,p){
-  if(p.vehicleSeat===0&&!v.train){v.draining=false;v.filling=false;v.boost=false;v.speed=0;v.driver=null;signal(v,'stop');}
+  if(p.vehicleSeat===0){v.draining=false;v.filling=false;v.boost=false;v.speed=0;v.driver=null;signal(v,'stop');}
   if(v.occupants[p.vehicleSeat]===p)v.occupants[p.vehicleSeat]=null;
   v.passenger=v.occupants[1]||null;
  }
  function enter(p,v,mode='auto'){
   if(current(p)||v.destroyed)return false;
-  if(v.train||mode==='auto')return engage(v,p,v.occupants.indexOf(null));
+  if(mode==='auto')return engage(v,p,v.occupants.indexOf(null));
   if(mode==='driver')return engage(v,p,0);
   let best=-1,d=Infinity;
   for(let i=1;i<v.seats;i++)if(!v.occupants[i]){
@@ -612,7 +612,7 @@ const BattleVehicles=(()=>{
  }
  function drive(p,dt,predictionOnly=false){
   const v=current(p);if(!v)return false;
-  if(predictionOnly||v.train||p.vehicleSeat!==0){sync(p,v);return true;}
+  if(predictionOnly||p.vehicleSeat!==0){sync(p,v);return true;}
   const c=p.aiDrive||(p.friendRemote?input.driveKeys||{}:FleetControls.sample());
   if(v.tank){Expedition.aim(v,dt);if(Math.abs(v.speed)<2)v.yaw+=(Number(!!c.left)-Number(!!c.right))*dt*.75;}
   if(v.jet)return flyJet(p,v,c,dt);
@@ -699,7 +699,7 @@ const BattleVehicles=(()=>{
   if(p===game.player){input.jumpQueued=false;input.slotQueued=-1;}return true;
  }
  function advance(dt){
-  FieldKit.advance(game,dt,setPose,sync);
+  
   for(const v of game.vehicles||[]){if(!v.jet||!v.airborne||v.driver||v.destroyed)continue;
    const prev=v.group.position,dist=v.speed*dt,x=clamp(prev.x+Math.sin(v.yaw)*dist,-HALF_WORLD+12,HALF_WORLD-12),z=clamp(prev.z+Math.cos(v.yaw)*dist,-HALF_WORLD+12,HALF_WORLD-12),groundY=Math.max(.06,baseGround(x,z)+.08),y=prev.y-(v.fallSpeed=Math.min(80,(v.fallSpeed||2)+9.81*dt))*dt;
    v.speed*=Math.exp(-dt*.2);
@@ -723,7 +723,6 @@ const BattleVehicles=(()=>{
  function prompt(p){
   const v=current(p),key=k=>'['+FleetControls.label(k)+'] ';
   if(v){
-   if(v.train)return v.speed<.5?key('drive')+'Desembarcar · trem automático':'Trem automático · aguarde a próxima estação';
    if(v.jet)return v.airborne?key('up')+'Subir · '+key('down')+'Descer · '+key('drive')+'Ejetar e abrir paraquedas':key('throttle')+'Acelerar · '+key('up')+'Decolar após ganhar velocidade · '+key('drive')+'Sair';
    if(v.tank&&v.driver===p)return '[Mouse 1] Disparar canhão · '+key('drive')+'Sair quando parado';
    if(v.filling)return 'Abastecendo '+Math.floor(v.fuel)+'%';
@@ -735,7 +734,6 @@ const BattleVehicles=(()=>{
    return key('drive')+'Sair de '+v.name+(slots.length?' · Trocar de lugar '+slots.join(' / '):'');
   }
   const n=nearby(p);if(!n||Math.abs(n.speed)>2.5)return null;
-  if(n.train)return n.occupants.includes(null)?key('ride')+'Embarcar no trem':'Trem lotado';
   const lines=[];
   if(!n.driver)lines.push(key('drive')+'Dirigir');
   if(n.occupants.slice(1).includes(null))lines.push(key('ride')+'Entrar como passageiro');
@@ -748,12 +746,12 @@ const BattleVehicles=(()=>{
   AudioSys.fleet(type,v.group.position,v.hz);
  }
  function damage(v,d){
-  if(!Number.isFinite(d)||d<=0||v.destroyed||v.train)return;
+  if(!Number.isFinite(d)||d<=0||v.destroyed)return;
   v.harvest.hp=Math.max(0,v.harvest.hp-d);
   if(!v.harvest.hp)destroyHarvestable(v.harvest);
  }
  function hit(v,d,x,y,z,by){
-  if(!v||v.destroyed||v.train)return;if(by)v.fzHit={by,at:game.events.time};
+  if(!v||v.destroyed)return;if(by)v.fzHit={by,at:game.events.time};
   const point=v.group.worldToLocal(new THREE.Vector3(x,y,z));
   const tyre=v.wheels.findIndex(w=>w.node.position.distanceTo(point)<w.radius+.26);
   if(tyre>=0&&tyre<8&&!(v.tyres&(1<<tyre))){
@@ -789,7 +787,7 @@ const BattleVehicles=(()=>{
   const v=Number.isInteger(id)&&id>=0&&game.vehicles[id];
   if(v&&!v.destroyed&&Number.isInteger(seat)&&seat>=0&&seat<v.seats&&!v.occupants[seat]){
    if(p.vehicleId!==id){p.vehicleFirstPerson=false;door(v,seat);if(!p.friendRemote)game.camYaw=v.yaw;}
-   p.vehicleId=id;p.vehicleSeat=seat;v.occupants[seat]=p;v.driver=v.train?null:v.occupants[0];v.passenger=v.occupants[1]||null;sync(p,v);
+   p.vehicleId=id;p.vehicleSeat=seat;v.occupants[seat]=p;v.driver=v.occupants[0];v.passenger=v.occupants[1]||null;sync(p,v);
   }else if(p.vehicleId>=0){const old=current(p);if(old)door(old,p.vehicleSeat);restoreOnFoot(p);p.vehicleExitUntil=performance.now()+450;}
  }
  function animate(t,p){
@@ -811,7 +809,7 @@ const BattleVehicles=(()=>{
     if(nearest)nearest.rotation.z=1.03;
    }
   }
-  FieldKit.animate(game,p);Expedition.engines(game,p);
+  Expedition.engines(game,p);
   farol(p);
   for(const v of game.vehicles){
    if(v.destroyed||v.group.position.distanceToSquared(p)>250*250)continue;

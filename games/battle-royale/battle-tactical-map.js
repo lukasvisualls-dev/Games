@@ -46,7 +46,7 @@ const BattleTacticalMap=(()=>{
   const z=game.zone,p=game.player,position=p.phase==='bus'?game.bus.group.position:p.pos;
   const zone=screen(z.x,z.z);ctx.beginPath();ctx.rect(0,0,S,S);ctx.arc(zone.x,zone.y,Math.max(0,z.radius*S/WORLD_SIZE*zoom),0,Math.PI*2,true);ctx.fillStyle='#7745b345';ctx.fill('evenodd');
   circle(z.x,z.z,z.radius,'#b37bf9');if(z.state!=='done')circle(z.targetX,z.targetZ,z.targetRadius,'#effbf0',[7,5]);
-  FieldKit.drawRail(ctx,screen,game);
+  
   const labels=[];
   for(const c of activeMapId==='costa'?[{name:'Ilha do Mel',x:0,z:0},...Costa32.landmarks.filter(c=>c.name==='Cachoeira do Mel'||c.metro||c.name.startsWith('Fazenda do Arroz')||zoom>=2.4&&(c.name.startsWith('Ferro-velho')||c.name.startsWith('Moinho '))),...CITIES,...(game.fieldDistricts||[]),...(zoom>=2.4?Costa32.hamlets:[])]:[...CITIES,...(game.fieldDistricts||[])]){
    const v=screen(c.x,c.z),w=c.name.length*(zoom>1.4?3.9:3.3);
@@ -55,7 +55,7 @@ const BattleTacticalMap=(()=>{
    labels.push({...v,w});label(c.name||'Cidade',v.x,v.y-10,'#e8f0e8',zoom>1.4?12:10);}
   if(activeMapId==='serra'&&zoom>=1.5)for(const s of BattleAssets.scans){if(!s.decorative){const v=screen(s.x,s.z);label(s.id,v.x,v.y+10,'#d2ded8',10);}}
   if(byId('tacVehicles').checked)for(const v of game.vehicles||[]){if(v.destroyed)continue;
-   if(v.train||v.jet||v.tank){const p=dot(v.group.position.x,v.group.position.z,v.train?'#eec478':v.jet?'#9dcaff':'#c5ad84',6);if(zoom>=1.3||game.training)label(v.name,p.x,p.y-10,'#ffffff',11);continue;}
+   if(v.jet||v.tank){const p=dot(v.group.position.x,v.group.position.z,v.jet?'#9dcaff':'#c5ad84',6);if(zoom>=1.3||game.training)label(v.name,p.x,p.y-10,'#ffffff',11);continue;}
    if(v.watercraft){
     const p=dot(v.group.position.x,v.group.position.z,'#62e9ff',6);
     ctx.save();ctx.translate(p.x,p.y);ctx.rotate(-v.yaw);

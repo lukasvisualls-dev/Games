@@ -247,7 +247,7 @@
 
  // ============================================================ CIDADE ZERO
  const city=(()=>{
-  const step=4,P=110,G=4,base=12,pits=[{x:-220-55,z:-55,a:28,b:28,depth:4.6,y:base,step,ramps:[1,-1],name:'Garagem Central'},{x:55,z:0,a:12,b:88,depth:5.4,y:base,step,ramps:[1,-1],name:'Estação Zero',metro:true},{x:275,z:165,a:24,b:28,depth:4.6,y:base,step,ramps:[1],name:'Garagem Leste'}];
+  const step=4,P=110,G=4,base=12,pits=[{x:-220-55,z:-55,a:28,b:28,depth:4.6,y:base,step,ramps:[1,-1],name:'Garagem Central'},{x:55,z:0,a:12,b:88,depth:5.4,y:base,step,ramps:[1,-1],name:'Galeria Central'},{x:275,z:165,a:24,b:28,depth:4.6,y:base,step,ramps:[1],name:'Garagem Leste'}];
   let L;const N=[['Centro',0,-110,'town'],['Financeiro',-220,-110,'town'],['Hospital Aurora',220,-220,'town'],['Distrito Policial',220,110,'military'],['Shopping Zênite',-220,220,'town'],['Bairro Norte',0,-330,'village'],['Parque Memorial',0,220,'village'],['Docas',-440,0,'harbor'],['Zona Fabril',440,330,'factory'],['Vila Alta',440,-330,'village'],['Terminal Sul',-330,440,'factory'],['Ruínas',330,0,'town']];
   function layout(){if(L)return L;const towns=N.map(([name,x,z,type],id)=>({name,x,z,type,id,r:70,flat:1,fade:1,y:base,sign:40}));const roads=[];for(let i=-G;i<=G;i++){roads.push({a:{x:i*P,z:-G*P-150},b:{x:i*P,z:G*P+150}},{a:{x:-G*P-60,z:i*P},b:{x:G*P+150,z:i*P}});}
    L={towns,roads,mountains:[{x:620,z:-620,r:150,h:40},{x:620,z:600,r:140,h:34}]};return L;}
@@ -290,12 +290,12 @@
      poe(jardineira,X+lado*41.6,Z+38,false);poe(jardineira,X-38,Z-lado*41.6,true);};
     const vagas=(X,Z)=>{for(const s of S){if(pitAt(X+s*25,Z))continue;for(let v=-33;v<=33;v+=3.1)piece(0xd9d8d0,X+s*25,base+.075,Z+v,5.2,.012,.13);piece(0xd9d8d0,X+s*22.4,base+.075,Z,.13,.012,66);}};
     const plan={};const at=(i,j,k)=>plan[i+','+j]=k;
-    at(-1,-2,'torre');at(-2,-2,'torre');at(-3,-2,'torre');at(-2,-1,'torre');at(0,-2,'torre');at(-1,-3,'torre');at(-3,-1,'garagem');at(0,-1,'metro');at(0,0,'metro');at(1,-3,'hospital');at(2,-3,'predio');at(1,0,'policia');at(-3,1,'shopping');at(-2,1,'shopping2');at(0,1,'parque');at(0,2,'parque');at(-1,2,'praca');at(2,1,'garagem2');at(3,3,'fabrica');at(3,2,'fabrica');at(2,3,'fabrica');at(-3,3,'fabrica');at(-4,3,'fabrica');at(-4,0,'docas');at(-4,-1,'docas');at(-4,1,'docas');at(2,-1,'ruina');at(3,-1,'ruina');at(3,0,'ruina');at(2,0,'obra');at(3,-4,'casas');at(3,-3,'casas');at(2,-4,'casas');at(-1,-1,'torre2');at(-1,0,'torre2');at(1,-1,'torre2');at(1,-2,'torre');
+    at(-1,-2,'torre');at(-2,-2,'torre');at(-3,-2,'torre');at(-2,-1,'torre');at(0,-2,'torre');at(-1,-3,'torre');at(-3,-1,'garagem');at(0,-1,'galeria');at(0,0,'galeria');at(1,-3,'hospital');at(2,-3,'predio');at(1,0,'policia');at(-3,1,'shopping');at(-2,1,'shopping2');at(0,1,'parque');at(0,2,'parque');at(-1,2,'praca');at(2,1,'garagem2');at(3,3,'fabrica');at(3,2,'fabrica');at(2,3,'fabrica');at(-3,3,'fabrica');at(-4,3,'fabrica');at(-4,0,'docas');at(-4,-1,'docas');at(-4,1,'docas');at(2,-1,'ruina');at(3,-1,'ruina');at(3,0,'ruina');at(2,0,'obra');at(3,-4,'casas');at(3,-3,'casas');at(2,-4,'casas');at(-1,-1,'torre2');at(-1,0,'torre2');at(1,-1,'torre2');at(1,-2,'torre');
     for(let i=-G;i<G;i++)for(let j=-G;j<G;j++){
      const X=mid(i),Z=mid(j),k=plan[i+','+j]||'predio';n++;
-     if(!['garagem','garagem2','metro','parque','casas'].includes(k))sidewalk(X,Z);
+     if(!['garagem','garagem2','galeria','parque','casas'].includes(k))sidewalk(X,Z);
      if(!['parque','casas','docas','ruina','obra','fabrica'].includes(k))mobilia(X,Z,n);
-     if(k==='metro')vagas(X,Z);
+     if(k==='galeria')vagas(X,Z);
      if(k==='torre'||k==='torre2'){
       const big=k==='torre';if(n%3===0&&big){tower(X-22,Z-2,18,22,17+n%5,n);tower(X+22,Z-23,17,16,11,n+1,-1);tower(X+22,Z+23,17,16,8,n+2);}else for(const a of S)for(const b of S)tower(X+a*23,Z+b*23,16.5+(n%2)*1.6,15.5+(n%3),big?9+(n*7+a*3+b*2+9)%9:6+(n+a+b*2+3)%5,n*4+a+b*2+3,b);
      }else if(k==='predio')for(const a of S)for(const b of S){const q=n*3+a+b*2+4;if(random()<.12){K.crates(X+a*22,Z+b*20,5,random);continue;}flats(X+a*23,Z+b*23,15+(q%3)*1.7,14.5+(q%2)*2,4+q%5,q,b);}
@@ -314,10 +314,8 @@
      else if(k==='obra'){block(K,{x:X-12,z:Z,w:18,d:16,up:7,level,skin:C[1],trim:null,floor:C[1],open:true,serial:2,kind:'obra',chest:1});for(let q=1;q<=7;q++)for(let u=0;u<3;u++)lootSpots.push({x:X-22+u*8,z:Z-8+u*6,y:base+.31+q*3.2});tcrane(X+28,Z+4);K.crates(X+26,Z-26,8,random);for(let q=0;q<5;q++){piece(K.rust,X+16+q*.6,base+.5,Z+34,.3,.3,12);}solid(X+17,base,Z+34,3,.7,12);}
      else if(k==='casas'){for(const a of [-1.5,-.5,.5,1.5])for(const b of S){const s={x:X+a*23,z:Z+b*24,y:base,f:-b,city:9,kind:'house',serial:n*7+Math.round(a*2)+b};if(!K.flat(s.x,s.z,7,7))continue;K.reserve(s.x,s.z,8,9);K.building(s);if(random()<.4)chestSpots.push({x:s.x-2,z:s.z,y:base+.23});env.tree(s.x+11,s.z+4,true);}}
     }
-    for(const p of pits){underground(K,p,C[1],{clear:p.metro?0:null});addBattleLocationLabel(env.scene,p.name,p.x,p.z,8);const low=p.y-p.depth;
-     if(p.metro){for(const s of S){piece(K.steel,p.x+s*.72,low+.12,p.z,.09,.16,2*p.b-30);}for(let i=-70;i<70;i+=1)if(Math.abs(p.z+i)<72)piece(env.oak,p.x,low+.05,p.z+i,2.3,.1,.26);
-      for(let q=0;q<2;q++){const z=p.z-18+q*24;piece(0xb7bfc4,p.x,low+1.9,z,2.7,.1,19);for(const s of S){piece(0x2e6f86,p.x+s*1.35,low+1.05,z,.08,1.0,19);piece(K.clearGlass,p.x+s*1.35,low+2.0,z,.05,.95,19);piece(0xb7bfc4,p.x+s*1.35,low+2.7,z,.08,.4,19);solid(p.x+s*1.35,low,z-3.2,.12,2.9,12);solid(p.x+s*1.35,low,z+7.6,.12,2.9,3.6);}piece(0xb7bfc4,p.x,low+2.92,z,2.8,.12,19.1);solid(p.x,low+2.86,z,2.8,.12,19,{supportOnly:true});lootSpots.push({x:p.x,z,y:low+.1},{x:p.x,z:z+6,y:low+.1});}}
-     else for(let i=0;i<6;i++)piece(0xd8c25c,p.x-p.a+4+i*6,low+.075,p.z,.12,.012,2*p.b-8);}
+    for(const p of pits){underground(K,p,C[1]);addBattleLocationLabel(env.scene,p.name,p.x,p.z,8);const low=p.y-p.depth;
+     for(let i=0;i<(p.a-3)/3;i++)piece(0xd8c25c,p.x-p.a+4+i*6,low+.075,p.z,.12,.012,2*p.b-8);}
     function cargoBox(x,y,z,i){const m=K.metal[Math.abs(i)%6];piece(m,x,y+1.3,z,2.5,2.6,6.1);for(let j=0;j<18;j++)for(const s of S)piece(m,x+s*1.28,y+1.3,z-2.8+j*.33,.07,2.3,.16);for(const s of S)for(const t of S)piece(K.trim,x+s*1.22,y+1.3,z+t*3.02,.14,2.64,.14);solid(x,y,z,2.6,2.66,6.2);K.containers.push({x,z,y,f:1,leaves:[]});K.reserve(x,z,2.4,4);}
     function crane(x,z){const Y=base,m=K.yellow;for(const a of S)for(const b of S){K.beam(m,[x+a*7,Y,z+b*9],[x+a*7,Y+19,z+b*9],.8);solid(x+a*7,Y,z+b*9,1,19,1);}for(const b of S){K.beam(m,[x-7,Y+19,z+b*9],[x+7,Y+19,z+b*9],1);K.beam(m,[x-7,Y+8,z+b*9],[x+7,Y+14,z+b*9],.35);}for(const a of [-1.6,1.6])K.beam(m,[x-34,Y+20,z+a],[x+20,Y+20,z+a],.7);for(let i=0;i<18;i++)K.beam(m,[x-34+i*3,Y+20,z-1.6],[x-32.5+i*3,Y+20,z+1.6],.18);piece(0x35424a,x+3,Y+17.6,z,2.6,2.4,2.6);K.beam(K.steel,[x-20,Y+20,z],[x-20,Y+9,z],.09);piece(K.metal[0],x-20,Y+7.6,z,2.5,2.6,6.1);piece(K.redLamp,x-34,Y+20.6,z,.25,.25,.25);}
     function tcrane(x,z){const Y=base,m=K.yellow,H=44;for(const a of S)for(const b of S)K.beam(m,[x+a*.9,Y,z+b*.9],[x+a*.9,Y+H,z+b*.9],.18);for(let i=0;i<22;i++)for(const s of S){K.beam(m,[x-.9,Y+i*2,z+s*.9],[x+.9,Y+i*2+2,z+s*.9],.1);K.beam(m,[x+s*.9,Y+i*2,z-.9],[x+s*.9,Y+i*2+2,z+.9],.1);}solid(x,Y,z,2.1,H,2.1);for(const s of S)K.beam(m,[x+13,Y+H,z+s*.8],[x-46,Y+H,z+s*.8],.2);K.beam(m,[x+13,Y+H+1.6,z],[x-46,Y+H+1.6,z],.2);for(let i=0;i<29;i++)K.beam(m,[x+12-i*2,Y+H,z-.8],[x+11-i*2,Y+H+1.6,z],.08);piece(C[1],x+11,Y+H-1.4,z,3,2.6,1.8);piece(0x35424a,x-2,Y+H-1.4,z+1.5,1.6,2.2,1.5);K.beam(K.steel,[x-30,Y+H,z],[x-30,Y+22,z],.07);piece(K.rust,x-30,Y+21.6,z,5,.5,.5);piece(K.redLamp,x-46,Y+H+.4,z,.3,.3,.3);}
@@ -475,7 +473,7 @@
  // ============================================================ ZONA INDUSTRIAL
  const industrial=(()=>{
   let L;const base=9,H=320,step=1.6,pits=[{x:0,z:96,a:9.6,b:32,depth:4.4,y:base,step,ramps:[1,-1]}];
-  const N=[['Pátio de Contêineres',-150,-120,'harbor'],['Fundição',110,-140,'factory'],['Canteiro de Obras',150,110,'mill'],['Armazéns',-150,130,'factory'],['Pátio Ferroviário',0,-10,'dockyard']];
+  const N=[['Pátio de Contêineres',-150,-120,'harbor'],['Fundição',110,-140,'factory'],['Canteiro de Obras',150,110,'mill'],['Armazéns',-150,130,'factory'],['Pátio Central',0,-10,'dockyard']];
   function layout(){if(L)return L;const towns=N.map(([name,x,z,type],id)=>({name,x,z,type,id,r:46,flat:1,fade:1,y:base,sign:22}));L={towns,mountains:[],roads:[{a:{x:-262,z:40},b:{x:262,z:40}},{a:{x:-60,z:-262},b:{x:-60,z:262}},{a:{x:60,z:-262},b:{x:60,z:262}},{a:{x:-262,z:-62},b:{x:262,z:-62}}]};return L;}
   return {
    seed:0x6a2f31,layout,grade:false,minBuild:3,rimHeight:16,rimColor:[.17,.17,.14],drawRange:700,
@@ -508,34 +506,6 @@
     block(K,{x:164,z:112,w:19,d:17,up:6,level:Y,skin:C[1],trim:null,floor:C[1],open:true,serial:4,kind:'obra',chest:1});for(let q=1;q<=6;q++)for(let u=0;u<3;u++)lootSpots.push({x:152+u*9,z:102+u*8,y:Y+.2+q*3.2});
     block(K,{x:120,z:172,w:12,d:10,up:4,level:Y,skin:C[3],trim:0x6e6e6a,floor:C[1],serial:7,kind:'escritório',glass:K.clearGlass,chest:1});block(K,{x:214,z:206,w:11,d:10,up:3,level:Y,skin:brick,trim:0xa89c86,floor:C[1],serial:8,kind:'escritório',glass:K.glass,chest:1});block(K,{x:-214,z:-8,w:11,d:9,up:3,level:Y,skin:C[2],trim:0x4b5b62,floor:C[1],serial:9,kind:'escritório',glass:K.glassBlue,chest:1});
     tcrane(196,122);for(let i=0;i<12;i++){const x=100+i%4*12,z=84+Math.floor(i/4)*17;if(K.occupied(x,z)||env.roadDistance(x,z)<8)continue;i%2?K.crates(x,z,4,random):(piece(C[0],x,Y+.6,z,2.4,1.1,.8),solid(x,Y,z,2.4,1.15,.8));}
-    // Ferrovia com vagões.
-    for(let u=0;u<2;u++){const x=-18+u*30;for(const s of S)piece(K.steel,x+s*.75,Y+.2,0,.1,.18,500);for(let i=-250;i<250;i+=1.1)if(Math.abs(i-96)>42||Math.abs(x)>13)piece(env.oak,x,Y+.08,i,2.5,.14,.26);
-     for(const z of (u?[-120,-20,-6.4,8]:[-150,-136,-34,160,174])){const m=tin[(n++)%6];
-      // 2.4.8: o suporte de tubos era plantado sem olhar o que ja estava no
-      // lugar. Em -18,-150 ele caia por cima do galpao: a chapa de ponta
-      // dele, 2,8 x 3,4, atravessava a escada de 17 degraus do galpao na
-      // altura do sexto, e nao dava para subir. Os galpoes sao levantados
-      // antes e reservam o terreno, entao basta respeitar a reserva, como o
-      // resto do mapa ja faz.
-      if(Math.abs(z-40)<14||Math.abs(z+62)<14||K.occupied(x,z))continue;piece(0x22262a,x,Y+.9,z,2.6,.3,13);if(n%3===0){piece(K.steel,x,Y+2.4,z,1.45,12.4,1.45,Math.PI/2,0,0,K.tube);solid(x,Y+.6,z,2.8,3.2,12.6);}else{
-     /* 2.4.8: a lateral do suporte de tubos era uma chapa inteira de 12,6 m,
-        mas a barreira dela vinha partida -- dois pedacos de 4,6 nas pontas e,
-        so nos suportes de indice impar, mais um no meio fechando o vao. A
-        escadinha de quatro degraus sobe justamente pelo meio: nos impares
-        terminava numa parede, e em metade dos suportes nao dava para chegar
-        na passarela. Agora o vao de 3,4 m existe em todos, e a chapa e
-        cortada nele -- ate aqui se atravessava uma chapa visivel por um
-        buraco invisivel, que e o tipo de coisa que da bug de parede. */
-     for(const s of S){piece(m,x+s*1.4,Y+2.5,z-4,.12,2.9,4.6);piece(m,x+s*1.4,Y+2.5,z+4,.12,2.9,4.6);solid(x+s*1.4,Y+.6,z-4,.14,3.4,4.6);solid(x+s*1.4,Y+.6,z+4,.14,3.4,4.6);piece(m,x,Y+2.5,z+s*6.3,2.8,2.9,.12);solid(x,Y+.6,z+s*6.3,2.8,3.4,.14);}piece(m,x,Y+4,z,3,.14,12.8);solid(x,Y+3.9,z,3,.16,12.8,{supportOnly:true});solid(x,Y+.7,z,2.7,.35,12.6,{supportOnly:true});/* 2.4.8: a escadinha de acesso eram quatro cunhas de 24 cm subindo a 45
-        graus num trecho de 72 cm. O jogador tem 1 m de largura: parado no
-        primeiro degrau, o ombro dele ja alcancava o quarto, 72 cm acima --
-        passou dos 61 cm que o jogo deixa atravessar num degrau -- e a subida
-        travava logo no primeiro. Virou um degrau so, de 52 cm de altura e 1 m
-        de profundidade, visivel do mesmo tamanho da barreira: do chao para
-        ele sobe 52 cm, dele para a passarela (Y+1,05) sobe 53, e os dois
-        cabem no limite de 60 cm do jogo. */
-     for(const s of S){piece(K.steel,x+s*2.25,Y+.26,z,1,.52,1.4);solid(x+s*2.25,Y,z,1,.52,1.4,{stair:true});}lootSpots.push({x,z:z+2,y:Y+1.08});if(n%2)chestSpots.push({x,z:z-3,y:Y+1.08});}
-      for(const s of S)for(const t of S)piece(0x15181a,x+s*.8,Y+.5,z+t*4.4,.2,.9,.9);K.reserve(x,z,2.6,7.5);}}
     underground(K,pits[0],C[1]);addBattleLocationLabel(env.scene,'Galeria Técnica',0,96,7);
     function gantry(x,z){const m=K.yellow;for(const a of S)for(const b of S){K.beam(m,[x+a*46,Y,z+b*7],[x+a*46,Y+17,z+b*3],.7);solid(x+a*46,Y,z+b*6,1.2,15,1.6);}for(const b of S)K.beam(m,[x-56,Y+17,z+b*2.4],[x+56,Y+17,z+b*2.4],.9);for(let i=0;i<28;i++)K.beam(m,[x-55+i*4,Y+17,z-2.4],[x-53+i*4,Y+17,z+2.4],.16);piece(0x35424a,x+12,Y+15,z,3,2.6,3);K.beam(K.steel,[x+12,Y+14,z],[x+12,Y+9,z],.1);piece(tin[3],x+12,Y+7.8,z,2.5,2.6,6.1);}
     function tcrane(x,z){const m=K.yellow,h=38;for(const a of S)for(const b of S)K.beam(m,[x+a*.9,Y,z+b*.9],[x+a*.9,Y+h,z+b*.9],.18);for(let i=0;i<19;i++)for(const s of S){K.beam(m,[x-.9,Y+i*2,z+s*.9],[x+.9,Y+i*2+2,z+s*.9],.1);K.beam(m,[x+s*.9,Y+i*2,z-.9],[x+s*.9,Y+i*2+2,z+.9],.1);}solid(x,Y,z,2.1,h,2.1);K.reserve(x,z,2,2);for(const s of S)K.beam(m,[x+12,Y+h,z+s*.8],[x-48,Y+h,z+s*.8],.2);K.beam(m,[x+12,Y+h+1.6,z],[x-48,Y+h+1.6,z],.2);for(let i=0;i<29;i++)K.beam(m,[x+11-i*2,Y+h,z-.8],[x+10-i*2,Y+h+1.6,z],.08);piece(C[1],x+10,Y+h-1.4,z,3,2.6,1.8);piece(0x35424a,x-2,Y+h-1.4,z+1.5,1.6,2.2,1.5);K.beam(K.steel,[x-30,Y+h,z],[x-30,Y+24,z],.07);piece(K.rust,x-30,Y+23.7,z,5,.5,.5);piece(K.redLamp,x-48,Y+h+.4,z,.3,.3,.3);}
@@ -555,13 +525,13 @@
  Object.assign(BATTLE_MAPS,{
   deserto:W('Deserto Vermelho',3200,'3,2 × 3,2 km · dunas, mesas, refinaria, bunkers e tempestades de areia.','#b8663c',{bots:59,world:desert,bounce:[.42,.22,.12],haze:[1.10,.93,.78],cloud:-.16,hour:15.2,sunPeak:64,view:[760,3300],altitude:260,
    weather:[CLEAR,{name:'Vento quente',strength:.2,sand:.16,fog:.06},{name:'Tempestade de areia',strength:.7,sand:1,fog:.72},{name:'Poeira no ar',strength:.25,sand:.2,fog:.2}]}),
-  cidade:W('Cidade Zero',1600,'1,6 × 1,6 km · arranha-céus com todos os andares abertos, metrô e garagens.','#6b7f91',{bots:63,world:city,bounce:[.20,.20,.20],cloud:.08,hour:16.6,sunPeak:50,view:[520,2400],altitude:230,
+  cidade:W('Cidade Zero',1600,'1,6 × 1,6 km · arranha-céus com todos os andares abertos, galeria e garagens.','#6b7f91',{bots:63,world:city,bounce:[.20,.20,.20],cloud:.08,hour:16.6,sunPeak:50,view:[520,2400],altitude:230,
    weather:[{name:'Parcialmente nublado',strength:.15},{name:'Nublado',strength:.5,fog:.05},{name:'Tempestade',strength:1,rain:1,fog:.16},{name:'Neblina',strength:.6,fog:.45}]}),
   glacial:W('Fronteira Glacial',3200,'3,2 × 3,2 km · lago congelado, estação polar, pinhais e nevascas.','#a9c2d4',{bots:59,world:glacial,bounce:[.56,.62,.70],cloud:.10,hour:9.2,sunPeak:32,view:[620,3000],altitude:330,exposure:.80,
    weather:[{name:'Neve leve',strength:.1,snow:.22},{name:'Nublado',strength:.5,snow:.42,fog:.08},{name:'Nevasca',strength:.9,snow:1,fog:.62},{name:'Céu aberto',strength:.05}]}),
   ilhas:W('Ilhas Perdidas',3200,'3,2 × 3,2 km · arquipélago, selva, templo, cachoeira e lanchas.','#3fa3a0',{bots:59,world:isles,bounce:[.22,.24,.13],cloud:.04,hour:10.2,sunPeak:70,view:[800,3600],altitude:300,
    weather:[CLEAR,{name:'Nuvens tropicais',strength:.4},{name:'Tempestade tropical',strength:1,rain:1,fog:.24},{name:'Sol após a chuva',strength:.1}]}),
-  industrial:W('Zona Industrial',640,'640 × 640 m · combate tático: contêineres, galpões, obra e ferrovia.','#a07b4c',{bots:23,world:industrial,bounce:[.22,.20,.17],haze:[1.05,.98,.88],cloud:.06,hour:17.1,sunPeak:46,view:[300,1700],altitude:130,
+  industrial:W('Zona Industrial',640,'640 × 640 m · combate tático: contêineres, galpões e obra.','#a07b4c',{bots:23,world:industrial,bounce:[.22,.20,.17],haze:[1.05,.98,.88],cloud:.06,hour:17.1,sunPeak:46,view:[300,1700],altitude:130,
    weather:[{name:'Céu aberto',strength:.05},{name:'Nublado',strength:.45,fog:.05},{name:'Chuva',strength:.9,rain:.9,fog:.14},{name:'Névoa fabril',strength:.5,fog:.32}]})
  });
  window.FZ2Maps={noise,fbm,ridge,block};

@@ -372,7 +372,7 @@ function disposeScene(scene) {
   });
 }
 
-function disposeBattleScene(g){FieldKit.dispose(g);CostaWaterFX.dispose(g);g.world?.dispose?.();for(const pk of g.pickups||[])pk.remove(g.scene);disposeScene(g.scene);}
+function disposeBattleScene(g){Expedition.dispose(g);CostaWaterFX.dispose(g);g.world?.dispose?.();for(const pk of g.pickups||[])pk.remove(g.scene);disposeScene(g.scene);}
 
 // ---------- ônibus de batalha ----------
 function makeBus(scene,modelOnly=false) {
@@ -1641,12 +1641,12 @@ function updateCamera(dt=0) {
     camera.lookAt(center);p.mesh.visible=false;return;
   }
   if(vehicle){
-    if(AnimePilot.preference()==='first'&&!vehicle.train&&!vehicle.jet&&!vehicle.tank){
+    if(AnimePilot.preference()==='first'&&!vehicle.jet&&!vehicle.tank){
       p.firstPerson=true;p.vehicleFirstPerson=true;p.char.firstPerson?.(true);p.mesh.visible=false;
       const eye=p.char.rig?.head?.getWorldPosition(new THREE.Vector3())||target.clone();
       eye.y+=.12;camera.position.copy(eye);camera.lookAt(eye.clone().addScaledVector(f,10));return;
     }
-    p.char.firstPerson?.(false);p.mesh.visible=!(vehicle.tank||vehicle.jet||vehicle.train);
+    p.char.firstPerson?.(false);p.mesh.visible=!(vehicle.tank||vehicle.jet);
     const dist=Math.max(5,(vehicle.length||4)*1.6);
     camera.position.copy(target).addScaledVector(f,-dist);
     camera.position.y=Math.max(camera.position.y+2,terrainHeight(camera.position.x,camera.position.z)+1.2);
@@ -2021,11 +2021,11 @@ function updateHUD() {
   }
 
   const vehicle=p.phase==='playing'&&p.alive?BattleVehicles.current(p):null,driverPanel=document.getElementById('driverPanel');driverPanel.hidden=!vehicle||invOpen||bigMapOpen||game.matchEnded||game.victory;
-  if(!driverPanel.hidden){const speed=Math.round(Math.abs(vehicle.speed)*3.6),fuel=Math.ceil(vehicle.fuel);const put=(id,value)=>{const node=document.getElementById(id);if(node.textContent!==String(value))node.textContent=value;};put('driverName',vehicle.name+' · '+(vehicle.train?'Passageiro '+(p.vehicleSeat+1):p.vehicleSeat===0?'Motorista':'Passageiro '+(p.vehicleSeat+1)));put('driverSpeed',speed);
+  if(!driverPanel.hidden){const speed=Math.round(Math.abs(vehicle.speed)*3.6),fuel=Math.ceil(vehicle.fuel);const put=(id,value)=>{const node=document.getElementById(id);if(node.textContent!==String(value))node.textContent=value;};put('driverName',vehicle.name+' · '+(p.vehicleSeat===0?'Motorista':'Passageiro '+(p.vehicleSeat+1)));put('driverSpeed',speed);
   const health=clamp(Math.ceil(vehicle.harvest.hp*100/(vehicle.maxHp||(vehicle.amphibious?650:250))),0,100);
   document.getElementById('carHp').value=health;
   put('carHpText',health+'%');
-  put('driverFuelText',fuel+'%');document.getElementById('driverFuelBar').value=fuel;driverPanel.style.setProperty('--speed-angle',Math.min(360,speed/(vehicle.heavy?76:115)*360)+'deg');const kind=/tractor/.test(vehicle.id)?'tractor':/ambulance/.test(vehicle.id)?'ambulance':/truck|delivery|van/.test(vehicle.id)?'truck':'car';driverPanel.dataset.vehicle=kind;driverPanel.querySelector('.topCar').style.width=clamp(vehicle.width/vehicle.length*61,21,39)+'px';put('driverStatus',vehicle.train?(vehicle.speed<.5?'Parado · embarque':'Em movimento'):vehicle.jet?(vehicle.airborne?'Em voo · F para saltar':'Solo · ↑ decolar'):vehicle.tank?'Canhão · clique esquerdo':vehicle.boost?'BOOST':vehicle.filling?'Abastecendo':vehicle.tyres?'Pneu furado':fuel===0?'Sem combustível':vehicle.occupants.filter(Boolean).length+'/'+vehicle.seats+' lugares');}
+  put('driverFuelText',fuel+'%');document.getElementById('driverFuelBar').value=fuel;driverPanel.style.setProperty('--speed-angle',Math.min(360,speed/(vehicle.heavy?76:115)*360)+'deg');const kind=/tractor/.test(vehicle.id)?'tractor':/ambulance/.test(vehicle.id)?'ambulance':/truck|delivery|van/.test(vehicle.id)?'truck':'car';driverPanel.dataset.vehicle=kind;driverPanel.querySelector('.topCar').style.width=clamp(vehicle.width/vehicle.length*61,21,39)+'px';put('driverStatus',vehicle.jet?(vehicle.airborne?'Em voo · F para saltar':'Solo · ↑ decolar'):vehicle.tank?'Canhão · clique esquerdo':vehicle.boost?'BOOST':vehicle.filling?'Abastecendo':vehicle.tyres?'Pneu furado':fuel===0?'Sem combustível':vehicle.occupants.filter(Boolean).length+'/'+vehicle.seats+' lugares');}
   document.getElementById('hudBag').style.visibility=vehicle?'hidden':'';
   const vehiclePrompt=p.phase==='playing'&&p.alive?BattleVehicles.prompt(p):null;
   el.interactPrompt.classList.toggle('fleetPrompt',!!vehiclePrompt&&!vehicle);
@@ -2210,7 +2210,7 @@ function updateBattleLOD(){
   for(const chest of game.chests)if(chest.coastal&&chest.eventKind!=='drop')chest.group.visible=(p.x-chest.x)**2+(p.z-chest.z)**2<130*130,chest.group.matrixWorldAutoUpdate=chest.group.visible;
   const swell=rain,vehicleRenderRange=scoped?1280:960;
   for(const v of game.vehicles)if(!v.destroyed){
-   const distance=(p.x-v.group.position.x)**2+(p.z-v.group.position.z)**2;v.group.visible=distance<(v.train?690:vehicleRenderRange)**2;
+   const distance=(p.x-v.group.position.x)**2+(p.z-v.group.position.z)**2;v.group.visible=distance<vehicleRenderRange**2;
    if(v.lodModel){const detail=distance<(scoped?420:185)**2||v.occupants.includes(game.player);v.model.visible=detail;v.lodModel.visible=!detail;v.model.matrixWorldAutoUpdate=detail;v.lodModel.matrixWorldAutoUpdate=!detail}
    // 2.5: carro escondido nao precisa recalcular as 17 pecas dele por quadro.
    v.group.matrixWorldAutoUpdate=v.group.visible;

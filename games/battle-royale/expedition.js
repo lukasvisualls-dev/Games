@@ -8,12 +8,6 @@ const Expedition=(()=>{
    for(const [k,meshes] of groups){const b=new THREE.Box3();for(const m of meshes){const bb=new THREE.Box3().setFromObject(m);b.union(bb)}const q=new G(),mid=b.getCenter(new V());mid.y=b.max.y-.18;v.model.worldToLocal(mid);q.position.copy(mid);v.model.add(q);v.model.updateMatrixWorld(true);for(const m of meshes)q.attach(m);v.gear.push({node:q,base:mid.clone(),k})}
    return
   }
-  if(v.train){
-   v.railWheels=[];v.model.updateMatrixWorld(true);const groups=new Map();
-   v.model.traverse(m=>{const k=m.name.match(/^RailWheel[0-3]/)?.[0];if(m.isMesh&&k){if(!groups.has(k))groups.set(k,[]);groups.get(k).push(m)}});
-   for(const meshes of groups.values()){const b=new THREE.Box3();for(const m of meshes)b.union(new THREE.Box3().setFromObject(m));const axle=new G();axle.position.copy(v.model.worldToLocal(b.getCenter(new V())));v.model.add(axle);v.model.updateMatrixWorld(true);for(const m of meshes)axle.attach(m);v.railWheels.push(axle)}
-   return
-  }
   if(!v.tank)return;
   v.treads=[];v.trackTravel=[0,0];v.model.traverse(m=>{if(m.isMesh&&/^Tread[LR]/.test(m.name)&&m.morphTargetInfluences?.length)v.treads.push({mesh:m,side:m.name.startsWith('TreadL')?0:1})});
   const turret=v.turret=new G(),gun=v.gun=new G(),tip=v.tip=new G(),parts=[];
@@ -29,7 +23,6 @@ const Expedition=(()=>{
   v.recoil=Math.max(0,(v.recoil||0)-dt*.75);v.gun.position.z=2.12-v.recoil;
  }
  function motion(v,dt,travel=0,turn=0){
-  if(v.train&&v.railWheels)for(const w of v.railWheels)w.rotation.x-=travel/.48;
   if(v.tank&&v.treads){for(let i=0;i<2;i++)v.trackTravel[i]=((v.trackTravel[i]+travel+(i?1:-1)*turn*1.3)%.14+.14)%.14;for(const {mesh,side} of v.treads)mesh.morphTargetInfluences[0]=v.trackTravel[side]/.14}
   if(v.jet&&v.gear){const target=v.airborne?1:0;v.gearState+=clamp(target-v.gearState,-dt*.72,dt*.72);const t=v.gearState*v.gearState*(3-2*v.gearState);
    for(const {node,k,base} of v.gear){node.visible=t<.999;node.position.copy(base);node.position.y+=.18*t;if(k==='LandingNose')node.rotation.set(-Math.PI*.52*t,0,0);else node.rotation.set(0,0,(k==='LandingLeft'?1:-1)*Math.PI*.48*t);}}
@@ -47,12 +40,6 @@ const Expedition=(()=>{
  }
  function bounds(g,x,y,z,w,h,d,extra={}){
   const c={minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,bottom:y,top:y+h,...extra};g.worldColliders.push(c);if(c.coastStatic)registerTreeCollider(g.worldColliders,c);return c
- }
- function track(g,points){
-  for(let i=0;i<points.length;i++){
-   const a=points[i],b=points[(i+1)%points.length],dx=b.x-a.x,dz=b.z-a.z,l=dx*dx+dz*dz;
-   bounds(g,(a.x+b.x)/2,Math.min(a.y,b.y)-.28,(a.z+b.z)/2,Math.abs(dx)+4,Math.abs(a.y-b.y)+.35,Math.abs(dz)+4,{coastStatic:true,supportOnly:true,rail:true,surfaceY(x,z){const t=clamp(((x-a.x)*dx+(z-a.z)*dz)/l,0,1);return Math.hypot(x-a.x-dx*t,z-a.z-dz*t)<2?a.y+(b.y-a.y)*t+.08:-Infinity}})
-  }
  }
  function prop(g,k,x,y,z,solid=true,yaw=0){
   const o=FieldKit.model(k);o.position.set(x,y,z);o.rotation.y=yaw;g.scene.add(o);g.props.push(o);o.userData.range=Math.max(...FieldKit.dims[k])>10?750:130;
@@ -83,8 +70,65 @@ const Expedition=(()=>{
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setIndex(idx);geo.computeVertexNormals();const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-1}));m.receiveShadow=true;g.scene.add(m);
   for(let i=0;i<route.length-1;i++){const a=route[i],b=route[i+1];g.world.roads.push({a,b,dx:b.x-a.x,dz:b.z-a.z,len:Math.hypot(b.x-a.x,b.z-a.z),kind:'dirt',fieldAccess:true})}
  }
+ const span=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),cell=(x,z)=>x+','+z;
+ function roadPlanner(g){
+  const indexed=treeColliderIndexes.get(g.worldColliders),extra=new Map();
+  for(const c of treeColliderNonTrees.get(g.worldColliders)||[]){if(c.removed||c.supportOnly)continue;
+   for(let x=Math.floor(c.minX/16);x<=Math.floor(c.maxX/16);x++)for(let z=Math.floor(c.minZ/16);z<=Math.floor(c.maxZ/16);z++){const k=cell(x,z);if(!extra.has(k))extra.set(k,[]);extra.get(k).push(c)}}
+  const h=(x,z)=>Math.max(1.72,terrainHeight(x,z)+.19);
+  function open(x,z,r=3.75){
+   if(Math.max(Math.abs(x),Math.abs(z))>HALF_WORLD-20)return false;
+   const y=h(x,z);
+   for(let i=Math.floor((x-r)/16);i<=Math.floor((x+r)/16);i++)for(let j=Math.floor((z-r)/16);j<=Math.floor((z+r)/16);j++){
+    for(const list of [indexed?.get(cell(i,j)),extra.get(cell(i,j))])for(const c of list||[]){
+     if(c.removed||c.supportOnly||c.glass||c.rail||c.bridgePier||c.top<y+.15||(c.bottom??-Infinity)>y+4.5)continue;
+     if(circleRectOverlapXZ(x,z,r,c))return false;
+    }
+   }
+   return true
+  }
+  function edge(a,b,r=3.75){const d=span(a,b),n=Math.max(1,Math.ceil(d/2.5));let last=h(a.x,a.z);
+   for(let i=0;i<=n;i++){const x=a.x+(b.x-a.x)*i/n,z=a.z+(b.z-a.z)*i/n,y=h(x,z);
+    if(!open(x,z,r))return false;last=y}
+   return true
+  }
+  // Search a narrow corridor first; widen only if a building or steep ridge
+  // blocks it. Heap keeps the cost proportional to explored terrain.
+  class Heap{constructor(){this.a=[]}push(v){const a=this.a;let i=a.length;a.push(v);while(i&&a[(i-1)>>1].f>v.f){a[i]=a[(i-1)>>1];i=(i-1)>>1}a[i]=v}pop(){const a=this.a,r=a[0],v=a.pop();if(a.length){let i=0;while(i*2+1<a.length){let j=i*2+1;if(j+1<a.length&&a[j+1].f<a[j].f)j++;if(a[j].f>=v.f)break;a[i]=a[j];i=j}a[i]=v}return r}}
+  function route(a,b,step,maxNodes,radius=3.75,maxGrade=Infinity){
+   const pass=(a,b)=>edge(a,b,radius)&&Math.abs(h(b.x,b.z)-h(a.x,a.z))<=span(a,b)*maxGrade+.25;
+   if(pass(a,b))return [a,b];
+   const distance=span(a,b),ux=(b.x-a.x)/distance,uz=(b.z-a.z)/distance,
+    world=(i,j)=>({x:a.x+step*(ux*i-uz*j),z:a.z+step*(uz*i+ux*j)}),grid=new Map(),heap=new Heap();
+   const target=distance/step,limit=g.training?Math.max(18,Math.ceil(distance/step)*2):Math.max(40,Math.ceil(distance/step*.55));
+   const start={i:0,j:0,p:a,g:0,f:distance*1.18,from:null};grid.set('0,0',start);heap.push(start);
+   let seen=0;
+   while(heap.a.length&&seen++<maxNodes){
+    const v=heap.pop();if(v.done||grid.get(cell(v.i,v.j))!==v)continue;v.done=true;
+    if(span(v.p,b)<step*1.8&&pass(v.p,b)){
+     const path=[b];for(let n=v;n;n=n.from)path.push(n.p);return path.reverse()
+    }
+    for(const [di,dj] of [[1,0],[1,1],[1,-1],[0,1],[0,-1],[-1,1],[-1,-1],[-1,0]]){
+     const i=v.i+di,j=v.j+dj;if(i<-limit||i>target+limit||Math.abs(j)>limit)continue;
+     const k=cell(i,j),p=world(i,j),d=span(v.p,p),dy=Math.abs(h(v.p.x,v.p.z)-h(p.x,p.z)),
+      cost=v.g+d+dy*.75+Math.abs(j)*step*.007+(di<0?step*.25:0);
+     if(grid.get(k)?.g<=cost||!pass(v.p,p))continue;
+     const n={i,j,p,g:cost,f:cost+span(p,b)*1.18,from:v};grid.set(k,n);heap.push(n)
+    }
+   }
+   return null
+  }
+  // Simplify checked segments, then round corners without leaving the
+  // surveyed clear corridor. Stations themselves remain exact.
+  function refine(path,radius=3.75){
+   const out=[path[0]];let i=0;
+   while(i<path.length-1){let j=Math.min(path.length-1,i+12);while(j>i+1&&!edge(path[i],path[j],radius))j--;out.push(path[j]);i=j}
+   return out
+  }
+  return {h,edge,route,refine,open}
+ }
  function districtRoads(g){
-  const plan=RailNetwork.planner(g),original=g.world.roads.filter(r=>r.a&&r.b);g.fieldRoadAudit=[];
+  const plan=roadPlanner(g),original=g.world.roads.filter(r=>r.a&&r.b);g.fieldRoadAudit=[];
   for(const d of g.fieldDistricts){
    const targets=original.map(r=>{const dx=r.b.x-r.a.x,dz=r.b.z-r.a.z,t=clamp(((d.x-r.a.x)*dx+(d.z-r.a.z)*dz)/(dx*dx+dz*dz||1),0,1);return {x:r.a.x+dx*t,z:r.a.z+dz*t}}).sort((a,b)=>Math.hypot(a.x-d.x,a.z-d.z)-Math.hypot(b.x-d.x,b.z-d.z));
    let route=null,road=null;for(const r of targets.slice(0,100)){if(Math.hypot(r.x-d.x,r.z-d.z)>3400||!plan.open(r.x,r.z))continue;route=plan.route(d,r,10,6000)||plan.route(d,r,5,8000);if(route){road=r;break}}
@@ -132,7 +176,7 @@ const Expedition=(()=>{
    for(let i=0;i<5;i++)prop(g,'barrel',-45+i*2,13,CAMP_NORTH+34);
    prop(g,'garage',-55,13,CAMP_NORTH+34);
   }
-  prepareWorldCollisionIndex(g.worldColliders);g.installRail?.();if(g.training)dev(g);prepareWorldCollisionIndex(g.worldColliders)
+  if(g.training)dev(g);prepareWorldCollisionIndex(g.worldColliders)
  }
  function dev(g){
   const panel=document.createElement('div');panel.style.cssText='position:fixed;z-index:99999;right:14px;top:75px;background:#10191ff5;color:white;padding:16px;width:300px;font:14px system-ui;border-left:3px solid #edb64b;max-height:75vh;overflow:auto';panel.hidden=true;
@@ -145,7 +189,7 @@ const Expedition=(()=>{
   toggle('fly','Voo livre');toggle('free','Câmera independente');toggle('noclip','Atravessar');toggle('god','Invencível');toggle('show','Colisões');
   line('WASD · Espaço sobe · Ctrl desce · F10 alterna voo');const slider=document.createElement('input');slider.type='range';slider.min=2;slider.max=240;slider.value=25;slider.oninput=()=>d.speed=+slider.value;panel.append(slider);
   line('Teletransporte');const go=(x,z)=>{if(p.vehicleId>=0)return;p.pos.set(x,terrainHeight(x,z)+1,z);p.vy=0;d.eye=p.pos.clone();close()};
-  for(const [n,x,z] of [['Arsenal',0,CAMP_SOUTH],['Pista',92,CAMP_NORTH],['Garagem',0,CAMP_NORTH],['Estação',g.fieldRail?.points[0].x+5,g.fieldRail?.points[0].z]])button(n,()=>go(x,z));
+  for(const [n,x,z] of [['Arsenal',0,CAMP_SOUTH],['Pista',92,CAMP_NORTH],['Garagem',0,CAMP_NORTH]])button(n,()=>go(x,z));
   const select=document.createElement('select');select.style.cssText='color:black;background:white;max-width:100%';for(const c of CITIES)select.add(new Option(c.name));panel.append(select);button('Ir',()=>{const c=CITIES[select.selectedIndex];go(c.x,c.z)});
   line('Gerar no campo');const drop=i=>spawnPickup(g,p.pos.x,p.pos.z,i,terrainHeight(p.pos.x,p.pos.z));
   const weapon=document.createElement('select');weapon.style.cssText=select.style.cssText;for(const [id,w] of ARMORY)weapon.add(new Option(w.name||id,id));panel.append(weapon);
@@ -176,6 +220,6 @@ const Expedition=(()=>{
  }
  function view(g){if(g.dev?.fly&&g.dev.free){camera.position.copy(g.dev.eye);camera.lookAt(g.dev.eye.clone().add(forwardVec(g.camYaw,g.camPitch)))}}
  function dispose(g){if(g.dev){window.removeEventListener('keydown',g.dev.key,true);g.dev.panel.remove()}}
- return {setup,step,dispose,camera:view,hit,rig,aim,motion,engines,track,animalState,applyAnimals,house}
+ return {setup,step,dispose,camera:view,hit,rig,aim,motion,engines,animalState,applyAnimals,house}
 })();
 

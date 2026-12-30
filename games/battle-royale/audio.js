@@ -118,7 +118,7 @@ const AudioSys = (() => {
   }
   let pisada=0;
 
-  const ranges={pistola:350,revolver:350,smg:450,fuzil:700,lmg:700,escopeta:450,sniper:1000,grenadeBlast:1200,grenadeBang:350,grenadeSmoke:100,vehicle:180,turbine:620,tracks:210,wildCall:90,foxCall:95,boarCall:85,bearCall:120,trainRolling:750,trainIdle:310,tankShot:1100,ambientNature:70,steps:35,jump:35,glider:60,airplane:1500,build:60,break:80,chest:35};
+  const ranges={pistola:350,revolver:350,smg:450,fuzil:700,lmg:700,escopeta:450,sniper:1000,grenadeBlast:1200,grenadeBang:350,grenadeSmoke:100,vehicle:180,turbine:620,tracks:210,wildCall:90,foxCall:95,boarCall:85,bearCall:120,tankShot:1100,ambientNature:70,steps:35,jump:35,glider:60,airplane:1500,build:60,break:80,chest:35};
   function spatial(type,origin,listener=null,right=null){
    if(!origin)return {gain:1,pan:0,lowpass:18000};
    const p=listener||(typeof game!=='undefined'?(game?.events?.spectator&&game.events.target?.alive?game.events.target.pos:(typeof friendBattle!=='undefined'&&friendBattle?.role==='host'?friendBattle.humans[0].pos:game?.player?.pos)):null);
@@ -261,7 +261,7 @@ const AudioSys = (() => {
 
   function play(name,origin=null) {
     if(ctx&&typeof FZ2Audio!=='undefined'&&FZ2Audio.extra(name,origin))return;
-    if (!ctx) return;const space=spatial(name.startsWith("step")?"steps":name,origin);if(space)space.step=name.startsWith("step");if(space)space.gain*=channel(name==='surf'||name.startsWith('train')?'ambient':name.startsWith('step')||name==='jump'?'steps':name==='tankShot'||name.startsWith('grenade')||name.startsWith('hit')||name.startsWith('zumbi')?'shots':name==='glider'?'ambient':'ui');if(!space||space.gain<.0005)return;let b=(...args)=>burst(...args,space),t=(...args)=>tone(...args,space);
+    if (!ctx) return;const space=spatial(name.startsWith("step")?"steps":name,origin);if(space)space.step=name.startsWith("step");if(space)space.gain*=channel(name==='surf'?'ambient':name.startsWith('step')||name==='jump'?'steps':name==='tankShot'||name.startsWith('grenade')||name.startsWith('hit')||name.startsWith('zumbi')?'shots':name==='glider'?'ambient':'ui');if(!space||space.gain<.0005)return;let b=(...args)=>burst(...args,space),t=(...args)=>tone(...args,space);
     const r=(...args)=>ressoa(...args,space),click=pk=>estalo(pk,space),E=(node,q)=>comEco(node,q,space);
     if(name.startsWith('step')){
      // 2.4.5: todo passo soava exatamente igual, e e o som que mais se repete
@@ -279,8 +279,6 @@ const AudioSys = (() => {
       case 'boarCall': b(.24,'lowpass',680,.2,.25);t('sawtooth',122,82,.24,.045);break;
       case 'bearCall': b(.4,'lowpass',300,.22,.5);t('triangle',83,46,.4,.055);break;
       case 'wildCall': b(.16,'bandpass',460,.12,.14);t('sawtooth',245,118,.19,.048);break;
-      case 'trainRolling': b(.32,'lowpass',230,.16,.29);b(.09,'bandpass',1250,.12,.08);t('triangle',85,74,.30,.055);break;
-      case 'trainIdle': b(.8,'lowpass',140,.11,.7);t('sine',48,46,.8,.055);break;
       case 'tankShot': b(.65,'lowpass',430,.48,.55);t('sine',80,30,.42,.25);break;
       case 'grenadeBlast': click(.4);E(b(.55,'lowpass',400,.45,.35),.9);E(t('sine',90,35,.45,.25),.7);break;
       case 'grenadeBang': b(.16,'highpass',1800,.22,.12);break;

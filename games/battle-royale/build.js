@@ -53,7 +53,7 @@ function groundIndexFor(extras){
  for(const a of extras){
   const {minX,maxX,minZ,maxZ}=a;
   // Keep moving bodies, accessors and very large surfaces on the live path.
-  if(a.vehicleId!=null||a.door||a.dynamic||a.moving||a.train||a.movable||
+  if(a.vehicleId!=null||a.door||a.dynamic||a.moving||a.movable||
      !Number.isFinite(minX+maxX+minZ+maxZ)||maxX-minX>256||maxZ-minZ>256||
      ['minX','minZ','maxX','maxZ'].some(k=>Object.getOwnPropertyDescriptor(a,k)?.get)){
    live.push(a);continue;

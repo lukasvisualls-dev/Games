@@ -1,13 +1,13 @@
-/* FORTZONE 2.9 — player-supplied field assets, cover, transport and railway.
+/* FORTZONE 2.9 — player-supplied field assets, cover and transport.
    One cached GLB per asset. Shared geometry/materials are never disposed by pickups. */
 const FieldKit=(()=>{
- const dims={frag:[.14,.19,.14],jet:[8.6,4.71,15.23],tank:[3.36,2.75,8.87],train:[3.6,4.2,18.5],house:[8.2,6.75,8.2]};
+ const dims={frag:[.14,.19,.14],jet:[8.6,4.71,15.23],tank:[3.36,2.75,8.87],house:[8.2,6.75,8.2]};
  for(let i=1;i<=3;i++){dims['helmet-'+i]=[.31,.31,.34];dims['vest-'+i]=[.53,.56,.36];dims['backpack-'+i]=[.40+i*.035,.47+i*.055,.27+i*.035];}
  Object.assign(dims,{chair:[.53,.94,.5],table:[1.3,.77,1.3],counter:[1.5,.92,.62],door:[1.38,2.28,.1],steel:[1.38,2.28,.12],wood:[1.12,1.8,.14],window:[1.12,1.8,.14],garage:[6,2.8,3.8],barrel:[.62,.93,.62],sign:[.85,2.45,.12],bend:[.85,2.45,.12],frame:[1.1,1.45,.13],armchair:[.9,1.08,.9],cabinet:[.8,.82,.42],nightstand:[.85,.65,.42],sideboard:[1.3,.8,.47],wardrobe:[1.65,1.8,.6],sofa:[1.8,.95,.78],factorywest:[37,22,29],factorytower:[14,22,11.5],factorymain:[42,32,34],factoryeast:[36,13,35]});
- for(const k of ['tank','jet','train','house'])dims[k+'lod']=dims[k].slice();
+ for(const k of ['tank','jet','house'])dims[k+'lod']=dims[k].slice();
  const cache=new Map(),skinCache=new Map(),keys=Object.keys(dims),shared=(o)=>{o.traverse(m=>{if(m.isMesh){m.userData.sharedBattleGeometry=true;m.userData.sharedBattleMaterial=true;m.castShadow=true;m.receiveShadow=true;}});return o;};
  let ready;
- function preload(){return ready??=(async()=>{const loader=new BattleGLTF.GLTFLoader();for(const k of keys){const gltf=await new Promise((resolve,reject)=>loader.load((k==='jet'||k==='tank'||!['house','frag','train'].includes(k)&&!k.includes('-')?'assets/expedition/':'assets/field-kit/')+({tank:'tiger-rig',jet:'gripen-rig',house:'house-open',train:'train-rig'}[k]||k)+'.glb',resolve,undefined,reject));const s=gltf.scene;if(k==='helmet-2')s.traverse(o=>{if(o.isMesh&&o.material?.name==='lambert8'){o.material.color.setHex(0x504a39);o.material.roughness=.85;o.material.metalness=0;}});if(['wood','window','frame'].includes(k))s.traverse(o=>{if(o.isMesh&&/glass|_g_/i.test(o.material?.name+' '+o.name)){o.material.transparent=true;o.material.opacity=.22;o.material.depthWrite=false;o.material.roughness=.12;}});const rot={'backpack-1':Math.PI,'backpack-2':Math.PI/2,'backpack-3':Math.PI,'vest-1':-Math.PI/2};s.rotation.y=rot[k]||0;const b=new THREE.Box3().setFromObject(s),size=b.getSize(new THREE.Vector3()),mid=b.getCenter(new THREE.Vector3()),d=new THREE.Vector3(...dims[k]);if(!k.includes('-'))mid.y=b.min.y;const wrapper=new THREE.Group(),pivot=new THREE.Group();s.position.sub(mid);pivot.scale.set(d.x/size.x,d.y/size.y,d.z/size.z);pivot.add(s);wrapper.add(pivot);if(k==='house'||k==='houselod')s.traverse(o=>{if(o.isMesh)for(const mat of [].concat(o.material))mat.side=THREE.DoubleSide;});cache.set(k,shared(wrapper));}})();}
+ function preload(){return ready??=(async()=>{const loader=new BattleGLTF.GLTFLoader();for(const k of keys){const gltf=await new Promise((resolve,reject)=>loader.load((k==='jet'||k==='tank'||!['house','frag'].includes(k)&&!k.includes('-')?'assets/expedition/':'assets/field-kit/')+({tank:'tiger-rig',jet:'gripen-rig',house:'house-open'}[k]||k)+'.glb',resolve,undefined,reject));const s=gltf.scene;if(k==='helmet-2')s.traverse(o=>{if(o.isMesh&&o.material?.name==='lambert8'){o.material.color.setHex(0x504a39);o.material.roughness=.85;o.material.metalness=0;}});if(['wood','window','frame'].includes(k))s.traverse(o=>{if(o.isMesh&&/glass|_g_/i.test(o.material?.name+' '+o.name)){o.material.transparent=true;o.material.opacity=.22;o.material.depthWrite=false;o.material.roughness=.12;}});const rot={'backpack-1':Math.PI,'backpack-2':Math.PI/2,'backpack-3':Math.PI,'vest-1':-Math.PI/2};s.rotation.y=rot[k]||0;const b=new THREE.Box3().setFromObject(s),size=b.getSize(new THREE.Vector3()),mid=b.getCenter(new THREE.Vector3()),d=new THREE.Vector3(...dims[k]);if(!k.includes('-'))mid.y=b.min.y;const wrapper=new THREE.Group(),pivot=new THREE.Group();s.position.sub(mid);pivot.scale.set(d.x/size.x,d.y/size.y,d.z/size.z);pivot.add(s);wrapper.add(pivot);if(k==='house'||k==='houselod')s.traverse(o=>{if(o.isMesh)for(const mat of [].concat(o.material))mat.side=THREE.DoubleSide;});cache.set(k,shared(wrapper));}})();}
  function model(k){return cache.get(k)?.clone(true)||null;}
  // Coast's existing sector/instance renderer can use the same supplied
  // normalized models without cloning thousands of scene nodes.
@@ -65,7 +65,7 @@ const FieldKit=(()=>{
   (g.fieldHouses??=[]).push(o);prepareWorldCollisionIndex(g.worldColliders);
  }
  function expand(g,world){
-  const cities=CITIES.slice(),names=['Vila do Vale','Vila Serrana','Residencial do Norte','Vila das Pedras','Bairro do Cedro','Vila da Estação','Vila do Horizonte','Bairro dos Pinhais','Vila da Colina','Bairro do Sol','Vila do Rio','Bairro do Campo'];
+  const cities=CITIES.slice(),names=['Vila do Vale','Vila Serrana','Residencial do Norte','Vila das Pedras','Bairro do Cedro','Vila do Mirante','Vila do Horizonte','Bairro dos Pinhais','Vila da Colina','Bairro do Sol','Vila do Rio','Bairro do Campo'];
   g.fieldDistricts=[];
   if(g.training)for(const x of [-62,-44])addHouse(g,world,{x,y:13,z:CAMP_NORTH+66});
   for(let i=0;i<Math.min(12,cities.length);i++){
@@ -82,9 +82,9 @@ const FieldKit=(()=>{
  }
  function makeVehicle(k,index,city){
   const [width,height,length]=dims[k],group=new THREE.Group(),body=model(k),lodModel=model(k+'lod');group.add(body,lodModel);lodModel.visible=false;
-  const train=k==='train',jet=k==='jet',tank=k==='tank',seats=train?8:jet?1:2;
-  const layout=Array.from({length:seats},(_,i)=>train?[(i%2?1:-1)*.75,1.5,-5+Math.floor(i/2)*3.1]:jet?[0,1.98,2.75]:[(i?1:-1)*.53,1.12,-.7]);
-  return {id:'field-'+k,index,city,name:train?'Trem Expresso':jet?'Jato de combate':'Tiger II',group,model:body,lodModel,wheels:[],collider:{vehicleId:index},width,height,length,seats,layout,yaw:0,speed:0,steer:0,fuel:100,driver:null,passenger:null,train,jet,tank,glider:jet,heavy:tank||train,maxHp:train?650:tank?650:450,max:jet?75:tank?18:52,accel:jet?15:6,hz:train?34:tank?45:90};
+  const jet=k==='jet',tank=k==='tank',seats=jet?1:2;
+  const layout=Array.from({length:seats},(_,i)=>jet?[0,1.98,2.75]:[(i?1:-1)*.53,1.12,-.7]);
+  return {id:'field-'+k,index,city,name:jet?'Jato de combate':'Tiger II',group,model:body,lodModel,wheels:[],collider:{vehicleId:index},width,height,length,seats,layout,yaw:0,speed:0,steer:0,fuel:100,driver:null,passenger:null,jet,tank,glider:jet,heavy:tank,maxHp:tank?650:450,max:jet?75:18,accel:jet?15:6,hz:tank?45:90};
  }
  function spawnSpecial(g,vehicles,api){
   const {register,setPose,groundFit,footprint}=api;
@@ -111,65 +111,7 @@ const FieldKit=(()=>{
     const j=CITIES[Math.floor((i+.5)*CITIES.length/3)];spawn('jet',{x:j.x-j.r-120,z:j.z+80},i,320);
    }
   }
-  g.installRail=()=>createRail(g,vehicles,api);g.spawnField=(k,x,z)=>spawn(k,{x,z},0,70);
+  g.spawnField=(k,x,z)=>spawn(k,{x,z},0,70);
  }
- function createRail(g,vehicles,{register,setPose}){
-  let stations=[];
-  if(g.training){
-   for(const [x,z] of [[-117,CAMP_NORTH+10],[-109,CAMP_NORTH-70],[0,CAMP_NORTH-82],[61,CAMP_NORTH-63],[65,CAMP_NORTH+8],[0,CAMP_NORTH+12]]){const s=find(g,x,z,12,0,80);if(s)stations.push(s);}
-  }else{
-   // Select geographic sectors, with station entrances outside populated blocks.
-   const pool=CITIES.slice(),used=new Set();for(let i=0;i<12;i++){const a=i*Math.PI/6,tx=Math.cos(a)*HALF_WORLD*.72,tz=Math.sin(a)*HALF_WORLD*.72;
-    const city=pool.filter(c=>!used.has(c)).sort((a,b)=>Math.hypot(a.x-tx,a.z-tz)-Math.hypot(b.x-tx,b.z-tz))[0];if(!city)continue;used.add(city);
-    const s=find(g,city.x+Math.cos(a)*(city.r+70),city.z+Math.sin(a)*(city.r+70),12,0,280);if(s)stations.push({...s,name:city.name});}
-   // Return through the central region instead of only circling the outer rim.
-   const inner=pool.filter(c=>Math.hypot(c.x,c.z)<HALF_WORLD*.28).sort((a,b)=>a.z-b.z);
-   if(inner.length>2){for(const c of [inner[inner.length-1],inner[0]]){const s=find(g,c.x+c.r+95,c.z,12,0,240);if(s)stations.push({...s,name:c.name});}}
-  }
-  if(stations.length<3)return;
-  const route=RailNetwork.build(g,stations);if(!route){console.error('Ferrovia: percurso inviável');return}
-  stations=route.stations;const {points,length}=route,N=points.length,step=length/N;
-  const railGeom=new THREE.BoxGeometry(.11,.12,1),tieGeom=new THREE.BoxGeometry(3.25,.16,.65),ballastGeom=new THREE.BoxGeometry(4,.22,1),railMat=new THREE.MeshStandardMaterial({color:0x929a9a,metalness:.8,roughness:.4}),tieMat=new THREE.MeshStandardMaterial({color:0x4c4036,roughness:1}),bedMat=new THREE.MeshStandardMaterial({color:0x77726c,roughness:1}),chunks=[];
-  const temp=new THREE.Object3D(),pierGeom=new THREE.BoxGeometry(),pierMat=new THREE.MeshStandardMaterial({color:0x777670,roughness:.94});
-  for(let start=0;start<N;start+=24){const end=Math.min(N,start+24),count=end-start,chunk=new THREE.Group();const rails=new THREE.InstancedMesh(railGeom,railMat,count*2),bed=new THREE.InstancedMesh(ballastGeom,bedMat,count),ties=new THREE.InstancedMesh(tieGeom,tieMat,count*(g.training?2:4));
-   const put=(mesh,index,x,y,z,yaw,pitch,s)=>{temp.position.set(x,y,z);temp.rotation.set(pitch,yaw,0,'YXZ');temp.scale.set(1,1,s);temp.updateMatrix();mesh.setMatrixAt(index,temp.matrix);};
-   for(let i=start;i<end;i++){const a=points[i],b=points[(i+1)%N],dx=b.x-a.x,dz=b.z-a.z,dy=b.y-a.y,dist=Math.hypot(dx,dz),yaw=Math.atan2(dx,dz),pitch=-Math.atan2(dy,dist),x=(a.x+b.x)/2,z=(a.z+b.z)/2,y=(a.y+b.y)/2,j=i-start,L= Math.hypot(dist,dy)+.12;
-    put(bed,j,x,y-.13,z,yaw,pitch,L);for(const side of [-1,1])put(rails,j*2+(side===1?1:0),x+side*Math.cos(yaw)*.76,y+.055,z-side*Math.sin(yaw)*.76,yaw,pitch,L);
-    if(i%7===0&&y-arenaMeshHeight(x,z)>.75){const btm=arenaMeshHeight(x,z)-.1,pier=new THREE.Mesh(pierGeom,pierMat);pier.position.set(x,(y+btm)*.5-.13,z);pier.scale.set(2.6,y-btm,1.7);pier.rotation.y=yaw;pier.receiveShadow=true;chunk.add(pier);const c={minX:x-1.55,maxX:x+1.55,minZ:z-1.55,maxZ:z+1.55,bottom:btm,top:y-.12,bridgePier:true,coastStatic:true};g.worldColliders.push(c);registerTreeCollider(g.worldColliders,c)}
-    const n=g.training?2:4;for(let k=0;k<n;k++){const f=(k+.5)/n;put(ties,j*n+k,a.x+dx*f,a.y+dy*f-.02,a.z+dz*f,yaw,pitch,1);}
-   }
-   for(const m of [rails,bed,ties]){m.frustumCulled=false;m.userData.sharedBattleGeometry=true;m.userData.sharedBattleMaterial=true;m.receiveShadow=true;chunk.add(m);}chunk.visible=false;g.scene.add(chunk);chunks.push({group:chunk,center:points[Math.floor((start+end)/2)],radius:step*24*.6});
-  }
-  Expedition.track(g,points);const stops=[];for(const s of stations){let best=0,d=Infinity;for(let i=0;i<N;i++){const dist=(points[i].x-s.x)**2+(points[i].z-s.z)**2;if(dist<d){d=dist;best=i;}}const p=points[best];if(Math.abs(p.y-height(p.x,p.z))>1.5)continue;stops.push(best);addBattleLocationLabel(g.scene,'ESTAÇÃO '+(s.name||'TREINAMENTO'),p.x,p.z,6);
-   const nxt=points[(best+1)%N],yaw=Math.atan2(nxt.x-p.x,nxt.z-p.z),px=p.x+Math.cos(yaw)*3.7,pz=p.z-Math.sin(yaw)*3.7,py=height(px,pz);
-   if(clear(g,px,pz,2.2)&&Math.abs(py-p.y)<1.3){const platform=ownMat(box(g,g.scene,px,py+.08,pz,3.3,.18,3.3,concrete,true,true));platform.rotation.y=yaw;ownMat(box(g,g.scene,px,py+1.0,pz,.15,1.8,.15,metal,false));}
-  }
-  if(!stops.length)stops.push(0);stops.sort((a,b)=>a-b);
-  const v=makeVehicle('train',vehicles.length,0),i=stops[0],p=points[i],next=points[(i+1)%N],yaw=Math.atan2(next.x-p.x,next.z-p.z);
-  Expedition.rig(v);setPose(v,p.x,p.z,yaw,{y:p.y+.10,pitch:0,roll:0});g.scene.add(v.group);vehicles.push(v);g.worldColliders.push(v.collider);register(v);
-  g.fieldRail={...route,v,points,step:length/N,stops,at:i,nextStop:stops[1]??stops[0],distance:route.distances[i],wait:15,chunks,resources:[railGeom,tieGeom,ballastGeom,railMat,tieMat,bedMat,pierGeom,pierMat]};
- }
- function advance(g,dt,setPose,sync){
-  const r=g.fieldRail;if(!r)return;const {v,points,stops,length}=r;
-  if(r.wait>0){r.wait-=dt;v.speed=0}else{
-   const remaining=(r.distances[r.nextStop]-r.distance+length)%length;
-   const near=RailNetwork.sample(r,r.distance+15).q,far=RailNetwork.sample(r,r.distance+35).q,here=RailNetwork.sample(r,r.distance).q;
-   const turn=Math.acos(clamp(near.clone().sub(here).normalize().dot(far.clone().sub(near).normalize()),-1,1)),limit=turn>.22?Math.max(4,10/(1+turn*3)):g.training?12:38,target=Math.min(limit,Math.sqrt(Math.max(0,remaining*2*2.8)));
-   v.speed+=clamp(target-v.speed,-3.4*dt,3*dt);
-   if(remaining<=Math.max(.4,v.speed*dt)){r.distance=r.distances[r.nextStop];r.nextStop=stops[(stops.indexOf(r.nextStop)+1)%stops.length];r.wait=10;v.speed=0}else r.distance=(r.distance+v.speed*dt)%length;
-  }
-  const {q,i}=RailNetwork.sample(r,r.distance),a=RailNetwork.sample(r,r.distance-5).q,b=RailNetwork.sample(r,r.distance+5).q;r.at=i;
-  setPose(v,q.x,q.z,Math.atan2(b.x-a.x,b.z-a.z),{y:q.y+.12,pitch:-Math.atan2(b.y-a.y,Math.hypot(b.x-a.x,b.z-a.z)),roll:0},v.speed*dt);for(const p of v.occupants)if(p)sync(p,v);
- }
- function animate(g,p){
-  const r=g.fieldRail;if(!r)return;
-  if(performance.now()>(r.cullAt||0)){r.cullAt=performance.now()+180;for(const c of r.chunks)c.group.visible=(c.center.x-p.x)**2+(c.center.z-p.z)**2<(c.radius+700)**2;}
-  const d=r.v.group.position.distanceTo(p);if(d<750&&performance.now()>(r.soundAt||0)){r.soundAt=performance.now()+(r.v.speed>1?380:1800);AudioSys.play(r.v.speed>1?'trainRolling':'trainIdle',r.v.group.position);}
- }
- function drawRail(ctx,screen,g){
-  const p=g.fieldRail?.points;if(!p)return;const line=g.fieldRail.mapLine??=(p.length<1200?p:p.filter((_,i)=>i%6===0));ctx.save();ctx.strokeStyle='#d1b48e';ctx.lineWidth=1.5;ctx.setLineDash([4,3]);ctx.beginPath();line.forEach((q,i)=>{const s=screen(q.x,q.z);i?ctx.lineTo(s.x,s.y):ctx.moveTo(s.x,s.y);});ctx.closePath();ctx.stroke();ctx.setLineDash([]);for(const i of g.fieldRail.stops){const s=screen(p[i].x,p[i].z);ctx.fillStyle='#efc884';ctx.fillRect(s.x-2,s.y-2,4,4);}ctx.restore();
- }
- function dispose(g){Expedition.dispose(g);for(const r of g.fieldRail?.resources||[])r.dispose();}
- return {preload,model,parts,find,gear,mounts,expand,seedEquipment,spawnSpecial,advance,animate,drawRail,dispose,dims};
+ return {preload,model,parts,find,gear,mounts,expand,seedEquipment,spawnSpecial,dims};
 })();
-

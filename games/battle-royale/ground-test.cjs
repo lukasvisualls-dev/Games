@@ -11,7 +11,7 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
  const cp=require('node:child_process');
  const dir=fs.mkdtempSync('/tmp/fz-base-');
  for(const file of ['anime-pilot.js','pilot-motion.js'])fs.copyFileSync(path.join(root,file),path.join(dir,file));
- cp.execFileSync('patch',['-R','-p1','--batch','--fuzz=0'],{cwd:dir,input:fs.readFileSync('games/battle-royale/grip.patch','utf8').split('--- a/index.html')[0]});
+ cp.execFileSync('patch',['-R','-p1','--batch','--fuzz=0'],{cwd:dir,input:fs.readFileSync('games/battle-royale/contact.patch','utf8').split('--- a/index.html')[0]});
  await basePage.route(/\/(anime-pilot|pilot-motion)\.js(\?.*)?$/,route=>route.fulfill({path:path.join(dir,path.basename(new URL(route.request().url()).pathname)),contentType:'application/javascript'}));
  await basePage.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'domcontentloaded',timeout:120000});await basePage.waitForFunction(()=>window.__jarvisGameReady===true,{}, {timeout:240000});
 
@@ -203,7 +203,17 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
     const grip=gun.getObjectByName('FZ_grip').getWorldPosition(P()),support=gun.getObjectByName('FZ_support').getWorldPosition(P());
     const r=boneAt('hand_r').lerp(boneAt('middle_01_r'),.58),l=boneAt('hand_l').lerp(boneAt('middle_01_l'),.58);
     verify([r.x,r.y,r.z,l.x,l.y,l.z].every(Number.isFinite),'finite arm pose');
-    console.log('CHECK grip '+JSON.stringify({typeId,state,right:r.distanceTo(grip),left:l.distanceTo(support),drop:boneAt('upperarm_r').y-boneAt('lowerarm_r').y}));
+    const R=boneAt('upperarm_r'),L=boneAt('upperarm_l'),pelvis=boneAt('pelvis'),mid=R.clone().lerp(L,.5);
+    const lateral=R.clone().sub(L).normalize(),vertical=mid.clone().sub(pelvis).projectOnPlane(lateral).normalize(),normal=P().crossVectors(lateral,vertical).normalize();
+    const center=mid.clone().lerp(pelvis,.34);
+    const stock=gun.getObjectByName('FZ_butt').getWorldPosition(P()),tip=gun.getObjectByName('FZ_muzzle').getWorldPosition(P());
+    let clearance=Infinity;
+    for(let j=0;j<=100;j++){
+      const v=stock.clone().lerp(tip,j/100).sub(center);
+      clearance=Math.min(clearance,Math.hypot(v.dot(lateral)/(R.distanceTo(L)*.45+.061),v.dot(vertical)/(mid.distanceTo(pelvis)*.46+.091),v.dot(normal)/.186));
+    }
+    verify(clearance>=.999,'torso contact '+JSON.stringify({typeId,state,clearance}));
+    console.log('CHECK grip '+JSON.stringify({typeId,state,clearance,right:r.distanceTo(grip),left:l.distanceTo(support),drop:boneAt('upperarm_r').y-boneAt('lowerarm_r').y}));
     verify(r.distanceTo(grip)<.035&&(state.reload||l.distanceTo(support)<.16),'weapon sockets '+JSON.stringify({typeId,state,r:r.distanceTo(grip),l:l.distanceTo(support)}));
     if(state.prone)verify(bodySurface()>-.04&&bodySurface()<.22,'armed prone body contact');
    }

@@ -1,0 +1,36 @@
+name: FORTZONE 3.0.7 — verificar janelas
+on:
+  push:
+    branches: [fortzone-3.0.7-janelas]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspecionar janelas e dependências
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh release download fortzone-3.0.6 -p battle-royale.zip
+          echo '19c5aa05713bd7dce91d930cd87b63d8a0cac511abae2afbccf06dd4b6ef58ee  battle-royale.zip' | sha256sum -c -
+          unzip -q battle-royale.zip -d .reference
+          for d in games/battle-royale .reference; do
+            cd "$GITHUB_WORKSPACE/$d"
+            echo CHECK "$d"
+            grep -inE 'glass|vidro|shatter|FZ2Destroy\.(update|blast)' *.js |cut -c1-145|grep -v -E 'operator-kit|weapons.js|optical|fleet-models|battle-vehicles.js|fz2-render|fortzone-models.js' || :
+            find . -iname '*glass*' -o -iname '*window*' -o -iname '*vidro*'
+            python3 - <<'PY'
+          import json,struct,pathlib
+          for p in pathlib.Path('assets').rglob('*.glb'):
+            if not (p.parent.name in ('expedition','field-kit') and p.stem in ('wood','frame','window','house-open','houselod','factorywest','factorymain','factoryeast','factorytower')):continue
+            data=p.read_bytes()
+            if not data.startswith(b'glTF'): print('CHECK pointer',p);continue
+            g=json.loads(data[20:20+struct.unpack_from('<I',data,12)[0]])
+            print('CHECK',p,len(data),list(g.keys()),[(m.get('name'),m.get('alphaMode')) for m in g['materials']][:35])
+            if p.stem in ['wood','frame','window']:
+              print('CHECK',[(n.get('name'),n.get('mesh')) for n in g['nodes']][:40],[(m.get('name'),[q.get('material') for q in m['primitives']]) for m in g['meshes']][:40],len(g.get('bufferViews',[])))
+          PY
+          done

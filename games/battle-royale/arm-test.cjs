@@ -7,7 +7,8 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
  const errors=[];const host=await browser.newPage({viewport:{width:800,height:550}});host.on('pageerror',e=>errors.push(String(e)));host.on('console',m=>{if(/THREE.WebGLProgram: Shader Error|VALIDATE_STATUS false|GL_INVALID_OPERATION/.test(m.text()))errors.push(m.text())});
  await host.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'domcontentloaded',timeout:120000});await host.waitForFunction(()=>window.__jarvisGameReady===true,{}, {timeout:240000});
  host.on('console',m=>{if(m.text().startsWith('CHECK'))console.log(m.text())});
- await host.evaluate(async()=>{
+ const shots=await host.evaluate(async()=>{
+  const frames={};
   const verify=(cond,label)=>{if(!cond)throw Error(label)};
   await FortzoneCoast.load();renderer.setPixelRatio(.5);
   startMatch({mapId:'costa',characterId:'anime-pilot',training:true});
@@ -108,6 +109,17 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
    for(const pace of [0,1.6,3,5.8,7,3,1.6,0]){
     for(let frame=0;frame<30;frame++){
      sample({weapon:true,heldKind:'weapon',moving:pace>0,running:pace>4},1,pace);
+     if(typeId==='fuzil'&&frame===18&&(pace===1.6||pace===7)&&!frames[pace]){
+       const view=new THREE.Scene(),cam=new THREE.OrthographicCamera(-.72,.72,.495,-.495,.05,8);
+       view.background=new THREE.Color(0x859ba8);
+       const key=new THREE.DirectionalLight(0xfff6eb,1.5);key.position.set(-4,6,3);
+       view.add(new THREE.HemisphereLight(0xffffff,0xd4d2dc,1.6),key,probeActor.group);
+       const target=boneAt('upperarm_r').add(new THREE.Vector3(.04,-.105,.26));
+       cam.position.copy(target).add(new THREE.Vector3(-2,.05,.42));cam.lookAt(target);
+       renderer.setPixelRatio(1);renderer.render(view,cam);
+       frames[pace]=renderer.domElement.toDataURL('image/png').split(',')[1];
+       view.remove(probeActor.group);renderer.setPixelRatio(.5);
+     }
      const get=n=>gun.getObjectByName('FZ_'+n).getWorldPosition(P());
      const q=probeActor.gunMount.getWorldQuaternion(new THREE.Quaternion()).invert();
      const palm=boneAt('hand_r').lerp(boneAt('middle_01_r'),.58).sub(get('grip')).applyQuaternion(q);
@@ -147,6 +159,9 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
    }
   }
   console.log('CHECK pose contacts '+JSON.stringify({stand,crouch,crouchGap,prone,hips,chest}));
+  return frames;
  });
  assert.deepEqual(errors,[]);
+ fs.mkdirSync('/tmp/fz-pose',{recursive:true});
+ for(const [pace,data] of Object.entries(shots))fs.writeFileSync('/tmp/fz-pose/pose-'+pace+'.png',Buffer.from(data,'base64'));
  }finally{await browser?.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1});

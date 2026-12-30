@@ -1,0 +1,1 @@
+function FX300(){}function installFX300(){}function speedFov300(){return 0}

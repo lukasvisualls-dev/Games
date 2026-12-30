@@ -15,12 +15,12 @@ function speedFov300(p){
 function field300(g){
  const T=THREE,p=g.player,root=new T.Group();
  g.scene.add(root);
- const haze=new T.Mesh(new T.BoxGeometry(260,14,260),new T.ShaderMaterial({
+ const haze=new T.Mesh(new T.BoxGeometry(112,14,112),new T.ShaderMaterial({
  transparent:true,depthWrite:false,side:T.BackSide,uniforms:{time:{value:0},steps:{value:8}},
  vertexShader:`varying vec3 wp;void main(){vec4 p=modelMatrix*vec4(position,1.);wp=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}`,
  fragmentShader:`varying vec3 wp;uniform float time,steps;
- void main(){vec3 ray=wp-cameraPosition;float len=min(length(ray),125.);vec3 d=normalize(ray);float fog=0.;
- for(int i=0;i<8;i++){if(float(i)>=steps)break;vec3 p=cameraPosition+d*len*(float(i)+.5)/steps;
+ void main(){vec3 ray=wp-cameraPosition;float len=min(length(ray),52.);vec3 d=normalize(ray);float fog=0.;
+ for(int i=0;i<4;i++){if(float(i)>=steps)break;vec3 p=cameraPosition+d*len*(float(i)+.5)/steps;
  float n=sin(p.x*.065+time*.16)*cos(p.z*.09-time*.11)+.35*sin(p.z*.21+p.x*.11);
  fog+=smoothstep(-.32,1.2,n)*exp(-abs(p.y-cameraPosition.y+1.2-n)*.5);}
  gl_FragColor=vec4(.74,.84,.94,1.-exp(-fog*len*.005/steps));}`
@@ -36,8 +36,9 @@ function field300(g){
   else {slow=fast=0}
   if(slow>1)limited=true;
   if(fast>8)limited=false;
-  haze.visible=q>=1&&!limited;
-  if(haze.visible){haze.position.copy(camera.position);haze.material.uniforms.time.value=t;haze.material.uniforms.steps.value=q===3?8:q===2?4:2}
+  const near=p.pos.y-arenaMeshHeight(p.pos.x,p.pos.z)<32&&camera.position.distanceToSquared(p.pos)<56*56;
+  haze.visible=q>=1&&!limited&&near&&g.lab?.volume!==false;
+  if(haze.visible){haze.position.copy(camera.position);haze.material.uniforms.time.value=t;haze.material.uniforms.steps.value=q===3?4:q===2?3:2}
   kick=Math.max(kick*Math.exp(-dt*13),hp>p.hp?.014:0,seq!==p.shotSeq?.006:0,!ground&&p.onGround?.004:0);
   hp=p.hp;seq=p.shotSeq;ground=p.onGround;
   if(graphics300.shake&&!scopeHeld&&kick>.00005){camera.rotateZ(kick*Math.sin(t*93));camera.position.y+=kick*Math.cos(t*71);camera.updateMatrixWorld()}

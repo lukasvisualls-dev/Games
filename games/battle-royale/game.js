@@ -2156,7 +2156,11 @@ function frame(now) {
     if(true&&camera.position.y<-.16&&game.scene.fog){
       game.scene.fog.color.setRGB(.022,.115,.14);game.scene.fog.near=.6;game.scene.fog.far=30;renderer.setClearColor(game.scene.fog.color);
     }
-    camera.updateMatrixWorld();positionDriverPanel();const draw308=()=>{if(sniperAiming()&&game.fpView?.group.visible&&game.fpView.optical?.lens.visible)FZ2Render.scopedFrame(game.scene,camera,elapsed,scopeZoom,game.fpView);else FZ2Render.render(game.scene,camera,elapsed);};if(game.lab?.g)Lab308.render(draw308,elapsed);else draw308();
+    camera.updateMatrixWorld();positionDriverPanel();const draw308=()=>{if(sniperAiming()&&game.fpView?.group.visible&&game.fpView.optical?.lens.visible)FZ2Render.scopedFrame(game.scene,camera,elapsed,scopeZoom,game.fpView);else FZ2Render.render(game.scene,camera,elapsed);};const sh310=renderer.shadowMap.enabled;
+    try{
+     if(game.highShadow310)renderer.shadowMap.enabled=false;
+     if(game.lab?.g)Lab308.render(draw308,elapsed);else draw308();
+    }finally{renderer.shadowMap.enabled=sh310}
   }
   BattlePerformance.sample(now,elapsed,!!game&&!matchPreparing);
   requestAnimationFrame(frame);

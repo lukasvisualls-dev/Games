@@ -17,7 +17,10 @@ const FZ2Render=(()=>{
    float fogFactor=1.-exp(-fogDensity*fogDensity*vFogDepth*vFogDepth);
   #else
    float fogT=max(0.,vFogDepth-fogNear*.12)/max(1.,fogFar-fogNear*.12);
-   float fogFactor=clamp(1.-exp(-pow(fogT*1.30,1.45)*1.7),0.,1.);
+   // Approximate the long atmospheric tail without exp/pow at distance.
+   float fogFactor;
+   if(fogT<.12)fogFactor=1.-exp(-pow(fogT*1.30,1.45)*1.7);
+   else {float u310=min(1.,fogT);fogFactor=-.004758+u310*(.58999+u310*(3.83747+u310*(-7.82501+u310*(6.13722-1.81946*u310))));}
    fogFactor=max(fogFactor,smoothstep(fogFar*.82,fogFar*1.06,vFogDepth));
   #endif
   gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,fogFactor);
@@ -224,7 +227,15 @@ const FZ2Render=(()=>{
  const texel=new V3(),sx=new V3(),sy=new V3();
  // Sombra acompanha o jogador em passos de um texel: sem tremor nas bordas.
  function placeSun(sun,p){
-  const R=quality.shadowRange,size=sun.shadow.mapSize.x,step=2*R/size,d=sky.light;
+  const local=game.mapId==='costa';
+  if(local){
+   const h=p.y-arenaMeshHeight(p.x,p.z);
+   const high=h>(game.highShadow310?65:80);
+   if(high){game.highShadow310=true;sun.shadow.needsUpdate=false;return}
+   if(game.highShadow310){game.highShadow310=false;sun.shadow.needsUpdate=true}
+   if(game.lab?.shadow===false){sun.shadow.needsUpdate=false;return}
+  }
+  const R=local?Math.min(42,quality.shadowRange*.62):quality.shadowRange,size=sun.shadow.mapSize.x,step=2*R/size,d=sky.light;
   const cam=sun.shadow.camera;if(cam.right!==R){Object.assign(cam,{left:-R,right:R,top:R,bottom:-R,near:1,far:420});cam.updateProjectionMatrix();}
   sx.crossVectors(UP,d).normalize();sy.crossVectors(d,sx).normalize();
   const f=forwardVec(game.camYaw,0);texel.set(p.x+f.x*R*.42,arenaMeshHeight(p.x,p.z)*.5+p.y*.5,p.z+f.z*R*.42);
@@ -232,7 +243,7 @@ const FZ2Render=(()=>{
   texel.set(0,0,0).addScaledVector(sx,a).addScaledVector(sy,b).addScaledVector(d,c);
   sun.target.position.copy(texel);sun.position.copy(texel).addScaledVector(d,190);sun.target.updateMatrixWorld();
   sun.shadow.bias=-.00018;sun.shadow.normalBias=.035;
-  if(++shadowTick%quality.shadowEvery===0)sun.shadow.needsUpdate=true;
+  if(++shadowTick%(local?Math.max(2,quality.shadowEvery):quality.shadowEvery)===0)sun.shadow.needsUpdate=true;
  }
  // ---------- qualidade ----------
  const PRESETS={

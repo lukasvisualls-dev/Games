@@ -479,7 +479,7 @@ window.FortzoneCoast=(()=>{
       cell.near.push(spot);
       sphere.copy(geometry.boundingSphere).applyMatrix4(spot.mat);
       cell.box.union(sphere.getBoundingBox(bounds));
-      if(d<(265+sphere.radius)**2)cell.shadow=true;
+      if(d<((game.mapId==="costa"?90:265)+sphere.radius)**2)cell.shadow=true;
      }
      if(cell.near.length)active.push(cell);
     }
@@ -847,7 +847,7 @@ window.FortzoneCoast=(()=>{
    above=high;
    if(sun&&shading!=='off'){
     const y=ground;
-    sun.shadow.needsUpdate=true;
+    sun.shadow.needsUpdate=!game.highShadow310&&game.lab?.shadow!==false;
    }
    const eye={x:p.x,z:p.z,high};for(const fn of streams)fn(eye);
    lx=p.x;lz=p.z;dirty=false;cull(view);

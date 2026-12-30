@@ -1,0 +1,88 @@
+--- a/pilot-motion.js
++++ b/pilot-motion.js
+@@ -165,7 +165,7 @@
+    }
+    if(changing&&(o.prone||stanceDuration>.5)){
+     const low=Math.min(bodyGap(),lowLegs());
+-    if(low<pad)shift(Math.min(.65,pad-low));clearContacts();return;
++    if(Number.isFinite(low))shift(clamp(pad-low,-.75,.75));clearContacts();return;
+    }
+    const lowest=Math.min(footGap(0),footGap(1));
+    if(Number.isFinite(lowest))shift(clamp(pad-lowest,-.65,.65));
+@@ -174,8 +174,8 @@
+    const heights=feet.map((_,j)=>footGap(j)),min=Math.min(...heights);
+    for(const [j,i] of [7,17].entries()){
+     const p=feet[j],c=contacts[j],h=heights[j];
+-    const planted=!o.moving||h<Math.max(.07,min+.045);
+-    const span=o.running?.43:.29;
++    const planted=!o.moving||h<Math.max(.045,min+.03);
++    const span=o.running?.33:.23;
+     if(!planted||p.distanceTo(c.anchor)>span||changing)c.plant=false;
+     if(planted&&!c.plant){c.anchor.copy(p);c.plant=true;}
+     const target=p.clone(),blend=o.moving?.87:1;
+@@ -299,8 +299,8 @@
+     // support. The source idle clip is a one-knee kneel.
+     for(const i of [7,17]){
+      const sign=i===7?1:-1;
+-     pose[i+1].copy(pose[i]).add(dst.set(sign*.075,-.24,.31));
+-     pose[i+2].copy(pose[i+1]).add(dst.set(-sign*.025,-.36,-.19));
++     pose[i+1].copy(pose[i]).add(dst.set(sign*.095,-.29,.29));
++     pose[i+2].copy(pose[i+1]).add(dst.set(-sign*.035,-.35,-.15));
+      pose[i+3].copy(pose[i+2]).add(dst.set(0,-.045,.135));
+     }
+    }
+--- a/anime-pilot.js
++++ b/anime-pilot.js
+@@ -2054,8 +2054,8 @@
+           const cost=pt=>{
+             v.copy(pt).sub(torso.center);
+             const a=v.dot(torso.side)/torso.width,b=v.dot(torso.up)/torso.height,c=v.dot(torso.front)/torso.depth;
+-            const penetration=Math.max(0,1.04-Math.sqrt(a*a+b*b+c*c));
+-            return penetration*penetration*14+Math.max(0,floor(pt)+.035-pt.y)*12;
++            const penetration=Math.max(0,1.10-Math.sqrt(a*a+b*b+c*c));
++            return penetration*penetration*22+Math.max(0,floor(pt)+.035-pt.y)*12;
+           };
+           const score=(e,theta)=>{
+             let n=Math.abs(theta)*.035+Math.abs(raw-d)*24;
+@@ -2094,7 +2094,7 @@
+           const ahead=new Vector3(0,0,1).applyQuaternion(bodyQ);
+           // Derive the chest capsule from the posed skeleton, including prone.
+           if(chestFront.dot(ahead)<0&&!o.prone)chestFront.negate();
+-          const torso={center:shoulders.clone().lerp(wp(bone('pelvis')),.42),side,up,front:chestFront,width:R.distanceTo(L)*.45+.025,height:shoulders.distanceTo(wp(bone('pelvis')))*.46+.055,depth:.115};
++          const torso={center:shoulders.clone().lerp(wp(bone('pelvis')),.34),side,up,front:chestFront,width:R.distanceTo(L)*.45+.025,height:shoulders.distanceTo(wp(bone('pelvis')))*.46+.055,depth:.15};
+           const floorCache=new Map(),floor=p=>{
+             if(o.grounded===false||o.swimming||p.y>base.y+.7)return -Infinity;
+             const key=Math.round(p.x*10)+','+Math.round(p.z*10);
+@@ -2106,17 +2106,18 @@
+             }
+             floorCache.set(key,y);return y;
+           };
+-          const pitch=MathUtils.clamp((o.pitch||0)-(o.aim?0:o.running?.28+.018*Math.sin(clock*11):.13)+.025*(o.recoil||0),o.prone?-.38:-1.2,o.prone?.40:1.2);
++          const carry=o.running&&!o.aim&&!o.prone;
++          const pitch=MathUtils.clamp((carry?MathUtils.clamp(o.pitch||0,-.38,.22):o.pitch||0)-(o.aim?0:carry?.42+.012*Math.sin(clock*11):.13)+.025*(o.recoil||0),o.prone?-.38:-1.2,o.prone?.40:1.2);
+           const desiredQ=bodyQ.clone().multiply(new Quaternion().setFromAxisAngle(axisX,-pitch));
+           const local=(x,y,z,q=desiredQ)=>new Vector3(x,y,z).applyQuaternion(q);
+-          const desired=R.clone().lerp(L,.22).add(local(0,o.prone?.065:o.aim?.018:-.055,o.prone?.10:.075));
++          const desired=R.clone().lerp(L,.22).add(local(0,o.prone?.065:o.aim?.018:carry?-.115:-.065,o.prone?.10:.075));
+           // Read sockets from the exact equipped model, with its current scale.
+           const offsets=[handle,support,muzzle].map(n=>n?wp(n).sub(wp(butt)).applyQuaternion(wq(gunMount).invert()):null);
+           const collision=o.phase==='playing'&&!o.preview&&typeof game!=='undefined'&&game?.world&&typeof equipmentLineClear==='function';
+           let best=null;
+           // Prefer the natural grip; shift the whole weapon to a mutually
+           // reachable pose if either wrist or a solid surface blocks it.
+-          const variants=[[0,0,0,0],[0,.045,-.07,0],[0,.085,-.12,0],[-.045,.04,-.10,0],[.04,.04,-.14,0],[-.07,.08,-.18,0],[0,.13,-.17,-.14],[0,.18,-.22,-.28],[-.08,.16,-.23,-.35],[.03,.20,-.25,-.48],[0,.22,-.20,-.72],[0,.14,-.28,.35]];
++          const variants=[[0,0,0,0],[0,-.02,.035,0],[0,-.055,-.035,0],[0,.045,-.07,0],[0,.085,-.12,0],[-.045,.04,-.10,0],[.04,.04,-.14,0],[-.07,.08,-.18,0],[0,.13,-.17,-.14],[0,.18,-.22,-.28],[-.08,.16,-.23,-.35],[.03,.20,-.25,-.48],[0,.22,-.20,-.72],[0,.14,-.28,.35]];
+           for(const [x,y,z,t] of (o.detail===false?variants.slice(0,5):variants)){
+             const q=desiredQ.clone().multiply(new Quaternion().setFromAxisAngle(axisX,t));
+             const origin=desired.clone().add(local(x,y,z,bodyQ));
+--- a/index.html
++++ b/index.html
+@@ -180,7 +180,7 @@
+ 
+   <!-- MENU INICIAL -->
+   <div id="menu">
+-    <header class="lobbyHeader"><div class="lobbyBrand"><span>FORTZONE</span><small>ARENA DE SOBREVIVÊNCIA</small></div><div class="lobbyHeaderActions"><span class="lobbyVersion">FORTZONE 2.8.5</span><span id="lineTime"></span><button id="lobbyCoins" title="Moedas coletadas na última partida"><b>N</b> <span>0</span> ＋</button>
++    <header class="lobbyHeader"><div class="lobbyBrand"><span>FORTZONE</span><small>ARENA DE SOBREVIVÊNCIA</small></div><div class="lobbyHeaderActions"><span class="lobbyVersion">FORTZONE 2.8.6</span><span id="lineTime"></span><button id="lobbyCoins" title="Moedas coletadas na última partida"><b>N</b> <span>0</span> ＋</button>
+       <button id="lobbyNews" title="Novidades" aria-label="Novidades"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M9 4a3 3 0 0 1 6 0c4 2 4 5 4 10l2 3v1H3v-1l2-3c0-5 0-8 4-10M9 20h6a3.1 3.1 0 0 1-6 0"/></svg></button><nav class="lobbyNav" aria-label="Navegação do jogo"><button type="button" data-lobby-tab="home" hidden>VOLTAR AO LOBBY</button><button type="button" class="lobbySettingsGear" data-lobby-tab="settings" aria-pressed="false" aria-label="Configurações" title="Configurações"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 1h4l.7 2.8 2.1.9L19.4 3 22 6l-1.5 2.3.8 2.1 2.7.6v3l-2.8.7-.9 2.1 1.5 2.3-2.8 2.8-2.3-1.5-2.1.9-.7 2.7h-4l-.7-2.7-2-.9-2.5 1.5L2 19l1.5-2.3-.8-2L0 14v-3l2.7-.6.8-2.1L2 6l2.7-3 2.5 1.7 2.1-.9zM8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0"/></svg></button></nav></div></header>
+ 
+     <div class="lobbyContent" data-lobby-panel="home">

@@ -33,7 +33,7 @@ jobs:
           for f in *.js; do node --check "$f"; done
       - name: Chromium para testes de jogo
         run: |
-          npm install --no-save --package-lock=false playwright ws@8
+          npm install --no-save --package-lock=false playwright ws@8 esbuild
           if command -v google-chrome >/dev/null; then
             google-chrome --version
             sed -i "s/chromium.launch({/chromium.launch({executablePath:'$(command -v google-chrome | sed 's|/|\\/|g')',/" .candidate/pair.cjs
@@ -48,6 +48,10 @@ jobs:
         run: |
           mkdir -p /tmp/fortzone-water
           cd .candidate
+          ../node_modules/.bin/esbuild rivals-server.cjs --bundle --platform=node --outfile=fortzone-server.cjs
+          cp ../node_modules/ws/LICENSE WS-LICENSE.txt
+          rm rivals-server.cjs
+          node --check fortzone-server.cjs
           zip -qr /tmp/fortzone-water/battle-royale.zip . -x 'pair.cjs'
           cd /tmp/fortzone-water
           sha256sum battle-royale.zip > SHA256SUMS.txt
@@ -108,7 +112,7 @@ jobs:
               (new/name).write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n')
           print(update)
           PY
-          gh release create fortzone-3.0.0 release-package/battle-royale.zip release-package/SHA256SUMS.txt next-catalogs/catalog*.json --target "$GITHUB_SHA" --draft --title 'FORTZONE 3.0.0 — Florestas e Rivais' --notes 'Quatro perfis gráficos, tecido, vegetação, neblina e câmera dinâmica. Rivais com previsão, sincronização e compensação de atraso. Convites JARVIS e fila opcional por servidor WebSocket próprio.'
+          gh release create fortzone-3.0.0 release-package/battle-royale.zip release-package/SHA256SUMS.txt next-catalogs/catalog*.json --target "$GITHUB_SHA" --draft --title 'FORTZONE 3.0.0 — Florestas e Rivais' --notes 'Quatro perfis gráficos, tecido, vegetação, neblina e câmera dinâmica. Rivais com previsão, sincronização e compensação de atraso. Convites JARVIS e fila opcional por servidor WebSocket próprio. Execute node fortzone-server.cjs na pasta do jogo com Node 22. Por padrão usa 127.0.0.1:8791. Para rede local de confiança defina HOST com o IP local do servidor e use ws://IP:8791 em Amigos nos dois PCs. A fila apenas conecta a dupla. O anfitrião processa a partida.'
           gh release edit fortzone-3.0.0 --draft=false --latest=false
           gh api repos/$GITHUB_REPOSITORY/releases/tags/fortzone-3.0.0 > new-release.json
           python3 - <<'PY'
@@ -126,7 +130,8 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git checkout "$GITHUB_SHA" -- games/battle-royale/{fx300.js,net300.js,patch.cjs,rivals-server.cjs,pair.cjs}
-          git add catalog-v3.json
+          unzip -p release-package/battle-royale.zip multiplayer.json > games/battle-royale/multiplayer.json
+          git add catalog-v3.json games/battle-royale/multiplayer.json
           git commit -m 'Publish FORTZONE 3.0.0 with graphics and rivals in the JARVIS games catalog'
           git push origin HEAD:main
           gh release edit fortzone-3.0.0 --latest

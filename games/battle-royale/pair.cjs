@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),http=require('node:http'),fs=require('node:fs'),path=require('node:path');
 const {chromium}=require('playwright');
 const root=__dirname,mime={'.html':'text/html','.js':'application/javascript','.css':'text/css','.json':'application/json','.glb':'model/gltf-binary','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.ogg':'audio/ogg','.mp3':'audio/mpeg','.svg':'image/svg+xml'};
-const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURIComponent(new URL(req.url,'http://localhost').pathname));if(p===root)p=path.join(root,'index.html');if(!p.startsWith(root+path.sep)){res.writeHead(403).end();return}let stat;try{stat=fs.statSync(p)}catch{res.writeHead(404).end();return}if(!stat.isFile()){res.writeHead(404).end();return}res.setHeader('Content-Type',mime[path.extname(p)]||'application/octet-stream');fs.createReadStream(p).pipe(res)});
+const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURIComponent(new URL(req.url,'http://localhost').pathname));if(p===root)p=path.join(root,'index.html');if(!p.startsWith(root+path.sep)){res.writeHead(403).end();return}let stat;try{stat=fs.statSync(p)}catch{res.writeHead(404).end();return}if(!stat.isFile()){res.writeHead(404).end();return}res.setHeader('Content-Type',mime[path.extname(p)]||'application/octet-stream');if(p.endsWith('/friend-multiplayer.js'))return res.end(fs.readFileSync(p,'utf8').split('\n').map((l,i)=>i>=27&&i<210?l.replace(/return(false| false)?;/g,(a)=>'{console.warn("reject '+(i+1)+'");'+a+'}'):l).join('\n'));fs.createReadStream(p).pipe(res)});
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;try{
  browser=await chromium.launch({headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader','--disable-dev-shm-usage']});
  const errors=[];const host=await browser.newPage({viewport:{width:800,height:550}});host.on('pageerror',e=>errors.push(String(e)));host.on('console',m=>{if(/THREE.WebGLProgram: Shader Error|VALIDATE_STATUS false|GL_INVALID_OPERATION/.test(m.text()))errors.push(m.text())});
@@ -15,9 +15,9 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
  await guest.goto(host.url(),{waitUntil:'domcontentloaded',timeout:120000});
  const pages=[host,guest];
  for(const p of pages){
- p.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(0,270))});
+ p.on('console',m=>{if(m.type()==='error'||m.text().startsWith('reject'))console.log(m.text().slice(0,270))});
  await p.waitForFunction(()=>window.queue300,{},{timeout:150000});
- await p.evaluate(()=>{renderer.setPixelRatio(.35);document.querySelector('input[aria-label="Fila"]').nextElementSibling.click()})
+ await p.evaluate(()=>{renderer.setPixelRatio(.25);renderer.setSize(210,130,false);document.querySelector('input[aria-label="Fila"]').nextElementSibling.click()})
  }
  for(let i=0;i<80;i++){
  await host.waitForTimeout(2500);
@@ -29,6 +29,21 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
  await guest.evaluate(()=>{input.jumpQueued=true});
  await host.waitForTimeout(3500);
  for(const p of pages)console.log(await p.evaluate(()=>[friendBattle.role,friendBattle.ack,friendBattle.rtt,friendBattle.humans[1].phase,friendBattle.lastState]));
+ console.log(await host.evaluate(()=>{
+ const p=game.player;const before=p.phase;p.phase='playing';p.mesh.visible=true;
+ const sel=document.querySelector('#quality300');
+ const out=[];
+ for(let i=0;i<=3;i++){sel.selectedIndex=i;sel.dispatchEvent(new Event('change'));FX300(game,.03,1);
+ const d=game.detail300;out.push([d.turf.visible,d.haze.visible,d.turf.count]);}
+ const scene=new THREE.Scene();scene.add(game.detail300.root);const cam=new THREE.PerspectiveCamera(75,1,.01,600);
+ cam.position.copy(p.pos);cam.position.z+=3;cam.position.y+=1.3;
+ game.detail300.haze.position.copy(cam.position);
+ renderer.render(scene,cam);game.scene.add(game.detail300.root);
+ p.phase=before;return [out,game.mapId,[...new Set(game.bots.map(b=>b.phase))]]
+ }));
+ await host.waitForTimeout(1000);console.log(errors.slice(0,3));
+ assert.ok(await guest.evaluate(()=>friendBattle.lastState>0),'guest frame not applied');
+ assert.ok(await host.evaluate(()=>friendBattle.ack>0),'no input');
  assert.deepEqual(errors,[])
  }finally{for(const s of wss.clients)s.terminate();wss.close()}
  }finally{await browser?.close();server.close()}})().catch(e=>{console.error(e);process.exitCode=1})

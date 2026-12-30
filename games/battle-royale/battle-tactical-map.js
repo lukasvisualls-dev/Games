@@ -67,7 +67,7 @@ const BattleTacticalMap=(()=>{
   if(byId('tacChests').checked)for(const c of game.chests||[]){if(!c.opened&&!c.eventKind){const v=screen(c.x,c.z);ctx.fillStyle='#f6d78b';ctx.fillRect(v.x-2,v.y-2,4,4);}}
   // Rivais nao compartilham localizacao em tempo real.
   if(game.bus&&!game.bus.done){const b=game.bus.group.position,v=screen(b.x,b.z);label('✈',v.x,v.y,'#e2c5ff',20);}
-  for(const m of BattleEvents.markers()){const v=dot(m.x,m.z,m.color,7);label(m.label,v.x,v.y-12,m.color,11);}
+  for(const m of BattleEvents.markers({tactical:true})){const v=dot(m.x,m.z,m.color,7);label(m.label,v.x,v.y-12,m.color,11);}
   const self=screen(position.x,position.z);
   if(waypoint){const w=screen(waypoint.x,waypoint.z);ctx.beginPath();ctx.moveTo(self.x,self.y);ctx.lineTo(w.x,w.y);ctx.setLineDash([6,5]);ctx.strokeStyle='#ffe17a';ctx.lineWidth=2;ctx.stroke();ctx.setLineDash([]);dot(waypoint.x,waypoint.z,'#ffe17a',8);label('DESTINO',w.x,w.y-13,'#ffe17a',11);}
   if(p.alive){ctx.save();ctx.translate(self.x,self.y);const yaw=p.phase==='bus'?game.bus.group.rotation.y:game.camYaw;ctx.rotate(Math.PI-yaw);ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-23,-46);ctx.lineTo(23,-46);ctx.closePath();ctx.fillStyle='#5ae6ff30';ctx.fill();ctx.beginPath();ctx.arc(0,0,13+8*(now%1600)/1600,0,Math.PI*2);ctx.strokeStyle='rgba(100,235,255,'+(1-(now%1600)/1600)+')';ctx.lineWidth=2;ctx.stroke();ctx.beginPath();ctx.moveTo(0,-13);ctx.lineTo(9,10);ctx.lineTo(0,5);ctx.lineTo(-9,10);ctx.closePath();ctx.fillStyle='#ffdc42';ctx.fill();ctx.strokeStyle='#09394b';ctx.stroke();ctx.restore();label('VOCÊ',self.x,self.y+28,'#ffdc42');}
@@ -119,6 +119,9 @@ const BattleTacticalMap=(()=>{
   c.translate(M,M);c.rotate(Math.PI-(p.phase==='bus'?game.bus.group.rotation.y:game.camYaw));
   c.beginPath();c.moveTo(0,-21);c.lineTo(14,15);c.lineTo(0,9);c.lineTo(-14,15);c.closePath();c.fillStyle='#ffdc42';c.fill();c.lineWidth=3;c.strokeStyle='#312812';c.stroke();c.restore();
  }
- function overview(){zoom=1;tx=ty=0;draw(true);}
+ function overview(){
+  byId('tacPractice').parentElement.style.display=game?.training?'':'none';
+  zoom=1;tx=ty=0;draw(true);
+ }
  return {draw,reset,local,overview,get waypoint(){return waypoint;},get zoom(){return zoom;}};
 })();

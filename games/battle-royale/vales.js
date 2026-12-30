@@ -361,15 +361,6 @@ const Costa32=(()=>{
   function bar(m,x,z,w,d,H,tag){
    const y=g(x,z);piece(m,x,y+H/2,z,w,H,d);solid(x,y-.1,z,w,H+.1,d,{[tag]:true})
   }
-  function rail(x,z,w,d){
-   for(const sign of sides){
-    bar(oak,x+sign*w,z,.2,2*d,1.18,'paddock');
-    for(const b of sides)bar(oak,x+b*(w/2+.7),z+sign*d,w-1.4,.2,1.18,'paddock');
-    bar(0x715334,x,z+sign*d,2.8,.16,1.02,'paddock');
-    for(let k=-w;k<=w;k+=4)piece(0x503623,x+k,g(x,z)+.73,z+sign*d,.27,1.46,.27);
-    for(let k=-d;k<=d;k+=4)piece(0x503623,x+sign*w,g(x,z)+.73,z+k,.27,1.46,.27)
-   }
-  }
   function hall(x,z,serial){
    const y=g(x,z);
    if(CostaStudio.omit({x,z,kind:'warehouse',f:1,serial}))return;
@@ -418,7 +409,7 @@ const Costa32=(()=>{
    reserve(x,z,52,55);
    kit.building({kind:'house',x:x-28,z:z+9,f:1,y,city:0,serial:i+23});
    kit.building({kind:'barn',x:x+28,z:z-43,f:1,y,city:0,serial:i+41});
-   rail(x-25,z-40,20,10);rail(x-25,z-14,20,10);
+
    ranches.push({x,z,y,i});e.estates++
   }
   function cottage(x,z,f,serial){
@@ -528,16 +519,141 @@ const Costa32=(()=>{
    }
   }
  }
+ const designs={
+  'post-rail':'Cerca com portão',worm:'Cerca zigue-zague',hybrid:'Cerca mista',stake:'Estacas cruzadas',palisade:'Paliçada',estateFence:'Grade residencial',polygonal:'Muro de pedras',vineyardWall:'Muro de vinhedo',terraceRail:'Guarda-corpo',
+  clothesline:'Varal',gardenPortal:'Portal de jardim',gazebo:'Coreto',arcade:'Arcada',playFrame:'Brinquedo',labyrinth:'Labirinto',basin:'Tanque',edging:'Borda de canteiro',waterMill:'Moinho de água',
+  driveway:'Entrada de garagem',platform:'Plataforma',roadJunction:'Cruzamento',roundabout:'Rotatória',culvert:'Bueiro',hillside:'Caminho de encosta',ramp:'Rampa',boulders:'Rochas'
+ };
+ const speciesNames=['Abeto azul','Pinheiro silvestre','Lariço','Bétula','Araucária','Carvalho','Bordo japonês','Abeto norueguês','Salgueiro','Acácia','Cedro do Atlas','Baobá'];
+ const species=Object.fromEntries(speciesNames.map((s,i)=>['grove'+i,s]));
+ const assets=new Map();
+ function models(k){
+  if(assets.has(k))return assets.get(k);
+  const tree=k.startsWith('grove'),T=THREE;
+  const arr=tree?Object.values(BorealGrove)[+k.slice(5)]:[BorealProps[k]];
+  const result=arr.map((a,i)=>{
+   const geo=CostaNature.decode(a),m=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+   if(tree){
+    const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+    geo.setAttribute('uv',new T.BufferAttribute(new Float32Array(bytes(a.uv).buffer),2));
+    const tex=new T.DataTexture(bytes(a.rgba),a.n,a.n);
+    if(T.SRGBColorSpace)tex.colorSpace=T.SRGBColorSpace;else tex.encoding=T.sRGBEncoding;
+    tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter;
+    tex.generateMipmaps=true;tex.needsUpdate=true;m.map=tex;if(i)m.alphaTest=.37;
+   }
+   geo.computeBoundingBox();return {geo,m}
+  });
+  assets.set(k,result);return result
+ }
+ function bounds(k,emit){
+  const box=(x,z,w,h,d,y=-.05)=>emit(x,y,z,w,h-y,d,{borealProp:k});
+  if(k.startsWith('grove'))return box(0,0,.58,6,.58);
+  if(['driveway','edging','culvert','labyrinth','roundabout','roadJunction'].includes(k))return;
+  if(k==='waterMill'){box(0,1.6,9,6,4.5);box(1,4.9,4,3,3);return}
+  if(k==='gazebo'){
+   for(let i=0;i<8;i++)box(2.35*cos(i*tau/8),2.35*sin(i*tau/8),.19,2.6,.19);
+   box(0,0,4,3.5,4,2.7);return
+  }
+  if(k==='clothesline'||k==='playFrame'){
+   for(const s of [-1,1])box(s*(k==='playFrame'?1.65:2.25),0,.22,1.9,.22);
+   return
+  }
+  // Cross-sections keep openings clear under arches and preserve walkable ramps.
+  const geo=models(k)[0].geo,p=geo.attributes.position,b=geo.boundingBox;
+  const n=Math.max(1,Math.ceil((b.max.x-b.min.x)/.34)),w=(b.max.x-b.min.x)/n;
+  const slices=Array.from({length:n},()=>({lo:Infinity,hi:-Infinity,top:-Infinity}));
+  for(let i=0;i<p.count;i++){
+   const h=p.getY(i);if(h>2.1&&['gardenPortal','arcade'].includes(k))continue;
+   const u=slices[min(n-1,Math.floor((p.getX(i)-b.min.x)/w))];
+   u.lo=min(u.lo,p.getZ(i));u.hi=max(u.hi,p.getZ(i));u.top=max(u.top,h)
+  }
+  for(let j=0;j<n;j++){
+   const a=slices[j];
+   if(a.top===-Infinity){
+    if(['gardenPortal','arcade'].includes(k))continue;
+    let l=j,r=j;while(l>0&&slices[l].top===-Infinity)l--;while(r<n-1&&slices[r].top===-Infinity)r++;
+    if(l===j||r===j)continue;
+    for(const key of ['top','lo','hi'])a[key]=slices[l][key]+(slices[r][key]-slices[l][key])*(j-l)/(r-l)
+   }
+   if(a.top>.02)box(b.min.x+w*(j+.5),(a.lo+a.hi)/2,w+.005,a.top,max(.17,a.hi-a.lo))
+  }
+ }
+
  function scenery(env,urban,rock){
   const {scene,piece,solid,bosque,ranches,yards,oak}=env,g=arenaMeshHeight,e=env.details.expansion,rng=seed(22173);
   const {decode}=CostaNature,T=THREE,material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
   const stones=BorealRocks.map(decode),objects={},plants={};
-  for(const [k,v] of Object.entries(BorealProps))objects[k]=decode(v);
+  for(const [k,v] of Object.entries(BorealProps))if(!designs[k])objects[k]=decode(v);
   for(const [k,v] of Object.entries(BorealPlants))plants[k]=v.map(decode);
   Object.assign(e,{riverside:0,fruitTrees:0,beds:0,flowers:0,props:0,rice:0,forestTiles:Array(64).fill(0)});
   function tool(k,x,z,y=g(x,z),yaw=0){
    piece(material,x,y,z,1,1,1,0,yaw,0,objects[k]).range=110;e.props++
   }
+  const distribution=e.distribution={};
+  const fixture=(k,x,z,y=g(x,z),turn=0,scale=1,range=185)=>{
+   for(const {geo,m} of models(k))piece(m,x,y,z,scale,scale,scale,0,turn,0,geo).range=range;
+   const C=Math.round(cos(turn)),S=Math.round(sin(turn));
+   bounds(k,(X,Y,Z,w,H,d,flags)=>solid(x+scale*(C*X+S*Z),y+Y*scale,z+scale*(C*Z-S*X),scale*(C?w:d),scale*H,scale*(C?d:w),flags));
+   distribution[k]=(distribution[k]||0)+1
+  };
+  for(const {x,z} of ranches){
+   for(const Z of [z-40,z-14])for(const sign of [-1,1]){
+    for(const u of [-15,-5,5,15])fixture('post-rail',x-25+u,Z+sign*10);
+    for(const u of [-5,5])fixture('post-rail',x-25+sign*20,Z+u,g(x-25+sign*20,Z+u),Math.PI/2);
+   }
+   for(const [k,u,v] of [['clothesline',-42,9],['basin',-15,-2],['edging',-14,1],['edging',-8,1],['vineyardWall',-37,50],['gardenPortal',-27,50],['hybrid',-15,50],['stake',-45.5,53],['worm',-7,53],['driveway',-2,-38],['culvert',-3,24],['boulders',-44,17]])fixture(k,x+u,z+v,g(x+u,z+v)+(['driveway','culvert'].includes(k)?.04:0))
+  }
+  for(const {x,z} of yards){
+   fixture('palisade',x-16,z+35);fixture('polygonal',x-24,z+35);
+   fixture('ramp',x+6,z+28);fixture('platform',x+11.6,z+28,g(x+11.6,z+28)+.35);
+   fixture('terraceRail',x+11,z+29.42,g(x+11,z+29.42)+.72);
+  }
+  const civic=['arcade','playFrame','gazebo','labyrinth','estateFence'];
+  for(const h of hamlets){
+   const k=h.metro||h.i%4===0?'roundabout':'roadJunction';
+   if(g(h.x,h.z)>3&&!urban.occupied(h.x,h.z))fixture(k,h.x,h.z,arenaRoadHeight(h.x,h.z)+.037,0,k==='roundabout'?1.35:2.08);
+   // Dry, level parks with space on all sides.
+   for(let i=0;i<64;i++){
+    const a=i*2.4,r=h.metro?118:61,x=h.x+cos(a)*r,z=h.z+sin(a)*r;
+    if(distance(x,z)<16||g(x,z)<6||[0,-8,8].some(u=>[0,-8,8].some(v=>urban.occupied(x+u,z+v)||abs(g(x+u,z+v)-g(x,z))>.19)))continue;
+    urban.reserve(x,z,9,9);fixture(civic[h.i%5],x,z);break
+   }
+  }
+  // Survey north banks and face the wheel downstream into the channel.
+  for(let x=-13700;x<14500;x+=2350){
+   let z=streamZ(x)-240;
+   while(z<streamZ(x)&&g(x,z)>.65)z+=.5;
+   if(distance(x,z)<44||urban.occupied(x,z)||abs(g(x,z))>1||g(x,z+7)>0||g(x,z-9)<1)continue;
+   urban.reserve(x,z,12,12);fixture('waterMill',x,z,.83,0,1,440);
+   fixture('boulders',x-10,z,g(x-10,z));
+   landmarks.push({x,z,name:'Moinho '+distribution.waterMill})
+  }
+  // Locate uphill trails on real slopes. The stock ramp rises toward +X.
+  for(const l of lakes){
+   let found=false;
+   for(let j=0;j<42&&!found;j++){
+    const x=l.x+l.w+35+j*5,z=l.z,y=g(x,z);
+    if(y>1&&distance(x,z)>26&&!urban.occupied(x,z)&&abs(g(x+4,z)-y-.82)<.17&&abs(g(x-4,z)-y+.82)<.17){
+     fixture('hillside',x,z,y-.59);urban.reserve(x,z,6,3);found=true
+    }
+   }
+  }
+  // Add groups without displacing the original forest, orchard or collision layers.
+  const br=seed(8851);
+  for(let i=0;i<5400;i++){
+   const X=br()*29400-14700,Z=br()*29400-14700,b=CostaNature.region(X,Z);
+   const palette=b.snow>.48?[0,1,2,7]:b.lava>.42||b.sand>.35?[9,10,11]:b.forest>.36?[4,5,6,3,7]:[1,3,4,5,6];
+   for(let j=0;j<5;j++){
+    const x=X+br()*58-29,z=Z+br()*58-29,y=g(x,z);
+    if(max(abs(x),abs(z))<4030||y<1||distance(x,z)<20||urban.occupied(x,z)||towns.some(t=>dist({x,z},t)<t.r)||caves.some(c=>abs(c.x-x)<42&&abs(c.z-z)<68))continue;
+    const type=y<6&&b.snow<.3?8:palette[Math.floor(br()*palette.length)];
+    const scale=.76+br()*.65;
+    for(const {geo,m} of models('grove'+type))piece(m,x,y-.27,z,scale,scale,scale,0,i*2.4+j,0,geo).range=410;
+    solid(x,y-.27,z,.57*scale,6*scale,.57*scale,{tree:true});
+    distribution['grove'+type]=(distribution['grove'+type]||0)+1
+   }
+  }
+
   function grow(k,x,z,y,sz=1){
    const a=rng()*tau;
    for(const geo of plants[k])piece(material,x,y,z,sz,sz,sz,0,a,0,geo).range=plants[k].length===2?280:62
@@ -677,6 +793,6 @@ const Costa32=(()=>{
   fx.root.visible=!!spot;
   if(spot){fx.root.position.set(spot.x,spot.y+.18,spot.z);fx.update(t)}
  }
- return {towns,roads,landmarks,caves,hamlets,lakes,routes,streamZ,forkX,waterway,interior,basin,height,coord,index,warp,distance,climate,mapColor,districts,wild,update}
+ return {designs,species,models,bounds,towns,roads,landmarks,caves,hamlets,lakes,routes,streamZ,forkX,waterway,interior,basin,height,coord,index,warp,distance,climate,mapColor,districts,wild,update}
 })();
 

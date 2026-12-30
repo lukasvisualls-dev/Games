@@ -57,3 +57,32 @@ patch('costa-nature.js',
    weather.group.visible=strength>0;
    if(strength)weather.update(camera,{time:t,season:'winter',snow:strength,wind:.34,windX:1.1+.45*Math.sin(t*.22),windZ:.41*Math.cos(t*.16)},dt);`])
 
+const labels=read(__dirname+'/vales.js').match(/const designs=\{[\s\S]+?(?= const assets=new Map)/)[0];
+patch('costa-studio.js',
+ ['const buildings=Object.keys(types)',labels+'Object.assign(types,designs,species);const buildings=Object.keys(types)'],
+ ["'Construções':buildings.concat('cargo','station'),",`'Construções':buildings.concat('cargo','station'),
+ 'Konstrukt':Object.keys(designs),
+ 'Árvores':Object.keys(species),`],
+ [' if(structure(t)){',` if(Object.hasOwn(designs,t)||Object.hasOwn(species,t)){
+  for(const {geo,m} of Costa32.models(t))piece(m,0,0,0,1,1,1,0,0,0,geo);
+  if(registry)Costa32.bounds(t,solid)
+ }else if(structure(t)){`],
+ ['if(structure(o)||','if(structure(o.t)||Object.hasOwn(designs,o.t)||Object.hasOwn(species,o.t)||'],
+ ['if(structure(draft[i].t)||','if(structure(draft[i].t)||Object.hasOwn(designs,draft[i].t)||Object.hasOwn(species,draft[i].t)||'])
+
+patch('battle-vehicles.js',["if(!support)throw Error('Fundeio sem profundidade",`if(!support&&activeMapId==='costa'){
+    // Shoreline moved. Find a tested berth near the closest river bank or natural lake.
+    const sites=Costa32.lakes.map(l=>({x:l.x,z:l.z-l.d*.60}));
+    for(let i=-13500;i<=13500;i+=410){
+     sites.push({x:i,z:Costa32.streamZ(i)+55},{x:i,z:Costa32.streamZ(i)-55});
+     if(i>-3600)sites.push({x:Costa32.forkX(i)+46,z:i})
+    }
+    const d=a=>Math.hypot(a.x-x,a.z-z);
+    for(const q of sites.sort((a,b)=>d(a)-d(b))){
+     if(Costa32.distance(q.x,q.z)<25||vehicles.some(u=>u.watercraft&&Math.hypot(u.home.x-q.x,u.home.z-q.z)<65))continue;
+     const floor=fit(q.x,q.z,yaw,0,0);if(!floor)continue;
+     if(nearbyColliders(gameRef.worldColliders,q.x,q.z,6).some(b=>!b.removed&&q.x>b.minX-4&&q.x<b.maxX+4&&q.z>b.minZ-4&&q.z<b.maxZ+4&&b.top>-.65))continue;
+     support=floor;x=q.x;z=q.z;v.home={x,z};break
+    }
+   }
+   if(!support)throw Error('Fundeio sem profundidade`])

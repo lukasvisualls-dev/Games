@@ -70,7 +70,6 @@ jobs:
         run: |
           npm install --ignore-scripts --no-save --package-lock=false three@0.187.0
           cp games/battle-royale/harvest.mjs .
-          sed -n '124,190p' .candidate/battle-vehicles.js | cut -c1-500
           node harvest.mjs
           cd .candidate
           node ../games/battle-royale/apply-vales.cjs

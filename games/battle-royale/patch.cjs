@@ -25,3 +25,8 @@ patch('game.js',[
  ['/75:base;if(camera.fov','/75:base+speedFov300(game.player);if(camera.fov'],
  ['Expedition.camera(game);CostaWaterFX.tick(game,dt,t);','Expedition.camera(game);CostaWaterFX.tick(game,dt,t);FX300(game,dt,t);']
 ])
+patch('index.html',[['<summary>NOVIDADES DO FORTZONE</summary>','<summary>NOVIDADES DO FORTZONE</summary><p><strong>3.0.0 · FLORESTAS E RIVAIS</strong> · Em Desempenho, escolha o nível de detalhes e ajuste o tremor e o campo de visão. Use Amigos para convidar um rival pelo JARVIS ou procure uma partida em um servidor WebSocket da sua rede.</p>']])
+patch('game.js',[['p.vel.y-=9.8*p.stats.drop*dt','p.vel.y-=9.8*p.stats.drop*travel']])
+patch('friend-multiplayer.js',[['Math.abs(n)<10000','Math.abs(n)<Math.max(10000,HALF_WORLD+100)']])
+patch('friend-multiplayer.js',[['const large=host&&','const large=host&&!options.websocket&&']])
+patch('battle-events.js',[['r.speed>300','r.speed>Math.max(300,WORLD_SIZE/800*25)']])

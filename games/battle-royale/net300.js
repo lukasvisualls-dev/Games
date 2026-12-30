@@ -17,7 +17,7 @@ function rivalTiming(net){
     while(states.length>1&&states[1].t<=u)states.shift();
     const [a,b]=states;
     if(a&&b&&b.t>a.t&&a.p.distanceToSquared(b.p)<100&&e.vehicleId<0&&e.alive&&e.phase==='playing'){
-     e.pos.lerpVectors(a.p,b.p,Math.max(0,Math.min(1,(u-a.t)/(b.t-a.t))));e.syncMesh(false)
+     e.pos.lerpVectors(a.p,b.p,Math.max(0,Math.min(1,(u-a.t)/(b.t-a.t))));e.mesh.position.copy(e.pos)
     }
    }
   },
@@ -69,7 +69,7 @@ function installQueue(){
     if(ws!==socket)return;
     try{
      const p=JSON.parse(data);
-     if(!session)session=JarvisFriendMultiplayer.connect({...p,name:'Você',remoteName:'Rival',send:(kind,body)=>{if(ws.bufferedAmount>4000000)throw Error('Rede congestionada');ws.send(JSON.stringify({kind,room:p.room,body}))},onEnd:stop});
+     if(!session)session=JarvisFriendMultiplayer.connect({...p,websocket:true,name:'Você',remoteName:'Rival',send:(kind,body)=>{if(ws.bufferedAmount>4000000)throw Error('Rede congestionada');ws.send(JSON.stringify({kind,room:p.room,body}))},onEnd:stop});
      else session.receive(p)
     }catch(e){stop();msg.textContent=e.message}
    };

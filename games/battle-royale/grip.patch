@@ -1,0 +1,44 @@
+--- a/anime-pilot.js
++++ b/anime-pilot.js
+@@ -2110,7 +2110,7 @@
+           const pitch=MathUtils.clamp((carry?MathUtils.clamp(o.pitch||0,-.38,.22):o.pitch||0)-(o.aim?0:carry?.42+.012*Math.sin(clock*11):.13)+.025*(o.recoil||0),o.prone?-.38:-1.2,o.prone?.40:1.2);
+           const desiredQ=bodyQ.clone().multiply(new Quaternion().setFromAxisAngle(axisX,-pitch));
+           const local=(x,y,z,q=desiredQ)=>new Vector3(x,y,z).applyQuaternion(q);
+-          const desired=R.clone().lerp(L,.22).add(local(0,o.prone?.065:o.aim?.018:carry?-.115:-.065,o.prone?.10:.075));
++          const desired=R.clone().lerp(L,.13).add(local(0,o.prone?.065:o.aim?.018:carry?-.115:-.065,o.prone?.10:.045));
+           // Read sockets from the exact equipped model, with its current scale.
+           const offsets=[handle,support,muzzle].map(n=>n?wp(n).sub(wp(butt)).applyQuaternion(wq(gunMount).invert()):null);
+           const collision=o.phase==='playing'&&!o.preview&&typeof game!=='undefined'&&game?.world&&typeof equipmentLineClear==='function';
+@@ -2118,19 +2118,28 @@
+           // Prefer the natural grip; shift the whole weapon to a mutually
+           // reachable pose if either wrist or a solid surface blocks it.
+           const variants=[[0,0,0,0],[0,-.02,.035,0],[0,-.055,-.035,0],[0,.045,-.07,0],[0,.085,-.12,0],[-.045,.04,-.10,0],[.04,.04,-.14,0],[-.07,.08,-.18,0],[0,.13,-.17,-.14],[0,.18,-.22,-.28],[-.08,.16,-.23,-.35],[.03,.20,-.25,-.48],[0,.22,-.20,-.72],[0,.14,-.28,.35]];
++          const [upperL,lowerL,wristL,knuckleL]=arms[1].map(wp);
++          const reach=upperL.distanceTo(lowerL)+lowerL.distanceTo(wristL)+.58*wristL.distanceTo(knuckleL);
+           for(const [x,y,z,t] of (o.detail===false?variants.slice(0,5):variants)){
+             const q=desiredQ.clone().multiply(new Quaternion().setFromAxisAngle(axisX,t));
+             const origin=desired.clone().add(local(x,y,z,bodyQ));
+             const [hand,front,tip]=offsets.map(v=>v?origin.clone().add(v.clone().applyQuaternion(q)):null);
+-            const alongR=local(0,-.35,1,q).normalize(),alongL=local(.12,.13,1,q).normalize();
+-            const r=armPlan(arms[0],hand,alongR,local(0,-1,.18,bodyQ).addScaledVector(side,.95),torso,floor);
++            // Seat the palm on the outside of the rear grip, fingers pointing inward.
++            const forward=local(0,0,1,q),right=side.clone().projectOnPlane(forward).normalize();
++            const alongR=local(0,.10,1,q).addScaledVector(right,-.48).normalize(),alongL=local(.12,.13,1,q).normalize();
++            hand.addScaledVector(right,.019);
++            // Let the support palm slide along the fore-end before pulling the stock through the shoulder.
++            const slide=MathUtils.clamp(front.distanceTo(L)-reach+.016,0,Math.min(.115,Math.max(0,front.clone().sub(hand).dot(forward)-.125)));
++            front.addScaledVector(forward,-slide);
++            const r=armPlan(arms[0],hand,alongR,local(0,-1,-.22,bodyQ).addScaledVector(right,.48),torso,floor);
+             const l=armPlan(arms[1],front,alongL,local(0,-1,.20,bodyQ).addScaledVector(side,-.95),torso,floor);
+             const blocked=!!(collision&&tip&&(!equipmentLineClear(hand,tip,base.y,.045)||equipmentBlocked(front,base.y,.045)||(o.detail!==false&&(!equipmentLineClear(r.elbow,r.end,base.y,.025)||!o.reload&&!equipmentLineClear(l.elbow,l.end,base.y,.025)))));
+-            const cost=r.score+(o.reload?0:l.score)+Math.hypot(x,y,z)*1.1+Math.abs(t)*.25+(blocked?80:0);
++            const highElbow=Math.max(0,r.elbow.y-R.y+(o.prone?0:.105));
++            const cost=r.score+r.error*175+highElbow*8+(o.reload?0:l.score)+Math.hypot(x,y,z)*2.2+Math.abs(t)*.25+(blocked?80:0);
+             if(!best||cost<best.cost)best={q,origin,r,l,cost,blocked};
+             if(cost<.10)break;
+           }
+-          applyArm(0,best.r,side.clone().negate());
++          applyArm(0,best.r,side.clone().projectOnPlane(local(0,0,1,best.q)).negate());
+           if(!o.reload)applyArm(1,best.l,local(0,1,0,best.q));
+           digits.forEach((list,i)=>{if(!i||!o.reload)for(const {n,base,angle} of list){
+             n.quaternion.copy(base);n.rotateZ(angle);

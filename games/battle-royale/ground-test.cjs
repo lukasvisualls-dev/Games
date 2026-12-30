@@ -5,7 +5,7 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;try{
  browser=await chromium.launch({headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader','--disable-dev-shm-usage']});
  const errors=[];const host=await browser.newPage({viewport:{width:800,height:550}});host.on('pageerror',e=>errors.push(String(e)));host.on('console',m=>{if(/THREE.WebGLProgram: Shader Error|VALIDATE_STATUS false|GL_INVALID_OPERATION/.test(m.text()))errors.push(m.text())});
- const basePage=await host.context().newPage();
+ const basePage=await browser.newPage({viewport:{width:800,height:550}});
  await host.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'domcontentloaded',timeout:120000});await host.waitForFunction(()=>window.__jarvisGameReady===true,{}, {timeout:240000});
  host.on('console',m=>{if(m.text().startsWith('CHECK'))console.log(m.text())});
  const cp=require('node:child_process');

@@ -31,8 +31,7 @@ jobs:
           cp "$src/arm-test.cjs" "$src/anime-pilot.js" .candidate/
           for f in index.html multiplayer.json; do
             sed 's/2\.11\.0/2.11.1/g' ".candidate/$f" > /tmp/current
-            sed 's/2\.11\.0/2.11.1/g' "$src/$f" > /tmp/source
-            cmp /tmp/current /tmp/source
+            cmp /tmp/current "$src/$f"
             cp /tmp/current ".candidate/$f"
           done
           cd .candidate
@@ -49,3 +48,101 @@ jobs:
           fi
       - name: Validar anatomia, locomoção, apoio da arma e braços em primeira pessoa
         run: node .candidate/arm-test.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fortzone-2.11.1-pose
+          path: /tmp/fz-pose/
+          if-no-files-found: error
+      - name: Criar pacote candidato e SHA256
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/fortzone-water
+          cd .candidate
+          zip -qr /tmp/fortzone-water/battle-royale.zip . -x 'arm-test.cjs'
+          cd /tmp/fortzone-water
+          sha256sum battle-royale.zip > SHA256SUMS.txt
+          unzip -tq battle-royale.zip
+          sha256sum -c SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fortzone-2.11.1-hands-candidate
+          path: /tmp/fortzone-water/
+          compression-level: 0
+  publish:
+    needs: validate
+    if: github.ref == 'refs/heads/fortzone-2.11.1-hands' && startsWith(github.event.head_commit.message, 'Release FORTZONE 2.11.1 ')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: fortzone-official-260
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: fortzone-2.11.1-hands-candidate
+          path: release-package
+      - name: Conferir e publicar somente o FORTZONE 2.11.1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "f0b8866005396f1f02a28aa343b2be3f32b281f8"
+          test "$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)" = fortzone-2.11.0
+          if gh release view fortzone-2.11.1 >/dev/null 2>&1; then echo 'Release already exists; refusing overwrite'; exit 1; fi
+          (cd release-package && sha256sum -c SHA256SUMS.txt && unzip -tq battle-royale.zip)
+          mkdir previous-catalogs next-catalogs verified-catalogs
+          gh release download fortzone-2.11.0 --pattern 'catalog*.json' --dir previous-catalogs
+          gh api repos/$GITHUB_REPOSITORY/releases/tags/fortzone-2.11.0 > previous-catalogs/release.json
+          python3 - <<'PY'
+          import hashlib,json,pathlib,os
+          old=pathlib.Path('previous-catalogs');new=pathlib.Path('next-catalogs');pkg=pathlib.Path('release-package/battle-royale.zip')
+          meta=json.loads((old/'release.json').read_text())
+          assert not meta['draft'] and not meta['prerelease']
+          assets={a['name']:a for a in meta['assets']}
+          sha=hashlib.file_digest(pkg.open('rb'),'sha256').hexdigest()
+          update={'version':'2.11.1','url':f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/fortzone-2.11.1/battle-royale.zip",'sha256':sha,'size':pkg.stat().st_size}
+          assert update['size']>100_000_000
+          for name in ('catalog.json','catalog-v2.json','catalog-v3.json'):
+              original=(old/name).read_bytes()
+              assert assets[name]['digest']=='sha256:'+hashlib.sha256(original).hexdigest()
+              data=json.loads(original)
+              assert data['games']['battle-royale']['version']=='2.11.0'
+              if name=='catalog-v3.json':
+                  assert data==json.loads(pathlib.Path(name).read_text()),'Main catalog diverges from latest'
+              data['games']['battle-royale'].update(update)
+              (new/name).write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n')
+          print(update)
+          PY
+          gh release create fortzone-2.11.1 release-package/battle-royale.zip release-package/SHA256SUMS.txt next-catalogs/catalog*.json --target "$GITHUB_SHA" --draft --title 'FORTZONE 2.11.1 — Empunhadura e movimento dos braços' --notes 'Ajustes de punho e dedos na empunhadura, flexão do braço de apoio e balanço dos ombros sincronizado com a passada em terceira pessoa.'
+          gh release edit fortzone-2.11.1 --draft=false --latest=false
+          gh api repos/$GITHUB_REPOSITORY/releases/tags/fortzone-2.11.1 > new-release.json
+          python3 - <<'PY'
+          import json,hashlib,pathlib
+          r=json.load(open('new-release.json'));assert not r['draft'] and not r['prerelease']
+          files={'battle-royale.zip':pathlib.Path('release-package/battle-royale.zip'), 'SHA256SUMS.txt':pathlib.Path('release-package/SHA256SUMS.txt')}
+          files.update({p.name:p for p in pathlib.Path('next-catalogs').glob('catalog*.json')})
+          for name,p in files.items():
+              a=next(a for a in r['assets'] if a['name']==name)
+              assert a['state']=='uploaded' and a['size']==p.stat().st_size and a['digest']=='sha256:'+hashlib.file_digest(p.open('rb'),'sha256').hexdigest()
+          PY
+          gh release download fortzone-2.11.1 --pattern 'catalog*.json' --dir verified-catalogs
+          for f in next-catalogs/catalog*.json; do cmp "$f" "verified-catalogs/$(basename "$f")"; done
+          cp next-catalogs/catalog-v3.json catalog-v3.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git fetch origin "$GITHUB_SHA"
+          git checkout "$GITHUB_SHA" -- games/battle-royale/{anime-pilot.js,arm-test.cjs,index.html,multiplayer.json}
+          git add catalog-v3.json
+          git commit -m 'Publish FORTZONE 2.11.1 with synchronized grip in the JARVIS games catalog'
+          git push origin HEAD:main
+          gh release edit fortzone-2.11.1 --latest
+          test "$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)" = fortzone-2.11.1
+          echo 'Official catalog updated and verified'
+
+

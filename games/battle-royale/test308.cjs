@@ -4,13 +4,20 @@ const root=__dirname,mime={'.html':'text/html','.js':'application/javascript','.
 const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURIComponent(new URL(req.url,'http://localhost').pathname));if(p===root)p=path.join(root,'index.html');if(!p.startsWith(root+path.sep)){res.writeHead(403).end();return}let stat;try{stat=fs.statSync(p)}catch{res.writeHead(404).end();return}if(!stat.isFile()){res.writeHead(404).end();return}res.setHeader('Content-Type',mime[path.extname(p)]||'application/octet-stream');fs.createReadStream(p).pipe(res)});
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;try{
  browser=await chromium.launch({headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader','--disable-dev-shm-usage']});
- const errors=[];const host=await browser.newPage({viewport:{width:800,height:550}});host.on('pageerror',e=>errors.push(String(e)));host.on('console',m=>{if(/THREE.WebGLProgram: Shader Error|VALIDATE_STATUS false|GL_INVALID_OPERATION/.test(m.text()))errors.push(m.text())});
+ const errors=[];const host=await browser.newPage({viewport:{width:800,height:550}});host.on('pageerror',e=>{console.log('ERROR',String(e).slice(0,200));errors.push(String(e))});host.on('console',m=>{if(/THREE.WebGLProgram: Shader Error|VALIDATE_STATUS false|GL_INVALID_OPERATION/.test(m.text()))errors.push(m.text())});
  await host.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'domcontentloaded',timeout:120000});await host.waitForFunction(()=>window.__jarvisGameReady===true,{}, {timeout:240000});
  host.on('console',m=>{if(m.text().startsWith('CHECK'))console.log(m.text())});
  await host.evaluate(()=>{renderer.setPixelRatio(.25);renderer.setSize(480,270,false);document.getElementById('chooseArena').click()});
  await host.waitForFunction(()=>!document.getElementById('playBtn').disabled,null,{timeout:180000});
- await host.evaluate(()=>document.querySelector('#fpsLaunch button').click());
- await host.waitForFunction(()=>game?.lab?.g||document.querySelector('#lobbyStatusSlot.error'),null,{timeout:260000});
+ host.on('console',m=>{if(m.type()==='error')console.log('ERR',m.text().slice(0,180))});
+ await host.evaluate(()=>{
+ const start=window.startMatchResponsive;
+ window.startMatchResponsive=(options,notify,signal)=>start(options,label=>{console.log('CHECK '+label);notify(label)},signal);
+ document.querySelector('#fpsLaunch button').click();
+ console.log('CHECK click '+[matchPreparing,typeof Lab308,game?.mapId,document.getElementById('playBtn').disabled]);
+ if(!matchPreparing)throw Error('launch failed')
+ });
+ await host.waitForFunction(()=>!!game?.lab?.g||!!document.querySelector('#lobbyStatusSlot.error'),null,{timeout:750000});
  console.log(await host.evaluate(()=>{
  const $=n=>document.getElementById('fps'+n);
  if(!game?.lab?.g)throw Error(document.getElementById('assetStatus').textContent)

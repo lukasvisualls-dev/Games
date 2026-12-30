@@ -39,11 +39,18 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
  const sel=document.querySelector('#quality300');
  const out=[];
  for(let i=0;i<=3;i++){sel.selectedIndex=i;sel.dispatchEvent(new Event('change'));FX300(game,.03,1);
- const d=game.detail300;out.push([d.turf.visible,d.haze.visible,d.turf.count]);}
+ const d=game.detail300;if(d.root.children.length!==1||d.root.children[0]!==d.haze||d.turf||d.scarf)throw Error('extra layer');
+ if(d.haze.visible!==(i>0))throw Error('fog option');
+ out.push([d.root.children.length,d.haze.visible,d.haze.material.uniforms.steps.value]);}
  const scene=new THREE.Scene();scene.add(game.detail300.root);const cam=new THREE.PerspectiveCamera(75,1,.01,600);
  cam.position.copy(p.pos);cam.position.z+=3;cam.position.y+=1.3;
  game.detail300.haze.position.copy(cam.position);
- renderer.render(scene,cam);game.scene.add(game.detail300.root);
+ renderer.debug.checkShaderErrors=true;renderer.render(scene,cam);
+ for(let i=0;i<40;i++)FX300(game,.05,1);
+ if(game.detail300.haze.visible)throw Error('fog overload');
+ for(let i=0;i<510;i++)FX300(game,.016,1);
+ if(!game.detail300.haze.visible)throw Error('fog recovery');
+ game.scene.add(game.detail300.root);
  p.pos.copy(old);p.phase=before;return [out,game.mapId,[...new Set(game.bots.map(b=>b.phase))]]
  }));
  await host.waitForTimeout(1000);console.log(errors.slice(0,3));

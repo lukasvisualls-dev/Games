@@ -11,7 +11,7 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
  const cp=require('node:child_process');
  const dir=fs.mkdtempSync('/tmp/fz-base-');
  for(const file of ['anime-pilot.js','pilot-motion.js','game.js'])fs.copyFileSync(path.join(root,file),path.join(dir,file));
- cp.execFileSync('patch',['-R','-p1','--batch','--fuzz=0'],{cwd:dir,input:fs.readFileSync('games/battle-royale/pose.patch','utf8').split('--- a/index.html')[0]});
+ cp.execFileSync('patch',['-R','-p1','--batch','--fuzz=0'],{cwd:dir,input:fs.readFileSync('games/battle-royale/shoulder.patch','utf8').split('--- a/index.html')[0]});
  await basePage.route(/\/(anime-pilot|pilot-motion)\.js(\?.*)?$/,route=>route.fulfill({path:path.join(dir,path.basename(new URL(route.request().url()).pathname)),contentType:'application/javascript'}));
  await basePage.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'domcontentloaded',timeout:120000});await basePage.waitForFunction(()=>window.__jarvisGameReady===true,{}, {timeout:240000});
 
@@ -232,6 +232,22 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
     verify(r.distanceTo(grip)<.035&&(state.reload||l.distanceTo(support)<.16),'weapon sockets '+JSON.stringify({typeId,state,r:r.distanceTo(grip),l:l.distanceTo(support)}));
     if(state.prone)verify(bodySurface()>-.04&&bodySurface()<.22,'armed prone body contact');
    }
+   let prevStock=null,maxStep=0,minForward=10,maxRight=0,maxLeft=0;
+   for(const pace of [0,1.6,3,5.8,7,3,1.6,0]){
+    for(let frame=0;frame<30;frame++){
+     sample({weapon:true,heldKind:'weapon',moving:pace>0,running:pace>4},1,pace);
+     const get=n=>gun.getObjectByName('FZ_'+n).getWorldPosition(P());
+     const delta=get('butt').sub(boneAt('upperarm_r'));
+     minForward=Math.min(minForward,delta.z);
+     if(prevStock)maxStep=Math.max(maxStep,prevStock.distanceTo(delta));
+     prevStock=delta;
+     maxRight=Math.max(maxRight,boneAt('hand_r').lerp(boneAt('middle_01_r'),.58).distanceTo(get('grip')));
+     maxLeft=Math.max(maxLeft,boneAt('hand_l').lerp(boneAt('middle_01_l'),.58).distanceTo(get('support')));
+    }
+   }
+   const cycle=JSON.stringify({typeId,minForward,maxStep,maxRight,maxLeft});
+   console.log('CHECK shoulder '+cycle);
+   verify(minForward>=.011&&maxStep<.065&&maxRight<.035&&maxLeft<.16,'stride '+cycle);
    probeActor.gunMount.remove(gun);
    const root=new THREE.Group(),hands=FortzoneModels.viewHands(root,gun,item,p.cosmetics,'anime-pilot');
    for(const state of [{},{aim:true},{running:true},{reload:.55}]){

@@ -49,6 +49,12 @@ jobs:
           ref: eb04c91ada805248ee08fdd4af4ead5b0bbccd3b
           persist-credentials: false
           path: allweather
+      - uses: actions/checkout@v4
+        with:
+          repository: maxliebscher/ProcThreeTree
+          ref: 32a64f342c56e9d218710a64993dc20df96b5768
+          persist-credentials: false
+          path: trees
       - name: Recuperar versão oficial e aplicar alterações
         env:
           GH_TOKEN: ${{ github.token }}
@@ -64,6 +70,7 @@ jobs:
         run: |
           npm install --ignore-scripts --no-save --package-lock=false three@0.187.0
           cp games/battle-royale/harvest.mjs .
+          sed -n '124,190p' .candidate/battle-vehicles.js | cut -c1-500
           node harvest.mjs
           cd .candidate
           node ../games/battle-royale/apply-vales.cjs

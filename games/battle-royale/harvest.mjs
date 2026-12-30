@@ -81,3 +81,19 @@ const weatherFile=n=>fs.readFileSync('allweather/src/precipitation'+n+'.js','utf
 const precipitation=weatherFile('').replace("import {","const {").replace("from 'three'","=THREE;").replace("import { createPrecipitationField } from './precipitation-core.js'","").replace('attr.clearUpdateRanges()', 'attr.clearUpdateRanges?.()').replace('attr.addUpdateRange(', 'attr.addUpdateRange?.(')
 fs.appendFileSync('orchard.data','const BorealWeather=(()=>{\nconst createPrecipitationField=(()=>{\n'+weatherFile('-core')+'\nreturn createPrecipitationField})();\n'+precipitation+'\nreturn createPrecipitation})();\n')
 fs.copyFileSync('allweather/LICENSE','.candidate/AllWeatherJS-LICENSE.txt')
+import {createTree} from './trees/src/tree.js'
+import {createMeshLOD} from './trees/src/lod.js'
+const grove={}
+for(const [i,species] of ['Blue Spruce','Scots Pine','European Larch','Silver Birch','Paraná Pine','English Oak','Japanese Maple','Norway Spruce','Weeping Willow','Flat-top Acacia','Atlas Cedar','African Baobab'].entries()){
+ const tree=createTree({species,seed:811+i,height:10,resolution:128})
+ if(tree.name!==species)throw Error(tree.name+' instead of '+species)
+ const lod=createMeshLOD(tree,.022)
+ grove[species]=lod.children.map(({geometry:g,material:m})=>{
+  const tex=m.map.image
+  return {...pack(g),uv:b64(g.attributes.uv.array),rgba:b64(tex.data),n:tex.width}
+ })
+ console.log('trees',species,lod.stats.triangles,grove[species].map(x=>x.p.length))
+ lod.dispose();tree.dispose()
+}
+fs.appendFileSync('orchard.data','const BorealGrove='+JSON.stringify(grove)+';\n')
+fs.copyFileSync('trees/LICENSE','.candidate/ProcThreeTree-LICENSE.txt')

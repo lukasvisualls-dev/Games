@@ -1,0 +1,46 @@
+name: FORTZONE 2.11.2 — Conferir legenda do mapa
+on:
+  push:
+    branches: [fortzone-2.11.2-map-check]
+permissions:
+  contents: read
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Conferir a legenda em três resoluções
+        run: |
+          npm install --no-save --package-lock=false playwright
+          cd games/battle-royale
+          cat >verify.cjs <<'EOF'
+          const {chromium}=require("playwright"),fs=require("fs"),assert=require('node:assert/strict');
+          (async()=>{
+          let browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']});
+          try{
+          let page=await browser.newPage();
+          await page.route('**/*', r=>{let name=r.request().url().split('/').at(-1);if(name==='index.html'){let s=fs.readFileSync(name,'utf8');return r.fulfill({contentType:'text/html',body:s.split('</head>')[0].replace(/<script[^>]*>[\s\S]*?<\/script>/g,'')+'</head><body class="fz-play"><div id="hud">'+s.slice(s.indexOf('<div id="bigMap"'),s.indexOf('<div id="interactPrompt"'))+'</div></body></html>'})}if(name.endsWith('.css')&&fs.existsSync(name))return r.fulfill({path:name});return r.abort()});
+          await page.goto('http://localhost/index.html');
+          await page.evaluate(()=>{window.game={training:true};window.bigMapOpen=false;document.getElementById('bigMap').classList.remove('hidden')});
+          await page.addScriptTag({path:'battle-events.js'});
+          await page.addScriptTag({path:'battle-tactical-map.js'});
+          await page.evaluate(()=>BattleTacticalMap.overview());
+          let box=page.locator('#tacPractice');assert.equal(await box.isChecked(),false);
+          for(let [width,height] of [[1920,1080],[1366,768],[1280,720]]){
+           await page.setViewportSize({width,height});
+           await box.click({timeout:3000});
+           let b=await box.boundingBox();console.log(width,b,await box.isChecked());assert(b.y>0&&b.y+b.height<height);
+           await page.locator('.tacLegend').screenshot({path:'legend'+width+'.png'});
+          }
+          await page.evaluate(()=>{game.training=false;BattleTacticalMap.overview()});
+          assert.equal(await box.isVisible(),false);
+          }finally{await browser.close()}
+          })()
+          EOF
+          node verify.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fortzone-2.11.2-legend
+          path: games/battle-royale/legend*.png
+          if-no-files-found: error

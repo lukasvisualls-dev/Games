@@ -413,7 +413,7 @@
 +   // The shoulder is directed below/behind the camera instead of ending in
 +   // an open cut at the forearm (visible when raising the weapon at a wall).
 +   const elbow=s.wrist.clone().addScaledVector(axis,-foreReach);
-+   const shoulder=elbow.clone().add(V(-sign*.20,-.40,.30).normalize().multiplyScalar(upperReach));
++   const shoulder=elbow.clone().add(V().set(-sign*.20,-.40,.30).normalize().multiplyScalar(upperReach));
 +   const upperParent=upper.parent;upperParent.updateWorldMatrix(true,false);
 +   const upperRelative=root.parent.matrixWorld.clone().invert().multiply(upperParent.matrixWorld);
 +   const upperWorld=Q().setFromUnitVectors(elbowLocal.clone().normalize(),elbow.clone().sub(shoulder).normalize());

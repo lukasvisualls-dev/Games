@@ -32,6 +32,19 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
  console.log(await host.evaluate(()=>{
  const p=game.player;const before=p.phase;p.phase='playing';p.mesh.visible=true;
  const old=p.pos.clone();
+ const canopy=makeGlider(0x3fa7ff),lines=canopy.getObjectByName('suspension-lines').geometry.attributes.position;
+ const tips=[];
+ for(let i=1;i<lines.count;i+=2)if(lines.getY(i)<1.4)tips.push(lines.getX(i));
+ if(tips.length!==2||tips[0]*tips[1]>=0)throw Error('suspension anchors');
+ disposeScene(canopy);
+ if(game.mapId==='costa'){
+   p.phase='glider';p.pos.y=arenaMeshHeight(p.pos.x,p.pos.z)+254;
+   FZ2Terrain.update(0,0,0);
+   if(!FZ2Terrain.airLOD302.value)throw Error('flight LOD');
+   p.pos.copy(old);p.phase='playing';FZ2Terrain.update(0,0,0);
+   if(FZ2Terrain.airLOD302.value)throw Error('landing LOD');
+ }
+
  for(let x=500;x<3200;x+=21){
  const y=arenaMeshHeight(x,1100);
  if(y>3&&FortzoneCoast.roadDistance(x,1100)>15){p.pos.set(x,y,1100);break}

@@ -1,0 +1,45 @@
+--- a/anime-pilot.js
++++ b/anime-pilot.js
+@@ -2095,6 +2095,25 @@
+           // Derive the chest capsule from the posed skeleton, including prone.
+           if(chestFront.dot(ahead)<0&&!o.prone)chestFront.negate();
+           const torso={center:shoulders.clone().lerp(wp(bone('pelvis')),.34),side,up,front:chestFront,width:R.distanceTo(L)*.45+.025,height:shoulders.distanceTo(wp(bone('pelvis')))*.46+.055,depth:.15};
++          // Kinematic contact: transform the torso plus weapon radius to a unit sphere.
++          // Separate the full stock-to-muzzle segment before solving either wrist.
++          const rx=torso.width+.036,ry=torso.height+.036,rz=torso.depth+.036;
++          const unit=v=>new Vector3(v.dot(side)/rx,v.dot(up)/ry,v.dot(chestFront)/rz);
++          function separate(origin,tip){
++            if(!tip)return 0;
++            const start=unit(origin.clone().sub(torso.center)),line=unit(tip.clone().sub(origin));
++            const closest=start.clone().addScaledVector(line,MathUtils.clamp(-start.dot(line)/Math.max(1e-9,line.lengthSq()),0,1));
++            const d=closest.length();
++            if(d>=1)return 0;
++            if(d<1e-6){
++              closest.set(1,0,0).projectOnPlane(line.normalize());
++              if(closest.lengthSq()<1e-8)closest.set(0,1,0).projectOnPlane(line);
++            }
++            closest.normalize().multiplyScalar(1.002-d);
++            const shift=side.clone().multiplyScalar(closest.x*rx).addScaledVector(up,closest.y*ry).addScaledVector(chestFront,closest.z*rz);
++            origin.add(shift);
++            return shift.length();
++          }
+           const floorCache=new Map(),floor=p=>{
+             if(o.grounded===false||o.swimming||p.y>base.y+.7)return -Infinity;
+             const key=Math.round(p.x*10)+','+Math.round(p.z*10);
+@@ -2123,6 +2142,7 @@
+           for(const [x,y,z,t] of (o.detail===false?variants.slice(0,5):variants)){
+             const q=desiredQ.clone().multiply(new Quaternion().setFromAxisAngle(axisX,t));
+             const origin=desired.clone().add(local(x,y,z,bodyQ));
++            const contact=separate(origin,offsets[2]&&offsets[2].clone().applyQuaternion(q).add(origin));
+             const [hand,front,tip]=offsets.map(v=>v?origin.clone().add(v.clone().applyQuaternion(q)):null);
+             // Seat the palm on the outside of the rear grip, fingers pointing inward.
+             const forward=local(0,0,1,q),right=side.clone().projectOnPlane(forward).normalize();
+@@ -2135,7 +2155,7 @@
+             const l=armPlan(arms[1],front,alongL,local(0,-1,.20,bodyQ).addScaledVector(side,-.95),torso,floor);
+             const blocked=!!(collision&&tip&&(!equipmentLineClear(hand,tip,base.y,.045)||equipmentBlocked(front,base.y,.045)||(o.detail!==false&&(!equipmentLineClear(r.elbow,r.end,base.y,.025)||!o.reload&&!equipmentLineClear(l.elbow,l.end,base.y,.025)))));
+             const highElbow=Math.max(0,r.elbow.y-R.y+(o.prone?0:.105));
+-            const cost=r.score+r.error*175+highElbow*8+(o.reload?0:l.score)+Math.hypot(x,y,z)*2.2+Math.abs(t)*.25+(blocked?80:0);
++            const cost=contact*2+r.score+r.error*175+highElbow*8+(o.reload?0:l.score)+Math.hypot(x,y,z)*2.2+Math.abs(t)*.25+(blocked?80:0);
+             if(!best||cost<best.cost)best={q,origin,r,l,cost,blocked};
+             if(cost<.10)break;
+           }

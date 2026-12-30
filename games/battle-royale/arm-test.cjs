@@ -100,12 +100,26 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
    const inv=probeActor.gunMount.getWorldQuaternion(new THREE.Quaternion()).invert();
    const rel=pt=>pt.sub(center).applyQuaternion(inv).toArray().map(n=>Math.round(n*1000));
    const names=['hand_r','middle_01_r','middle_02_r','middle_03_r','pinky_01_r','index_01_r','index_02_r','index_03_r','thumb_01_r','thumb_03_r','lowerarm_r','upperarm_r','lowerarm_l','upperarm_l','hand_l'];
+   const middle=['middle_01_r','middle_02_r','middle_03_r'].map(n=>rel(boneAt(n)));
+   verify(middle[0][0]<-8&&middle[1][0]>4&&middle[2][0]>4&&middle[2][2]<middle[1][2],'finger wrap '+JSON.stringify(middle));
    console.log('CHECK local '+typeId+' '+JSON.stringify(Object.fromEntries(names.filter(n=>probeActor.model.getObjectByName(n)).map(n=>[n,rel(boneAt(n))]))));
    let prevStock=null,maxStep=0,minForward=10,maxRight=0,maxLeft=0;
+   let minFlex=180,maxSlip=0,refPalm,loYaw=10,hiYaw=-10;
    for(const pace of [0,1.6,3,5.8,7,3,1.6,0]){
     for(let frame=0;frame<30;frame++){
      sample({weapon:true,heldKind:'weapon',moving:pace>0,running:pace>4},1,pace);
      const get=n=>gun.getObjectByName('FZ_'+n).getWorldPosition(P());
+     const q=probeActor.gunMount.getWorldQuaternion(new THREE.Quaternion()).invert();
+     const palm=boneAt('hand_r').lerp(boneAt('middle_01_r'),.58).sub(get('grip')).applyQuaternion(q);
+     refPalm??=palm.clone();
+     maxSlip=Math.max(maxSlip,palm.distanceTo(refPalm));
+     const e=boneAt('lowerarm_l'),u=boneAt('upperarm_l'),w=boneAt('hand_l');
+     const flex=180-e.clone().sub(u).angleTo(e.clone().sub(w))*180/Math.PI;
+     minFlex=Math.min(minFlex,flex);
+     if(pace===7&&frame>8){
+       const span=u.sub(boneAt('upperarm_r')),angle=Math.atan2(span.z,Math.abs(span.x));
+       loYaw=Math.min(loYaw,angle);hiYaw=Math.max(hiYaw,angle);
+     }
      const delta=get('butt').sub(boneAt('upperarm_r'));
      minForward=Math.min(minForward,delta.z);
      if(prevStock)maxStep=Math.max(maxStep,prevStock.distanceTo(delta));
@@ -114,8 +128,9 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
      maxLeft=Math.max(maxLeft,boneAt('hand_l').lerp(boneAt('middle_01_l'),.58).distanceTo(get('support')));
     }
    }
-   const cycle=JSON.stringify({typeId,minForward,maxStep,maxRight,maxLeft});
+   const cycle=JSON.stringify({typeId,minForward,maxStep,maxRight,maxLeft,minFlex,maxSlip,loYaw,hiYaw});
    console.log('CHECK shoulder '+cycle);
+   verify(maxSlip<.002&&hiYaw-loYaw>.025&&minFlex>12,'hand stability, shoulders, support '+cycle);
    verify(minForward>=.011&&maxStep<.065&&maxRight<.035&&maxLeft<.16,'stride '+cycle);
    probeActor.gunMount.remove(gun);
    const root=new THREE.Group(),hands=FortzoneModels.viewHands(root,gun,item,p.cosmetics,'anime-pilot');

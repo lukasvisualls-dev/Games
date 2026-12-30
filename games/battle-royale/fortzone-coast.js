@@ -438,7 +438,7 @@ window.FortzoneCoast=(()=>{
     const candidates=[],shown=[];
     let cells=spotCells.get(spots);if(!cells){cells=new Map();for(const s of spots){const k=Math.floor(s.x/128)+1024*Math.floor(s.z/128);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(s)}spotCells.set(spots,cells)}
     streams.push(p=>{
-     candidates.length=0;shown.length=0;
+     candidates.length=0;
      if(!p.high)for(let i=Math.floor((p.x-range)/128);i<=Math.floor((p.x+range)/128);i++)for(let j=Math.floor((p.z-range)/128);j<=Math.floor((p.z+range)/128);j++)for(const s of cells.get(i+1024*j)||[]){
       const d=(p.x-s.x)**2+(p.z-s.z)**2;
       if(!s.gone&&d<=range*range){s.distance=d;candidates.push(s);}
@@ -460,24 +460,45 @@ window.FortzoneCoast=(()=>{
     });
     return;
    }
-   const byArea=new Map();
-   for(const s of spots){
-    const k=Math.floor(s.x/160)+1024*Math.floor(s.z/160);
-    if(!byArea.has(k))byArea.set(k,[]);
-    byArea.get(k).push(s);
+   // Keep the original range and visibility for the sun shadow camera.
+   // Large instanced batches have no native per-instance frustum test.
+   const byArea=new Map(),active=[],shown=[];
+   if(!geometry.boundingSphere)geometry.computeBoundingSphere();
+   const sphere=new THREE.Sphere(),bounds=new THREE.Box3();
+   for(const spot of spots){
+    const key=Math.floor(spot.x/80)+2048*Math.floor(spot.z/80);
+    let cell=byArea.get(key);
+    if(!cell)byArea.set(key,cell={all:[],near:[],box:new THREE.Box3()});
+    cell.all.push(spot);
    }
    streams.push(p=>{
-    let n=0;
-    for(let i=Math.floor((p.x-range)/160);i<=Math.floor((p.x+range)/160);i++)
-    for(let j=Math.floor((p.z-range)/160);j<=Math.floor((p.z+range)/160);j++){
-     const block=byArea.get(i+1024*j);if(!block)continue;
-     for(const s of block){
-      if(s.gone||(p.x-s.x)**2+(p.z-s.z)**2>Math.min(range,s.range||range)**2)continue;
-      mesh.setMatrixAt(n++,s.mat);
+    active.length=0;
+    for(let i=Math.floor((p.x-range)/80);i<=Math.floor((p.x+range)/80);i++)
+    for(let j=Math.floor((p.z-range)/80);j<=Math.floor((p.z+range)/80);j++){
+     const cell=byArea.get(i+2048*j);if(!cell)continue;
+     cell.near.length=0;cell.box.makeEmpty();cell.shadow=false;
+     for(const spot of cell.all){
+      const d=(p.x-spot.x)**2+(p.z-spot.z)**2;
+      if(spot.gone||d>Math.min(range,spot.range||range)**2)continue;
+      cell.near.push(spot);
+      sphere.copy(geometry.boundingSphere).applyMatrix4(spot.mat);
+      cell.box.union(sphere.getBoundingBox(bounds));
+      if(d<(265+sphere.radius)**2)cell.shadow=true;
+     }
+     if(cell.near.length)active.push(cell);
+    }
+   });
+   visibility.push(frustum=>{
+    let n=0,changed=false;
+    for(const cell of active){
+     if(!cell.shadow&&frustum&&!frustum.intersectsBox(cell.box))continue;
+     for(const spot of cell.near){
+      if(shown[n]!==spot.mat){mesh.setMatrixAt(n,spot.mat);shown[n]=spot.mat;changed=true;}
+      n++;
      }
     }
     mesh.count=n;mesh.visible=n>0;
-    if(n){mesh.instanceMatrix.updateRange.count=n*16;mesh.instanceMatrix.needsUpdate=true;}
+    if(changed)mesh.instanceMatrix.needsUpdate=true;
    });
   }
   // The asphalt shares the same sampled height and lane width as the driving surface.

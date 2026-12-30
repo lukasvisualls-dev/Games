@@ -473,12 +473,7 @@ const BattleVehicles=(()=>{
     register(v);
    }
   }
-  for(const o of CostaStudio.items)if(!CostaStudio.inEditor&&o.t.endsWith('25')){
- const v=instantiate(have(o.t),vehicles.length,0),yaw=o.a*Math.PI/180,fit=groundFit(v,o.x,o.z,yaw,0,true);
- if(!fit||!footprint(v,o.x,o.z,yaw,fit.y,gameRef.worldColliders,fit)){disposeScene(v.group);continue}
- setPose(v,o.x,o.z,yaw,fit);CostaStudio.paint(v.group,o.color);v.fuel=o.v;gameRef.scene.add(v.group);gameRef.worldColliders.push(v.collider);vehicles.push(v);register(v);
- }
- if(gameRef.training){
+  if(gameRef.training){
    // One bay per road model, facing the central apron.
    for(const [i,id] of first.entries()){
     const v=instantiate(id,vehicles.length,0);
@@ -867,7 +862,7 @@ const BattleVehicles=(()=>{
  function clearPaint(changes){for(const {o,old,shared} of changes){o.material=old;o.userData.sharedBattleMaterial=shared;}}
  function updatePaint(players){if(paintGame!==game){activePaint.clear();paintGame=game;}const wanted=new Map();for(const p of players){const v=p?.alive&&p.vehicleSeat===0?current(p):null,id=battleCosmeticId(p?.cosmetics?.vehicleSkin);if(v&&id!=='original')wanted.set(v,id);}for(const [v,entry] of activePaint)if(wanted.get(v)!==entry.id){clearPaint(entry.changes);activePaint.delete(v);}for(const [v,id] of wanted)if(!activePaint.has(v))activePaint.set(v,{id,changes:paintModel(v.model,id)});}
  async function previewVehicle(id,skin){await preload();const t=templates.get(id)||templates.get(have('sedan25')),model=t.model.clone(true);paintModel(model,skin);return model;}
- return {advance,studioCar:id=>instantiate(have(id),0,0).group,farol,setPose,enter,signal,damage,animate,command,hit,canFill,animateBoat,buildFuelStations,fuelStation,fuelAfter,roster,preload,paintModel,clearPaint,updatePaint,previewVehicle,spawnAll,current,nearby,drive,interact,prompt,leave,exitPoint,sync,state,receiveState,assign,fitTerrain,groundFit,footprint};
+ return {advance,farol,setPose,enter,signal,damage,animate,command,hit,canFill,animateBoat,buildFuelStations,fuelStation,fuelAfter,roster,preload,paintModel,clearPaint,updatePaint,previewVehicle,spawnAll,current,nearby,drive,interact,prompt,leave,exitPoint,sync,state,receiveState,assign,fitTerrain,groundFit,footprint};
 })();
 
 

@@ -1182,7 +1182,7 @@ const Costa32=(()=>{
   }
   function hall(x,z,serial){
    const y=g(x,z);
-   if(CostaStudio.omit({x,z,kind:'warehouse',f:1,serial}))return;
+   
    const m=serial%2?0x426679:0x824a36;
    buildings.push({x,y,z,width:18,depth:62,height:8,storeys:1,model:serial%24,kind:'warehouse',f:1,city:0,vale:true});
    piece(slate,x,y-.03,z,18,.21,62);
@@ -1232,7 +1232,7 @@ const Costa32=(()=>{
    ranches.push({x,z,y,i});e.estates++
   }
   function cottage(x,z,f,serial){
-   if(!free(x,z,9,9)||CostaStudio.omit({x,z,kind:'cabin',f,serial}))return false;
+   if(!free(x,z,9,9))return false;
    reserve(x,z,11,11);
    const y=g(x,z)+.14,w=4.5+serial%3*.83,d=4+serial%4*.56,H=3.3+serial%2*.38;
    const wall=[0xd3c197,0x8b5444,0xa3b4af,0xe5d1b4,0x9aadae,0x96a07b,0xcda87b][serial%7];
@@ -1640,7 +1640,7 @@ function selectBattleMap(id=activeMapId){
   CITIES.splice(0,CITIES.length,...coast.towns,...Costa32.towns);MOUNTAINS.splice(0,MOUNTAINS.length,...coast.mountains);
   MAP_ROADS=coast.roads.concat(Costa32.roads);return;
  }
-function arenaBaseHeight(x,z){const y=CostaStudio.height(x,z,FortzoneCoast.height(x,z));
+function arenaBaseHeight(x,z){const y=FortzoneCoast.height(x,z);
  if(typeof game==='undefined'||!game?.training||activeMapId!=='costa')return y;
  const t=Math.max(0,Math.min(1,Math.max(Math.abs(x)-140,Math.min(Math.abs(z-CAMP_SOUTH),Math.abs(z-CAMP_NORTH))-100)/85));
  return 13+(y-13)*t*t*(3-2*t);}
@@ -1657,28 +1657,21 @@ function arenaMeshHeight(x,z){
 // Shared road and shoulder surface. A bridge remains elevated over water,
  // but its land approaches merge gradually into the surrounding terrain.
 function arenaRoadDistance(x,z){return FortzoneCoast.roadDistance(x,z);}
-function arenaGroundBase(x,z){
- const y=arenaMeshHeight(x,z),d=arenaRoadDistance(x,z);
- const shoulder=1-smooth01(clamp01((d-5)/7));
+function arenaGroundBase(x,z,y=arenaMeshHeight(x,z),prior=Infinity){
  if(ACTIVE_MAP.flatRoads)return y;
- if(!shoulder||(y<1.4&&d>5.05))return y;
- // Minimal pavement lift on dry ground; only water crossings need a deck.
+ const d=arenaRoadDistance(x,z);
+ if(y<1.4&&d<=5.05&&prior<.89)return y;
+ if(d>=12||(y<1.4&&d>5.05))return y;
+ const shoulder=1-smooth01(clamp01((d-5)/7));
  return y+(Math.max(y+.04,1.44)-y)*shoulder;
 }
 function arenaHeight(x,z){return arenaGroundBase(x,z);}
-// Bridge decks and seabed are distinct surfaces; below-deck actors cannot climb the virtual road shoulder.
-function arenaActorGround(x,z,prior){const raw=arenaMeshHeight(x,z);if(raw<1.4&&arenaRoadDistance(x,z)<=5.05&&prior<.89)return raw;return arenaGroundBase(x,z);}
+function arenaActorGround(x,z,prior){return arenaGroundBase(x,z,arenaMeshHeight(x,z),prior);}
 function arenaRoadHeight(x,z){return arenaGroundBase(x,z)+.025;}
 
 function buildBattleMapTexture(){
  const cv=document.createElement('canvas');cv.width=cv.height=512;const ctx=cv.getContext('2d'),image=ctx.createImageData(512,512);
  for(let z=0;z<512;z++)for(let x=0;x<512;x++){const wx=(x/512-.5)*WORLD_SIZE,wz=(z/512-.5)*WORLD_SIZE,h=arenaBaseHeight(wx,wz),c=Costa32.mapColor(wx,wz,h),at=(z*512+x)*4;image.data.set([...c,255],at);}
  ctx.putImageData(image,0,0);
- for(const o of CostaStudio.items){
- const px=n=>256+n*512/WORLD_SIZE;
- if(o.t==='road'||o.t==='dirt'){
- ctx.strokeStyle=o.t==='road'?'#42464a':'#b47d45';ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(px(o.x),px(o.z));ctx.lineTo(px(o.X),px(o.Z));ctx.stroke()
- }else if(o.t==='spawn'||o.t==='warehouse'||o.t==='house'){ctx.fillStyle=o.t==='spawn'?'#ffd948':'#dcc293';ctx.fillRect(px(o.x)-1,px(o.z)-1,3,3)}
- }
  return cv;
 }

@@ -40,8 +40,8 @@ const FZ2Terrain=(()=>{
    tA:{value:a.t},tB:{value:b.t},tR:{value:c.t},scopeDetail,fzS:{value:new THREE.Vector3(1/a.s,1/b.s,1/c.s)},wet,special:{value:new THREE.Vector4(...L.special[0],L.special[1])},iceLook:{value:L.ice?1:0},bump:{value:new THREE.Vector3(...(L.bump||[1,.9,1.25]))}};
   m.onBeforeCompile=s=>{
    Object.assign(s.uniforms,u);
-   s.vertexShader='attribute vec3 studioBiome;varying vec3 vStudio;attribute vec4 splat;varying vec4 vSplat;varying vec3 vW,vWN;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vStudio=studioBiome;vSplat=splat;vW=position;vWN=normal;');
-   s.fragmentShader=`uniform sampler2D A,An,B,Bn,R,Rn,fzNoise;uniform vec3 tA,tB,tR,fzS,bump;uniform vec4 special;varying vec3 vStudio;uniform float wet,iceLook,scopeDetail;varying vec4 vSplat;varying vec3 vW,vWN;
+   s.vertexShader='attribute vec3 coastBiome;varying vec3 vCoastBiome;attribute vec4 splat;varying vec4 vSplat;varying vec3 vW,vWN;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vCoastBiome=coastBiome;vSplat=splat;vW=position;vWN=normal;');
+   s.fragmentShader=`uniform sampler2D A,An,B,Bn,R,Rn,fzNoise;uniform vec3 tA,tB,tR,fzS,bump;uniform vec4 special;varying vec3 vCoastBiome;uniform float wet,iceLook,scopeDetail;varying vec4 vSplat;varying vec3 vW,vWN;
     vec4 fzK;vec3 fzN,fzTri;float fzPud,fzFar;const mat2 rot=mat2(.8,.6,-.6,.8);\n`+s.fragmentShader
    .replace('#include <map_fragment>',`
     fzN=normalize(vWN);float fzD=distance(cameraPosition,vW);fzFar=smoothstep(24.,190.,fzD/scopeDetail);
@@ -67,7 +67,7 @@ const FZ2Terrain=(()=>{
       float sn=smoothstep(1450.,2050.,-vW.z+j);
       float la=smoothstep(1700.,2320.,-vW.x+j)*(1.-sn);
       float fo=smoothstep(1200.,1850.,vW.x-j)*(1.-sn)*(1.-la);
-      if(vStudio.x>-.1){sn=vStudio.x;la=vStudio.y;fo=vStudio.z;}col=mix(col,vec3(.72,.80,.90)*(.81+.27*n1.r),sn);
+      if(vCoastBiome.x>-.1){sn=vCoastBiome.x;la=vCoastBiome.y;fo=vCoastBiome.z;}col=mix(col,vec3(.72,.80,.90)*(.81+.27*n1.r),sn);
       col=mix(col,vec3(.13,.078,.058)*(.67+.62*n2.r),la);
       col=mix(col,col*vec3(.62,.86,.60),fo);
       float dune=smoothstep(4500.,6000.,vW.z+350.*sin(vW.x*.0012))*smoothstep(1200.,3600.,-vW.x+400.*cos(vW.z*.001));
@@ -115,10 +115,10 @@ const FZ2Terrain=(()=>{
    const p=patch(x,z),t=theme?.tint?theme.tint(p,x,z,y):[.80+.34*p,.90+.16*p,.72+.34*(1-p)];colors.set(t,i*3);
   }
   const biome=new Float32Array(pos.count*3).fill(-1);
- if(!theme||CostaStudio.items.some(o=>['snow','woods','lava','plain'].includes(o.t))){
+ if(!theme){
  for(let i=0;i<pos.count;i++){const b=CostaNature.region(pos.getX(i),pos.getZ(i));biome.set([b.snow,b.lava,b.forest],3*i)}
  }
- ground.setAttribute('studioBiome',new THREE.BufferAttribute(biome,3));
+ ground.setAttribute('coastBiome',new THREE.BufferAttribute(biome,3));
  ground.setAttribute('splat',new THREE.BufferAttribute(splat,4));ground.setAttribute('color',new THREE.BufferAttribute(colors,3));
   sectors(scene,ctx.shared,ground,material(ctx),'Terreno',false,W/32);
   const step=20,m=880,sea=new THREE.PlaneGeometry(m*step,m*step,m,m).rotateX(-Math.PI/2),p=sea.attributes.position,depth=new Float32Array(p.count);

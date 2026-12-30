@@ -49,10 +49,17 @@ function groundAt(x, z, curY) {
   // The swimming capsule is supported by the waterline. Bridges and
   // player-built platforms still take precedence over buoyancy.
   if(true)g=Math.max(g,-1.12);
-  for (const a of nearbyColliders(game.worldColliders,x,z)) {
-    if (!a.removed && !a.bridgeDeck && x >= a.minX && x <= a.maxX && z >= a.minZ && z <= a.maxZ) {
+  // Point queries touch exactly one grid cell. No per-foot array or Set.
+  const list=game.worldColliders,grid=treeColliderIndexes.get(list);
+  const dynamic=grid?(treeColliderNonTrees.get(list)||list):list;
+  const local=grid?.get(Math.floor(x/16)+','+Math.floor(z/16));
+  for(let pass=0;pass<(local?2:1);pass++){
+    const candidates=pass?local:dynamic;
+    for(let i=0;i<candidates.length;i++){
+      const a=candidates[i];
+      if(a.removed||a.bridgeDeck||x<a.minX||x>a.maxX||z<a.minZ||z>a.maxZ)continue;
       const top=typeof a.surfaceY==='function'?a.surfaceY(x,z):a.top;
-      if (top <= curY + 0.6 && top > g) g = top;
+      if(top<=curY+.6&&top>g)g=top;
     }
   }
   return g;

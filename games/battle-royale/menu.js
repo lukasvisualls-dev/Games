@@ -158,21 +158,22 @@
   function begin(label,stop){
     const job=current={at:performance.now(),stop};
     document.getElementById('lobbyStatusSlot').classList.remove('error');
-    playBtn.disabled=false;playBtn.textContent='CANCELAR';
+    playBtn.disabled=true;playBtn.setAttribute('aria-busy','true');
     meter.hidden=false;message.textContent=label;menuEl.classList.add('preparing');
     for(const el of menuEl.querySelectorAll('.lobbyHeader,#gameModes,#arenaCard,#perspectives,.lobbyModes,.lobbyCharacter'))el.inert=true;
     const update=()=>{
       const secs=Math.floor((performance.now()-job.at)/1000);
-      time.textContent=[Math.floor(secs/60),secs%60].map(n=>String(n).padStart(2,'0')).join(':');
+      const value=[Math.floor(secs/60),secs%60].map(n=>String(n).padStart(2,'0')).join(':');
+      if(time.textContent!==value)time.textContent=value;
     };
-    update();job.interval=setInterval(update,150);return job;
+    update();job.interval=setInterval(update,250);return job;
   }
   function end(job){
     if(!job||job!==current)return;
     current=null;clearInterval(job.interval);meter.hidden=links.hidden=true;links.replaceChildren();
     menuEl.classList.remove('preparing');
     for(const el of menuEl.querySelectorAll('[inert]'))el.inert=false;
-    playBtn.innerHTML=original;window.BattleMenu?.refreshPlay();
+    playBtn.removeAttribute('aria-busy');playBtn.innerHTML=original;window.BattleMenu?.refreshPlay();
   }
   function cancel(){
     const job=current;if(!job)return;
@@ -231,20 +232,20 @@
       storm:document.getElementById('customStorm').checked,building:false});
     return null;
   };
-  CostaStudio.install(play);async function play(mode){
+  async function play(mode){
     if(current){cancel();return;}
     if(matchPreparing||friendBattle||!battleBridgeCompatible()||playBtn.disabled)return;
-    void AudioSys.unlock();AudioSys.stopLobbyMusic();window.fzMatchMode=['edit','test'].includes(mode)?'normal':mode;
+    void AudioSys.unlock();AudioSys.stopLobbyMusic();window.fzMatchMode=mode;
     if(window.fzTeam==='duo'&&mode!=='training'){waitRival();return;}
     const controller=new AbortController(),{signal}=controller;
     const job=begin('Preparando partida…',()=>controller.abort());
     const options={...battlePreferences(),ranked:mode==='ranked',customRules:fortzoneRules(mode),mode:mode==='normal'?FZ2Modes.selected:mode==='ranked'?'classico':undefined};
-    if(['edit','test'].includes(mode))Object.assign(options,{mapId:'costa',studio:mode,mode:'classico',ranked:false,customRules:null});if(mode==='training')Object.assign(options,{training:true,mapId:'costa'});
+    if(mode==='training')Object.assign(options,{training:true,mapId:'costa'});
     try{
       await startMatchResponsive(options,label=>MatchLoad.status(job,label),signal);
       signal.throwIfAborted();
       if(!game?.player||game.mapId!==options.mapId||game.bots.length!==expectedBots(game.training,game.customRules))throw Error('Partida incompleta');
-      menuEl.classList.add('hidden');end(job);if(mode==='edit'){mouseCapturePreparing=false;CostaStudio.open()}else finishGameMouseCapture();
+      menuEl.classList.add('hidden');end(job);finishGameMouseCapture();
     }catch(error){
       if(game)window.quitToMenu();
       end(job);window.BattleMenu?.refreshPlay();AudioSys.startLobbyMusic();

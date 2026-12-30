@@ -36,7 +36,7 @@
  sens.value=Math.max(25,Math.min(200,Number(read('br3d_sensitivity','100'))||100));
  const sensitivityOutput=document.getElementById('lobbySensitivityValue');sensitivityOutput.textContent=sens.value+'%';
  sens.addEventListener('input',()=>{sensitivityOutput.textContent=sens.value+'%';write('br3d_sensitivity',sens.value);});
- function refreshPlay(){play.disabled=!window.MatchLoad?.busy&&(busy||!loaded);document.getElementById('customPlay').disabled=busy||!loaded;}
+ function refreshPlay(){play.disabled=!!window.MatchLoad?.busy||busy||!loaded;document.getElementById('customPlay').disabled=busy||!loaded;}
  function setTab(next){
   if(tab==='characters'&&next!==tab)document.getElementById('fzEditor').open=false;
   if(window.MatchLoad?.busy&&next!=='home')return;
@@ -104,13 +104,11 @@
  action(bar,'Caixas',()=>setTab('rewards'),'rewards');
  const friends=document.createElement('section');friends.className='lobbyContent';friends.dataset.lobbyPanel='friends';friends.hidden=true;
  friends.innerHTML='<h2>AMIGOS · RIVAIS</h2><article class="lobbyCard"><h3>Jogar com amigo</h3><p>Um jogador abre a lista de amigos e envia o convite. O outro aceita no JARVIS. Não enviem dois convites.</p><p role="status"></p></article>';
- menu.append(friends);
- const social=action(menu.querySelector('[data-lobby-panel=home]'),'Amigos',()=>{friends.hidden=!friends.hidden;social.setAttribute('aria-expanded',String(!friends.hidden));});
- social.id='social23';friends.id='friends23';social.setAttribute('aria-controls',friends.id);
+ menu.append(friends);friends.id='friends23';
  if(window.parent!==window)action(friends,'Voltar ao JARVIS para receber convite',()=>{
    try{const back=window.parent.document.querySelector('button[aria-label="Voltar para JARVIS GAMES"]');if(!back)throw Error();back.click()}catch{message.textContent='Volte à Central de Jogos e aceite o convite recebido.'}
  });
- action(friends,'Fechar',()=>{setTab('home');social.setAttribute('aria-expanded','false');social.focus()});
+ action(friends,'Fechar',()=>{setTab('home');bar.querySelector('[data-nav="home"]').focus()});
  if(window.parent===window)action(friends,'Jogar em duas janelas',()=>{setTab('home');document.querySelector('[data-lobby-mode=duo]').click();play.click()});
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!friends.hidden&&!menu.classList.contains('hidden'))friends.querySelector(':scope > button').click()});
 
@@ -279,10 +277,6 @@
 
 
 
- const atalhos25=document.createElement('div');atalhos25.id='atalhos25';
- atalhos25.innerHTML='<small>Operador</small>';atalhos25.append(document.getElementById('lobbyCharacterName'));
- action(atalhos25,'Trajes',()=>document.querySelector('#fzNav button:nth-child(2)').click());action(atalhos25,'Armas',()=>view('weapon'));action(atalhos25,'Veículos',()=>view('sedan25'));atalhos25.append(social);
- menu.querySelector('.cinematicLobby').append(atalhos25);
  backdrop24();
  const pilotPerspective=document.createElement('div');pilotPerspective.className='kiqVariants';pilotPerspective.id='animePilotPerspective';pilotPerspective.hidden=true;
  pilotPerspective.setAttribute('role','group');pilotPerspective.setAttribute('aria-label','Perspectiva da partida');
@@ -301,7 +295,7 @@
   for(const b of pilotPerspective.children)b.setAttribute('aria-pressed',String(b.dataset.perspective===AnimePilot.preference()));
   
 
-  document.querySelectorAll('[data-map-id]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mapId===pref.mapId)));document.querySelectorAll('[data-character-id]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.characterId===pref.characterId)));const map=BATTLE_MAPS[pref.mapId];document.getElementById('mapDots').replaceChildren(...mapIds.map(id=>{const dot=document.createElement('i');dot.classList.toggle('current',id===pref.mapId);return dot;}));const art=document.getElementById('lobbyMapArt');art.className='mapArt map-'+pref.mapId;art.style.setProperty('--map-color',map.color);art.innerHTML=mapThumbnail(art.className.split('map-').pop());document.getElementById('lobbyMapName').textContent=map.name;backdrop24();document.getElementById('lobbyMapSize').textContent=map.size>=1000?(map.size/1000)+' × '+(map.size/1000)+' km':map.size+' × '+map.size+' m';document.getElementById('lobbyCharacterName').textContent=BATTLE_CHARACTERS[pref.characterId].name;BattleProfile.applyBackground();};
+  document.querySelectorAll('[data-map-id]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mapId===pref.mapId)));document.querySelectorAll('[data-character-id]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.characterId===pref.characterId)));const map=BATTLE_MAPS[pref.mapId];document.getElementById('mapDots').replaceChildren(...mapIds.map(id=>{const dot=document.createElement('i');dot.classList.toggle('current',id===pref.mapId);return dot;}));const art=document.getElementById('lobbyMapArt');art.className='mapArt map-'+pref.mapId;art.style.setProperty('--map-color',map.color);art.innerHTML=mapThumbnail(art.className.split('map-').pop());document.getElementById('lobbyMapName').textContent=map.name;backdrop24();document.getElementById('lobbyMapSize').textContent=map.size>=1000?(map.size/1000)+' × '+(map.size/1000)+' km':map.size+' × '+map.size+' m';BattleProfile.applyBackground();};
  for(const [id,map]of Object.entries(BATTLE_MAPS)){
   const b=document.createElement('button');b.type='button';b.className='mapCard';b.dataset.mapId=id;
   const art=document.createElement('div');art.className='mapArt map-'+id;art.style.setProperty('--map-color',map.color);art.innerHTML=mapThumbnail(art.className.split('map-').pop());
@@ -344,15 +338,35 @@
   }catch(e){console.warn(e);status.textContent='Não foi possível carregar a prévia 3D.';return;}if(rev!==previewRevision){disposeScene(asset);return;}
   const b=new THREE.Box3().setFromObject(asset),center=b.getCenter(new THREE.Vector3()),size=b.getSize(new THREE.Vector3()),wrapper=new THREE.Group(),pivot=new THREE.Group();pivot.position.copy(center).multiplyScalar(-1);pivot.add(asset);wrapper.add(pivot);wrapper.scale.setScalar(2.15/Math.max(.1,size.x,size.y,size.z));wrapper.position.y=1.05;preview.scene.add(wrapper);preview.asset=wrapper;
   return;}
-  const c=buildImportedCharacter(pref.characterId);preview.character=c;c.setCosmetics?.(tab==='characters'?{...pref,appearance:editor.profile()}:pref);if(tab==='characters')for(const k of FORTZONE_GEAR_KINDS)attachCharacterEquipment(c,k,wardrobe.previewLevels[k],pref);c.group.rotation.y=-.28;if(!c.pilot)c.gunMount.add(buildGunMesh(makeWeapon('fuzil',RARITIES[0]),pref.weaponSkin));preview.scene.add(c.group);
+  const c=buildImportedCharacter(pref.characterId);preview.character=c;c.setCosmetics?.(tab==='characters'?{...pref,appearance:editor.profile()}:pref);if(tab==='characters')for(const k of FORTZONE_GEAR_KINDS)attachCharacterEquipment(c,k,wardrobe.previewLevels[k],pref);// Local uniforms keep the preview lights out of matches.
+  if(c.pilot)for(const name of ['Face','Hair','Legs','Torso','Coat']){
+   const u=c.model.getObjectByName(name)?.material?.uniforms;
+   if(!u?.uKey)continue;
+   u.uKey={value:new THREE.Vector3(-.52,.68,.55).normalize()};
+   u.uAir={value:new THREE.Color(1.05,.98,.9)};
+   u.uDusk={value:new THREE.Color(.76,.79,.88)};
+   u.uKeyTint={value:new THREE.Color(1,.955,.90)};
+   u.uAura={value:new THREE.Color(.075,.04,.018)};
+  }
+  c.group.rotation.y=-.12;if(!c.pilot)c.gunMount.add(buildGunMesh(makeWeapon('fuzil',RARITIES[0]),pref.weaponSkin));preview.scene.add(c.group);
  }
- window.BattleMenu={home(){setTab('home');},refreshPlay,rivals(){setTab('friends');friends.hidden=false;social.setAttribute('aria-expanded','true');message.textContent='Se você recebeu o convite, aceite o aviso do JARVIS.';},invite(){friends.querySelector('article button').click();},ready(){
+ window.BattleMenu={home(){setTab('home');},refreshPlay,rivals(){setTab('friends');friends.hidden=false;message.textContent='Se você recebeu o convite, aceite o aviso do JARVIS.';},invite(){friends.querySelector('article button').click();},ready(){
   if(!battleBridgeCompatible()){play.disabled=true;status.textContent='Atualize o JARVIS para 2.1.276 para jogar com a nova carteira de moedas.';return;}
   for(const el of document.querySelectorAll('[data-character-id]'))el.disabled=!BattleAssets.realism[el.dataset.characterId];loaded=!!BattleAssets.realism[pref.characterId];menu.dataset.ready=String(loaded);wardrobe.setActive(tab==='characters'&&loaded);refreshPlay();if(!loaded){status.textContent='Modelos realistas indisponíveis. Reinstale somente o jogo pelo catálogo.';return;}status.textContent=BattleAssets.error||'Pronto · escolhas salvas neste aparelho';selected();
   if(preview)return;const cv=document.getElementById('characterPreview'),r=new THREE.WebGLRenderer({canvas:cv,alpha:true,antialias:true});r.outputEncoding=THREE.sRGBEncoding;r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.12;r.setPixelRatio(Math.min(devicePixelRatio,1.5));r.setSize(260,290,false);
   const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,260/290,.1,30);cam.position.set(2.6,1.65,4.9);cam.lookAt(0,1.09,0);const fill=new THREE.HemisphereLight(0xffe2c0,0x3c2f22,.62),light=new THREE.DirectionalLight(0xffd9b0,1.75),edge=new THREE.DirectionalLight(0xffa640,3.1);{const E=new THREE.Scene(),wall=(c,x,y,z,s)=>{const o=new THREE.Mesh(new THREE.SphereGeometry(s,12,8),new THREE.MeshBasicMaterial({color:new THREE.Color(...c)}));o.position.set(x,y,z);E.add(o);};E.background=new THREE.Color(.055,.045,.036);wall([9,5.4,2.4],5,4,-2,1);wall([5,3.6,2.2],-5,3,3,1.1);wall([.5,.36,.2],0,-6,0,4.6);const pm=new THREE.PMREMGenerator(r);scene.environment=pm.fromScene(E,.05).texture;pm.dispose();}light.position.set(4,4,2.8);edge.position.set(-4,3,-3);scene.add(fill,light,edge);preview={scene,cam,renderer:r,character:null};showCharacter();
-  let orbit=.12,drag=null,previewZoom=1;cv.addEventListener("wheel",e=>{if(tab!=="characters")return;e.preventDefault();previewZoom=clamp(previewZoom*Math.exp(e.deltaY*.001),.8,1.5);},{passive:false});cv.addEventListener('pointerdown',e=>{if(tab!=='characters')return;drag={x:e.clientX,id:e.pointerId};cv.setPointerCapture(e.pointerId);});cv.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;orbit+=(e.clientX-drag.x)*.012;drag.x=e.clientX;});for(const event of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(event,()=>{drag=null;});
-  let previous=0;function frame(t){requestAnimationFrame(frame);if(document.hidden||menu.classList.contains('hidden')||!['home','characters'].includes(tab)||t-previous<16)return;const rect=cv.getBoundingClientRect();if(rect.width<=0||rect.height<=0)return;const w=Math.round(rect.width),h=Math.round(rect.height),sizeChanged=preview.width!==w||preview.height!==h;const dt=Math.min(.1,(t-previous)/1000);previous=t;cam.aspect=w/h;const selectedMotion=tab==='characters'?document.getElementById('previewMotion').value:'idle',
+  let orbit=.12,personYaw=-.12,drag=null,previewZoom=1;
+  function rotateBy(angle){
+   if(preview.asset)orbit+=angle;
+   else personYaw=(personYaw+angle)%(Math.PI*2);
+   preview.dirty=true;
+  }
+  cv.onkeydown=e=>{
+   if(!['ArrowLeft','ArrowRight'].includes(e.key))return;
+   e.preventDefault();rotateBy(e.key==='ArrowLeft'?-.18:.18);
+  };
+  cv.addEventListener("wheel",e=>{if(tab!=="characters")return;e.preventDefault();previewZoom=clamp(previewZoom*Math.exp(e.deltaY*.001),.8,1.5);},{passive:false});cv.addEventListener('pointerdown',e=>{if(!['home','characters'].includes(tab)||!e.isPrimary||e.button!==0||drag)return;e.preventDefault();drag={x:e.clientX,id:e.pointerId};cv.setPointerCapture(e.pointerId);});cv.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;rotateBy((e.clientX-drag.x)*.012);drag.x=e.clientX;});for(const event of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(event,e=>{if(drag?.id===e.pointerId)drag=null;});
+  let previous=0;function frame(t){requestAnimationFrame(frame);if(document.hidden||menu.classList.contains('hidden')||!['home','characters'].includes(tab)||t-previous<(tab==='home'&&!drag?32:15))return;const rect=cv.getBoundingClientRect();if(rect.width<=0||rect.height<=0)return;const w=Math.round(rect.width),h=Math.round(rect.height),sizeChanged=preview.width!==w||preview.height!==h;const dt=Math.min(.1,(t-previous)/1000);previous=t;cam.aspect=w/h;const selectedMotion=tab==='characters'?document.getElementById('previewMotion').value:'idle',
    // 2.4.8: na tela inicial o boneco ficava de braco cruzado e sem arma. A
    // pose do lobby ja foi desenhada para segurar o fuzil baixo e atravessado
    // (ver lobbyPose em operator-motion), so que armed saia falso aqui e o
@@ -364,8 +378,8 @@
       A home e uma vitrine, nao um teste de animacao -- ali o boneco fica
       parado, armado, e as abas continuam mostrando o que o jogador marcou. */
    action=tab==='home'?'idle':selectedMotion.replace('armed-','');
-   if(preview.asset){preview.asset.rotation.y=orbit;if(!drag)orbit+=dt*.6;}if(preview.character){preview.character.group.rotation.y=tab==='home'?-.30:orbit;preview.character.group.position.y=action==='jump'?Math.abs(Math.sin(t/440))*.65:0;preview.character.gunMount.visible=armed&&!preview.character.pilot;}preview.character?.animate?.({preview:true,previewClip:preview.character?.pilot?(tab==='characters'?clipSelect.value:'Idle_Loop'):null,moving:['walk','run','crouch-walk','crawl'].includes(action),running:action==='run',crouch:action.startsWith('crouch'),grounded:action!=='jump',vy:action==='jump'?3*Math.cos((t/440)%Math.PI):0,dt,lobbyPose:tab==='home',cross:false,weapon:armed,aim:action==='aim',heldKind:armed?'weapon':null,prone:['prone','crawl','side','kick'].includes(action),lean:action==='lean'?1:action==='side'?-1:0,kickT:action==='kick'?Math.max(0,1.06-(t/1000)%2.2):0,kickSide:1,lookYaw:action==='free'?1.85*Math.sin(t/850):0,emote:null});const zoom=tab==='characters'&&(field24==='eyes'||field24==='hair'||editor.face())&&preview.character;
-  if(tab==='home'){cam.position.set(.05,1.15,Math.max(3.68,2.3/cam.aspect));cam.lookAt(0,1.074,0);}else if(zoom){
+   if(preview.asset){preview.asset.rotation.y=orbit;if(!drag)orbit+=dt*.6;}if(preview.character){preview.character.group.rotation.y=personYaw;preview.character.group.position.y=action==='jump'?Math.abs(Math.sin(t/440))*.65:0;preview.character.gunMount.visible=armed&&!preview.character.pilot;}preview.character?.animate?.({preview:true,previewClip:preview.character?.pilot?(tab==='characters'?clipSelect.value:'Idle_Loop'):null,moving:['walk','run','crouch-walk','crawl'].includes(action),running:action==='run',crouch:action.startsWith('crouch'),grounded:action!=='jump',vy:action==='jump'?3*Math.cos((t/440)%Math.PI):0,dt,lobbyPose:tab==='home',cross:false,weapon:armed,aim:action==='aim',heldKind:armed?'weapon':null,prone:['prone','crawl','side','kick'].includes(action),lean:action==='lean'?1:action==='side'?-1:0,kickT:action==='kick'?Math.max(0,1.06-(t/1000)%2.2):0,kickSide:1,lookYaw:action==='free'?1.85*Math.sin(t/850):0,emote:null});const zoom=tab==='characters'&&(field24==='eyes'||field24==='hair'||editor.face())&&preview.character;
+  if(tab==='home'){cam.position.set(0,1.09,Math.max(3.54,2.12/cam.aspect));cam.lookAt(0,.968,0);}else if(zoom){
    const c=preview.character;c.group.updateMatrixWorld(true);
    const center=c.rig.head.getWorldPosition(new THREE.Vector3());center.y+=c.source?.093:.055;
    cam.position.copy(center).add(new THREE.Vector3(0,.013,field24==='eyes'?.46:.86));cam.lookAt(center);
@@ -374,7 +388,7 @@
    const distance=Math.max(action==='jump'?5.14:4.06,2.1/cam.aspect)*previewZoom;
    cam.position.set(1.06,1.34,distance);cam.lookAt(0,action==='jump'?1.35:1.08,0);
   }else{const d=4.7*Math.max(1,1/cam.aspect)*previewZoom;cam.position.set(d*.43,1.55,d);cam.lookAt(0,1.05,0);}
-  if(sizeChanged){preview.width=w;preview.height=h;r.setPixelRatio(Math.min(devicePixelRatio,1.5,Math.sqrt(500000/(w*h))));r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();}r.render(scene,cam);preview.dirty=false;}requestAnimationFrame(frame);
+  if(sizeChanged){preview.width=w;preview.height=h;r.setPixelRatio(Math.min(devicePixelRatio,1.5,Math.sqrt(820000/(w*h))));r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();}r.render(scene,cam);preview.dirty=false;}requestAnimationFrame(frame);
  }};
 
  for(const [value,name] of [['armed-walk','Andar com arma'],['armed-run','Correr com arma'],['armed-idle','Arma em repouso'],['free','Visão livre'],['lean','Inclinar'],['prone','Deitar'],['crawl','Rastejar'],['side','De lado'],['kick','Chute deitado']])motionChoice.append(new Option(name,value));

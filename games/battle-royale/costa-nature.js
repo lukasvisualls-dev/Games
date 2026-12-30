@@ -1,7 +1,7 @@
 // Original integration over the distributed Costa Boreal (not the older repository world).
 const CostaNature=(()=>{
  const clamp=v=>Math.max(0,Math.min(1,v)),smooth=v=>{v=clamp(v);return v*v*(3-2*v)};
- const region=(x,z)=>{const noise=70*Math.sin(x*.005+z*.003);const snow=smooth((-z-1450+noise)/600),lava=smooth((-x-1700+noise)/620)*(1-snow),forest=smooth((x-1200-noise)/650)*(1-snow)*(1-lava);return typeof CostaStudio==="undefined"?{snow,lava,forest}:CostaStudio.region(x,z,Costa32.climate(x,z,{snow,lava,forest}))};
+ const region=(x,z)=>{const noise=70*Math.sin(x*.005+z*.003);const snow=smooth((-z-1450+noise)/600),lava=smooth((-x-1700+noise)/620)*(1-snow),forest=smooth((x-1200-noise)/650)*(1-snow)*(1-lava);return Costa32.climate(x,z,{snow,lava,forest})};
  const motionCache={};
  function bytes(s){return Uint8Array.from(atob(s),x=>x.charCodeAt(0))}
  function rig(key,geometry,material){
@@ -61,7 +61,7 @@ const CostaNature=(()=>{
   // Volcanic fissures follow existing terrain; no change to road or terrain collision.
   const lava=CostaEffects.lava(),fire=CostaEffects.fire(),vents=[];
   const ventsAt=[];for(let z=-3800;z<3800;z+=155)ventsAt.push({x:-9770+135*Math.sin(z*.004),z});for(let z=-1050;z<1250;z+=110)ventsAt.push({x:-2500+115*Math.sin(z*.004),z});
- if(typeof CostaStudio!=='undefined')ventsAt.push(...CostaStudio.items.filter(o=>o.t==='lava'));
+
  for(const {x,z} of ventsAt){const y=ground(x,z);if(y<4||region(x,z).lava<.65||!clear(x,z,8))continue;const positions=[];for(let k=0;k<12;k++){const a=k*Math.PI/6,b=(k+1)*Math.PI/6;for(const [X,Z] of [[x,z],[x+9*Math.cos(a),z+5*Math.sin(a)],[x+9*Math.cos(b),z+5*Math.sin(b)]])positions.push(X,ground(X,Z)+.15,Z);}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));const m=new THREE.Mesh(g,lava);root.add(m);vents.push({x,z,y});}
   root.add(fire.root);fire.root.visible=false;
   const weather=BorealWeather({scene:root,quality:'medium',seed:290,groundAt:(x,z)=>Math.max(0,ground(x,z)),
@@ -71,8 +71,11 @@ const CostaNature=(()=>{
     return roof
    }});
   weather.group.visible=false;
-  let next=0,last=0;return {weather,animals,chunks,vents,update(p,t){const dt=Math.min(.1,Math.max(0,t-last));last=t;const low=p.y<ground(p.x,p.z)+100,lowPlants=p.y<ground(p.x,p.z)+120;lava.uniforms.clock.value=t;if(t>=next){next=t+.3;for(const g of chunks)g.visible=lowPlants&&Math.hypot(g.position.x-p.x,g.position.z-p.z)<330;}
-   for(const a of animals){const {m,key}=a,near=Math.hypot(m.position.x-p.x,m.position.z-p.z);m.visible=near<(fine.has(key)?30:180)&&low;if(!m.visible)continue;
+  let next=0,last=0;return {weather,animals,chunks,vents,update(p,t){const dt=Math.min(.1,Math.max(0,t-last));last=t;const altitude=p.y-ground(p.x,p.z),low=altitude<100,lowPlants=altitude<120;lava.uniforms.clock.value=t;if(t>=next){next=t+.3;for(const g of chunks)g.visible=lowPlants&&Math.hypot(g.position.x-p.x,g.position.z-p.z)<330;}
+   for(const a of animals){const {m,key}=a,range=fine.has(key)?30:180;
+    const d2=(m.position.x-p.x)**2+(m.position.z-p.z)**2;
+    m.matrixWorldAutoUpdate=m.visible=low&&d2<range*range;if(!m.visible)continue;
+    const near=Math.sqrt(d2);
     const phase=(t+a.phase*6)%35,mode=near<12?'run':phase<14?'walk':phase<22?'feed':phase<27?'idle':'rest',speed=(mode==='run'?2.8:mode==='walk'?1:0)*(fine.has(key)?.15:key==='hen'?.35:1);
     if(speed){let ang=near<12?Math.atan2(m.position.z-p.z,m.position.x-p.x):t*.06+a.phase;if(a.pen?(Math.abs(m.position.x-a.x)>16||Math.abs(m.position.z-a.z)>6.6):Math.hypot(m.position.x-a.x,m.position.z-a.z)>45)ang=Math.atan2(a.z-m.position.z,a.x-m.position.x);const x=m.position.x+dt*speed*Math.cos(ang),z=m.position.z+dt*speed*Math.sin(ang);if(a.pen?Math.abs(x-a.x)<17.8&&Math.abs(z-a.z)<7.9:valid(key,x,z)){m.position.set(x,height(key,x,z),z);m.rotation.y=-ang;}else a.phase+=.5;}
     if(a.mode!==mode){a.mode=mode;a.clock=0;}a.clock+=dt;a.r.pose(mode,a.clock);}

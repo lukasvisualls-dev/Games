@@ -20,7 +20,6 @@
 #menu .cinematicLobby #playBtn{height:54px;min-height:48px;background:var(--fz22-accent);border-radius:3px;font-size:28px}
 #menu .cinematicLobby #fz22ModeLabel{height:42px;min-height:42px;border:1px solid #957e59;background:#1e292d;color:#f8d9a4;text-align:left;padding:10px 14px;font-size:16px;font-weight:700}
 #menu .lobbyCharacter #lobbyPreviewHome{left:64%;width:min(53vw,66vh);height:96%}
-#menu .lobbyCharacter [data-lobby-tab=characters]{left:54%;width:20%}
 #menu[data-lobby-tab=characters] .characterPanel{width:calc(100% - 32px);max-width:1800px;height:calc(100dvh - var(--header) - 24px);min-height:460px;margin:12px auto;padding:0;display:grid;grid-template-columns:minmax(290px,35%) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:12px;background:transparent;border:none;align-items:stretch;box-sizing:border-box}
 #menu .characterPanel .wardrobeOptions{grid-column:1;grid-row:1;display:flex;min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain;align-self:stretch;background:var(--fz22-panel);padding:15px;border:1px solid var(--fz22-border);border-radius:6px;text-align:left}
 #menu .characterPanel .wardrobeOptions>*{flex-shrink:0;min-width:0}

@@ -24,7 +24,10 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
  q('#csa').value=73;q('#csa').dispatchEvent(new Event('change'));q('#cscolor').value='#be3456';q('#cscolor').dispatchEvent(new Event('input'));
  if(Math.abs(game.scene.getObjectByName('Costa • warehouse').rotation.y-73*Math.PI/180)>.001)throw Error('rotation');
  const n=q('[data-type=house] canvas');if(!n.getContext('2d').getImageData(0,0,212,128).data.some(c=>c))throw Error('empty thumbnail');
- for(const b of document.querySelectorAll('#cstabs button')){b.click();for(const cv of document.querySelectorAll('#csitems canvas'))if(!cv.getContext('2d').getImageData(0,0,212,128).data.some(c=>c))throw Error('missing thumbnail '+cv.parentElement.textContent+' '+q('#csmsg').textContent)}
+ const cards=new Set();
+ for(const b of document.querySelectorAll('#cstabs button')){b.click();for(const card of document.querySelectorAll('#csitems [data-type]'))cards.add(card.dataset.type);for(const cv of document.querySelectorAll('#csitems canvas'))if(!cv.getContext('2d').getImageData(0,0,212,128).data.some(c=>c))throw Error('missing thumbnail '+cv.parentElement.textContent+' '+q('#csmsg').textContent)}
+ for(const k of [...Object.keys(Costa32.designs),...Object.keys(Costa32.species)])if(!cards.has(k))throw Error('Missing card '+k)
+ console.log('CHECK all 38 new gallery cards')
  q('#cstabs button').click();
  const y=camera.rotation.y;document.body.dispatchEvent(new KeyboardEvent('keydown',{code:'ArrowRight',bubbles:true}));CostaStudio.frame(.045,2);document.body.dispatchEvent(new KeyboardEvent('keyup',{code:'ArrowRight',bubbles:true}));if(y===camera.rotation.y)throw Error('camera');
  q('[data-k=walk]').click();if(!CostaStudio.walking)throw Error('walk '+q('#csmsg').textContent);
@@ -38,9 +41,9 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
  q('[data-k=undo]').click();q('[data-k=redo]').click();const key='fortzone.costa.studio.v1',stored=JSON.parse(localStorage.getItem(key)),items=stored[0][1].now.items;
  if(items[0]?.x<11000||items[0]?.t!=='warehouse'||items[0].a!==73||items[0].color!=='#be3456')throw Error('missing saved placement '+q('#csmsg').textContent);
  const add=(t,x,z,r=45,X=x,Z=z)=>items.push({t,x,z,r,h:6,v:3,a:0,X,Z});
- add('snow',920,120);add('lake',860,450,80);add('road',200,220,8,260,280);add('fence',220,200,3,270,200);add('tree',540,610);add('chest',100,140);add('spawn',100,150);add('bot',70,150);add('cargo',520,600);add('sedan25',505,600);
+ add('post-rail',604,610);add('grove4',600,625);add('snow',920,120);add('lake',860,450,80);add('road',200,220,8,260,280);add('fence',220,200,3,270,200);add('tree',540,610);add('chest',100,140);add('spawn',100,150);add('bot',70,150);add('cargo',520,600);add('sedan25',505,600);
  localStorage.setItem(key,JSON.stringify(stored));q('#csmaps').selectedIndex=1;q('#csmaps').dispatchEvent(new Event('change'));CostaStudio.close();CostaStudio.begin('test');
- if(CostaStudio.items[0]?.t!=='warehouse')throw Error('placement '+JSON.stringify(CostaStudio.items));const {x,z}=CostaStudio.items[0];startMatch({studio:'test',mapId:'costa',characterId:'anime-pilot'});if(!game.world.urban.buildings.some(b=>b.kind==='warehouse'&&b.x===x&&b.z===z))throw Error('missing warehouse');if(arenaMeshHeight(860,450)>=0||CostaNature.region(920,120).snow!==1||game.player.phase!=='playing')throw Error('terrain/biome/spawn');game.world.update(camera.position,2,false,camera);renderer.render(game.scene,camera);if(renderer.getContext().getError())throw Error('webgl');});
+ if(CostaStudio.items[0]?.t!=='warehouse')throw Error('placement '+JSON.stringify(CostaStudio.items));const {x,z}=CostaStudio.items[0];startMatch({studio:'test',mapId:'costa',characterId:'anime-pilot'});for(const t of ['grove4','post-rail'])if(!game.scene.getObjectByName('Costa • '+t)||!game.worldColliders.some(b=>b.borealProp===t))throw Error('Missing model or collision '+t);if(!game.world.urban.buildings.some(b=>b.kind==='warehouse'&&b.x===x&&b.z===z))throw Error('missing warehouse');if(arenaMeshHeight(860,450)>=0||CostaNature.region(920,120).snow!==1||game.player.phase!=='playing')throw Error('terrain/biome/spawn');game.world.update(camera.position,2,false,camera);renderer.render(game.scene,camera);if(renderer.getContext().getError())throw Error('webgl');});
  assert.deepEqual(errors,[]);
  }finally{await browser?.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1});
 

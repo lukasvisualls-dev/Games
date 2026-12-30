@@ -99,7 +99,7 @@ jobs:
           compression-level: 0
   publish:
     needs: validate
-    if: false
+    if: github.ref == 'refs/heads/fortzone-2.9.0-vales'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -147,7 +147,7 @@ jobs:
               (new/name).write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n')
           print(update)
           PY
-          gh release create fortzone-2.9.0 release-package/battle-royale.zip release-package/Costa-Boreal.png release-package/SHA256SUMS.txt next-catalogs/catalog*.json --target "$GITHUB_SHA" --draft --title 'FORTZONE 2.9.0 — Costa Boreal • Rios e vilarejos' --notes 'Rodovias sinuosas, bairros, ferros-velhos e galpões acessíveis. Ilha do Mel conectada por terra ao sul. Rios, lagos e Cachoeira do Mel. Use o seletor do editor para encontrar as Fazendas do Arroz, pomares e currais. Preserva as cinco fases de 90 minutos no total, o editor e os ajustes do personagem. Modo solo. Créditos e licenças no pacote. A geografia mudou, confira suas edições antigas.'
+          gh release create fortzone-2.9.0 release-package/battle-royale.zip release-package/Costa-Boreal.png release-package/SHA256SUMS.txt next-catalogs/catalog*.json --target "$GITHUB_SHA" --draft --title 'FORTZONE 2.9.0 — Costa Boreal • Rios e vilarejos' --notes 'Rodovias sinuosas, bairros, ferros-velhos e galpões acessíveis. Ilha do Mel conectada por terra ao sul. Rios, lagos e Cachoeira do Mel. Neve suave com AllWeatherJS. O editor ganhou 12 árvores de ProcThreeTree e 26 peças de KonstruktJS. Use o seletor do editor para encontrar as Fazendas do Arroz, pomares e currais. Preserva as cinco fases de 90 minutos no total, o editor e os ajustes do personagem. Modo solo. Créditos e licenças no pacote. A geografia mudou, confira suas edições antigas.'
           gh release edit fortzone-2.9.0 --draft=false --latest=false
           gh api repos/$GITHUB_REPOSITORY/releases/tags/fortzone-2.9.0 > new-release.json
           python3 - <<'PY'

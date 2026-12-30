@@ -38,7 +38,7 @@ patch('costa-nature.js', ['const dummy=new THREE.Object3D();',`
  ['if(Math.hypot(m.position.x-a.x,m.position.z-a.z)>45)','if(a.pen?(Math.abs(m.position.x-a.x)>16||Math.abs(m.position.z-a.z)>6.6):Math.hypot(m.position.x-a.x,m.position.z-a.z)>45)'])
 patch('battle-tactical-map.js',
  ['for(const {a,b} of MAP_ROADS){line(',`for(const {a,b} of MAP_ROADS){if(Math.min(a.x,b.x)>at.x+span||Math.max(a.x,b.x)<at.x-span||Math.min(a.z,b.z)>at.z+span||Math.max(a.z,b.z)<at.z-span)continue;line(`],
- ['for(const c of CITIES){\n   const v=screen',`for(const c of [{name:'Ilha do Mel',x:0,z:0},...Costa32.landmarks.filter(c=>c.name==='Cachoeira do Mel'||c.metro||c.name.startsWith('Fazenda do Arroz')||zoom>=2.4&&c.name.startsWith('Ferro-velho')),...CITIES,...(zoom>=2.4?Costa32.hamlets:[])]){
+ ['for(const c of CITIES){\n   const v=screen',`for(const c of activeMapId==='costa'?[{name:'Ilha do Mel',x:0,z:0},...Costa32.landmarks.filter(c=>c.name==='Cachoeira do Mel'||c.metro||c.name.startsWith('Fazenda do Arroz')||zoom>=2.4&&(c.name.startsWith('Ferro-velho')||c.name.startsWith('Moinho '))),...CITIES,...(zoom>=2.4?Costa32.hamlets:[])]:CITIES){
    const v=screen`],
  ['c.lineWidth=3.5;c.strokeStyle=',"c.lineWidth=2;c.strokeStyle="])
 patch('index.html',['class="lobbyVersion">FORTZONE 2.8.5','class="lobbyVersion">FORTZONE 2.9.0'])
@@ -48,7 +48,7 @@ patch('costa-nature.js',
  [/const sg=new THREE.BufferGeometry\(\),sp=new Float32Array\(180\*3\);[^\n]+/, `const weather=BorealWeather({scene:root,quality:'medium',seed:290,groundAt:(x,z)=>Math.max(0,ground(x,z)),
    roofAt(x,z){
     let roof=null;
-    for(const b of nearbyColliders(colliders,x,z,.1))if(!b.removed&&b.maxX-b.minX>2&&b.maxZ-b.minZ>2&&x>b.minX&&x<b.maxX&&z>b.minZ&&z<b.maxZ&&(roof===null||b.top>roof))roof=b.top;
+    for(const b of (cells.get(Math.floor(x/80)+1024*Math.floor(z/80))||[]))if(!b.removed&&b.maxX-b.minX>2&&b.maxZ-b.minZ>2&&x>b.minX&&x<b.maxX&&z>b.minZ&&z<b.maxZ&&(roof===null||b.top>roof))roof=b.top;
     return roof
    }});
   weather.group.visible=false;`],

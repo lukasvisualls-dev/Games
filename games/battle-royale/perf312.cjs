@@ -21,6 +21,7 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
   const p=game.player,pivot=game.world.urban.buildings.find(b=>Number.isFinite(b.x+b.z))||{x:0,z:0};
   const ground=arenaMeshHeight(pivot.x,pivot.z);
   console.log('CHECK pivot',pivot.x,ground,pivot.y,pivot.z);
+  stats.roadIndices=game.scene.children.filter(o=>o.name==='Costa · estradas').reduce((n,o)=>n+o.geometry.index.count,0);
   let rows={};
   const draw=renderer.renderBufferDirect;
   renderer.renderBufferDirect=function(c,s,g,m,o,group){
@@ -55,13 +56,40 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
    stats.frames.push({id,calls,triangles});
    console.log('CHECK frame',id,calls,triangles);
    for(let i=0;i<2;i++)console.log('CHECK top',id,i,JSON.stringify(Object.entries(rows).sort((a,b)=>b[1][i]-a[1][i]).slice(0,10)));
+   console.log('CHECK local',id,JSON.stringify({roads:rows['Costa · estradas-'],tiles:roads.filter(o=>o.visible).length,all:roads.length,far:camera.far}));
    if(training)break;
   }
   if(!base){
+   if(!training){
+    const [near,medium,far]=game.bots;
+    for(const [b,d] of [[near,8],[medium,175],[far,4500]]){
+     b.phase='playing';b.pos.copy(p.pos);b.pos.z-=d;b.mesh.position.copy(b.pos);
+    }
+    updateBattleLOD();
+    if(!near.mesh.visible||medium.mesh.visible||far.mesh.visible||game.botLOD.count!==1)throw Error('operator LOD');
+    console.log('CHECK bots OK',game.botLOD.count);
+
+    for(const [x,z] of [[9200,1800],[-9370,-1800],[200,-3800],[-500,4830]]){
+     p.pos.set(x,arenaMeshHeight(x,z)+.2,z);camera.position.copy(p.pos);camera.position.y+=2;
+     camera.rotation.set(-.48,.42,0,'YXZ');updateBattleLOD();
+     const visible=game.scene.localTiles.filter(o=>o.visible&&o.name==='Terreno');
+     if(!visible.length||visible.some(o=>o.geometry.boundingBox.distanceToPoint(p.pos)>camera.far+160))throw Error('sector switch '+x);
+     console.log('CHECK sector',x,z,visible.length);
+    }
+    p.pos.set(pivot.x,ground+.2,pivot.z);camera.position.copy(p.pos);camera.position.y+=2;
+   }
    p.phase='playing';camera.rotation.y+=Math.PI;camera.updateMatrixWorld();
    updateBattleLOD();FZ2Render.render(game.scene,camera,16);
    if(!renderer.getContext().isContextLost()&&game.scene.localTiles.some(o=>o.visible&&o.name==='Terreno'))console.log('CHECK turn OK',camera.far);
    else throw Error('camera turn');
+   FortzoneSettings.applyScene(game.scene,true);
+   if(!training){
+    const d=FZ2Render.dyn.scale;
+    const prev=renderer.render;renderer.render=()=>{};
+    try{for(let i=0;i<7;i++)FZ2Render.render(game.scene,camera,500);}finally{renderer.render=prev;}
+    if(!(FZ2Render.dyn.scale<d))throw Error('slow frame recovery');
+    console.log('CHECK dynamic',d,FZ2Render.dyn.scale);
+   }
   }
   Math.random=rand;
   return stats;

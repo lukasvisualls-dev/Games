@@ -1,7 +1,7 @@
 /* FORTZONE 2.0 · balística, recuo, estamina, deslize, queda e respiração. */
 const FZ2Combat=(()=>{
  // vertical, horizontal, recuperação, alcance efetivo (m), multiplicador na cabeça, queda, peso, tempo de mira
- const FAMILY={fuzil:[.0125,.0052,9,95,2.0,1,.94,.24],sniper:[.052,.010,5,260,2.5,.7,.90,.36],smg:[.0078,.0046,12,45,1.8,1.15,.98,.17],escopeta:[.046,.012,7,17,1.35,1.5,.94,.26],lmg:[.0135,.0085,7,110,1.9,1,.84,.42],pistola:[.016,.005,12,32,1.8,1.25,1,.14],revolver:[.034,.008,9,42,2.0,1.1,1,.17],bow:[.012,.002,8,70,2.4,1.9,.97,.30],melee:[0,0,10,2,1.4,0,1.02,.1]};
+ const FAMILY={launcher:[.035,.009,5,120,1,.35,.82,.42],fuzil:[.0125,.0052,9,95,2.0,1,.94,.24],sniper:[.052,.010,5,260,2.5,.7,.90,.36],smg:[.0078,.0046,12,45,1.8,1.15,.98,.17],escopeta:[.046,.012,7,17,1.35,1.5,.94,.26],lmg:[.0135,.0085,7,110,1.9,1,.84,.42],pistola:[.016,.005,12,32,1.8,1.25,1,.14],revolver:[.034,.008,9,42,2.0,1.1,1,.17],bow:[.012,.002,8,70,2.4,1.9,.97,.30],melee:[0,0,10,2,1.4,0,1.02,.1]};
  const TUNE={akm:[1.26,1.15,.92],m762:[1.30,1.35,.92],ace:[1.16,1.05,.94],fuzil:[.92,.82,1],scar:[.86,.78,1],m16:[.95,.75,1.04],aug:[.84,.76,1.04],g36:[.90,.95,.98],famas:[.98,1.18,.98],vector:[.92,1.25,1],p90:[.72,.80,1.02],mp5:[.80,.72,1.02],bizon:[.78,.84,1],mini14:[.55,.6,1],sks:[.72,.8,.98],mk14:[.86,.9,.94],slr:[.92,.9,.94],qbu:[.62,.7,.98],vss:[.36,.5,1],mg3:[1.18,1.35,.94],dp28:[.82,.7,.94],deagle:[1.9,1.4,.98],kar98:[.97,.84,.98],m24:[1.04,.78,.96],sniper:[1.23,1.12,.92],win94:[.83,.9,1],mosin:[1.02,1.05,.97],smg:[1.08,.88,1],s686:[1.24,1.12,.98],s1897:[1.09,.92,.98],escopeta:[.94,1.15,1],dbs:[.85,.89,1],lmg:[1.04,1.07,.95],pistola:[.88,.82,1],p1911:[1.19,.94,1],revolver:[1.14,.88,1],p18:[.76,1.16,1],r45:[1.03,1.14,1],sawed:[1.35,1.34,1],flare:[.48,.48,1]};
  const cache=new Map();
  function stats(w){
@@ -12,7 +12,7 @@ const FZ2Combat=(()=>{
   cache.set(key,s);return s;
  }
  const VEL=2.7;
- const SEMI=new Set(['sniper','escopeta','pistola','revolver']),AUTO=new Set(['p18','vss']);
+ const SEMI=new Set(['launcher','sniper','escopeta','pistola','revolver']),AUTO=new Set(['p18','vss']);
  const canAuto=w=>AUTO.has(w?.typeId)||!SEMI.has(weaponClass(w));
  const mode=w=>!canAuto(w)?'ÚNICO':w.fzSemi?'ÚNICO':'AUTO';
  function toggleMode(){const w=game?.player?.weapon;if(!w||!canAuto(w))return;w.fzSemi=!w.fzSemi;AudioSys.play('empty');FZ2HUD?.toast?.(w.fzSemi?'Tiro único':'Automático');}
@@ -65,3 +65,4 @@ const FZ2Combat=(()=>{
  const headshot=(w,head,leg)=>head?(w?.head||1.6):leg?.82:1;
  return {spread,stats,mode,canAuto,toggleMode,mayFire,fired,shake,update,camera2,stamina,slide,landed,falloff,headshot,kick,VEL,get breath(){return kick.breath}};
 })();
+

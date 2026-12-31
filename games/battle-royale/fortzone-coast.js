@@ -93,6 +93,7 @@ window.FortzoneCoast=(()=>{
  function reindex(){
  district.clear();roadIndex.clear();prepared=null;
  for(const c of towns)index(district,c,c.x-300,c.z-300,c.x+300,c.z+300);
+ roads=FZ311.uniqueRoads(roads);
  for(const r of roads){
   const {a,b}=r;r.dx=b.x-a.x;r.dz=b.z-a.z;r.len=Math.hypot(r.dx,r.dz);
   index(roadIndex,r,Math.min(a.x,b.x)-160,Math.min(a.z,b.z)-160,Math.max(a.x,b.x)+160,Math.max(a.z,b.z)+160);
@@ -188,7 +189,7 @@ window.FortzoneCoast=(()=>{
    else ctx.fillStyle='rgb('+Costa32.mapColor(X,Z,y).join()+')';ctx.fillRect(i,j,1,1);
   }
   ctx.strokeStyle='#d8cab0';ctx.lineWidth=.8;
-  for(const {a,b} of roads.concat(Costa32.roads)){ctx.beginPath();ctx.moveTo(at(a.x),at(a.z));ctx.lineTo(at(b.x),at(b.z));ctx.stroke();}
+  for(const {a,b} of FZ311.uniqueRoads(roads.concat(theme?[]:Costa32.roads))){ctx.beginPath();ctx.moveTo(at(a.x),at(a.z));ctx.lineTo(at(b.x),at(b.z));ctx.stroke();}
   ctx.fillStyle='#fce8bf';for(const t of towns.concat(Costa32.towns))ctx.fillRect(at(t.x)-2,at(t.z)-2,4,4);
   use(prior);
   return thumbs[id]=cv.toDataURL();
@@ -498,9 +499,9 @@ window.FortzoneCoast=(()=>{
    });
   }
   // The asphalt shares the same sampled height and lane width as the driving surface.
-  const xyz=[],uv=[],idx=[],markings=[];
-  for(const {a,dx,dz,len,n0,n1,kind:roadKind} of roads.concat(Costa32.roads)){
-   const n=Math.ceil(len/5),nx=dz/len,nz=-dx/len;
+  const xyz=[],uv=[],markings=[],spans=[];let roadId=0;
+  for(const {a,dx,dz,len,n0,n1,kind:roadKind} of FZ311.uniqueRoads(roads.concat(theme?[]:Costa32.roads))){
+   const n=Math.max(1,Math.ceil(len/5)),nx=dz/len,nz=-dx/len;const road=roadId++;
    let over=false;
    for(let i=0;i<=n;i++){
     const x=a.x+i*dx/n,z=a.z+i*dz/n,k=xyz.length/3,deck=arenaMeshHeight(x,z)<1.4;
@@ -512,7 +513,11 @@ window.FortzoneCoast=(()=>{
      markings.push(n0?1:smooth((Math.min(i,n-i)*len/n-17)/14));
      xyz.push(xx,arenaRoadHeight(xx,zz),zz);uv.push(off/5,i*len/n/5);
     }
-    if(i)for(const j of [k,k+1])idx.push(j-3,j,j-2,j,j+1,j-2);
+    if(i){
+     const point=j=>[xyz[j*3],xyz[j*3+1],xyz[j*3+2],uv[j*2],uv[j*2+1],markings[j]];
+     const a=point(k-3),b=point(k-2),c=point(k-1),d=point(k),e=point(k+1),f=point(k+2);
+     spans.push({road,order:spans.length,poly:[a,d,f,c],centerA:b,centerB:e,triangles:[[a,d,b],[d,e,b],[b,e,c],[e,f,c]]});
+    }
     if(deck&&(!n1||i<n)){
      const yaw=Math.atan2(dx,dz);
      piece(0x5b6160,x,1.16,z,10,.50,len/n+.05,0,yaw);
@@ -532,15 +537,15 @@ window.FortzoneCoast=(()=>{
     }
    }
   }
-  const asphalt=new THREE.BufferGeometry();
-  asphalt.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
-  asphalt.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));asphalt.setIndex(idx);asphalt.computeVertexNormals();
+  const asphalt=new THREE.BufferGeometry(),surface=FZ311.roadSurface(spans);
+  asphalt.setAttribute('position',new THREE.Float32BufferAttribute(surface.position,3));
+  asphalt.setAttribute('uv',new THREE.Float32BufferAttribute(surface.uv,2));asphalt.setIndex(surface.index);asphalt.computeVertexNormals();
   // Road paint follows the original road UVs so it cannot hover above
   // grades. Fade the paint before junctions and filter it at distance.
-  asphalt.setAttribute('marking',new THREE.Float32BufferAttribute(markings,1));
+  asphalt.setAttribute('marking',new THREE.Float32BufferAttribute(surface.marking,1));
   // Longe, o chao e desenhado com menos pontos e passa por cima da pista, que
   // aparecia picotada. A pista sobe um pouco conforme a distancia.
-  asphalt.setAttribute('pista',new THREE.Float32BufferAttribute(new Float32Array(markings.length).fill(1),1));
+  asphalt.setAttribute('pista',new THREE.Float32BufferAttribute(new Float32Array(surface.marking.length).fill(1),1));
   mats[6].onBeforeCompile=shader=>{
    shader.vertexShader='attribute float marking,pista; varying float laneFade;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
     #include <begin_vertex>
@@ -558,6 +563,7 @@ window.FortzoneCoast=(()=>{
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.96,.63,.18),median*coverage);
    `);
   };
+  mats[6].polygonOffset=true;mats[6].polygonOffsetFactor=-1;mats[6].polygonOffsetUnits=-FZ311.CONFIG.roadDepthBias;
   const road=shared(new THREE.Mesh(asphalt,mats[6]));road.receiveShadow=true;road.name='Costa · estradas';scene.add(road);
   const wall=mats[3],tile=mats[4],oak=mats[5],trim=0xded7bb,slate=0x323f42;
   // Terrain has vertex tints. Pavers use the same photographed rock
@@ -780,6 +786,25 @@ window.FortzoneCoast=(()=>{
    mats,wedge,mtx,doors,houses,details,lootSpots,chestSpots,streams,assets,models,water,visibility,colliders,harvestables,color,fachadas,casa,theme,invalidate:()=>{dirty=true;}};
   const urban=buildCoastDistricts(env),wild=populateCoast(env,urban);
   const lighting=costaInteriors(env,urban);
+  // Add furnishings after walls/stairs/existing furniture have been registered.
+  // One spatial index per build; no per-frame cost.
+  const furnitureGrid=new Map(),fcell=12;
+  function furnitureCells(a){const k=[];for(let i=Math.floor(a.minX/fcell);i<=Math.floor(a.maxX/fcell);i++)for(let j=Math.floor(a.minZ/fcell);j<=Math.floor(a.maxZ/fcell);j++)k.push(i+':'+j);return k;}
+  function insertFurniture(c){for(const k of furnitureCells(c)){if(!furnitureGrid.has(k))furnitureGrid.set(k,[]);furnitureGrid.get(k).push(c);}}
+  colliders.forEach(insertFurniture);
+  const homes=[...new Set([...houses,...urban.buildings.filter(h=>/casa|resid|chale|chalé|vila|cottage|cabana/i.test(h.kind||''))])];
+  const choices=['nightstand','chair','cabinet','sideboard','armchair','table','wardrobe'];
+  for(const home of homes){
+   if(!home.width||!home.depth||home.fieldKit)continue;
+   const w=home.width/2,d=home.depth/2,h=3.2;
+   for(let floor=0;floor<Math.min(home.storeys||1,3);floor++){
+    const y=home.y+floor*h,items=choices.slice(0,Math.max(3,Math.min(choices.length,Math.floor(w*d/8)))).map(k=>{const dim=FieldKit.dims[k];return dim&&{kind:k,width:dim[0],height:dim[1],depth:dim[2]};}).filter(Boolean);
+    const plan=FZ311.furnish({x:home.x,z:home.z,y,w,d,f:home.f||1,seed:home.model||0,floor,items,blocked(a,Y,H){
+     return furnitureCells(a).some(k=>(furnitureGrid.get(k)||[]).some(c=>!c.removed&&!c.supportOnly&&c.top>Y+.12&&(c.bottom??-Infinity)<Y+H+.12&&a.minX<c.maxX&&a.maxX>c.minX&&a.minZ<c.maxZ&&a.maxZ>c.minZ));
+    }});
+    for(const p of plan){art(p.kind,p.x,p.y+.025,p.z,p.width,p.height,p.depth,p.yaw);const r=Math.abs(Math.sin(p.yaw))>.5;insertFurniture(solid(p.x,p.y,p.z,r?p.depth:p.width,p.height,r?p.width:p.depth));}
+   }
+  }
   // Cenario 2.4: o sub-bosque nasce junto das casas. Espalhar pelos 49 km2 do
   // mapa daria menos de uma peca dentro do alcance de desenho, ou seja, nada.
   if(houses.length){
@@ -856,7 +881,7 @@ window.FortzoneCoast=(()=>{
   if(theme?.finish)theme.finish(env,urban,wild);
   const nature=themeId==='costa'&&!game?.training?CostaNature.install(env,urban):null;
   update(towns[0],0);
-  return {urban,wild,nature,lighting,stepSound,dispose(){if(sun?.castShadow){sun.shadow.dispose();renderer.shadowMap.enabled=false;}},houses,doors,colliders,harvestables,chestSpots,lootSpots,roads:roads.concat(Costa32.roads),details,update,models,mats};
+  return {urban,wild,nature,lighting,stepSound,dispose(){if(sun?.castShadow){sun.shadow.dispose();renderer.shadowMap.enabled=false;}},houses,doors,colliders,harvestables,chestSpots,lootSpots,roads:FZ311.uniqueRoads(roads.concat(theme?[]:Costa32.roads)),details,update,models,mats};
  }
  // The original hinged Poly Haven crate replaces the bright placeholder
  // for local chests. Keep the game's opening state and interaction bounds.
@@ -882,3 +907,4 @@ window.FortzoneCoast=(()=>{
  }
  return {get iced(){return theme?.iced||null},get modelos(){return models},crate,height,roadDistance,build,load,thumbnail,use,plantas:PLANTAS,get theme(){return theme},layout:()=>({towns,roads,mountains})};
 })();
+

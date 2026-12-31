@@ -254,7 +254,7 @@
  action(modes,'Personalizada',()=>{const rules=document.getElementById('customRules');rules.open=true;rules.scrollIntoView({block:'nearest'});});
  action(modes,'Treinamento',()=>{setTab('home');document.getElementById('eventTraining').click();});
  document.getElementById('lobbyModeHint').textContent='Rivais • Um jogador convida e o outro aceita no JARVIS.';
- const mapIds=Object.keys(BATTLE_MAPS);
+ const mapIds=Object.keys(BATTLE_MAPS).filter(id=>id!=='territorial');
  const rotateMap=delta=>{
   if(busy||window.MatchLoad.busy)return;
   const id=mapIds[(mapIds.indexOf(pref.mapId)+delta+mapIds.length)%mapIds.length];
@@ -297,6 +297,7 @@
 
   document.querySelectorAll('[data-map-id]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mapId===pref.mapId)));document.querySelectorAll('[data-character-id]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.characterId===pref.characterId)));const map=BATTLE_MAPS[pref.mapId];document.getElementById('mapDots').replaceChildren(...mapIds.map(id=>{const dot=document.createElement('i');dot.classList.toggle('current',id===pref.mapId);return dot;}));const art=document.getElementById('lobbyMapArt');art.className='mapArt map-'+pref.mapId;art.style.setProperty('--map-color',map.color);art.innerHTML=mapThumbnail(art.className.split('map-').pop());document.getElementById('lobbyMapName').textContent=map.name;backdrop24();document.getElementById('lobbyMapSize').textContent=map.size>=1000?(map.size/1000)+' × '+(map.size/1000)+' km':map.size+' × '+map.size+' m';BattleProfile.applyBackground();};
  for(const [id,map]of Object.entries(BATTLE_MAPS)){
+  if(id==='territorial')continue;
   const b=document.createElement('button');b.type='button';b.className='mapCard';b.dataset.mapId=id;
   const art=document.createElement('div');art.className='mapArt map-'+id;art.style.setProperty('--map-color',map.color);art.innerHTML=mapThumbnail(art.className.split('map-').pop());
   const title=document.createElement('strong');title.textContent=map.name;const detail=document.createElement('span');detail.textContent=map.description;b.append(art,title,detail);document.getElementById('mapChoices').append(b);

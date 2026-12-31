@@ -67,6 +67,7 @@ const FieldKit=(()=>{
  function expand(g,world){
   const cities=CITIES.slice(),names=['Vila do Vale','Vila Serrana','Residencial do Norte','Vila das Pedras','Bairro do Cedro','Vila do Mirante','Vila do Horizonte','Bairro dos Pinhais','Vila da Colina','Bairro do Sol','Vila do Rio','Bairro do Campo'];
   g.fieldDistricts=[];
+  if(FZ311War.isActive(g))return;
   if(g.training)for(const x of [-62,-44])addHouse(g,world,{x,y:13,z:CAMP_NORTH+66});
   for(let i=0;i<Math.min(12,cities.length);i++){
    const c=cities[Math.floor(i*cities.length/Math.min(12,cities.length))],a=i*2.39996;const center=find(g,c.x+Math.cos(a)*(c.r+130),c.z+Math.sin(a)*(c.r+130),13,0,240);if(!center)continue;
@@ -81,6 +82,10 @@ const FieldKit=(()=>{
   if(g.training&&g.fieldPractice){const s=g.fieldPractice;for(let i=0;i<9;i++){const kind=['vest','helmet','backpack'][Math.floor(i/3)],level=i%3+1,x=s.x-5+(i%3)*5,z=s.z-4+Math.floor(i/3)*4;spawnPickup(g,x,z,kind==='backpack'?makeBackpack(level):makeArmor(kind,level),groundAt(x,z,s.y+.45));}}
  }
  function makeVehicle(k,index,city){
+  if(k==='helicopter'){
+   const body=FZ311Assets.model(k),group=new THREE.Group(),dim=FZ311Assets.dimensions(k);if(!body||!dim)throw Error('Helicóptero não carregado');group.add(body);
+   return {id:'field-helicopter',index,city,name:'Helicóptero de guerra',group,model:body,wheels:[],collider:{vehicleId:index},width:3.8,height:dim.y,length:dim.z,seats:2,layout:[[0,1.85,3.4],[0,1.5,1.8]],yaw:0,speed:0,steer:0,fuel:100,driver:null,passenger:null,helicopter:true,heavy:true,maxHp:500,max:32,accel:11,hz:80};
+  }
   const [width,height,length]=dims[k],group=new THREE.Group(),body=model(k),lodModel=model(k+'lod');group.add(body,lodModel);lodModel.visible=false;
   const jet=k==='jet',tank=k==='tank',seats=jet?1:2;
   const layout=Array.from({length:seats},(_,i)=>jet?[0,1.98,2.75]:[(i?1:-1)*.53,1.12,-.7]);
@@ -88,6 +93,16 @@ const FieldKit=(()=>{
  }
  function spawnSpecial(g,vehicles,api){
   const {register,setPose,groundFit,footprint}=api;
+  if(FZ311War.isActive(g)){
+   g.spawnMilitarySlot=s=>{
+    const old=s.vehicle,index=old?.index??vehicles.length,p=FZ311War.slotPose(s),v=makeVehicle(s.kind,index,s.team);
+    const y=height(p.x,p.z),fit=groundFit(v,p.x,p.z,p.yaw,y,true)||{y,pitch:0,roll:0};
+    if(!footprint(v,p.x,p.z,p.yaw,fit.y,g.worldColliders,fit))return null;
+    v.warTeam=s.team;v.warSlot=s.id;setPose(v,p.x,p.z,p.yaw,fit);Expedition.rig(v);g.scene.add(v.group);
+    if(old)vehicles[index]=v;else vehicles.push(v);
+    g.worldColliders.push(v.collider);register(v);prepareWorldCollisionIndex(g.worldColliders);return v;
+   };return;
+  }
   function spawn(k,center,city,limit){
    const v=makeVehicle(k,vehicles.length,city),r=k==='jet'?12:6;let s=null,f;
    for(let attempt=0;attempt<9&&!s;attempt++){const a=attempt*2.399,loc=find(g,center.x+Math.sin(a)*attempt*18,center.z+Math.cos(a)*attempt*18,r,0,limit);if(!loc)continue;f=groundFit(v,loc.x,loc.z,0,loc.y,true);if(f&&footprint(v,loc.x,loc.z,0,f.y,g.worldColliders,f))s=loc;}

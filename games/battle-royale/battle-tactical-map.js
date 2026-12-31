@@ -67,7 +67,7 @@ const BattleTacticalMap=(()=>{
   if(byId('tacChests').checked)for(const c of game.chests||[]){if(!c.opened&&!c.eventKind){const v=screen(c.x,c.z);ctx.fillStyle='#f6d78b';ctx.fillRect(v.x-2,v.y-2,4,4);}}
   // Rivais nao compartilham localizacao em tempo real.
   if(game.bus&&!game.bus.done){const b=game.bus.group.position,v=screen(b.x,b.z);label('✈',v.x,v.y,'#e2c5ff',20);}
-  for(const m of BattleEvents.markers({tactical:true})){const v=dot(m.x,m.z,m.color,7);label(m.label,v.x,v.y-12,m.color,11);}
+  for(const m of [...BattleEvents.markers({tactical:true}),...FZ311War.markers(game).map(o=>({...o,label:o.text}))]){const v=dot(m.x,m.z,m.color,7);label(m.label,v.x,v.y-12,m.color,11);}
   const self=screen(position.x,position.z);
   if(waypoint){const w=screen(waypoint.x,waypoint.z);ctx.beginPath();ctx.moveTo(self.x,self.y);ctx.lineTo(w.x,w.y);ctx.setLineDash([6,5]);ctx.strokeStyle='#ffe17a';ctx.lineWidth=2;ctx.stroke();ctx.setLineDash([]);dot(waypoint.x,waypoint.z,'#ffe17a',8);label('DESTINO',w.x,w.y-13,'#ffe17a',11);}
   if(p.alive){ctx.save();ctx.translate(self.x,self.y);const yaw=p.phase==='bus'?game.bus.group.rotation.y:game.camYaw;ctx.rotate(Math.PI-yaw);ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-23,-46);ctx.lineTo(23,-46);ctx.closePath();ctx.fillStyle='#5ae6ff30';ctx.fill();ctx.beginPath();ctx.arc(0,0,13+8*(now%1600)/1600,0,Math.PI*2);ctx.strokeStyle='rgba(100,235,255,'+(1-(now%1600)/1600)+')';ctx.lineWidth=2;ctx.stroke();ctx.beginPath();ctx.moveTo(0,-13);ctx.lineTo(9,10);ctx.lineTo(0,5);ctx.lineTo(-9,10);ctx.closePath();ctx.fillStyle='#ffdc42';ctx.fill();ctx.strokeStyle='#09394b';ctx.stroke();ctx.restore();label('VOCÊ',self.x,self.y+28,'#ffdc42');}
@@ -110,7 +110,7 @@ const BattleTacticalMap=(()=>{
    c.fillStyle='#0002';c.fillRect(x,z,w,h*.45);
   }
   for(const obj of game.chests)if(!obj.opened&&!obj.eventKind&&Math.abs(at.x-obj.x)<span&&Math.abs(at.z-obj.z)<span&&BattleEvents.visible(obj)){c.fillStyle='#ffe496';c.fillRect(X(obj.x)-3,Z(obj.z)-3,6,6);}
-  for(const m of BattleEvents.markers()){c.fillStyle=m.color;c.beginPath();c.arc(X(m.x),Z(m.z),9,0,7);c.fill();}
+  for(const m of [...BattleEvents.markers(),...FZ311War.markers(game)]){c.fillStyle=m.color;c.beginPath();c.arc(X(m.x),Z(m.z),9,0,7);c.fill();}
   const zone=game.zone;
   for(const [x,z,r,color] of [[zone.x,zone.z,zone.radius,'#bb8fe7'],[zone.targetX,zone.targetZ,zone.targetRadius,'#fbf8ea']]){
    if(!(r>0)||!Number.isFinite(x+z+r))continue;c.beginPath();c.arc(X(x),Z(z),k*r,0,7);c.strokeStyle=color;c.lineWidth=3;c.stroke();

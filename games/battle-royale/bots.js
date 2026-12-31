@@ -34,9 +34,9 @@ function botOutfit(index,seed=0){
 }
 // AI uses only locally visible entities and recent, imprecise sound cues.
 function botClear(x,z,y,r=.48,h=1.8){return !BattleAssets.blockedAt(x,z,y,r,h)&&!nearbyColliders(game.frameColliders||game.worldColliders,x,z,r).some(a=>!a.removed&&!a.supportOnly&&y<a.top-.1&&(!Number.isFinite(a.bottom)||y+h>a.bottom)&&circleRectOverlapXZ(x,z,r,a));}
-function botLineClear(from,to){const dx=to.x-from.x,dz=to.z-from.z,dy=to.y-from.y,d=Math.hypot(dx,dz);if(d<.1)return true;
+function botLineClear(from,to,ignoreVehicle=-1){const dx=to.x-from.x,dz=to.z-from.z,dy=to.y-from.y,d=Math.hypot(dx,dz);if(d<.1)return true;
  const candidates=nearbyColliders(game.frameColliders||game.worldColliders,(from.x+to.x)/2,(from.z+to.z)/2,d/2+1);
- for(const a of candidates){if(a.removed||a.supportOnly)continue;let lo=0,hi=1;for(const [o,v,min,max] of [[from.x,dx,a.minX,a.maxX],[from.z,dz,a.minZ,a.maxZ],[from.y+1.25,dy,a.bottom??-Infinity,a.top]]){if(Math.abs(v)<1e-6){if(o<min||o>max){lo=2;break;}}else{let e=(min-o)/v,f=(max-o)/v;if(e>f)[e,f]=[f,e];lo=Math.max(lo,e);hi=Math.min(hi,f);if(lo>hi)break;}}if(lo<=hi&&hi>.04&&lo<.98)return false;}
+ for(const a of candidates){if(a.removed||a.supportOnly||a.vehicleId===ignoreVehicle)continue;let lo=0,hi=1;for(const [o,v,min,max] of [[from.x,dx,a.minX,a.maxX],[from.z,dz,a.minZ,a.maxZ],[from.y+1.25,dy,a.bottom??-Infinity,a.top]]){if(Math.abs(v)<1e-6){if(o<min||o>max){lo=2;break;}}else{let e=(min-o)/v,f=(max-o)/v;if(e>f)[e,f]=[f,e];lo=Math.max(lo,e);hi=Math.min(hi,f);if(lo>hi)break;}}if(lo<=hi&&hi>.04&&lo<.98)return false;}
  if(activeMapId==='serra')for(let i=1,n=Math.ceil(d/1.5);i<n;i++){const t=i/n;if(BattleAssets.solidAt(from.x+dx*t,from.z+dz*t,from.y+1.25+dy*t,.12))return false;}return true;}
 const BOT_PERSONALITIES=[{name:'agressivo',approach:19,cover:.35,walk:1},{name:'defensivo',approach:33,cover:.85,walk:.75},{name:'equilibrado',approach:26,cover:.65,walk:.9},{name:'explorador',approach:38,cover:.75,walk:1.1}];
 /* 2.5: o clipe de nado deita o corpo na altura do quadril, e o quadril de quem
@@ -55,7 +55,7 @@ function boiar(p,nadando,moving,dt){
 }
 class Bot {
   constructor(scene, index, dropT, landSpot=null, outfitSeed=0) {
-    this.index=index;this.scene=scene;this.personality=FZ2Bots.personality(index);this.team=null;this.vehicleId=-1;this.vehicleSeat=-1;this.reaction=0;this.crouchTime=0;this.jumpCd=0;this.vy=0;this.onGround=true;this.name = `${BATTLE_BOT_NAMES[index<38?index:40+(index-38)%35]} ${index + 1}`; if(index>=38&&index>=73)this.name=['Lara','Elisa','Cecília','Estela'][index-73]+' '+(index+1);
+    this.index=index;this.scene=scene;this.personality=FZ2Bots.personality(index);this.team=null;this.vehicleId=-1;this.vehicleSeat=-1;this.reaction=0;this.crouchTime=0;this.jumpCd=0;this.vy=0;this.onGround=true;this.name = `${BATTLE_BOT_NAMES[index<38?index:40+(index-38)%35]} ${index + 1}`; if(index>=73)this.name=BATTLE_BOT_NAMES[index%BATTLE_BOT_NAMES.length]+' '+(index+1);
     this.colorHex = BOT_COLORS[index % BOT_COLORS.length];
     this.pos = new THREE.Vector3(0, 120, 0);
     this.radius = 0.5;
@@ -667,6 +667,7 @@ class Bot {
     if(game.survival){const id=this.wild==='deer'?'food':['food','water','axe','stone','jacket','boots'][this.index%6];const pk=spawnPickup(game,this.pos.x+.38,this.pos.z-.36,FZ22Survival.item(id),this.pos.y);pk.fromBot=true;}
   }
 }
+
 
 
 

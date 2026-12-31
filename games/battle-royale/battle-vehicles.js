@@ -246,7 +246,7 @@ const BattleVehicles=(()=>{
     if(!checked.has(a)&&circleRectOverlapXZ(sx,sz,r,a)){checked.add(a);if(rockBlocks(v,a,x,z,yaw,y,fit))return false;}
     continue;
    }
-   if(a===v.collider||a.supportOnly||feet>=a.top-.08||Number.isFinite(a.bottom)&&feet+v.height<a.bottom)continue;if(circleRectOverlapXZ(sx,sz,r,a))return false;}
+   if(a===v.collider||a.removed||a.supportOnly||feet>=a.top-.08||Number.isFinite(a.bottom)&&feet+v.height<a.bottom)continue;if(circleRectOverlapXZ(sx,sz,r,a))return false;}
   }
   return true;
  }
@@ -425,12 +425,13 @@ const BattleVehicles=(()=>{
    v.rotors=v.model.children.filter(o=>o.name.startsWith('propeller'));
    v.harvest={kind:'car',aabb:v.collider,collider:v.collider,meshes:[v.group],hp:v.maxHp||(v.amphibious?650:250),material:'metal',yield:10,cy:v.group.position.y+v.height*.5,onDestroy(){
     if(friendBattle?.role!=='guest')for(const item of v.cargo253||[])if(item)spawnPickup(game,v.group.position.x,v.group.position.z,item,v.group.position.y+.2);
-    if(v.jet||v.tank){const q=v.group.position;FZ2FX.explosion(q.x,q.y+1,q.z,8);AudioSys.play('grenadeBlast',q);}v.cargo253=[];FZ2Destroy.burn(v);FZ2Modes.wreck(v);
+    if(v.jet||v.tank||v.helicopter){const q=v.group.position;FZ2FX.explosion(q.x,q.y+1,q.z,8);AudioSys.play('grenadeBlast',q);}v.cargo253=[];FZ2Destroy.burn(v);FZ2Modes.wreck(v);
     for(const person of [...v.occupants])if(person)leave(person,true);
     v.destroyed=true;v.speed=0;v.group.visible=false;v.filling=v.boost=false;
    }};
    gameRef.harvestables.push(v.harvest);
   }
+  if(FZ311War.isActive(gameRef)){FieldKit.spawnSpecial(gameRef,vehicles,{register,setPose,groundFit,footprint});return vehicles;}
   const byRegion={
    town:['sedan25','hatch25','coupe25','suv25'],
    village:['hatch25','offroad25','sedan25','van25'],
@@ -495,7 +496,7 @@ const BattleVehicles=(()=>{
  function nearby(p,availableOnly=false){if(game.lab?.cars===false)return null;
   if((p.vehicleExitUntil||0)>performance.now())return null;
   let best=null,bestD=Infinity;
-  for(const v of game?.vehicles||[]){if(v.destroyed||availableOnly&&(Math.abs(v.speed)>2.5||!v.occupants.includes(null)))continue;const d=Math.hypot(v.group.position.x-p.pos.x,v.group.position.z-p.pos.z);if(d<Math.max(v.length/2,v.width/2)+1.9&&d<bestD&&Math.abs(v.group.position.y-p.pos.y)<2){best=v;bestD=d;}}
+  for(const v of game?.vehicles||[]){if(v.destroyed||v.warTeam!=null&&p.team!==v.warTeam||availableOnly&&(Math.abs(v.speed)>2.5||!v.occupants.includes(null)))continue;const d=Math.hypot(v.group.position.x-p.pos.x,v.group.position.z-p.pos.z);if(d<Math.max(v.length/2,v.width/2)+1.9&&d<bestD&&Math.abs(v.group.position.y-p.pos.y)<2){best=v;bestD=d;}}
   return best;
  }
  function seatPosition(v,p){
@@ -506,7 +507,7 @@ const BattleVehicles=(()=>{
   return v.group.localToWorld(new THREE.Vector3(x,seatY-.74,z));
  }
  function sync(p,v){
-  if(v.jet||v.tank)p.mesh.visible=false;
+  if(v.jet||v.tank||v.helicopter)p.mesh.visible=false;
   p.pos.copy(seatPosition(v,p));p.vy=0;p.onGround=true;p.crouching=false;
   p.prone=false;p.radius=.5;p.mesh.position.copy(p.pos);p.mesh.rotation.set(0,v.yaw,0);p.mesh.scale.setScalar(.82);p.height=1.38;
   const cast=p.visualItem()?.kind==='heal';p.char.gunMount.visible=cast;p.shadow.visible=false;
@@ -514,6 +515,7 @@ const BattleVehicles=(()=>{
   else if(p.char.legL){p.char.legL.rotation.x=-1.3;p.char.legR.rotation.x=-1.3;p.char.armL.rotation.x=-1.0;p.char.armR.rotation.x=-1.0;p.char.animate?.({seated:true,steer:v.steer,phase:'playing',heldKind:cast?'heal':null,passenger:p.vehicleSeat>0});}
  }
  function engage(v,p,seat){
+  if(v.warTeam!=null&&p.team!==v.warTeam)return false;
   if(!Number.isInteger(seat)||seat<0||seat>=v.seats||v.occupants[seat]||v.destroyed||!p.alive||p.phase!=='playing')return false;
   const old=current(p);
   if(old&&old!==v||!old&&Math.abs(v.speed)>2.5)return false;
@@ -591,7 +593,7 @@ const BattleVehicles=(()=>{
  }
  function leave(p,force=false){
   const v=current(p);if(!v)return false;
-  if(v.jet&&v.airborne){
+  if((v.jet||v.helicopter)&&v.airborne){
    const x=v.group.position.x-Math.sin(v.yaw)*(v.length*.65+3),z=v.group.position.z-Math.cos(v.yaw)*(v.length*.65+3),y=v.group.position.y+v.height+1;
    const momentum=v.speed;release(v,p);v.speed=momentum;p.pos.set(x,y,z);restoreOnFoot(p);p.onGround=false;p.startFreefall();if(y-baseGround(x,z)<45)p.deployGlider();p.vehicleExitUntil=performance.now()+900;return true;
   }
@@ -614,7 +616,8 @@ const BattleVehicles=(()=>{
   const v=current(p);if(!v)return false;
   if(predictionOnly||p.vehicleSeat!==0){sync(p,v);return true;}
   const c=p.aiDrive||(p.friendRemote?input.driveKeys||{}:FleetControls.sample());
-  if(v.tank){Expedition.aim(v,dt);if(Math.abs(v.speed)<2)v.yaw+=(Number(!!c.left)-Number(!!c.right))*dt*.75;}
+  if(v.tank){Expedition.aim(v,dt,p);if(Math.abs(v.speed)<2)v.yaw+=(Number(!!c.left)-Number(!!c.right))*dt*.75;}
+  if(v.helicopter)return flyHelicopter(p,v,c,dt);
   if(v.jet)return flyJet(p,v,c,dt);
   const throttle=Number(!!c.throttle)-Number(!!c.reverse),brake=c.brake||p===game.player&&invOpen,ice=!v.watercraft&&!v.airborne&&!!FortzoneCoast.iced?.(v.group.position.x,v.group.position.z);
   const steering=Number(!!c.left)-Number(!!c.right);
@@ -663,8 +666,36 @@ const BattleVehicles=(()=>{
   if(v.filling&&v.fuel>=100){v.filling=false;signal(v,'full');}
   if(moved!==0&&p===game.player)game.camYaw+=turn;
   for(const occupant of v.occupants)if(occupant)sync(occupant,v);
-  if(v.tank&&input.mouseDown&&!invOpen&&!bigMapOpen)fireTank(p,v);
+  if(v.tank&&attackPressed(p,v))fireTank(p,v);
   if(p===game.player){input.jumpQueued=false;input.slotQueued=-1;}
+  return true;
+ }
+ function attackPressed(p,v){
+  if(p===game.player)return !!input.mouseDown&&!invOpen&&!bigMapOpen;
+  return !!p.target?.alive&&!FZ2Bots.same(p,p.target)&&p.pos.distanceToSquared(p.target.pos)<120**2&&botLineClear(p.pos,p.target.pos,v.index);
+ }
+ function airAttack(p,v,bomb){
+  if(friendBattle||!attackPressed(p,v)||performance.now()<(v.nextCannon||0))return;
+  v.nextCannon=performance.now()+(bomb?2100:850);
+  const q=v.group.position.clone().add(new THREE.Vector3(Math.sin(v.yaw)*(bomb?0:v.length*.45),bomb?-1:1.4,Math.cos(v.yaw)*(bomb?0:v.length*.45)));
+  const dir=bomb?new THREE.Vector3(Math.sin(v.yaw)*v.speed,-15,Math.cos(v.yaw)*v.speed):forwardVec(v.yaw,-.12).multiplyScalar(65);
+  const mesh=new THREE.Mesh(projectileShape,projectileFinish);mesh.position.copy(q);mesh.scale.setScalar(bomb?7:3);game.scene.add(mesh);
+  game.projectiles.push({mesh,vel:dir,damage:bomb?125:65,owner:p,weaponId:'other',origin:q.clone(),life:8,vehicleShot:true,bomb});AudioSys.play('tankShot',q);
+ }
+ function flyHelicopter(p,v,c,dt){
+  const f=Number(!!c.throttle)-Number(!!c.reverse),turn=(Number(!!c.left)-Number(!!c.right))*dt*1.5;
+  const yaw=v.yaw+turn,old=v.group.position,target=v.fuel>0?f*32:0;
+  v.speed+=(target-v.speed)*(1-Math.exp(-dt*1.6));
+  const x=clamp(old.x+Math.sin(yaw)*v.speed*dt,-HALF_WORLD+15,HALF_WORLD-15),z=clamp(old.z+Math.cos(yaw)*v.speed*dt,-HALF_WORLD+15,HALF_WORLD-15);
+  const floor=Math.max(.06,baseGround(x,z)+.08),dy=v.fuel<=0?-8:c.up?10:c.down?-7:0,y=Math.min(125,Math.max(floor,old.y+dy*dt));
+  const fit={y,pitch:-v.speed*.008,roll:turn*3};v.airborne=y>floor+.22;
+  if(footprint(v,x,z,yaw,y,game.frameColliders,fit)){
+   setPose(v,x,z,yaw,fit,v.speed*dt,turn);v.fuel=fuelAfter(v.fuel,Math.abs(v.speed)*dt+Math.abs(dy)*dt,dt,false);
+  }else if(Math.abs(v.speed)>8||v.airborne){damage(v,Math.min(50,Math.abs(v.speed)*.7+8));v.speed=0;}
+  if(v.destroyed)return true;
+  if(v.airborne)airAttack(p,v,false);
+  for(const occupant of v.occupants)if(occupant)sync(occupant,v);
+  if(p===game.player){game.camYaw+=turn;input.jumpQueued=false;input.slotQueued=-1;}
   return true;
  }
  function fireTank(p,v){
@@ -695,12 +726,12 @@ const BattleVehicles=(()=>{
    if(footprint(v,x,z,yaw,fit.y,game.frameColliders,fit)){setPose(v,x,z,yaw,fit,d,steer);v.fuel=fuelAfter(v.fuel,d,dt,false);if(p===game.player)game.camYaw+=turn;}
    else{if(v.airborne){damage(v,999);return true;}if(Math.abs(prev)>9)damage(v,Math.min(120,Math.abs(prev)*1.2));v.speed=0;}
   }
-  if(!v.destroyed)for(const occupant of v.occupants)if(occupant)sync(occupant,v);
+  if(!v.destroyed){for(const occupant of v.occupants)if(occupant)sync(occupant,v);if(v.airborne)airAttack(p,v,true);}
   if(p===game.player){input.jumpQueued=false;input.slotQueued=-1;}return true;
  }
  function advance(dt){if(game.lab?.cars===false)return;
   
-  for(const v of game.vehicles||[]){if(!v.jet||!v.airborne||v.driver||v.destroyed)continue;
+  for(const v of game.vehicles||[]){if(!(v.jet||v.helicopter)||!v.airborne||v.driver||v.destroyed)continue;
    const prev=v.group.position,dist=v.speed*dt,x=clamp(prev.x+Math.sin(v.yaw)*dist,-HALF_WORLD+12,HALF_WORLD-12),z=clamp(prev.z+Math.cos(v.yaw)*dist,-HALF_WORLD+12,HALF_WORLD-12),groundY=Math.max(.06,baseGround(x,z)+.08),y=prev.y-(v.fallSpeed=Math.min(80,(v.fallSpeed||2)+9.81*dt))*dt;
    v.speed*=Math.exp(-dt*.2);
    if(y<=groundY+.1){v.airborne=false;v.speed=0;setPose(v,x,z,v.yaw,{y:groundY,pitch:0,roll:0});damage(v,999);}
@@ -723,6 +754,7 @@ const BattleVehicles=(()=>{
  function prompt(p){
   const v=current(p),key=k=>'['+FleetControls.label(k)+'] ';
   if(v){
+   if(v.helicopter)return key('up')+'Subir · '+key('down')+'Descer · Mouse 1 atacar';
    if(v.jet)return v.airborne?key('up')+'Subir · '+key('down')+'Descer · '+key('drive')+'Ejetar e abrir paraquedas':key('throttle')+'Acelerar · '+key('up')+'Decolar após ganhar velocidade · '+key('drive')+'Sair';
    if(v.tank&&v.driver===p)return '[Mouse 1] Disparar canhão · '+key('drive')+'Sair quando parado';
    if(v.filling)return 'Abastecendo '+Math.floor(v.fuel)+'%';
@@ -813,6 +845,7 @@ const BattleVehicles=(()=>{
   farol(p);
   for(const v of game.vehicles){
    if(v.destroyed||v.group.position.distanceToSquared(p)>250*250)continue;
+   if(v.helicopter&&v.rotorRig){const dt=Math.min(.1,Math.max(0,(now-(v.rotorClock||now))/1000));v.rotorClock=now;for(const r of v.rotorRig)r.node.rotateOnAxis(r.axis,dt*(v.driver||v.airborne?29:0));}
    for(const o of v.doors)if(o.userData.start!=null){
     const a=(now-o.userData.start)/820;
     o.rotation.y=a>=1?0:-o.userData.side*1.08*Math.sin(Math.PI*a);
@@ -862,5 +895,6 @@ const BattleVehicles=(()=>{
  async function previewVehicle(id,skin){await preload();const t=templates.get(id)||templates.get(have('sedan25')),model=t.model.clone(true);paintModel(model,skin);return model;}
  return {advance,farol,setPose,enter,signal,damage,animate,command,hit,canFill,animateBoat,buildFuelStations,fuelStation,fuelAfter,roster,preload,paintModel,clearPaint,updatePaint,previewVehicle,spawnAll,current,nearby,drive,interact,prompt,leave,exitPoint,sync,state,receiveState,assign,fitTerrain,groundFit,footprint};
 })();
+
 
 

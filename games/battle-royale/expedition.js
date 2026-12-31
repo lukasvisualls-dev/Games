@@ -1,6 +1,15 @@
 const Expedition=(()=>{
  const V=THREE.Vector3,G=THREE.Group,now=()=>performance.now()/1000;
  function rig(v){
+  if(v.helicopter){
+   v.rotorRig=[];v.model.updateMatrixWorld(true);
+   for(const [re,axis] of [[/^(rotorblade|rotorcrown|rotorhinges|rotorbolts|rotorring|rotorrods|rotorconnecting)/i,new V(0,1,0)],[/^tailrotor(?!stub)/i,new V(1,0,0)]]){
+    const meshes=[];v.model.traverse(o=>{if(o.isMesh&&re.test(o.name))meshes.push(o);});
+    if(!meshes.length)continue;
+    const b=new THREE.Box3();for(const m of meshes)b.union(new THREE.Box3().setFromObject(m));
+    const node=new G();node.position.copy(v.model.worldToLocal(b.getCenter(new V())));v.model.add(node);v.model.updateMatrixWorld(true);for(const m of meshes)node.attach(m);v.rotorRig.push({node,axis});
+   }return;
+  }
   if(v.jet){
    v.gear=[];v.gearState=0;v.model.updateMatrixWorld(true);
    const groups=new Map();
@@ -16,10 +25,13 @@ const Expedition=(()=>{
   v.model.add(turret);turret.add(gun);gun.add(tip);v.model.updateMatrixWorld(true);
   for(const m of parts)(m.name.startsWith('Gun')?gun:turret).attach(m);
  }
- function aim(v,dt){
-  const a=game.camYaw-v.yaw-v.turret.rotation.y;
+ function aim(v,dt,p=game.player){
+  const t=p!==game.player&&p.target?.alive?p.target.pos:null,origin=v.group.position;
+  const yaw=t?Math.atan2(t.x-origin.x,t.z-origin.z):p===game.player?game.camYaw:v.yaw;
+  const pitch=t?Math.atan2(t.y-origin.y,Math.hypot(t.x-origin.x,t.z-origin.z)):p===game.player?game.camPitch:0;
+  const a=yaw-v.yaw-v.turret.rotation.y;
   v.turret.rotation.y+=clamp(Math.atan2(Math.sin(a),Math.cos(a)),-1.4*dt,1.4*dt);
-  v.gun.rotation.x+=clamp(-clamp(game.camPitch,-.16,.38)-v.gun.rotation.x,-dt,dt);
+  v.gun.rotation.x+=clamp(-clamp(pitch,-.16,.38)-v.gun.rotation.x,-dt,dt);
   v.recoil=Math.max(0,(v.recoil||0)-dt*.75);v.gun.position.z=2.12-v.recoil;
  }
  function motion(v,dt,travel=0,turn=0){

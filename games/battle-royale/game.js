@@ -413,14 +413,14 @@ function updateBus(dt) {
 
 // ---------- início de partida ----------
 let matchPreparing=false;
-function expectedBots(training,rules){return training?8:rules?.bots??ACTIVE_MAP.bots??BATTLE_BOTS;}
+function expectedBots(training,rules){return friendBattle?(training?8:rules?.bots??ACTIVE_MAP.bots??BATTLE_BOTS):FZ311.botCount(ACTIVE_MAP.bots??BATTLE_BOTS,rules,training);}
 function normalizeCustomRules(value){if(!value||typeof value!=='object')return null;return {bots:[10,25,50,75].includes(Number(value.bots))?Number(value.bots):75,storm:value.storm!==false,building:value.building!==false};}
 function replayBattleOptions(){if(game?.fz2Mode)return {mapId:game.mapId,characterId:game.player.characterId,mode:game.fz2Mode.id,ranked:!!game.ranked};return game?.customRules?{mapId:game.mapId,characterId:game.player.characterId,customRules:{...game.customRules}}:game?.training?{mapId:'costa',training:true}:{mapId:game?.mapId,characterId:game?.player?.characterId,ranked:!!game?.ranked};}
 function* buildMatchSteps(options={}) {
   if(friendBattle||!battleBridgeCompatible())return;
   releaseSniper();camera.fov=75;camera.updateProjectionMatrix();
   if (game){window.dispatchEvent(new Event('jarvis-battle-coins-change'));disposeBattleScene(game);}
-  const preferences=battlePreferences();selectBattleMap(options.mapId||preferences.mapId);
+  const preferences=battlePreferences();selectBattleMap(options.mode==='territorial'?'territorial':options.mapId==='territorial'?'industrial':options.mapId||preferences.mapId);
   el.overlay.classList.add('hidden');BattleResults.reset();
 
   const scene = new THREE.Scene();
@@ -558,7 +558,7 @@ window.startMatchResponsive=async(options,onStage=()=>{},signal)=>{
   signal?.throwIfAborted();
  };
  try{
-  const id=options?.training?'costa':Object.hasOwn(BATTLE_MAPS,options?.mapId)?options.mapId:battlePreferences().mapId;
+  const id=options?.mode==='territorial'?'territorial':options?.training?'costa':Object.hasOwn(BATTLE_MAPS,options?.mapId)?options.mapId:battlePreferences().mapId;
   await step('Preparando '+BATTLE_MAPS[id].name);
   await FortzoneCoast.load();
 
@@ -673,13 +673,13 @@ const _brassGeo=new THREE.CylinderGeometry(.011,.012,.051,9);
 function spawnProjectile(owner, muzzle, dir, weapon) {
   const mesh = new THREE.Mesh(projectileShape,projectileFinish);
   mesh.position.copy(muzzle);
-  tracer(mesh,dir,weapon.speed);mesh.scale.setScalar(1);
+  tracer(mesh,dir,weapon.speed);mesh.scale.setScalar(weapon.typeId==='rpg'?4:1);
   game.scene.add(mesh);
   game.projectiles.push({
     mesh,
     vel: dir.clone().multiplyScalar(weapon.speed*(friendBattle?1:FZ2Combat.VEL)),
     damage: weapon.damage,stats:friendBattle?null:FZ2Combat.stats(weapon),
-    owner,weaponId:weapon.typeId,origin:muzzle.clone(),
+    owner,weaponId:weapon.typeId,origin:muzzle.clone(),rocket:weapon.typeId==='rpg',
     life: weapon.life || 2,
   });
 }
@@ -720,6 +720,8 @@ function updateProjectiles(dt) {
   for (let i = game.projectiles.length - 1; i >= 0; i--) {
     const p = game.projectiles[i];
     p.life -= dt;
+    if(p.rocket){p.smokeClock=(p.smokeClock||0)+dt;if(p.smokeClock>.05){p.smokeClock=0;const q=p.mesh.position;if(q.distanceToSquared(game.player.pos)<16000)FZ2FX.smoke(q.x,q.y,q.z,.35);}}
+    if(p.bomb)p.vel.y-=9.8*dt;
     if(p.stats){p.vel.y-=9.8*p.stats.drop*dt;p.mesh.quaternion.setFromUnitVectors(FZ_FORWARD,p.vel.clone().normalize());}
     let dead = p.life <= 0;
 
@@ -757,6 +759,7 @@ function updateProjectiles(dt) {
       for (const a of nearbyColliders(game.worldColliders,px,pz,.15)) {
         if (py <= a.top && (!(a.coastRock||a.mineRoof)||py<=a.surfaceY(px,pz)) && (!Number.isFinite(a.bottom)||py>=a.bottom) && circleRectOverlapXZ(px, pz, 0.15, a)) {
           if(a.removed||p.vehicleShot&&a.vehicleId===p.owner.vehicleId)continue;
+          if(a.warStructure&&(p.vehicleShot||p.rocket)){FZ311War.structureDamage(game,a,p.damage);dead=true;break;}
           if(p.arcadeSurfaces?.has(a))continue;
           if(a.door){
             const d=a.door,kind=d.material;
@@ -765,7 +768,7 @@ function updateProjectiles(dt) {
             dead=true;break;
           }
           if(a.arcadeMaterial&&arcadePenetrate(p,a,a.arcadeMaterial)){FZ2FX.impact(a.arcadeMaterial,px,py,pz);recordImpact(a.arcadeMaterial,px,py,pz);continue;}
-          if(Number.isInteger(a.vehicleId))BattleVehicles.hit(game.vehicles[a.vehicleId],p.damage,px,py,pz,p.owner);
+          if(Number.isInteger(a.vehicleId)){p.vehicleHit=a.vehicleId;BattleVehicles.hit(game.vehicles[a.vehicleId],p.damage,px,py,pz,p.owner);}
           else if(a.pump)AudioSys.fleet('metal',{x:px,y:py,z:pz});
           if(a.fragile){
            FZ2Destroy.damage(a,p.damage,p.owner);
@@ -785,7 +788,7 @@ function updateProjectiles(dt) {
         const dh = Math.hypot(e.pos.x - px, e.pos.z - pz);
         if (dh < e.radius + 0.25 && py >= e.pos.y && py <= e.pos.y + e.height) {
           recordImpact(e.shield>0?'shield':'cloth',px,py,pz);
-          if(p.damage>0){const head=py>=e.pos.y+e.height*.82,leg=py<e.pos.y+e.height*.42;damageEntity(e,p.damage*(p.stats?FZ2Combat.headshot(p.stats,head,leg)*FZ2Combat.falloff(p,p.origin.distanceTo(p.mesh.position)):1),p.owner,true,p.weaponId,head,p.origin);}
+          if(p.damage>0){p.directHit=e;const head=py>=e.pos.y+e.height*.82,leg=py<e.pos.y+e.height*.42;damageEntity(e,p.damage*(p.stats?FZ2Combat.headshot(p.stats,head,leg)*FZ2Combat.falloff(p,p.origin.distanceTo(p.mesh.position)):1),p.owner,true,p.weaponId,head,p.origin);}
           dead = true;
           break;
         }
@@ -793,7 +796,10 @@ function updateProjectiles(dt) {
     }
 
     if (dead) {
-      if(p.vehicleShot&&p.life>0){const q=p.mesh.position;FZ2FX.explosion(q.x,q.y,q.z,3);AudioSys.play("grenadeBlast",q);}
+      if((p.vehicleShot||p.rocket)&&p.life>0){const q=p.mesh.position;FZ2FX.explosion(q.x,q.y,q.z,p.rocket?5:3);AudioSys.play("grenadeBlast",q);FZ311War.blast(game,q,p.rocket?100:125,p.rocket?5:7);
+       if(p.rocket||p.vehicleShot&&game.fz2Mode?.territory){for(const e of livingEntities()){const d=e.pos.distanceTo(q);if(d<5&&e!==p.directHit&&!FZ2Bots.same(p.owner,e))damageEntity(e,Math.max(0,60*(1-d/5)),p.owner,true,'rpg',false,q);}
+        for(const v of game.vehicles){if(v.destroyed)continue;const d=v.group.position.distanceTo(q);if(d<7&&v.index!==p.vehicleHit){v.fzHit={by:p.owner,at:game.events.time};BattleVehicles.damage(v,Math.max(0,95*(1-d/7)));}}}
+      }
       game.scene.remove(p.mesh);
       game.projectiles.splice(i, 1);
     }
@@ -905,6 +911,7 @@ function updateParticles(dt) {
     p.vel.y -= 18 * dt;
     p.mesh.position.addScaledVector(p.vel, dt);
     p.life -= dt;
+    if(p.rocket){p.smokeClock=(p.smokeClock||0)+dt;if(p.smokeClock>.05){p.smokeClock=0;const q=p.mesh.position;if(q.distanceToSquared(game.player.pos)<16000)FZ2FX.smoke(q.x,q.y,q.z,.35);}}
     const frac = Math.max(0, p.life / p.maxLife);
     p.mesh.material.opacity = frac;
     if(p.case){p.mesh.rotateX(dt*21);p.mesh.rotateZ(dt*16);}
@@ -1639,12 +1646,12 @@ function updateCamera(dt=0) {
     camera.lookAt(center);p.mesh.visible=false;return;
   }
   if(vehicle){
-    if(AnimePilot.preference()==='first'&&!vehicle.jet&&!vehicle.tank){
+    if(AnimePilot.preference()==='first'&&!vehicle.jet&&!vehicle.tank&&!vehicle.helicopter){
       p.firstPerson=true;p.vehicleFirstPerson=true;p.char.firstPerson?.(true);p.mesh.visible=false;
       const eye=p.char.rig?.head?.getWorldPosition(new THREE.Vector3())||target.clone();
       eye.y+=.12;camera.position.copy(eye);camera.lookAt(eye.clone().addScaledVector(f,10));return;
     }
-    p.char.firstPerson?.(false);p.mesh.visible=!(vehicle.tank||vehicle.jet);
+    p.char.firstPerson?.(false);p.mesh.visible=!(vehicle.tank||vehicle.jet||vehicle.helicopter);
     const dist=Math.max(5,(vehicle.length||4)*1.6);
     camera.position.copy(target).addScaledVector(f,-dist);
     camera.position.y=Math.max(camera.position.y+2,terrainHeight(camera.position.x,camera.position.z)+1.2);
@@ -1734,12 +1741,13 @@ function update(dt, t, safeDt=dt) {
         // Agora o corpo ainda ganha o passo da animacao de queda.
         if(!b.alive){b.corpseStep?.(dt);continue;}
         if(b.phase==='bus')continue;
-        const near=(friendBattle?.humans||[game.player]).some(p=>p.alive&&b.pos.distanceToSquared(p.pos)<120*120);
+        let distance=Infinity;for(const p of friendBattle?.humans||[game.player])if(p.alive)distance=Math.min(distance,b.pos.distanceToSquared(p.pos));
         b.aiElapsed=(b.aiElapsed||0)+dt;
-        const interval=near||b.phase==='air'||b.target?.alive||b.threatTime>0?0:.10+(b.index%5)*.01;
+        const interval=FZ311.botInterval(Math.sqrt(distance),b.phase,!!(b.target?.alive||b.threatTime>0||b.vehicleId>=0),b.index);
         if(b.aiElapsed+1e-6<interval)continue;
-        const step=b.aiElapsed;b.aiElapsed=0;
-        b.update(step);
+        let step=b.aiElapsed;b.aiElapsed=0;
+        // Limit physical integration step even when AI is distant.
+        while(step>0.000001&&b.alive){const slice=Math.min(step,.10);b.update(slice);step-=slice;}
       }
     }
     updateProjectiles(dt);
@@ -2151,7 +2159,7 @@ function frame(now) {
     if(now-lastHud>=50){updateHUD();updateWorldProximity();lastHud=now;}
     updateBattleLOD();
     if(lastGraphicsScene!==game.scene||now-lastGraphics>10000){lastGraphics=now;lastGraphicsScene=game.scene;FortzoneSettings.applyScene(game.scene);}
-    const far=game.lab?.far||6500*FortzoneSettings.get('distance')/100;if(camera.far!==far){camera.far=far;camera.updateProjectionMatrix();}
+    const far=game.lab?.far||6500*FortzoneSettings.get('distance')/100,near=game.player.firstPerson?.10:.28;if(camera.far!==far||camera.near!==near){camera.far=far;camera.near=near;camera.updateProjectionMatrix();}
     renderSniper(dt);FZ2Combat.camera2(camera,dt);updateFirstPersonView(dt);
     if(true&&camera.position.y<-.16&&game.scene.fog){
       game.scene.fog.color.setRGB(.022,.115,.14);game.scene.fog.near=.6;game.scene.fog.far=30;renderer.setClearColor(game.scene.fog.color);

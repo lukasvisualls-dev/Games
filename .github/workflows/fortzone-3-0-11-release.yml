@@ -20,8 +20,8 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in $(seq 1 120); do
-            gh api repos/lukasvisualls-dev/Games/actions/runs/52945122513 > run.json
-            test "$(jq -r .head_sha run.json)" = 1fa04a6b13c638a531e950216ec6ec1dc8f0fd17
+            gh api repos/lukasvisualls-dev/Games/actions/runs/52945753160 > run.json
+            test "$(jq -r .head_sha run.json)" = 4581425dce6c45c0da34672b6ff7ef8c297e8457
             if [ "$(jq -r .status run.json)" = completed ]; then
               test "$(jq -r .conclusion run.json)" = success
               exit 0
@@ -31,12 +31,12 @@ jobs:
           exit 1
       - uses: actions/checkout@v4
         with:
-          ref: 1fa04a6b13c638a531e950216ec6ec1dc8f0fd17
+          ref: 4581425dce6c45c0da34672b6ff7ef8c297e8457
           persist-credentials: false
       - name: Gerar somente o pacote instalável do FORTZONE
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 1fa04a6b13c638a531e950216ec6ec1dc8f0fd17
+          test "$(git rev-parse HEAD)" = 4581425dce6c45c0da34672b6ff7ef8c297e8457
           mkdir -p "$RUNNER_TEMP/fz311"
           cd games/battle-royale
           test ! -f lab308.js
@@ -90,7 +90,7 @@ jobs:
             echo 'A release já existe; não substituir.' >&2
             exit 1
           fi
-          gh release create fortzone-3.0.11 battle-royale.zip SHA256SUMS.txt --repo lukasvisualls-dev/Games --target 1fa04a6b13c638a531e950216ec6ec1dc8f0fd17 --draft --latest=false --title "FORTZONE 3.0.11 — Guerra Territorial A vs. B" --notes "Novo modo territorial, veículos militares, RPG, kit médico e Smoke, IA e terrenos otimizados. Remoção do modo desenvolvedor; avião existente preservado com autorização. Pacote validado no GitHub Actions. Promoção oficial separada pelo catálogo."
+          gh release create fortzone-3.0.11 battle-royale.zip SHA256SUMS.txt --repo lukasvisualls-dev/Games --target 4581425dce6c45c0da34672b6ff7ef8c297e8457 --draft --latest=false --title "FORTZONE 3.0.11 — Guerra Territorial A vs. B" --notes "Novo modo territorial, veículos militares, RPG, kit médico e Smoke, IA e terrenos otimizados. Remoção do modo desenvolvedor; avião existente preservado com autorização. Pacote validado no GitHub Actions. Promoção oficial separada pelo catálogo."
           id=$(gh api --paginate 'repos/lukasvisualls-dev/Games/releases?per_page=100' --jq '.[] | select(.tag_name=="fortzone-3.0.11" and .draft) | .id')
           test -n "$id"
           gh api "repos/lukasvisualls-dev/Games/releases/$id" > uploaded.json
@@ -98,7 +98,7 @@ jobs:
           import hashlib,json,pathlib
           data=json.loads(pathlib.Path('uploaded.json').read_text())
           assert data['tag_name']=='fortzone-3.0.11' and data['draft']
-          assert data['target_commitish']=='1fa04a6b13c638a531e950216ec6ec1dc8f0fd17'
+          assert data['target_commitish']=='4581425dce6c45c0da34672b6ff7ef8c297e8457'
           assert {a['name'] for a in data['assets']}=={'battle-royale.zip','SHA256SUMS.txt'}
           for a in data['assets']:
               p=pathlib.Path(a['name'])

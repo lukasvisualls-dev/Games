@@ -176,12 +176,12 @@ const Expedition=(()=>{
   if(FZ311War.isActive(g)){g.industrialProps=[];return;}
   for(const [i,d] of g.fieldDistricts.entries()){
 
-   if(i%3===0)prop(g,'garage',d.x-9,terrainHeight(d.x-9,d.z),d.z);
-   prop(g,'barrel',d.x-5,terrainHeight(d.x-5,d.z),d.z);
+   if(i%3===0&&FieldKit.airstripFree(g,d.x-9,d.z,8))prop(g,'garage',d.x-9,terrainHeight(d.x-9,d.z),d.z);
+   if(FieldKit.airstripFree(g,d.x-5,d.z,1))prop(g,'barrel',d.x-5,terrainHeight(d.x-5,d.z),d.z);
   }
   prepareWorldCollisionIndex(g.worldColliders);districtRoads(g);
-  const industrial=CITIES.filter(c=>/shipyard|industrial|military|factory/.test(c.type));g.industrialProps=[];
-  for(const [i,k] of ['factorywest','factorytower','factorymain','factoryeast'].entries()){const c=industrial[i%Math.max(1,industrial.length)]||CITIES[i],r=Math.hypot(FieldKit.dims[k][0],FieldKit.dims[k][2])*.5+3,s=FieldKit.find(g,c.x+c.r+100,c.z+70*i,r,0,280);if(s){g.industrialProps.push(prop(g,k,s.x,s.y,s.z,true,i%2*Math.PI/2));prepareWorldCollisionIndex(g.worldColliders)}}
+  const localCities=CITIES.filter(c=>Math.abs(c.x)<HALF_WORLD-15&&Math.abs(c.z)<HALF_WORLD-15),industrial=localCities.filter(c=>/shipyard|industrial|military|factory/.test(c.type));g.industrialProps=[];
+  for(const [i,k] of ['factorywest','factorytower','factorymain','factoryeast'].entries()){const c=industrial[i%Math.max(1,industrial.length)]||localCities[i%Math.max(1,localCities.length)]||{x:0,z:0,r:60},r=Math.hypot(FieldKit.dims[k][0],FieldKit.dims[k][2])*.5+3,s=FieldKit.find(g,c.x+c.r+100,c.z+70*i,r,0,280);if(s){g.industrialProps.push(prop(g,k,s.x,s.y,s.z,true,i%2*Math.PI/2));prepareWorldCollisionIndex(g.worldColliders)}}
   if(g.training){
    strip(g,{x:106,z:CAMP_NORTH-37},{x:106,z:CAMP_NORTH+94},16,0x494c50);
 

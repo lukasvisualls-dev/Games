@@ -23,7 +23,12 @@ const FieldKit=(()=>{
   const socket=(bone,x,y,z)=>{const w=bone.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(x,y,z)),s=new THREE.Group(),q=bone.getWorldQuaternion(new THREE.Quaternion()).invert(),scale=bone.getWorldScale(new THREE.Vector3());s.position.copy(bone.worldToLocal(w));s.quaternion.copy(q);s.scale.set(1/scale.x,1/scale.y,1/scale.z);bone.add(s);return s;};
   return {helmetMount:socket(head,0,.14,.017),vestMount:socket(spine,0,-.065,.025),packMount:socket(spine,0,-.10,-.245),gearFit:{helmet:[1.12,1.13,1.12],vest:[.92,.94,1.02],backpack:[.88,.92,.94]}};
  }
- const clear=(g,x,z,r)=>Math.abs(x)<HALF_WORLD-r-10&&Math.abs(z)<HALF_WORLD-r-10&&!nearbyColliders(g.worldColliders,x,z,r).some(c=>!c.removed&&!c.supportOnly&&circleRectOverlapXZ(x,z,r,c));
+ // Reserve each real takeoff / landing corridor for all later scenery
+ // generation (including Expedition's post-vehicle factories).
+ function airstripFree(g,x,z,r=0){
+  return !(g.airfields||[]).some(a=>{const dx=a.endX-a.x,dz=a.endZ-a.z,t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a.x-dx*t,z-a.z-dz*t)<r+a.halfWidth;});
+ }
+ const clear=(g,x,z,r)=>Math.abs(x)<HALF_WORLD-r-10&&Math.abs(z)<HALF_WORLD-r-10&&airstripFree(g,x,z,r)&&!nearbyColliders(g.worldColliders,x,z,r).some(c=>!c.removed&&!c.supportOnly&&circleRectOverlapXZ(x,z,r,c));
  const height=(x,z)=>terrainHeight(x,z);
  const flat=(x,z,r=5)=>{const y=height(x,z);return y>1&&[-1,1].every(a=>[-1,1].every(b=>Math.abs(height(x+a*r,z+b*r)-y)<.65));};
  function find(g,x,z,r,start=0,limit=220){for(let d=start;d<=limit;d+=8)for(let j=0;j<(d===0?1:16);j++){const a=(j+d/8)*Math.PI/8,X=x+Math.cos(a)*d,Z=z+Math.sin(a)*d;if(clear(g,X,Z,r)&&flat(X,Z,Math.min(r,6)))return {x:X,z:Z,y:height(X,Z)};}return null;}
@@ -110,7 +115,7 @@ const FieldKit=(()=>{
     const fit=groundFit(v,loc.x,loc.z,heading,loc.y,true);
     if(!fit||!footprint(v,loc.x,loc.z,heading,fit.y,g.worldColliders,fit))return false;
     if(fixedWing){for(let d=8;d<=(g.mapId==='industrial'&&k==='airplane'&&loc.x===245?128:55);d+=8){const x=loc.x+Math.sin(heading)*d,z=loc.z+Math.cos(heading)*d,y=height(x,z);
-     if(Math.abs(y-loc.y)>1.5||!footprint(v,x,z,heading,y,g.worldColliders,{pitch:0,roll:0}))return false;}}
+     if(Math.abs(y-loc.y)>1.5||!airstripFree(g,x,z,v.width*.5)||!footprint(v,x,z,heading,y,g.worldColliders,{pitch:0,roll:0}))return false;}}
     s=loc;f=fit;yaw=heading;return true;
    }
    if(fixedWing&&center.yaw!=null)candidate({...center,y:height(center.x,center.z)},center.yaw);
@@ -126,6 +131,10 @@ const FieldKit=(()=>{
    }
    if(!s)return null;setPose(v,s.x,s.z,yaw,f);Expedition.rig(v);g.scene.add(v.group);vehicles.push(v);g.worldColliders.push(v.collider);register(v);prepareWorldCollisionIndex(g.worldColliders);
    if(fixedWing&&!(g.mapId==='industrial'&&k==='airplane'&&s.x===245)){const apron=new THREE.Group();for(let i=0;i<11;i++){const d=6+i*5,x=s.x+Math.sin(yaw)*d,z=s.z+Math.cos(yaw)*d,y=height(x,z);if(Math.abs(y-s.y)<1.2&&clear(g,x,z,3)){const tile=ownMat(box(g,apron,x,y+.022,z,9,.025,4.9,floor,false));tile.rotation.y=yaw;}}g.scene.add(apron);addBattleLocationLabel(g.scene,k==='airplane'?'PISTA DO AVIÃO':'PISTA DO JATO',s.x,s.z,7);}
+   if(fixedWing){
+    const length=g.mapId==='industrial'&&k==='airplane'&&s.x===245?165:105;
+    (g.airfields??=[]).push({x:s.x-Math.sin(yaw)*10,z:s.z-Math.cos(yaw)*10,endX:s.x+Math.sin(yaw)*length,endZ:s.z+Math.cos(yaw)*length,halfWidth:Math.max(12,v.width*.6)});
+   }
    return v;
   }
   if(g.training){
@@ -150,5 +159,5 @@ const FieldKit=(()=>{
   }
   g.spawnField=(k,x,z)=>spawn(k,{x,z},0,70);
  }
- return {preload,model,parts,find,gear,mounts,expand,seedEquipment,spawnSpecial,dims};
+ return {preload,model,parts,find,airstripFree,gear,mounts,expand,seedEquipment,spawnSpecial,dims};
 })();

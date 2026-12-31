@@ -147,7 +147,7 @@ const server=http.createServer((req,res)=>{
   }
   for(const mapId of modes.filter(x=>x!=='territorial'&&(group==='all'||x===group))){
    await start({mode:'classico',mapId});
-   assert(await page.evaluate(()=>game.bots.length===FZ311.botCount(ACTIVE_MAP.bots,null,false)),'Contagem padrão de bots');
+   assert(await page.evaluate(()=>game.bots.length===FZ311.botCount(ACTIVE_MAP.bots??BATTLE_BOTS,null,false)),'Contagem padrão de bots');
    assert(await page.evaluate(()=>!game.worldColliders.some(c=>c.warStructure)));
    await page.evaluate(()=>{matchPreparing=false;quitToMenu();});
   }

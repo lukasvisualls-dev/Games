@@ -1,0 +1,38 @@
+name: FORTZONE 3.0.12 — Renderização por proximidade
+on:
+  push:
+    branches: [fortzone-3.0.12-render]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Recuperar versão oficial e aplicar alterações
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir .candidate
+          gh release download fortzone-3.0.11 -p battle-royale.zip
+          echo '38a2778a682dde5098c5cbb6c4148323826b36e7f6f64434a9700abaf719b534  battle-royale.zip' | sha256sum -c -
+          unzip -q battle-royale.zip -d .candidate
+          gh api repos/$GITHUB_REPOSITORY/releases/tags/fortzone-3.0.11 --jq '.assets[]|.name'
+          src=games/battle-royale
+          cp "$src/perf312.cjs" .candidate/
+      - name: Chromium
+        run: |
+          npm install --no-save --package-lock=false playwright
+          if command -v google-chrome >/dev/null; then
+            sed -i "s@chromium.launch({@chromium.launch({executablePath:'$(command -v google-chrome)',@" .candidate/perf312.cjs
+          else
+            npx playwright install --with-deps chromium
+          fi
+          BASE=1 node .candidate/perf312.cjs

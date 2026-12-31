@@ -37,9 +37,12 @@ const FZ2Bots=(()=>{
   if(!g){endRide(b);return;}
   const dx=g.x-b.pos.x,dz=g.z-b.pos.z,d=Math.hypot(dx,dz),want=Math.atan2(dx,dz);let diff=Math.atan2(Math.sin(want-v.yaw),Math.cos(want-v.yaw));
   const c=b.aiDrive={throttle:true,sensitivity:1};
-  if(war&&(v.jet||v.helicopter)){
-   c.left=diff>.10;c.right=diff<-.10;c.up=v.group.position.y<terrainHeight(v.group.position.x,v.group.position.z)+34;c.down=v.group.position.y>terrainHeight(v.group.position.x,v.group.position.z)+48;
-   if(v.helicopter&&d<15)c.throttle=false;
+  if(v.jet||v.helicopter){
+   const altitude=v.group.position.y-terrainHeight(v.group.position.x,v.group.position.z),landing=!war&&d<45;
+   c.left=diff>.10;c.right=diff<-.10;c.up=!landing&&altitude<34;c.down=landing||altitude>52;
+   if(v.helicopter&&(d<18||landing)){c.throttle=false;if(landing&&altitude<.4&&Math.abs(v.speed)<2){endRide(b);return;}}
+   if(v.jet&&landing){c.throttle=false;c.brake=true;if(!v.airborne&&Math.abs(v.speed)<2){endRide(b);return;}}
+   if(v.jet&&!landing&&v.airborne&&Math.abs(diff)>1.1&&v.speed>28){c.throttle=false;c.brake=true;}
    BattleVehicles.drive(b,dt);b.yaw=v.yaw;b.walking=false;return;
   }
   // Sonda à frente: desvia de paredes, árvores e barrancos.
@@ -54,11 +57,12 @@ const FZ2Bots=(()=>{
   BattleVehicles.drive(b,dt);b.yaw=v.yaw;b.walking=false;
  }
  function seekCar(b,dt){
-  if(b.mate&&!game.fz2Mode?.territory||b.downed||game.events.time<(b.rideWait||0)||game.training)return false;
+  if(b.downed||game.events.time<(b.rideWait||0)||game.training)return false;
   b.carScan=(b.carScan||Math.random()*2)-dt;if(b.carScan>0)return !!b.car;b.carScan=2.4+Math.random();
   const z=game.zone,d=Math.hypot(b.pos.x-z.targetX,b.pos.z-z.targetZ)-z.targetRadius,storm=game.customRules?.storm!==false;b.car=null;
-  const war=game.fz2Mode?.territory;if((!war&&(!storm||d<230))||Math.random()>b.personality.drive+.25||b.target?.alive)return false;
-  let best=95;for(const v of game.vehicles){if(v.destroyed||v.warTeam!=null&&v.warTeam!==b.team||v.watercraft||v.glider&&!war||v.fuel<12||v.harvest.hp<90||v.occupants.some(Boolean)||Math.abs(v.speed)>.5||v.aiClaim>game.events.time)continue;const q=v.group.position.distanceTo(b.pos);if(q<best){best=q;b.car=v;}}
+  const war=game.fz2Mode?.territory;const pilot=b.personality.name==='piloto'||b.personality.drive>.55;
+  if((!war&&!pilot&&(!storm||d<160))||Math.random()>b.personality.drive+.25||b.target?.alive)return false;
+  let best=95;for(const v of game.vehicles){if(v.destroyed||v.warTeam!=null&&v.warTeam!==b.team||v.watercraft||v.glider&&!war&&!pilot||v.fuel<12||v.harvest.hp<90||v.occupants.some(Boolean)||Math.abs(v.speed)>.5||v.aiClaim>game.events.time)continue;const q=v.group.position.distanceTo(b.pos);if(q<best){best=q;b.car=v;}}
   if(b.car)b.car.aiClaim=game.events.time+14;return !!b.car;
  }
  // ---------- equipe ----------

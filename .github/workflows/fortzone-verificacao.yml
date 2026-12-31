@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: fortzone-validation-${{ github.ref }}
+  group: fortzone-validation-v2-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   tests:

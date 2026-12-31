@@ -82,9 +82,9 @@ const FieldKit=(()=>{
   if(g.training&&g.fieldPractice){const s=g.fieldPractice;for(let i=0;i<9;i++){const kind=['vest','helmet','backpack'][Math.floor(i/3)],level=i%3+1,x=s.x-5+(i%3)*5,z=s.z-4+Math.floor(i/3)*4;spawnPickup(g,x,z,kind==='backpack'?makeBackpack(level):makeArmor(kind,level),groundAt(x,z,s.y+.45));}}
  }
  function makeVehicle(k,index,city){
-  if(k==='helicopter'){
+  if(k==='helicopter'||k==='airplane'){
    const body=FZ311Assets.model(k),group=new THREE.Group(),dim=FZ311Assets.dimensions(k);if(!body||!dim)throw Error('Helicóptero não carregado');group.add(body);
-   return {id:'field-helicopter',index,city,name:'Helicóptero de guerra',group,model:body,wheels:[],collider:{vehicleId:index},width:3.8,height:dim.y,length:dim.z,seats:2,layout:[[0,1.85,3.4],[0,1.5,1.8]],yaw:0,speed:0,steer:0,fuel:100,driver:null,passenger:null,helicopter:true,heavy:true,maxHp:500,max:32,accel:11,hz:80};
+   const heli=k==='helicopter';return {id:'field-'+k,index,city,name:heli?'Helicóptero de guerra':'Avião de transporte',group,model:body,wheels:[],collider:{vehicleId:index},width:heli?3.8:dim.x,height:dim.y,length:dim.z,seats:2,layout:[[0,1.85,3.4],[0,1.5,1.8]],yaw:0,speed:0,steer:0,fuel:100,driver:null,passenger:null,helicopter:heli,airplane:!heli,jet:!heli,glider:!heli,heavy:heli,maxHp:heli?500:400,max:heli?32:58,accel:heli?11:10,hz:80};
   }
   const [width,height,length]=dims[k],group=new THREE.Group(),body=model(k),lodModel=model(k+'lod');group.add(body,lodModel);lodModel.visible=false;
   const jet=k==='jet',tank=k==='tank',seats=jet?1:2;
@@ -104,10 +104,10 @@ const FieldKit=(()=>{
    };return;
   }
   function spawn(k,center,city,limit){
-   const v=makeVehicle(k,vehicles.length,city),r=k==='jet'?12:6;let s=null,f;
+   const v=makeVehicle(k,vehicles.length,city),r=k==='jet'||k==='airplane'?14:k==='helicopter'?10:6;let s=null,f;
    for(let attempt=0;attempt<9&&!s;attempt++){const a=attempt*2.399,loc=find(g,center.x+Math.sin(a)*attempt*18,center.z+Math.cos(a)*attempt*18,r,0,limit);if(!loc)continue;f=groundFit(v,loc.x,loc.z,0,loc.y,true);if(f&&footprint(v,loc.x,loc.z,0,f.y,g.worldColliders,f))s=loc;}
    if(!s)return null;setPose(v,s.x,s.z,0,f);Expedition.rig(v);g.scene.add(v.group);vehicles.push(v);g.worldColliders.push(v.collider);register(v);prepareWorldCollisionIndex(g.worldColliders);
-   if(k==='jet'){const apron=new THREE.Group();for(let i=0;i<7;i++){const z=s.z+6+i*5,y=height(s.x,z);if(Math.abs(y-s.y)<1.2&&clear(g,s.x,z,3)){ownMat(box(g,apron,s.x,y+.015,z,7,.025,4.9,floor,false));}}g.scene.add(apron);addBattleLocationLabel(g.scene,'PISTA DO JATO',s.x,s.z,7);}
+   if(k==='jet'||k==='airplane'){const apron=new THREE.Group();for(let i=0;i<7;i++){const z=s.z+6+i*5,y=height(s.x,z);if(Math.abs(y-s.y)<1.2&&clear(g,s.x,z,3)){ownMat(box(g,apron,s.x,y+.015,z,7,.025,4.9,floor,false));}}g.scene.add(apron);addBattleLocationLabel(g.scene,'PISTA DO JATO',s.x,s.z,7);}
    return v;
   }
   if(g.training){
@@ -120,10 +120,11 @@ const FieldKit=(()=>{
    const t=spawn('tank',{x:s.x+24,z:s.z},0,70),j=spawn('jet',{x:s.x+42,z:s.z-20},0,110);
    if(t)addBattleLocationLabel(g.scene,'TESTE · TANQUE',t.group.position.x,t.group.position.z,5);
    if(j)addBattleLocationLabel(g.scene,'TESTE · JATO',j.group.position.x,j.group.position.z,8);
+   spawn('helicopter',{x:s.x-42,z:s.z-30},0,130);spawn('airplane',{x:s.x-55,z:s.z+35},0,160);
   }else{
    for(let i=0;i<Math.min(3,CITIES.length);i++){
     const c=CITIES[Math.floor(i*CITIES.length/3)];spawn('tank',{x:c.x+c.r+80,z:c.z},i,220);
-    const j=CITIES[Math.floor((i+.5)*CITIES.length/3)];spawn('jet',{x:j.x-j.r-120,z:j.z+80},i,320);
+    const j=CITIES[Math.floor((i+.5)*CITIES.length/3)];spawn('jet',{x:j.x-j.r-120,z:j.z+80},i,320);if(i===0)spawn('helicopter',{x:c.x+c.r+100,z:c.z+95},i,320);if(i===1||CITIES.length===1)spawn('airplane',{x:j.x-j.r-120,z:j.z-100},i,320);
    }
   }
   g.spawnField=(k,x,z)=>spawn(k,{x,z},0,70);

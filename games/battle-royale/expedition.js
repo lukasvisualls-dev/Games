@@ -41,10 +41,10 @@ const Expedition=(()=>{
  }
  function engines(g,p){
   for(const v of g.vehicles){
-   if(v.destroyed||!(v.jet||v.tank))continue;
+   if(v.destroyed||!(v.jet||v.tank||v.helicopter))continue;
    if(v.jet){const t=now(),dt=clamp(t-(v.gearClock||t),0,.1);v.gearClock=t;motion(v,dt)}
    if(!v.driver&&!v.airborne||p.distanceToSquared(v.group.position)>380000)continue;
-   if(now()>(v.noise||0)){v.noise=now()+(v.jet?.27:.17);AudioSys.play(v.jet?'turbine':'tracks',v.group.position)}
+   if(now()>(v.noise||0)){v.noise=now()+(v.jet?.27:.17);AudioSys.play(v.jet||v.helicopter?'turbine':'tracks',v.group.position)}
    if(v.jet&&v.speed>9&&p.distanceToSquared(v.group.position)<40000){
     const q=v.group.localToWorld(new V(0,2,-7.45));FZ2FX.emit(FZ2FX.glow,q.x,q.y,q.z,-Math.sin(v.yaw)*6,0,-Math.cos(v.yaw)*6,.11,[.65,.76,1],.9,.47,.12)
    }
@@ -173,6 +173,7 @@ const Expedition=(()=>{
    if(!validDrops.length){const q=floorSpot();if(q){validDrops.push(spawnPickup(g,q.x,q.z,randomLootItem(0),q.y));g.lootAudit.added++}}
    if(validDrops.length)g.lootAudit.verified++;else g.lootAudit.missing.push([h.x,h.z]);
   }
+  if(FZ311War.isActive(g)){g.industrialProps=[];return;}
   for(const [i,d] of g.fieldDistricts.entries()){
 
    if(i%3===0)prop(g,'garage',d.x-9,terrainHeight(d.x-9,d.z),d.z);

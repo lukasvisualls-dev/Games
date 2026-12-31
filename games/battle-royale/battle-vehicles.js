@@ -672,10 +672,10 @@ const BattleVehicles=(()=>{
  }
  function attackPressed(p,v){
   if(p===game.player)return !!input.mouseDown&&!invOpen&&!bigMapOpen;
-  return !!p.target?.alive&&!FZ2Bots.same(p,p.target)&&p.pos.distanceToSquared(p.target.pos)<120**2&&botLineClear(p.pos,p.target.pos,v.index);
+  return !!p.target?.alive&&!FZ2Bots.same(p,p.target)&&p.pos.distanceToSquared(p.target.pos)<(v.jet?155:120)**2&&botLineClear(p.pos,p.target.pos,v.index)&&(!v.jet||Math.abs(Math.atan2(Math.sin(Math.atan2(p.target.pos.x-v.group.position.x,p.target.pos.z-v.group.position.z)-v.yaw),Math.cos(Math.atan2(p.target.pos.x-v.group.position.x,p.target.pos.z-v.group.position.z)-v.yaw)))<.35);
  }
  function airAttack(p,v,bomb){
-  if(friendBattle||!attackPressed(p,v)||performance.now()<(v.nextCannon||0))return;
+  if(v.airplane||friendBattle||!attackPressed(p,v)||performance.now()<(v.nextCannon||0))return;
   v.nextCannon=performance.now()+(bomb?2100:850);
   const q=v.group.position.clone().add(new THREE.Vector3(Math.sin(v.yaw)*(bomb?0:v.length*.45),bomb?-1:1.4,Math.cos(v.yaw)*(bomb?0:v.length*.45)));
   const dir=bomb?new THREE.Vector3(Math.sin(v.yaw)*v.speed,-15,Math.cos(v.yaw)*v.speed):forwardVec(v.yaw,-.12).multiplyScalar(65);
@@ -683,10 +683,10 @@ const BattleVehicles=(()=>{
   game.projectiles.push({mesh,vel:dir,damage:bomb?125:65,owner:p,weaponId:'other',origin:q.clone(),life:8,vehicleShot:true,bomb});AudioSys.play('tankShot',q);
  }
  function flyHelicopter(p,v,c,dt){
-  const f=Number(!!c.throttle)-Number(!!c.reverse),turn=(Number(!!c.left)-Number(!!c.right))*dt*1.5;
+  const f=Number(!!c.throttle)-Number(!!c.reverse),strafe=c.boost?(Number(!!c.left)-Number(!!c.right)):0,turn=c.boost?0:(Number(!!c.left)-Number(!!c.right))*dt*1.5;
   const yaw=v.yaw+turn,old=v.group.position,target=v.fuel>0?f*32:0;
   v.speed+=(target-v.speed)*(1-Math.exp(-dt*1.6));
-  const x=clamp(old.x+Math.sin(yaw)*v.speed*dt,-HALF_WORLD+15,HALF_WORLD-15),z=clamp(old.z+Math.cos(yaw)*v.speed*dt,-HALF_WORLD+15,HALF_WORLD-15);
+  const x=clamp(old.x+(Math.sin(yaw)*v.speed+Math.cos(yaw)*strafe*12)*dt,-HALF_WORLD+15,HALF_WORLD-15),z=clamp(old.z+(Math.cos(yaw)*v.speed-Math.sin(yaw)*strafe*12)*dt,-HALF_WORLD+15,HALF_WORLD-15);
   const floor=Math.max(.06,baseGround(x,z)+.08),dy=v.fuel<=0?-8:c.up?10:c.down?-7:0,y=Math.min(125,Math.max(floor,old.y+dy*dt));
   const fit={y,pitch:-v.speed*.008,roll:turn*3};v.airborne=y>floor+.22;
   if(footprint(v,x,z,yaw,y,game.frameColliders,fit)){
@@ -709,7 +709,7 @@ const BattleVehicles=(()=>{
  }
  function flyJet(p,v,c,dt){
   const throttle=Number(!!c.throttle)-Number(!!c.reverse),steer=Number(!!c.left)-Number(!!c.right),brake=!!c.brake||invOpen,prev=v.speed;
-  if(v.fuel>0&&throttle)v.speed=clamp(v.speed+throttle*15*dt,v.airborne?0:-8,75);
+  if(v.fuel>0&&throttle)v.speed=clamp(v.speed+throttle*(v.accel||15)*dt,v.airborne?0:-8,v.max||75);
   else v.speed*=Math.exp(-dt*(v.airborne?.055:1.35));
   if(brake)v.speed*=Math.exp(-dt*(v.airborne?.14:3.8));
   if(Math.abs(v.speed)<.08)v.speed=0;
@@ -717,7 +717,7 @@ const BattleVehicles=(()=>{
   const x=clamp(old.x+Math.sin(yaw)*d,-HALF_WORLD+12,HALF_WORLD-12),z=clamp(old.z+Math.cos(yaw)*d,-HALF_WORLD+12,HALF_WORLD-12),floor=Math.max(.06,baseGround(x,z)+.08);
   let dy=0;
   if(v.airborne){const target=v.speed<18||!v.fuel?-13:c.down?-10:c.up?15:v.climb>0&&old.y-floor<12?6:0;v.climb+=(target-v.climb)*(1-Math.exp(-2*dt));dy=v.climb;}
-  else if((c.up||c.throttle)&&v.speed>21){v.airborne=true;dy=v.climb=9;}
+  else if(c.up&&v.speed>21){v.airborne=true;dy=v.climb=9;}
   v.bank=(v.bank||0)+(steer*.64-(v.bank||0))*(1-Math.exp(-3*dt));
   let y=v.airborne?Math.min(460,old.y+dy*dt):floor;
   if(v.airborne&&y<=floor+.08){if(v.speed>35)damage(v,Math.min(100,(v.speed-35)*3));v.airborne=false;v.speed=Math.min(v.speed,30);y=floor;}
@@ -754,7 +754,7 @@ const BattleVehicles=(()=>{
  function prompt(p){
   const v=current(p),key=k=>'['+FleetControls.label(k)+'] ';
   if(v){
-   if(v.helicopter)return key('up')+'Subir · '+key('down')+'Descer · Mouse 1 atacar';
+   if(v.helicopter)return key('up')+'Subir · '+key('down')+'Descer · '+key('boost')+'+ direção lateral · Mouse 1 atacar';
    if(v.jet)return v.airborne?key('up')+'Subir · '+key('down')+'Descer · '+key('drive')+'Ejetar e abrir paraquedas':key('throttle')+'Acelerar · '+key('up')+'Decolar após ganhar velocidade · '+key('drive')+'Sair';
    if(v.tank&&v.driver===p)return '[Mouse 1] Disparar canhão · '+key('drive')+'Sair quando parado';
    if(v.filling)return 'Abastecendo '+Math.floor(v.fuel)+'%';

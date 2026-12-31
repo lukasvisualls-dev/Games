@@ -8,7 +8,7 @@ const FZ2Modes=(()=>{
   esquadrao:{name:'Battle Royale · Esquadrão',short:'Esquadrão',group:'Battle Royale',size:4,text:'Equipes de quatro, com reanimação e apoio dos aliados.'},
   hardcore:{name:'Hardcore',short:'Hardcore',group:'Battle Royale',hardcore:true,damage:1.45,difficulty:'especialista',text:'HUD mínimo, dano maior e bots especialistas.'},
   noturno:{name:'Operação Noturna',short:'Noturno',group:'Battle Royale',night:true,hour:.6,timeRate:1/900,text:'Batalha à noite. L liga a lanterna, K a visão noturna.'},
-  territorial:{name:'Guerra Territorial — A vs. B (desenvolvimento)',short:'Territorial',group:'Arena',arena:true,territory:true,bots:39,teams:2,loadout:['fuzil','rpg'],text:'Capture o posto adversário. Partida em mapa exclusivo.'},
+  territorial:{name:'Guerra Territorial — A vs. B',short:'Territorial',group:'Arena',arena:true,territory:true,bots:39,teams:2,loadout:['fuzil','rpg'],text:'Capture o posto adversário. Partida em mapa exclusivo.'},
   equipes:{name:'Mata-mata em Equipe',short:'Equipes',group:'Arena',arena:true,bots:11,teams:2,goal:40,time:600,loadout:['fuzil','pistola'],text:'Seis contra seis. Vence quem chegar a 40 eliminações.'},
   ffa:{name:'Todos contra Todos',short:'FFA',group:'Arena',arena:true,bots:11,goal:20,time:600,loadout:['akm','pistola'],text:'Renascimento rápido. O primeiro a 20 eliminações vence.'},
   armas:{name:'Corrida das Armas',short:'Corrida',group:'Arena',arena:true,bots:9,gun:true,goal:GUNS.length,time:900,text:'Cada eliminação troca sua arma. Termine com a faca.'},
@@ -34,7 +34,7 @@ const FZ2Modes=(()=>{
  }
  function spawnPoint(e){
   const m=M(),[cx,cz,R]=m.area;let best=null,score=-1;
-  if(m.territory){const x=e.team?177:-177;return clearSpot(x,0,19,(a,b)=>Math.abs(a)<189&&Math.abs(b)<19,250)||new THREE.Vector3(x,groundAt(x,0,15),0);}
+  if(m.territory){const x=e.team?177:-177;return clearSpot(x,0,19,(a,b)=>Math.abs(a)<189&&Math.abs(b)<19&&![game.player,...game.bots].some(p=>p!==e&&p.alive&&p.phase==='playing'&&Math.hypot(p.pos.x-a,p.pos.z-b)<1.6),250)||new THREE.Vector3(x,groundAt(x,0,15),0);}
   for(let i=0;i<9;i++){const s=clearSpot(cx,cz,R,m.teams?((x,z)=>(x-cx)*(e.team?1:-1)>R*.18):null,50);if(!s)continue;let d=200;for(const o of livingEntities())if(o!==e&&!FZ2Bots.same(o,e))d=Math.min(d,o.pos.distanceTo(s));if(d>score){score=d;best=s;}if(d>60)break;}
   return best||clearSpot(cx,cz,R*1.4,null,400)||new THREE.Vector3(cx,groundAt(cx,cz,99),cz);
  }
@@ -162,7 +162,7 @@ const FZ2Modes=(()=>{
  }
  // ---------- laço ----------
  function guide(b){const m=M();if(!m)return;
-  if(m.territory){if(!b.target?.alive&&b.decisionTimer<=0){const p=FZ311War.bases[1-b.team];b.wanderTarget={x:p.x+(Math.random()-.5)*12,z:p.z+(Math.random()-.5)*12};b.decisionTimer=2+Math.random()*2;b.lootTarget=null;b.hurry=true;b.roam=true;}return;}
+  if(m.territory){if(!b.target?.alive&&b.decisionTimer<=0){const own=game.war?.objectives[b.team],defend=b.index%5===0||own?.attackers>0&&b.index%3===0;const p=FZ311War.bases[defend?b.team:1-b.team];b.wanderTarget={x:p.x+(Math.random()-.5)*13,z:p.z+(Math.random()-.5)*13};b.decisionTimer=2+Math.random()*2;b.hurry=true;b.roam=true;if(b.hp>65&&b.weapon?.ammo>0)b.lootTarget=null;}return;}
   // Arena: patrulha pontos quentes; não conhece a posição exata de ninguém.
   if(m.arena&&!m.waves&&!m.vehicles&&!b.target?.alive&&b.decisionTimer<=0){const [cx,cz,R]=m.area,a=Math.random()*6.283,r=R*(Math.random()<.6?.34:.75)*Math.sqrt(Math.random());b.wanderTarget={x:cx+Math.cos(a)*r,z:cz+Math.sin(a)*r};b.decisionTimer=5+Math.random()*4;b.lootTarget=null;b.hurry=true;b.roam=true;}
   if(b.roam&&!b.target?.alive){b.hurry=true;b.lootTarget=null;b.lootTimer=1;}if(m.waves&&!b.target?.alive&&b.decisionTimer<=0){const p=game.player.pos;b.wanderTarget={x:p.x+(Math.random()-.5)*34,z:p.z+(Math.random()-.5)*34};b.decisionTimer=3+Math.random()*2;b.hurry=true;}}

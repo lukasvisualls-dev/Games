@@ -6,6 +6,17 @@ const FZ2HUD=(()=>{
  const vit=$('div','fzVitals','<div id="fzHp"><u></u><i></i><s></s><b></b></div><div id="fzSh"><i></i></div><div id="fzSt"><i></i></div><div id="fzGear"><div data-k="helmet"></div><div data-k="vest"></div><div data-k="backpack"></div></div><div id="fzStance"></div>');
  const guns=$('div','fzGuns'),items=$('div','fzItems'),hint=$('div','fzHint'),board=$('div','fzScore');board.hidden=true;
  hud.append(marks,top,goal,team,vit,guns,items,breath,act,toastBox,bannerBox,hint,board);
+ const warPanel=$('section','fz311WarHud','<header></header><div class="fz311Capture"></div><div class="fz311Vehicles"></div>');warPanel.hidden=true;hud.append(warPanel);
+ const style=document.createElement('style');style.textContent='#fz311WarHud{position:absolute;top:100px;left:20px;width:min(300px,44vw);background:rgba(14,24,34,.82);border-left:3px solid #65aaff;color:white;padding:10px 12px;font:600 12px system-ui;pointer-events:none;z-index:4}#fz311WarHud header{font-size:14px;margin-bottom:6px}#fz311WarHud progress{display:block;width:100%;height:7px;accent-color:#65aaff;margin:3px 0 6px}#fz311WarHud .fz311Vehicles{display:grid;grid-template-columns:1fr 1fr;gap:3px 7px;font-size:11px}#fz311WarHud[hidden]{display:none}';document.head.append(style);
+ function warHUD(p,show){
+  const w=game.war;warPanel.hidden=!w||!show;if(warPanel.hidden)return;
+  const clock=FZ2Modes.clock(w.time),a=game.fz2Mode.score;
+  txt(q(warPanel,'header'),'Equipe '+(p.team?'B':'A')+' · '+a[0]+' × '+a[1]+' · '+clock);
+  const capture=w.objectives.map(o=>'<span>Posto '+(o.team?'B':'A')+' · '+(o.contested?'CONTESTADO':o.attackers?'SOB ATAQUE':'DEFENDIDO')+' · '+Math.round(o.progress*100)+'%</span><progress max="100" value="'+Math.round(o.progress*100)+'"></progress>').join('');
+  const v=w.slots.filter(s=>s.team===p.team).map(s=>{const n=s.kind==='tank'?'Tanque':s.kind==='jet'?'Jato':'Heli',o=s.vehicle;return '<span>'+n+' '+(Number(s.id.split(':')[1])+1)+' · '+(s.state==='waiting'||o?.destroyed?'Respawn '+Math.ceil(Math.max(0,s.due-w.time))+'s':o?Math.round(100*o.harvest.hp/o.maxHp)+'% '+(o.driver?'em uso':'livre'):'preparando')+'</span>'}).join('');
+  for(const [node,value] of [[q(warPanel,'.fz311Capture'),capture],[q(warPanel,'.fz311Vehicles'),v]])if(node.dataset.value!==value){node.dataset.value=value;node.innerHTML=value;}
+ }
+
  const q=(r,s)=>r.querySelector(s),set=(e,p,v)=>{if(e.style.getPropertyValue(p)!==v)e.style.setProperty(p,v);},txt=(e,v)=>{v=String(v);if(e.textContent!==v)e.textContent=v;};
  const cards=[0,1,2,3].map(i=>{const b=$('button','','<img alt=""><u></u><span></span><b></b><small></small><div class="rl"></div>');b.type='button';b.className='fzGun';b.onclick=()=>{input.slotQueued=i;};guns.append(b);return b;});
  const STANCE={stand:'<path d="M14 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM9 10h10l2 11h-3l-1-6-.5 7 1.5 18h-4l-1-15-1 15H8l1.500-18L9 15l-1 6H5z"/>',crouch:'<path d="M12 12a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM8 20h8l4 6h4v3h-6l-3-3-1 4 6 3-1 8h-3l.500-6-7-2-3 8H3l4-11z"/>',prone:'<path d="M25 27a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM2 35l12-5 7 .500 2 4-7 1.500L2 39z"/>',car:'<path d="M3 26l2-7h18l2 7v9h-4v-3H7v3H3zM7 21l-1 4h16l-1-4z"/>'};
@@ -55,7 +66,7 @@ const FZ2HUD=(()=>{
  }
  function score(toggle){
   if(toggle===true)board.hidden=!board.hidden;if(toggle===false)board.hidden=true;if(board.hidden||!game?.fz2Mode)return;const m=game.fz2Mode,all=[game.player,...game.bots].filter(e=>!m.size||e.team===0),val=e=>m.gun?(e.gun||0)+1:m.size?e.matchStats?.kills||0:e.score||0;all.sort((a,b)=>val(b)-val(a));
-  board.innerHTML='<header></header>'+all.slice(0,14).map((e,i)=>'<div class="'+(e===game.player?'me ':'')+(m.teams?'t'+e.team:'')+'"><span>'+(i+1)+'</span><span class="n"></span><b>'+val(e)+'</b><span>'+(e.deaths||0)+'</span></div>').join('');q(board,'header').textContent=m.name;board.querySelectorAll('.n').forEach((n,i)=>n.textContent=all[i].name.replace(/ \d+$/,''));
+  board.innerHTML='<header></header>'+all.slice(0,m.territory?40:14).map((e,i)=>'<div class="'+(e===game.player?'me ':'')+(m.teams?'t'+e.team:'')+'"><span>'+(i+1)+'</span><span class="n"></span><b>'+val(e)+'</b><span>'+(e.deaths||0)+'</span></div>').join('');q(board,'header').textContent=m.name;board.querySelectorAll('.n').forEach((n,i)=>n.textContent=all[i].name.replace(/ \d+$/,''));
  }
  let light=null,lightScene=null;
  // 2.5: a lanterna ja nasce em cena, apagada: criar a luz ao apertar L
@@ -71,7 +82,7 @@ const FZ2HUD=(()=>{
   const p=game?.player;if(!p)return;const now=performance.now(),m=game.fz2Mode;document.body.classList.add('fz-play');hud.classList.toggle('fzHard',!!m?.hardcore);
   if(now>toastT)toastBox.classList.remove('on');if(now>bannerT)bannerBox.classList.remove('on');
   const ground=p.phase==='playing',over=game.victory||game.matchEnded||(!p.alive&&!game.fz2Respawn),show=!over&&!invOpen&&!bigMapOpen;for(const e of [vit,guns,items])e.style.display=show&&ground&&p.alive?'':'none';top.style.display=over?'none':'';hint.style.display=show&&ground&&p.alive&&!BattleVehicles.current(p)&&game.events.time<95?'':'none';
-  if(show&&p.alive&&ground){vitals(p);weapons(p);}markers(p);teamPanel(p);
+  if(show&&p.alive&&ground){vitals(p);weapons(p);}markers(p);teamPanel(p);warHUD(p,show);
   const z=game.zone,storm=!game.training&&game.customRules?.storm!==false,zb=q(top,'#fzZone'),out=storm&&ground&&!z.contains(p.pos.x,p.pos.z);zb.style.display=storm?'':'none';if(storm){txt(q(zb,'span'),out?'FORA DA ZONA':z.state==='waiting'?'Fecha em':z.state==='shrinking'?'Fechando':'Zona final');txt(q(zb,'b'),z.state==='done'?'—':FZ2Modes.clock(z.timer));zb.className=out?'out':z.state==='shrinking'?'hot':'';}
   const alive=livingEntities().length;txt(q(top,'#fzAlive span'),m?.size?'Vivos · equipes':'Vivos');txt(q(top,'#fzAlive b'),m?.size&&m.teamsAlive?alive+' · '+m.teamsAlive:alive);q(top,'#fzAlive').style.display=m?.arena&&!m.waves||game.training?'none':'';txt(q(top,'#fzKills b'),m?.arena?p.score||0:p.matchStats?.kills||0);
   const s=over?null:FZ2Modes.status(),h=!s?'':s.a!==undefined?'<span class="a">'+s.a+'</span><span>'+s.left+'</span><span class="b">'+s.b+'</span>':'<span>'+s.text+'</span>'+(s.left?'<span>'+s.left+'</span>':'');if(goal.dataset.h!==h){goal.dataset.h=h;goal.innerHTML=h;}

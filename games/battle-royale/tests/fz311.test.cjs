@@ -61,3 +61,30 @@ test('novo estado de partida restaura objetivos e vagas',()=>{
  const w=F.territory();w.tick(9,[actor(0,150,0)],()=>({destroyed:false}),()=>true);
  const r=F.territory();assert.equal(r.objectives[1].progress,0);assert.ok(r.slots.every(s=>s.state==='empty'));
 });
+const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
+function warAdapter(){
+ const sandbox={FZ311:F,FZ2FX:{impact(){},smoke(){}},AudioSys:{play(){}},spawnParticles(){},Math,console};
+ vm.createContext(sandbox);vm.runInContext(fs.readFileSync(path.join(__dirname,'../fz311-war.js'),'utf8')+'\nthis.adapter=FZ311War;',sandbox);
+ return sandbox.adapter;
+}
+test('mapa territorial modular cria casas, portas e colisores coerentes',()=>{
+ const A=warAdapter(),c=[],spots=[],houses=[],doors=[],lootSpots=[],chestSpots=[];
+ const env={houses,doors,lootSpots,chestSpots,invalidate(){},mtx:(...args)=>args,piece:(...args)=>{const o={args};spots.push(o);return o},solid:(x,y,z,w,h,d,extra)=>{const o={minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,bottom:y,top:y+h,...extra};c.push(o);return o}};
+ env.prop=(name,x,y,z,h)=>({bound:env.solid(x,y,z,1,h,1)});
+ A.plan({env,reserve(){},buildings:[]});assert.equal(houses.length,8);assert.equal(doors.length,16);assert(c.filter(k=>k.warStructure).length>150);
+ const door=doors[0],pair=c.filter(x=>x.warStructure?.door===door);assert.equal(pair.length,2);assert.equal(pair.filter(c=>!c.removed).length,1);
+ door.set(true);assert.equal(door.open,true);assert.equal(pair.filter(c=>!c.removed).length,1);
+ const active=pair.find(k=>!k.removed),game={fz2Mode:{territory:true},bots:[]};
+ assert(A.structureDamage(game,active,1000));assert(pair.every(k=>k.removed));assert(door.destroyed);assert(active.warStructure.spot.gone);
+ door.set(false);assert(pair.every(k=>k.removed));
+});
+test('dano estrutural não muda colisão fora do novo modo',()=>{
+ const A=warAdapter(),spot={},c={warStructure:{hp:10,spot,invalidate(){}}};
+ assert.equal(A.structureDamage({fz2Mode:{territory:false}},c,999),false);assert.equal(c.warStructure.hp,10);assert.equal(c.removed,undefined);
+});
+test('pistas de decolagem e veículos iniciais têm posições simétricas sem duplicação',()=>{
+ const A=warAdapter(),w=F.territory(),p=w.slots.map(s=>A.slotPose(s));
+ assert.equal(new Set(p.map(v=>v.x+':'+v.z)).size,12);
+ for(let i=0;i<6;i++){assert.equal(p[i].x,-p[i+6].x);assert.equal(p[i].z,p[i+6].z);}
+ for(let i=0;i<12;i++)for(let j=i+1;j<12;j++)assert(Math.hypot(p[i].x-p[j].x,p[i].z-p[j].z)>=25);
+});

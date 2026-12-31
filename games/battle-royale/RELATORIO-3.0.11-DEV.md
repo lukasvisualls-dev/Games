@@ -39,3 +39,13 @@ Os quatro arquivos são mantidos sem alterações em `assets/fortzone311/`. A li
 - `hind_attack_helicopter.glb` — Hind Attack Helicopter, Ashley Aslett — https://sketchfab.com/3d-models/hind-attack-helicopter-bb65bdfde2c54007a52dfbe1d91d930d
 
 Licença declarada nos arquivos: https://creativecommons.org/licenses/by/4.0/
+
+## Segunda etapa — revisão de integração
+
+- Foram adicionados 3 testes de integração modular em Node (total 13), cobrindo o mapa real planejado, portas, colisores, exclusividade do dano e simetria dos pontos iniciais.
+- O avião de transporte já presente no repositório foi conectado ao sistema de veículos pilotáveis. O último arquivo enviado pelo usuário tem hash idêntico ao helicóptero recebido inicialmente; **não é outro avião**.
+- Foram adicionadas aeronaves aos mapas comuns, controles de voo lateral no helicóptero, áudio de motor, pilotagem por IA fora do modo territorial, pouso e comportamento de defesa/ataque no modo de equipe.
+- As casas receberam mobiliário modular adicional (geladeira, TV, sanitário, pia, luminária, fogão, cama e tapete) com reserva de circulação e verificação por colisor.
+- O mapa de guerra recebeu portas com estado aberto/fechado/destruído, fragmentos com física simples e reaproveitamento de até 72 objetos, invalidação de rotas, proteção contra duplicação e pistas de decolagem independentes.
+- O HUD territorial agora exibe equipe, eliminações, cronômetro, barras de captura, alertas de invasão e situação/vida/respawn de cada veículo disponível.
+- O GitHub Actions executa os testes com checkout integral e Chromium/WebGL. A publicação automática no JARVIS foi preparada, mas permanece bloqueada até que o arquivo de autorização de release seja criado após a validação. Nenhuma versão pública foi promovida sem evidência de testes.

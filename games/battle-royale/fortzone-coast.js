@@ -793,16 +793,40 @@ window.FortzoneCoast=(()=>{
   function insertFurniture(c){for(const k of furnitureCells(c)){if(!furnitureGrid.has(k))furnitureGrid.set(k,[]);furnitureGrid.get(k).push(c);}}
   colliders.forEach(insertFurniture);
   const homes=[...new Set([...houses,...urban.buildings.filter(h=>/casa|resid|chale|chalé|vila|cottage|cabana/i.test(h.kind||''))])];
-  const choices=['nightstand','chair','cabinet','sideboard','armchair','table','wardrobe'];
+  // Appliances and sanitary fixtures are original modular meshes in the same
+  // sector renderer as the surrounding furniture. All share materials/batches.
+  const decorDims={fridge:[.72,1.72,.73],tv:[1.12,.72,.42],toilet:[.49,.78,.72],sink:[.78,.94,.56],lamp:[.46,1.42,.46],stove:[.72,.92,.65],bed:[1.55,.94,2.01],rug:[1.7,.025,1.1]};
+  function decorate(p){
+   const parts=[],c=Math.cos(p.yaw),n=Math.sin(p.yaw),put=(m,X,Y,Z,W,H,D)=>parts.push(piece(m,p.x+X*c+Z*n,p.y+Y,p.z-X*n+Z*c,W,H,D,0,p.yaw));
+   const ivory=0xe4e4db,steel=0x9d9e9c,dark=0x25282e,wood=0x846145;
+   switch(p.kind){
+    case 'fridge':put(ivory,0,.86,0,.68,1.7,.65);put(0xeff0e7,0,.96,.345,.66,1.44,.07);put(dark,0,.26,.38,.64,.022,.025);put(steel,.25,1.03,.4,.045,.32,.06);break;
+    case 'tv':put(wood,0,.18,0,1.1,.34,.39);put(dark,0,.52,0,1.08,.6,.10);put(0x35434d,0,.52,.058,1.00,.52,.018);put(steel,0,.22,.14,.2,.05,.16);break;
+    case 'toilet':put(ivory,0,.20,.1,.36,.4,.42);put(ivory,0,.43,.09,.47,.12,.56);put(0x929b9a,0,.495,.10,.30,.02,.34);put(ivory,0,.61,-.24,.43,.33,.22);put(steel,.13,.79,-.24,.04,.025,.04);break;
+    case 'sink':put(wood,0,.39,0,.70,.78,.49);put(ivory,0,.84,0,.76,.12,.54);put(0xb7c6cb,0,.91,.02,.51,.018,.36);put(steel,0,.99,-.19,.055,.21,.055);put(steel,0,1.08,-.10,.055,.045,.20);break;
+    case 'lamp':put(steel,0,.035,0,.42,.07,.42);put(dark,0,.63,0,.045,1.2,.045);put(0xc6ad7d,0,1.28,0,.40,.28,.40);put(0xf5e2b5,0,1.13,0,.27,.025,.27);break;
+    case 'stove':put(steel,0,.44,0,.69,.88,.60);put(dark,0,.41,.315,.58,.48,.04);put(0x59646a,0,.42,.345,.47,.35,.016);put(steel,0,.71,.355,.49,.033,.055);put(dark,0,.887,0,.70,.055,.62);for(const x of [-.16,.16])for(const z of [-.14,.14])put(0x353635,x,.92,z,.22,.022,.22);break;
+    case 'bed':put(wood,0,.23,0,1.51,.34,1.98);put(0xeee8df,0,.50,0,1.46,.22,1.94);put(0x738489,0,.625,.28,1.45,.055,1.24);put(0xe5e1d6,-.37,.65,-.64,.62,.14,.46);put(0xe5e1d6,.37,.65,-.64,.62,.14,.46);put(wood,0,.68,-.95,1.55,.52,.13);break;
+    case 'rug':put(0x78665b,0,.015,0,1.65,.028,1.05);for(const z of [-.46,.46])put(0xc9b89c,0,.034,z,1.55,.009,.04);break;
+   }
+   return parts;
+  }
+  const choices=['nightstand','chair','cabinet','sideboard','armchair','table','wardrobe','fridge','tv','toilet','sink','lamp','stove','bed','rug'];
   for(const home of homes){
    if(!home.width||!home.depth||home.fieldKit)continue;
    const w=home.width/2,d=home.depth/2,h=3.2;
    for(let floor=0;floor<Math.min(home.storeys||1,3);floor++){
-    const y=home.y+floor*h,items=choices.slice(0,Math.max(3,Math.min(choices.length,Math.floor(w*d/8)))).map(k=>{const dim=FieldKit.dims[k];return dim&&{kind:k,width:dim[0],height:dim[1],depth:dim[2]};}).filter(Boolean);
+    const y=home.y+floor*h,seed=Math.abs(Math.imul(Math.round(home.x),73856093)^Math.imul(Math.round(home.z),19349663)^floor*71),specific=floor===0?['fridge','stove','sink','tv','lamp','toilet']:['bed','lamp','wardrobe','nightstand','rug','tv'];
+    const rest=choices.filter(k=>!specific.includes(k));const shift=seed%rest.length;const ids=[...specific,...rest.slice(shift),...rest.slice(0,shift)];
+    const items=ids.slice(0,Math.max(5,Math.min(ids.length,Math.floor(w*d/4)))).map(k=>{const dim=FieldKit.dims[k]||decorDims[k];return dim&&{kind:k,width:dim[0],height:dim[1],depth:dim[2]};}).filter(Boolean);
     const plan=FZ311.furnish({x:home.x,z:home.z,y,w,d,f:home.f||1,seed:home.model||0,floor,items,blocked(a,Y,H){
      return furnitureCells(a).some(k=>(furnitureGrid.get(k)||[]).some(c=>!c.removed&&!c.supportOnly&&c.top>Y+.12&&(c.bottom??-Infinity)<Y+H+.12&&a.minX<c.maxX&&a.maxX>c.minX&&a.minZ<c.maxZ&&a.maxZ>c.minZ));
     }});
-    for(const p of plan){art(p.kind,p.x,p.y+.025,p.z,p.width,p.height,p.depth,p.yaw);const r=Math.abs(Math.sin(p.yaw))>.5;insertFurniture(solid(p.x,p.y,p.z,r?p.depth:p.width,p.height,r?p.width:p.depth));}
+    for(const p of plan){
+     const spots=decorDims[p.kind]?decorate(p):[art(p.kind,p.x,p.y+.025,p.z,p.width,p.height,p.depth,p.yaw)];
+     if(p.kind==='rug')continue;const r=Math.abs(Math.sin(p.yaw))>.5,c=solid(p.x,p.y,p.z,r?p.depth:p.width,p.height,r?p.width:p.depth);insertFurniture(c);
+     if(themeId==='territorial')c.warStructure={hp:45,maxHp:45,spots,colliders:[c],color:0x9b8e7a,invalidate:()=>{dirty=true;}};
+    }
    }
   }
   // Cenario 2.4: o sub-bosque nasce junto das casas. Espalhar pelos 49 km2 do

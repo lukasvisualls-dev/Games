@@ -1745,9 +1745,10 @@ function update(dt, t, safeDt=dt) {
         b.aiElapsed=(b.aiElapsed||0)+dt;
         const interval=FZ311.botInterval(Math.sqrt(distance),b.phase,!!(b.target?.alive||b.threatTime>0||b.vehicleId>=0),b.index);
         if(b.aiElapsed+1e-6<interval)continue;
-        let step=b.aiElapsed;b.aiElapsed=0;
-        // Limit physical integration step even when AI is distant.
-        while(step>0.000001&&b.alive){const slice=Math.min(step,.10);b.update(slice);step-=slice;}
+        const step=Math.min(b.aiElapsed,.25);b.aiElapsed=0;
+        // Airborne / combat actors receive the full frame rate; distant grounded
+        // actors use a coarser, bounded physics step. Movement resolves collisions.
+        b.update(step);
       }
     }
     updateProjectiles(dt);

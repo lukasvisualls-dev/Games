@@ -71,7 +71,7 @@ const FieldKit=(()=>{
   if(g.training)for(const x of [-62,-44])addHouse(g,world,{x,y:13,z:CAMP_NORTH+66});
   for(let i=0;i<Math.min(12,cities.length);i++){
    const c=cities[Math.floor(i*cities.length/Math.min(12,cities.length))],a=i*2.39996;const center=find(g,c.x+Math.cos(a)*(c.r+130),c.z+Math.sin(a)*(c.r+130),13,0,240);if(!center)continue;
-   let n=0;for(let j=0;j<5;j++){const ang=j*Math.PI*2/5+a,s=find(g,center.x+Math.cos(ang)*22,center.z+Math.sin(ang)*22,7,0,30);if(s&&!(g.mapId==='industrial'&&s.x>216&&s.z>-260&&s.z<-65)){addHouse(g,world,s);world.houses.at(-1).district=i;n++;}}
+   let n=0;for(let j=0;j<5;j++){const ang=j*Math.PI*2/5+a,s=find(g,center.x+Math.cos(ang)*22,center.z+Math.sin(ang)*22,7,0,30);if(s&&!(g.mapId==='industrial'&&s.x>216&&s.z>-265&&s.z<10)){addHouse(g,world,s);world.houses.at(-1).district=i;n++;}}
    if(n){const d={district:i,name:names[i],x:center.x,z:center.z,r:50};g.fieldDistricts.push(d);addBattleLocationLabel(g.scene,d.name,d.x,d.z);}
   }
  }
@@ -106,10 +106,10 @@ const FieldKit=(()=>{
   function spawn(k,center,city,limit){
    const v=makeVehicle(k,vehicles.length,city),fixedWing=k==='jet'||k==='airplane',r=fixedWing?14:k==='helicopter'?10:6;let s=null,f,yaw=0;
    function candidate(loc,heading){
-    if(!loc||g.mapId==='industrial'&&k!=='airplane'&&loc.x>219&&loc.z>-255&&loc.z<-65||!clear(g,loc.x,loc.z,r)||!flat(loc.x,loc.z,Math.min(r,6)))return false;
+    if(!loc||g.mapId==='industrial'&&k!=='airplane'&&loc.x>219&&loc.z>-265&&loc.z<10||!clear(g,loc.x,loc.z,r)||!flat(loc.x,loc.z,Math.min(r,6)))return false;
     const fit=groundFit(v,loc.x,loc.z,heading,loc.y,true);
     if(!fit||!footprint(v,loc.x,loc.z,heading,fit.y,g.worldColliders,fit))return false;
-    if(fixedWing){for(let d=8;d<=55;d+=8){const x=loc.x+Math.sin(heading)*d,z=loc.z+Math.cos(heading)*d,y=height(x,z);
+    if(fixedWing){for(let d=8;d<=(g.mapId==='industrial'&&k==='airplane'&&loc.x===245?128:55);d+=8){const x=loc.x+Math.sin(heading)*d,z=loc.z+Math.cos(heading)*d,y=height(x,z);
      if(Math.abs(y-loc.y)>1.5||!footprint(v,x,z,heading,y,g.worldColliders,{pitch:0,roll:0}))return false;}}
     s=loc;f=fit;yaw=heading;return true;
    }

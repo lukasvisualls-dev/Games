@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: 7
+      max-parallel: 11
       matrix:
         map: [war, costa, deserto, cidade, glacial, ilhas, industrial, equipment, legacyA, legacyB, legacyC]
     steps:

@@ -457,6 +457,7 @@ const BattleVehicles=(()=>{
      for(let i=0;i<36&&!found;i++){
       const angle=(i+j*13+cityIndex*3)*Math.PI/18,x=city.x+Math.cos(angle)*radius,z=city.z+Math.sin(angle)*radius,yaw=angle+Math.PI/2;
       // Colados, um carro prende o outro.
+      if(gameRef.mapId==='industrial'&&x>219&&z>-265&&z<10)continue; // preserve the runway
       if(vehicles.some(o=>Math.hypot(x-o.group.position.x,z-o.group.position.z)<14))continue;
       const fit=groundFit(v,x,z,yaw,0,true);
       if(!fit||!footprint(v,x,z,yaw,fit.y,gameRef.worldColliders,fit))continue;

@@ -42,7 +42,25 @@ function updateBattleLOD(){''')
  s=rep(s,'<130*130,chest','<72*72,chest')
  s=rep(s,'vehicleRenderRange=scoped?1280:960','vehicleRenderRange=range')
  s=rep(s,'(scoped?420:185)','(scoped?230:92)')
- s=rep(s,'if(far&&!b.wild){','if(far&&!b.wild&&distance<(range-24)**2){')
+ s=span(s,'  const empty=new THREE.Matrix4().makeScale(0,0,0);game.bots.forEach',"  yield 'Distribuindo itens';", '''  for(const b of game.bots)b.lodTint=new THREE.Color(b.colorHex).lerp(new THREE.Color(0xb0aaa0),.16);
+  game.botLOD.count=0;scene.add(game.botLOD);
+
+''')
+ s=rep(s,' for(let i=0;i<game.bots.length;i++){const b=game.bots[i],distance=', ''' let distant=0;
+ const detail=botDetailRange(),limit2=(range-24)**2;
+ for(let i=0;i<game.bots.length;i++){const b=game.bots[i],distance=''')
+ s=rep(s,"distance>botDetailRange(b)**2;", "distance>detail**2;")
+ s=rep(s,'if(far&&!b.wild){','if(far&&!b.wild&&distance<limit2){')
+ s=span(s,'  }else matrix.makeScale(0,0,0);game.botLOD.setMatrixAt(i,matrix);'," if(game.mapId==='serra')", '''   game.botLOD.setMatrixAt(distant,matrix);game.botLOD.setColorAt(distant,b.lodTint??(b.lodTint=new THREE.Color(b.colorHex)));distant++;
+  }
+ }
+ game.botLOD.visible=distant>0;game.botLOD.count=distant;
+ if(distant){game.botLOD.instanceMatrix.needsUpdate=true;game.botLOD.instanceColor.needsUpdate=true;}
+''')
+ s=rep(s,"if(lastGraphicsScene!==game.scene||now-lastGraphics>10000){lastGraphics=now;lastGraphicsScene=game.scene;FortzoneSettings.applyScene(game.scene);}",'if(lastGraphicsScene!==game.scene){\n     lastGraphics=now;lastGraphicsScene=game.scene;FortzoneSettings.applyScene(game.scene);\n    }else if(now-lastGraphics>10000){\n     lastGraphics=now;FortzoneSettings.applyScene(game.scene,true);\n    }')
+ s=rep(s,'return Math.min(300,base*zoom);','return zoom>1?Math.min(300,base*zoom):Math.min(100,base*.65);')
+ s=rep(s,'l.mesh.visible=Math.hypot(l.x-g.player.pos.x,z-g.player.pos.z)<220;', '''const focus=g.events?.spectator&&g.events.target?.alive?g.events.target:g.player;
+  l.mesh.matrixWorldAutoUpdate=l.mesh.visible=(l.x-focus.pos.x)**2+(z-focus.pos.z)**2<115**2;''')
  return s
 edit('game.js',game)
 def render(s):
@@ -269,7 +287,7 @@ def bosque(s):
  s=rep(s,'if(!s.gone&&d<(s.moita?105*105:r2))','if(!s.gone&&d<(s.moita?Math.min(r2,105*105):r2))')
  return s
 edit('fz2-bosque.js',bosque)
-edit('battle-vehicles.js',lambda s:rep(s,'stationRenderRange=sniperAiming()?900:650','stationRenderRange=sniperAiming()?480:215'))
+edit('battle-vehicles.js',lambda s:rep(rep(s,'stationRenderRange=sniperAiming()?900:650','stationRenderRange=sniperAiming()?480:215'),'s.art.visible=(s.x-p.x)','s.art.matrixWorldAutoUpdate=s.art.visible=(s.x-p.x)'))
 def props(s):
  s=rep(s,'  if(now()>(g.propTick||0)){g.propTick=now()+.22;', '''  const p=g.events?.spectator&&g.events.target?.alive?g.events.target.pos:g.player.pos;
   const scoped=sniperAiming(),range=scoped?720:480*FortzoneSettings.get('distance')/100;
@@ -279,3 +297,13 @@ def props(s):
  s=s.replace('o.position.distanceToSquared(g.player.pos)','o.position.distanceToSquared(p)').replace('(o.userData.range||150)**2','Math.min(range,o.userData.range||55)**2').replace('d<150**2','d<90**2').replace('d>=150**2&&d<750**2','d>=90**2&&d<range**2')
  return s
 edit('expedition.js',props)
+
+def settings(s):
+ s=rep(s,'function applyScene(scene){','function applyScene(scene,onlyVisible=false){')
+ s=rep(s,'  scene.traverse(o=>{if(o.userData.fzContactShadow)', '''  const visited=new Set();
+  scene[onlyVisible?'traverseVisible':'traverse'](o=>{if(o.userData.fzContactShadow)''')
+ s=rep(s,'[o.material])if(m){for(const prop','[o.material])if(m&&!visited.has(m)){visited.add(m);for(const prop')
+ return s
+edit('fortzone-settings.js',settings)
+# Ensure both the ZIP and main disable the shadow pass immediately when changed in the menu.
+edit('game.js',lambda s:rep(s,"if(game.highShadow310)renderer.shadowMap.enabled=false;","if(game.highShadow310||FortzoneSettings.get('shadows')==='off')renderer.shadowMap.enabled=false;"))

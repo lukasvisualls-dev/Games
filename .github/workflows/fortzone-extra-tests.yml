@@ -1,0 +1,34 @@
+name: FORTZONE — equipamentos e regressão de modos
+on:
+  push:
+    branches: ['fortzone/3.0.11-extra-tests']
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [equipment, legacyA, legacyB, legacyC]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Instalar Chromium
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+      - name: Verificar equipamentos e modos no projeto integral
+        env:
+          FZ_TEST_GROUP: ${{ matrix.group }}
+        run: node games/battle-royale/tests/fz311-extra.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fortzone-extra-${{ matrix.group }}
+          path: fortzone-test-results/

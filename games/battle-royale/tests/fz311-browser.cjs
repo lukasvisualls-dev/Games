@@ -38,8 +38,15 @@ const server=http.createServer((req,res)=>{
   assert(await page.evaluate(()=>typeof Lab308==='undefined'&&!document.querySelector('#fpsLaunch')&&!document.querySelector('script[src*=lab308]')));
   const modes=await page.evaluate(()=>Object.keys(BATTLE_MAPS));
   console.log('Maps:',modes);
-  const start=async(options)=>{
-   const result=await page.evaluate(async opts=>{
+  const start=async(options,menu=false)=>{
+   let result;
+   if(menu){
+    await page.locator('#modeCard').click();
+    await page.locator('[data-mode2=territorial]').click();
+    await page.locator('#playBtn').click();
+    await page.waitForFunction(()=>!matchPreparing&&game?.mapId==='territorial'&&document.querySelector('#menu').classList.contains('hidden'),{},{timeout:360000});
+    result=await page.evaluate(()=>({map:game.mapId,bots:game.bots.length,houses:game.world.houses.length,roads:game.worldColliders.length,vehicles:game.vehicles.length}));
+   }else result=await page.evaluate(async opts=>{
     await startMatchResponsive(opts,label=>console.log('LOAD '+label));
     document.getElementById('menu').classList.add('hidden');
     return {map:game.mapId,bots:game.bots.length,houses:game.world.houses.length,roads:game.worldColliders.length,vehicles:game.vehicles.length};
@@ -47,6 +54,7 @@ const server=http.createServer((req,res)=>{
    console.log('MATCH',JSON.stringify(result));notes.push(result);
    // Pause only after the real update loop has rendered. Read pixels synchronously
    // to avoid Chromium compositor screenshot starvation on software WebGL.
+   await page.waitForFunction(()=>game?.events?.time>0,{},{timeout:180000});
    const rendered=await page.evaluate(()=>{
     matchPreparing=true;
     const t=performance.now();renderer.info.reset();
@@ -61,7 +69,7 @@ const server=http.createServer((req,res)=>{
    assert(result.bots>0);
   };
   if(group==='all'||group==='war'){
-  await start({mode:'territorial',mapId:'territorial'});
+  await start({mode:'territorial',mapId:'territorial'},true);
   const war=await page.evaluate(()=>{
    const g=game,a=g.war,slots=a.slots.map(s=>({team:s.team,kind:s.kind,state:s.state,vehicle:!!s.vehicle}));
    const c=g.worldColliders.find(c=>c.warStructure&&!c.supportOnly);
@@ -102,6 +110,26 @@ const server=http.createServer((req,res)=>{
   notes.push(system);
   await page.evaluate(()=>{matchPreparing=false;quitToMenu();});
   await start({mode:'territorial',mapId:'territorial'});
+  const aircraft=await page.evaluate(()=>{
+    const g=game,p=g.player,results={};
+    for(const kind of ['helicopter','jet']){
+     const slot=g.war.slots.find(s=>s.team===p.team&&s.kind===kind&&!s.vehicle.driver),v=slot?.vehicle;
+     if(!v)throw Error('Aeronave ocupada: '+kind);
+     p.pos.copy(v.group.position);p.pos.x+=v.width*.5+1;
+     if(!BattleVehicles.enter(p,v,'driver'))throw Error('Entrada aérea: '+kind);
+     const y=v.group.position.y,old=g.projectiles.length;
+     p.aiDrive=kind==='helicopter'?{up:true}:{throttle:true,up:true};
+     for(let i=0;i<160&&!v.destroyed&&!(v.airborne&&v.group.position.y>y+8);i++)BattleVehicles.drive(p,.05);
+     const tookOff=v.airborne&&v.group.position.y>y+5;
+     input.mouseDown=true;BattleVehicles.drive(p,.05);input.mouseDown=false;
+     const fired=g.projectiles.length>old;
+     p.aiDrive=null;const exited=BattleVehicles.leave(p,true);
+     results[kind]={tookOff,fired,exited,altitude:v.group.position.y-y};
+     if(!p.alive)throw Error('Piloto morreu durante teste');
+    }return results;
+  });
+  console.log('AIRCRAFT',JSON.stringify(aircraft));notes.push(aircraft);
+  assert(Object.values(aircraft).every(a=>a.tookOff&&a.fired&&a.exited));
   assert(await page.evaluate(()=>game.worldColliders.filter(c=>c.warStructure).every(c=>c.warStructure.hp===c.warStructure.maxHp&&!c.warStructure.spot?.gone&&!c.warStructure.spots?.some(s=>s.gone))));
   await page.evaluate(()=>{matchPreparing=false;quitToMenu();});
   }

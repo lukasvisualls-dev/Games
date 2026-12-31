@@ -236,10 +236,13 @@
     if(current){cancel();return;}
     if(matchPreparing||friendBattle||!battleBridgeCompatible()||playBtn.disabled)return;
     void AudioSys.unlock();AudioSys.stopLobbyMusic();window.fzMatchMode=mode;
+    const territorial=mode==='normal'&&FZ2Modes.selected==='territorial';
+    if(territorial&&window.fzTeam==='duo')document.querySelector('[data-lobby-mode=solo]').click();
     if(window.fzTeam==='duo'&&mode!=='training'){waitRival();return;}
     const controller=new AbortController(),{signal}=controller;
     const job=begin('Preparando partida…',()=>controller.abort());
     const options={...battlePreferences(),ranked:mode==='ranked',customRules:fortzoneRules(mode),mode:mode==='normal'?FZ2Modes.selected:mode==='ranked'?'classico':undefined};
+    if(territorial)options.mapId='territorial';
     if(mode==='training')Object.assign(options,{training:true,mapId:'costa'});
     try{
       await startMatchResponsive(options,label=>MatchLoad.status(job,label),signal);

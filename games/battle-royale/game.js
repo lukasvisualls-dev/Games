@@ -110,7 +110,7 @@ let invOpen = false;
 let bigMapOpen = false;
 // Actual pointer lock, not a cosmetic cursor hide.
 let mouseCapturePreparing=false;
-function canCaptureGameMouse(){if(game?.lab?.open)return false;
+function canCaptureGameMouse(){
   return !!((game?.player?.alive||game?.fz2Respawn)&&!game.victory&&!game.matchEnded&&!invOpen&&!bigMapOpen&&document.getElementById('menu').classList.contains('hidden'));
 }
 function syncGameMouse(){
@@ -371,7 +371,7 @@ function disposeScene(scene) {
   });
 }
 
-function disposeBattleScene(g){if(g.lab)Lab308.close(g);Expedition.dispose(g);CostaWaterFX.dispose(g);g.world?.dispose?.();for(const pk of g.pickups||[])pk.remove(g.scene);disposeScene(g.scene);}
+function disposeBattleScene(g){CostaWaterFX.dispose(g);g.world?.dispose?.();for(const pk of g.pickups||[])pk.remove(g.scene);disposeScene(g.scene);}
 
 // ---------- ônibus de batalha ----------
 function makeBus(scene,modelOnly=false) {
@@ -433,7 +433,7 @@ function* buildMatchSteps(options={}) {
   scene.add(sun);
 
   game = {
-    scene,lab:options.lab308?{}:null,ranked:options.ranked===true,training:options.training===true,customRules:options.training?null:FZ2Modes.rules(options)||normalizeCustomRules(options.customRules),fz2Mode:FZ2Modes.begin(options),
+    scene,ranked:options.ranked===true,training:options.training===true,customRules:options.training?null:FZ2Modes.rules(options)||normalizeCustomRules(options.customRules),fz2Mode:FZ2Modes.begin(options),
     camYaw: 0,
     camPitch: -0.1,
     flightView: {yaw:0,pitch:0},
@@ -817,7 +817,7 @@ function jarvisShowBattleStats() {
   document.getElementById('jarvisBattleStats').textContent = `${stats.matches || 0} partidas · ${stats.wins || 0} vitórias${stats.bestPlacement ? ' · melhor colocação: ' + stats.bestPlacement + 'º' : ''}`;
 }
 BattleProfile.init();jarvisShowBattleStats();
-function jarvisRecordBattle(won) {if(game?.lab)return;
+function jarvisRecordBattle(won) {
   if(game?.survival){FZ22Survival.save(game);window.FZ2Progress?.finish(won,false);return;}
   window.FZ2Progress?.finish(won,true);
   if (!game || game.training || game.customRules || game.jarvisRecorded) return;
@@ -835,7 +835,6 @@ function jarvisRecordBattle(won) {if(game?.lab)return;
   jarvisShowBattleStats();
 }
 function damageEntity(ent, dmg, source, fx = true, weaponId='other', head=false,origin=null) {
-  if(game.training&&game.dev?.god&&ent===game.player)return;
   if (!ent.alive||game.training&&ent===game.player) return;
   if(source===ent||game.matchEnded||friendBattle?.role==='guest')return;
   if(FZ2Bots.same(source,ent)||source!=='storm'&&FZ2Modes.shield(ent))return;
@@ -972,7 +971,7 @@ function updateInteraction() {
     if(input.interactQueued&&BattleVehicles.interact(p))p.usedInteract=true;input.pickupQueued=input.interactQueued=false;return;
   }
   let bestD = 3;
-  if((!input.pickupQueued||input.interactQueued)&&game.world?.doors)for(const door of [...(game.world.urban?.doorsAt(p.pos.x,p.pos.z)||game.world.doors),...(game.lab?.homes===false?[]:game.extraDoors||[])]){
+  if((!input.pickupQueued||input.interactQueued)&&game.world?.doors)for(const door of [...(game.world.urban?.doorsAt(p.pos.x,p.pos.z)||game.world.doors),...(game.extraDoors||[])]){
     if(door.destroyed)continue;
     const distance=Math.hypot(Math.max(0,Math.abs(door.x-p.pos.x)-(door.garage||0)),door.z-p.pos.z);
     if(distance<Math.min(2.3,bestD)&&Math.abs(p.pos.y-door.y)<1.7){bestD=distance;game.interactTarget={kind:'door',obj:door};}
@@ -1729,7 +1728,7 @@ function update(dt, t, safeDt=dt) {
     BattleEvents.advance(dt);
     BattleVehicles.advance(dt);
 
-    Expedition.step(game,dt);if(!game.dev?.fly)game.player.update(dt);
+    Expedition.step(game,dt);game.player.update(dt);
     // 2.4.8: o corpo do jogador tambem precisa do passo da queda.
     if(!game.player.alive)game.player.corpseStep?.(dt);
     friendBattle?.hostStep(dt);
@@ -1763,7 +1762,7 @@ function update(dt, t, safeDt=dt) {
 
     const botsAlive = game.bots.filter((b) => b.alive).length;
     if(friendBattle) resolveRivalWinner();
-    else if (!game.lab&&!FZ2Modes.owns&&!game.training && game.player.alive && botsAlive === 0 && !game.victory) {
+    else if (!FZ2Modes.owns&&!game.training && game.player.alive && botsAlive === 0 && !game.victory) {
       game.victory = true;
       jarvisRecordBattle(true);
       AudioSys.play('win');
@@ -1773,7 +1772,7 @@ function update(dt, t, safeDt=dt) {
   FZ2Modes.update(dt);FZ2Combat.update(dt);
   updateParticles(dt);
   updateKillfeed(dt);
-  BorealFX.tick(game,dt);updateCamera(dt);Expedition.camera(game);CostaWaterFX.tick(game,dt,t);
+  BorealFX.tick(game,dt);updateCamera(dt);CostaWaterFX.tick(game,dt,t);
   FZ2FX.update(dt);
   PickupGrid.update(game,dt,t);
   BattleEvents.render(dt);
@@ -2160,7 +2159,7 @@ function frame(now) {
     if(now-lastHud>=50){updateHUD();updateWorldProximity();lastHud=now;}
     updateBattleLOD();
     if(lastGraphicsScene!==game.scene||now-lastGraphics>10000){lastGraphics=now;lastGraphicsScene=game.scene;FortzoneSettings.applyScene(game.scene);}
-    const far=game.lab?.far||6500*FortzoneSettings.get('distance')/100,near=game.player.firstPerson?.10:.28;if(camera.far!==far||camera.near!==near){camera.far=far;camera.near=near;camera.updateProjectionMatrix();}
+    const far=6500*FortzoneSettings.get('distance')/100,near=game.player.firstPerson?.10:.28;if(camera.far!==far||camera.near!==near){camera.far=far;camera.near=near;camera.updateProjectionMatrix();}
     renderSniper(dt);FZ2Combat.camera2(camera,dt);updateFirstPersonView(dt);
     if(true&&camera.position.y<-.16&&game.scene.fog){
       game.scene.fog.color.setRGB(.022,.115,.14);game.scene.fog.near=.6;game.scene.fog.far=30;renderer.setClearColor(game.scene.fog.color);
@@ -2168,7 +2167,7 @@ function frame(now) {
     camera.updateMatrixWorld();positionDriverPanel();const draw308=()=>{if(sniperAiming()&&game.fpView?.group.visible&&game.fpView.optical?.lens.visible)FZ2Render.scopedFrame(game.scene,camera,elapsed,scopeZoom,game.fpView);else FZ2Render.render(game.scene,camera,elapsed);};const sh310=renderer.shadowMap.enabled;
     try{
      if(game.highShadow310)renderer.shadowMap.enabled=false;
-     if(game.lab?.g)Lab308.render(draw308,elapsed);else draw308();
+     draw308();
     }finally{renderer.shadowMap.enabled=sh310}
   }
   BattlePerformance.sample(now,elapsed,!!game&&!matchPreparing);
@@ -2221,7 +2220,7 @@ function updateBattleLOD(){
   for(const chest of game.chests)if(chest.coastal&&chest.eventKind!=='drop')chest.group.visible=(p.x-chest.x)**2+(p.z-chest.z)**2<130*130,chest.group.matrixWorldAutoUpdate=chest.group.visible;
   const swell=rain,vehicleRenderRange=scoped?1280:960;
   for(const v of game.vehicles)if(!v.destroyed){
-   const distance=(p.x-v.group.position.x)**2+(p.z-v.group.position.z)**2;v.group.visible=game.lab?.cars!==false&&distance<vehicleRenderRange**2;
+   const distance=(p.x-v.group.position.x)**2+(p.z-v.group.position.z)**2;v.group.visible=distance<vehicleRenderRange**2;
    if(v.lodModel){const detail=distance<(scoped?420:185)**2||v.occupants.includes(game.player);v.model.visible=detail;v.lodModel.visible=!detail;v.model.matrixWorldAutoUpdate=detail;v.lodModel.matrixWorldAutoUpdate=!detail}
    // 2.5: carro escondido nao precisa recalcular as 17 pecas dele por quadro.
    v.group.matrixWorldAutoUpdate=v.group.visible;

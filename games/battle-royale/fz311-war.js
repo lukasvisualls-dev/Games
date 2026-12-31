@@ -15,7 +15,7 @@ const FZ311War=(()=>{
    ![g.player,...g.bots].some(e=>e?.alive&&e.phase==='playing'&&Math.hypot(e.pos.x-p.x,e.pos.z-p.z)<r);
  }
  function setup(g){
-  g.war=FZ311.territory({...config,bases});g.warDebris=[];g.warAlerts=[false,false];
+  g.war=FZ311.territory({...config,bases});g.warDebris=[];g.warWrecks=[];g.warAlerts=[false,false];
   g.war.tick(0,[],s=>g.spawnMilitarySlot(s),s=>canSpawn(g,s));
   if(g.war.slots.some(s=>s.state!=='active'))throw Error('Não foi possível preparar todos os 12 veículos da Guerra Territorial.');
   for(const [team,p] of bases.entries()){
@@ -23,8 +23,12 @@ const FZ311War=(()=>{
    ring.rotation.x=-Math.PI/2;ring.position.set(p.x,p.y+.10,p.z);g.scene.add(ring);
   }
  }
+ function expireWrecks(g,time){
+  let changed=false;for(let i=g.warWrecks.length-1;i>=0;i--){const w=g.warWrecks[i];if(time<w.until)continue;w.group.removeFromParent();w.collider.removed=true;const j=g.worldColliders.indexOf(w.collider);if(j>=0)g.worldColliders.splice(j,1);g.warWrecks.splice(i,1);changed=true;}if(changed)prepareWorldCollisionIndex(g.worldColliders);
+ }
  function tick(g,dt){
   if(!g.war||g.matchEnded)return;
+  expireWrecks(g,g.war.time+dt);
   const winner=g.war.tick(dt,[g.player,...g.bots],s=>g.spawnMilitarySlot(s),s=>canSpawn(g,s));
   updateDebris(g,dt);
   for(const o of g.war.objectives){if(o.attackers&&!g.warAlerts[o.team]&&o.team===g.player.team)FZ2HUD.banner('POSTO INVADIDO','Inimigos no objetivo da sua equipe');g.warAlerts[o.team]=o.attackers>0;}
@@ -122,5 +126,5 @@ const FZ311War=(()=>{
   const text='A '+alive(0)+' × '+alive(1)+' B · Posto A '+Math.floor(a.progress*100)+'%'+(a.contested?' (contestado)':'')+' · Posto B '+Math.floor(b.progress*100)+'%'+(b.contested?' (contestado)':'');
   return {text,left:FZ2Modes.clock(w.time)};
  }
- return {bases,config,isActive,slotPose,canSpawn,setup,tick,plan,structureDamage,blast,markers,status};
+ return {bases,config,expireWrecks,isActive,slotPose,canSpawn,setup,tick,plan,structureDamage,blast,markers,status};
 })();

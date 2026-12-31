@@ -101,7 +101,7 @@ const FZ2Modes=(()=>{
  // Um veículo destruído explode e atinge quem está dentro e perto.
  function wreck(v){
   if(!game||v.fzBoom)return;v.fzBoom=true;const p=v.group.position.clone(),hit=v.fzHit&&game.events.time-v.fzHit.at<9?v.fzHit.by:null;const inside=v.occupants.filter(Boolean);FZ2FX.explosion(p.x,p.y+.6,p.z,8);
-  const m=M();for(const e of inside){BattleVehicles.leave(e,true);if(e.alive)damageEntity(e,m?.vehicles||m?.territory?999:95,hit&&!FZ2Bots.same(hit,e)?hit:'explosao',true,'veiculo');}
+  const m=M();for(const e of inside){BattleVehicles.leave(e,true);if(e.alive){if(m?.territory)e.guardUntil=0;damageEntity(e,m?.vehicles||m?.territory?999:95,hit&&!FZ2Bots.same(hit,e)?hit:'explosao',true,'veiculo');}}
   for(const e of livingEntities()){if(inside.includes(e)||e.phase!=='playing')continue;const d=e.pos.distanceTo(p);if(d<7.5)damageEntity(e,70*(1-d/7.5),hit||'explosao',true,'frag',false,p);}
   if(m?.vehicles&&v.fzOwner){v.fzOwner.fzCar=null;v.fzOwner=null;}
  }

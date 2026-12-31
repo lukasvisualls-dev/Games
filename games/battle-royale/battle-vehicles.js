@@ -493,7 +493,7 @@ const BattleVehicles=(()=>{
   gameRef.spawnCar=(x,z)=>{const v=instantiate(first[0],vehicles.length,0),fit=groundFit(v,x,z,0,0,true);if(!fit||!footprint(v,x,z,0,fit.y,gameRef.worldColliders,fit))return;setPose(v,x,z,0,fit);gameRef.scene.add(v.group);gameRef.worldColliders.push(v.collider);vehicles.push(v);register(v);prepareWorldCollisionIndex(gameRef.worldColliders);return v;};return vehicles;
  }
  function current(p){const v=Number.isInteger(p.vehicleId)&&p.vehicleId>=0?game?.vehicles?.[p.vehicleId]:null;return v&&!v.destroyed?v:null;}
- function nearby(p,availableOnly=false){if(game.lab?.cars===false)return null;
+ function nearby(p,availableOnly=false){
   if((p.vehicleExitUntil||0)>performance.now())return null;
   let best=null,bestD=Infinity;
   for(const v of game?.vehicles||[]){if(v.destroyed||v.warTeam!=null&&p.team!==v.warTeam||availableOnly&&(Math.abs(v.speed)>2.5||!v.occupants.includes(null)))continue;const d=Math.hypot(v.group.position.x-p.pos.x,v.group.position.z-p.pos.z);if(d<Math.max(v.length/2,v.width/2)+1.9&&d<bestD&&Math.abs(v.group.position.y-p.pos.y)<2){best=v;bestD=d;}}
@@ -729,7 +729,7 @@ const BattleVehicles=(()=>{
   if(!v.destroyed){for(const occupant of v.occupants)if(occupant)sync(occupant,v);if(v.airborne)airAttack(p,v,true);}
   if(p===game.player){input.jumpQueued=false;input.slotQueued=-1;}return true;
  }
- function advance(dt){if(game.lab?.cars===false)return;
+ function advance(dt){
   
   for(const v of game.vehicles||[]){if(!(v.jet||v.helicopter)||!v.airborne||v.driver||v.destroyed)continue;
    const prev=v.group.position,dist=v.speed*dt,x=clamp(prev.x+Math.sin(v.yaw)*dist,-HALF_WORLD+12,HALF_WORLD-12),z=clamp(prev.z+Math.cos(v.yaw)*dist,-HALF_WORLD+12,HALF_WORLD-12),groundY=Math.max(.06,baseGround(x,z)+.08),y=prev.y-(v.fallSpeed=Math.min(80,(v.fallSpeed||2)+9.81*dt))*dt;
@@ -841,7 +841,7 @@ const BattleVehicles=(()=>{
     if(nearest)nearest.rotation.z=1.03;
    }
   }
-  if(game.lab?.cars===false){if(farolLuz)farolLuz.intensity=0;return}Expedition.engines(game,p);
+  Expedition.engines(game,p);
   farol(p);
   for(const v of game.vehicles){
    if(v.destroyed||v.group.position.distanceToSquared(p)>250*250)continue;

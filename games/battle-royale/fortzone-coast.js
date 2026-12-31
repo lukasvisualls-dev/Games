@@ -427,7 +427,7 @@ window.FortzoneCoast=(()=>{
    mesh.count=0;mesh.castShadow=range>26;mesh.frustumCulled=false;mesh.receiveShadow=true;
    if(transform){mesh.userData.sharedBattleGeometry=true;shared(mesh);}
    if(mats.includes(material))shared(mesh);
-   if(game?.lab&&labId)mesh.userData.lab308=/tuft|grass|flower|bush|shrub|reed/i.test(labId)?'grass':/house|garage|factory|building|barn/i.test(labId)?'build':'props';mesh.name='Costa · '+(transform?'modelo':'arquitetura');scene.add(mesh);
+   mesh.name='Costa · '+(transform?'modelo':'arquitetura');scene.add(mesh);
    const tmp=new THREE.Matrix4();
    if(nearOnly){
     // Keep the complete surroundings in the simulation. Only upload the
@@ -791,7 +791,7 @@ window.FortzoneCoast=(()=>{
   const furnitureGrid=new Map(),fcell=12;
   function furnitureCells(a){const k=[];for(let i=Math.floor(a.minX/fcell);i<=Math.floor(a.maxX/fcell);i++)for(let j=Math.floor(a.minZ/fcell);j<=Math.floor(a.maxZ/fcell);j++)k.push(i+':'+j);return k;}
   function insertFurniture(c){for(const k of furnitureCells(c)){if(!furnitureGrid.has(k))furnitureGrid.set(k,[]);furnitureGrid.get(k).push(c);}}
-  colliders.forEach(insertFurniture);
+  for(const c of colliders)if(!c.removed&&!c.supportOnly&&!c.tree&&!c.coastRock&&!c.mineRoof)insertFurniture(c);
   const homes=[...new Set([...houses,...urban.buildings.filter(h=>/casa|resid|chale|chalé|vila|cottage|cabana/i.test(h.kind||''))])];
   // Appliances and sanitary fixtures are original modular meshes in the same
   // sector renderer as the surrounding furniture. All share materials/batches.
@@ -817,8 +817,8 @@ window.FortzoneCoast=(()=>{
    const w=home.width/2,d=home.depth/2,h=3.2;
    for(let floor=0;floor<Math.min(home.storeys||1,3);floor++){
     const y=home.y+floor*h,seed=Math.abs(Math.imul(Math.round(home.x),73856093)^Math.imul(Math.round(home.z),19349663)^floor*71),specific=floor===0?['fridge','stove','sink','tv','lamp','toilet']:['bed','lamp','wardrobe','nightstand','rug','tv'];
-    const rest=choices.filter(k=>!specific.includes(k));const shift=seed%rest.length;const ids=[...specific,...rest.slice(shift),...rest.slice(0,shift)];
-    const items=ids.slice(0,Math.max(5,Math.min(ids.length,Math.floor(w*d/4)))).map(k=>{const dim=FieldKit.dims[k]||decorDims[k];return dim&&{kind:k,width:dim[0],height:dim[1],depth:dim[2]};}).filter(Boolean);
+    const rest=choices.filter(k=>!specific.includes(k));const shift=seed%rest.length;const rotation=seed%specific.length;const ids=[...specific.slice(rotation),...specific.slice(0,rotation),...rest.slice(shift),...rest.slice(0,shift)];
+    const items=ids.slice(0,Math.max(3,Math.min(6,Math.floor(w*d/5)))).map(k=>{const dim=FieldKit.dims[k]||decorDims[k];return dim&&{kind:k,width:dim[0],height:dim[1],depth:dim[2]};}).filter(Boolean);
     const plan=FZ311.furnish({x:home.x,z:home.z,y,w,d,f:home.f||1,seed:home.model||0,floor,items,blocked(a,Y,H){
      return furnitureCells(a).some(k=>(furnitureGrid.get(k)||[]).some(c=>!c.removed&&!c.supportOnly&&c.top>Y+.12&&(c.bottom??-Infinity)<Y+H+.12&&a.minX<c.maxX&&a.maxX>c.minX&&a.minZ<c.maxZ&&a.maxZ>c.minZ));
     }});
@@ -896,7 +896,7 @@ window.FortzoneCoast=(()=>{
    above=high;
    if(sun&&shading!=='off'){
     const y=ground;
-    sun.shadow.needsUpdate=!game.highShadow310&&game.lab?.shadow!==false;
+    sun.shadow.needsUpdate=!game.highShadow310;
    }
    const eye={x:p.x,z:p.z,high};for(const fn of streams)fn(eye);
    lx=p.x;lz=p.z;dirty=false;cull(view);

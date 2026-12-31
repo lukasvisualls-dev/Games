@@ -48,4 +48,9 @@ Licença declarada nos arquivos: https://creativecommons.org/licenses/by/4.0/
 - As casas receberam mobiliário modular adicional (geladeira, TV, sanitário, pia, luminária, fogão, cama e tapete) com reserva de circulação e verificação por colisor.
 - O mapa de guerra recebeu portas com estado aberto/fechado/destruído, fragmentos com física simples e reaproveitamento de até 72 objetos, invalidação de rotas, proteção contra duplicação e pistas de decolagem independentes.
 - O HUD territorial agora exibe equipe, eliminações, cronômetro, barras de captura, alertas de invasão e situação/vida/respawn de cada veículo disponível.
-- O GitHub Actions executa os testes com checkout integral e Chromium/WebGL. A publicação automática no JARVIS foi preparada, mas permanece bloqueada até que o arquivo de autorização de release seja criado após a validação. Nenhuma versão pública foi promovida sem evidência de testes.
+- O GitHub Actions executa os testes com checkout integral e Chromium/WebGL. Não foi instalado nenhum novo fluxo automático permanente de publicação. A publicação será realizada especificamente para a versão validada. Nenhuma versão pública foi promovida sem evidência de testes.
+
+## Terceira etapa
+- Removidos os painéis de desenvolvimento F8/F9/F10, código de trapaças, teleportes e laboratório FPS; configurações normais e treinamento permanecem.
+- Corrigida a carcaça de veículos militares que impedia o respawn: escombros e colisor expiram antes do tempo de reposição. Não há respawn se a vaga estiver ocupada.
+- Integração WebGL separada por mapa para evitar esgotamento de recursos de renderização do Chromium.

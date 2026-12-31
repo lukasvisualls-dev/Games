@@ -54,7 +54,7 @@ const Expedition=(()=>{
   const c={minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,bottom:y,top:y+h,...extra};g.worldColliders.push(c);if(c.coastStatic)registerTreeCollider(g.worldColliders,c);return c
  }
  function prop(g,k,x,y,z,solid=true,yaw=0){
-  const o=FieldKit.model(k);if(g.lab)o.userData.labBuilding=k.startsWith("factory")||k==="garage";o.position.set(x,y,z);o.rotation.y=yaw;g.scene.add(o);g.props.push(o);o.userData.range=Math.max(...FieldKit.dims[k])>10?750:130;
+  const o=FieldKit.model(k);o.position.set(x,y,z);o.rotation.y=yaw;g.scene.add(o);g.props.push(o);o.userData.range=Math.max(...FieldKit.dims[k])>10?750:130;
   if(solid){const [w,h,d]=FieldKit.dims[k],a=Math.abs(Math.cos(yaw)),b=Math.abs(Math.sin(yaw));bounds(g,x,y,z,a*w+b*d,h,a*d+b*w,{coastStatic:true})}return o
  }
  function house(g,h,i){
@@ -156,7 +156,7 @@ const Expedition=(()=>{
  function applyAnimals(g,state){return Array.isArray(state)&&state.length===0}
  function setup(g){
   g.props=[];g.fauna=[];g.extraDoors=[];
-  const homes=g.world.houses.filter(h=>h.fieldKit);homes.forEach((h,i)=>{const start308=g.scene.children.length,coll308=g.worldColliders.length;house(g,h,i);if(g.lab){for(const o of g.scene.children.slice(start308))o.userData.lab308="homes";for(const c of g.worldColliders.slice(coll308))c.labHome=true;}});
+  const homes=g.world.houses.filter(h=>h.fieldKit);homes.forEach((h,i)=>house(g,h,i));
   prepareWorldCollisionIndex(g.worldColliders);
   // Every residence gets at least one physically accessible pickup. Check
   // the real AABB and actual floor, not a district-wide random density.
@@ -188,50 +188,12 @@ const Expedition=(()=>{
    for(let i=0;i<5;i++)prop(g,'barrel',-45+i*2,13,CAMP_NORTH+34);
    prop(g,'garage',-55,13,CAMP_NORTH+34);
   }
-  if(g.training)dev(g);prepareWorldCollisionIndex(g.worldColliders)
- }
- function dev(g){
-  const panel=document.createElement('div');panel.style.cssText='position:fixed;z-index:99999;right:14px;top:75px;background:#10191ff5;color:white;padding:16px;width:300px;font:14px system-ui;border-left:3px solid #edb64b;max-height:75vh;overflow:auto';panel.hidden=true;
-  const d=g.dev={panel,enabled:false,fly:false,god:false,clip:true,speed:25,boxes:[],spawned:[],frames:0,time:0};document.body.append(panel);
-  const button=(text,fn)=>{const b=document.createElement('button');b.style.cssText='margin:3px;padding:7px;background:#304454;color:white;border:0;cursor:pointer';b.textContent=text;b.onclick=fn;panel.append(b);return b};
-  const line=t=>{const l=document.createElement('div');l.style.margin='9px 0';l.textContent=t;panel.append(l);return l};
-  line('MODO DESENVOLVEDOR · F9');d.stats=line('');const p=g.player;
-  const toggle=(k,label)=>{const b=button(label,()=>{if(k==='fly'&&p.vehicleId>=0)return;d[k]=!d[k];b.style.background=d[k]?'#147863':'#304454';if(k==='fly'){d.eye=p.pos.clone();p.vy=0;close()}});return b};
-  function close(){panel.hidden=true;captureGameMouse()}
-  toggle('fly','Voo livre');toggle('free','Câmera independente');toggle('noclip','Atravessar');toggle('god','Invencível');toggle('show','Colisões');
-  line('WASD · Espaço sobe · Ctrl desce · F10 alterna voo');const slider=document.createElement('input');slider.type='range';slider.min=2;slider.max=240;slider.value=25;slider.oninput=()=>d.speed=+slider.value;panel.append(slider);
-  line('Teletransporte');const go=(x,z)=>{if(p.vehicleId>=0)return;p.pos.set(x,terrainHeight(x,z)+1,z);p.vy=0;d.eye=p.pos.clone();close()};
-  for(const [n,x,z] of [['Arsenal',0,CAMP_SOUTH],['Pista',92,CAMP_NORTH],['Garagem',0,CAMP_NORTH]])button(n,()=>go(x,z));
-  const select=document.createElement('select');select.style.cssText='color:black;background:white;max-width:100%';for(const c of CITIES)select.add(new Option(c.name));panel.append(select);button('Ir',()=>{const c=CITIES[select.selectedIndex];go(c.x,c.z)});
-  line('Gerar no campo');const drop=i=>spawnPickup(g,p.pos.x,p.pos.z,i,terrainHeight(p.pos.x,p.pos.z));
-  const weapon=document.createElement('select');weapon.style.cssText=select.style.cssText;for(const [id,w] of ARMORY)weapon.add(new Option(w.name||id,id));panel.append(weapon);
-  button('Arma',()=>drop(makeWeapon(weapon.value,RARITIES[2])));button('Munição',()=>{if(ARMORY.get(weapon.value)?.cap)drop(makeAmmo(weapon.value))});
-  for(const l of [1,2,3])button('Kit '+l,()=>[makeArmor('vest',l),makeArmor('helmet',l),makeBackpack(l)].forEach(drop));
-  for(const [k,n] of [['tank','Tiger II'],['jet','Gripen'],['car','Carro']])button(n,()=>{const x=p.pos.x+Math.sin(g.camYaw)*13,z=p.pos.z+Math.cos(g.camYaw)*13;if(k==='car')g.spawnCar(x,z);else g.spawnField(k,x,z)});
-  button('Recuperar vida',()=>p.hp=100);button('Recarregar',()=>p.slots.forEach(w=>{if(w?.kind==='weapon'&&ARMORY.get(w.typeId)?.cap)w.ammo=magazineSize(w)}));
-  const initial=g.vehicles.filter(v=>v.tank||v.jet||g.trainingCars?.includes(v)).map(v=>[v,v.group.position.clone(),v.yaw]);
-  button('Reiniciar veículos',()=>{for(const [v,q,yaw] of initial){if(v.occupants.some(Boolean))continue;v.speed=0;v.airborne=false;v.destroyed=false;v.harvest.hp=v.maxHp||250;v.fuel=100;v.collider.removed=false;v.group.visible=true;v.wreckGroup?.removeFromParent();v.fzBurn=false;BattleVehicles.setPose(v,q.x,q.z,yaw,{y:q.y,pitch:0,roll:0})}});
-  button('Voltar ao jogo',close);button('Desativar',()=>{d.enabled=d.fly=d.free=d.god=d.show=d.noclip=false;close()});
-  d.key=e=>{if(game!==g||!g.training||e.repeat)return;if(e.code==='F9'){e.preventDefault();e.stopImmediatePropagation();if(!panel.hidden){close();return}d.enabled=true;panel.hidden=false;document.exitPointerLock?.();input.keys={};input.mouseDown=false}else if(e.code==='F10'&&d.enabled&&p.vehicleId<0){e.preventDefault();d.fly=!d.fly;d.eye=p.pos.clone();p.vy=0;close()}};
-  window.addEventListener('keydown',d.key,true)
+  prepareWorldCollisionIndex(g.worldColliders)
  }
  function step(g,dt){
   if(now()>(g.propTick||0)){g.propTick=now()+.22;for(const o of g.props||[]){o.visible=!o.userData.dead&&o.position.distanceToSquared(g.player.pos)<(o.userData.range||150)**2;o.matrixWorldAutoUpdate=o.visible}for(const o of g.fieldHouses||[]){const d=o.position.distanceToSquared(g.player.pos);o.visible=d<150**2;o.matrixWorldAutoUpdate=o.visible;if(o.lodModel){o.lodModel.visible=d>=150**2&&d<750**2;o.lodModel.matrixWorldAutoUpdate=o.lodModel.visible}}}
-  if(g.lab?.homes!==false)for(const door of g.extraDoors||[])if(door.angle!==+door.open)door.tick(dt);
+  for(const door of g.extraDoors||[])if(door.angle!==+door.open)door.tick(dt);
 
-  const d=g.dev;if(!d)return;const p=g.player;
-  d.frames++;d.time+=dt;if(d.time>.5){d.stats.textContent=Math.round(d.frames/Math.max(.001,now()-(d.lastReport||now()-d.time)))+' FPS · '+renderer.info.render.calls+' chamadas · '+d.speed+' m/s';d.lastReport=now();d.frames=d.time=0}
-  if(!d.panel.hidden){input.mouseDown=false;input.keys={}}
-  if(d.fly){const k=input.keys,f=forwardVec(g.camYaw,g.camPitch),r=new V(-Math.cos(g.camYaw),0,Math.sin(g.camYaw)),q=d.free?d.eye:p.pos;
-   const dest=q.clone().addScaledVector(f,dt*d.speed*(!!k.KeyW-!!k.KeyS)).addScaledVector(r,dt*d.speed*(!!k.KeyD-!!k.KeyA));dest.y+=dt*d.speed*(!!k.Space-!!k.ControlLeft);
-   if(!d.noclip)dest.y=Math.max(dest.y,terrainHeight(dest.x,dest.z)+.15);
-   if(d.noclip||!nearbyColliders(g.worldColliders,dest.x,dest.z,.4).some(c=>!c.removed&&!c.supportOnly&&c.top>dest.y&&(c.bottom??-Infinity)<dest.y+1.7&&circleRectOverlapXZ(dest.x,dest.z,.4,c)))q.copy(dest);
-   p.mesh.position.copy(p.pos);p.vy=0;p.onGround=false
-  }
-  if(d.show||d.boxes.length){const list=d.show?nearbyColliders(g.worldColliders,p.pos.x,p.pos.z,20).filter(c=>!c.removed).slice(0,100):[];for(let i=0;i<Math.max(list.length,d.boxes.length);i++){const c=list[i];if(!d.boxes[i]){const o=new THREE.Box3Helper(new THREE.Box3(),0x45ffaf);d.boxes.push(o);g.scene.add(o)}const o=d.boxes[i];o.visible=!!c;if(c){o.box.min.set(c.minX,c.bottom??c.top-2,c.minZ);o.box.max.set(c.maxX,c.top,c.maxZ)}}}
  }
- function view(g){if(g.dev?.fly&&g.dev.free){camera.position.copy(g.dev.eye);camera.lookAt(g.dev.eye.clone().add(forwardVec(g.camYaw,g.camPitch)))}}
- function dispose(g){if(g.dev){window.removeEventListener('keydown',g.dev.key,true);g.dev.panel.remove()}}
- return {setup,step,dispose,camera:view,hit,rig,aim,motion,engines,animalState,applyAnimals,house}
+ return {setup,step,hit,rig,aim,motion,engines,animalState,applyAnimals,house}
 })();
-

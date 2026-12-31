@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
 const root = path.resolve(__dirname,'..');
+const group=process.env.FZ_TEST_GROUP||'all';
 const output = path.resolve('fortzone-test-results');
 fs.mkdirSync(output,{recursive:true});
 const mime={'.js':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json','.glb':'model/gltf-binary','.gltf':'model/gltf+json','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.ogg':'audio/ogg','.wav':'audio/wav','.wasm':'application/wasm'};
@@ -22,18 +23,19 @@ const server=http.createServer((req,res)=>{
  const errors=[],notes=[];
  try {
   browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
-  const page=await browser.newPage({viewport:{width:1000,height:700}});
+  const page=await browser.newPage({viewport:{width:800,height:500}});
   page.on('pageerror',e=>{console.error('PAGE ERROR',e.stack);errors.push(String(e.stack));});
   page.on('requestfailed',r=>console.log('REQUEST FAILED',r.url(),r.failure()?.errorText));
   page.on('console',m=>{if(m.type()==='error'||m.type()==='warning')console.log('BROWSER '+m.type()+': '+m.text().slice(0,700));});
   page.on('response',r=>{if(r.status()>=400&&r.url().startsWith('http://127.0.0.1'))console.error('HTTP '+r.status()+' '+r.url());});
-  await page.addInitScript(()=>{localStorage.setItem('br3d_render_scale','0.5');});
+  await page.addInitScript(()=>{localStorage.setItem('br3d_render_scale','0.5');localStorage.setItem('fz-settings-200',JSON.stringify({preset:'baixo',shadows:'off',post:'off',ao:'off',bloom:'off',rays:'off',vegetation:'low',envmap:'off',water:'low',distance:60,particles:'low'}));});
   await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'domcontentloaded',timeout:180000});
   await page.waitForFunction(()=>window.__jarvisGameLoadError||window.__jarvisGameReady===true&&document.querySelector('#menu')?.dataset.ready==='true',{},{timeout:240000});
   assert.equal(await page.evaluate(()=>window.__jarvisGameLoadError||null),null);
   const asset=await page.evaluate(()=>Object.fromEntries(['medkit','smoke','rpg','helicopter','airplane'].map(id=>[id,{mesh:!!FZ311Assets.model(id),size:FZ311Assets.dimensions(id)?.toArray()}])));
   for(const [id,a] of Object.entries(asset)){assert(a.mesh,id);assert(a.size.every(x=>Number.isFinite(x)&&x>0),id);}
   console.log('Models:',JSON.stringify(asset));
+  assert(await page.evaluate(()=>typeof Lab308==='undefined'&&!document.querySelector('#fpsLaunch')&&!document.querySelector('script[src*=lab308]')));
   const modes=await page.evaluate(()=>Object.keys(BATTLE_MAPS));
   console.log('Maps:',modes);
   const start=async(options)=>{
@@ -43,10 +45,22 @@ const server=http.createServer((req,res)=>{
     return {map:game.mapId,bots:game.bots.length,houses:game.world.houses.length,roads:game.worldColliders.length,vehicles:game.vehicles.length};
    },options);
    console.log('MATCH',JSON.stringify(result));notes.push(result);
-   await page.waitForTimeout(1500);
-   await page.screenshot({path:path.join(output,'map-'+result.map+'.png'),timeout:90000});
+   // Pause only after the real update loop has rendered. Read pixels synchronously
+   // to avoid Chromium compositor screenshot starvation on software WebGL.
+   const rendered=await page.evaluate(()=>{
+    matchPreparing=true;
+    const t=performance.now();renderer.info.reset();
+    FZ2Render.render(game.scene,camera,16.7);
+    const info={...renderer.info.render},png=renderer.domElement.toDataURL('image/png');
+    return {info,ms:performance.now()-t,png};
+   });
+   assert(rendered.info.calls>0);assert(rendered.png.length>2000);
+   fs.writeFileSync(path.join(output,'map-'+result.map+'.png'),Buffer.from(rendered.png.split(',')[1],'base64'));
+   console.log('RENDER',result.map,JSON.stringify({info:rendered.info,softwareFrameMs:rendered.ms}));
+   notes.push({map:result.map,render:rendered.info,softwareFrameMs:rendered.ms});
    assert(result.bots>0);
   };
+  if(group==='all'||group==='war'){
   await start({mode:'territorial',mapId:'territorial'});
   const war=await page.evaluate(()=>{
    const g=game,a=g.war,slots=a.slots.map(s=>({team:s.team,kind:s.kind,state:s.state,vehicle:!!s.vehicle}));
@@ -68,25 +82,33 @@ const server=http.createServer((req,res)=>{
    p.aiDrive=null;const moved=v.group.position.distanceTo(prev)>0.05;
    BattleVehicles.damage(v,100000);const destroyed=v.destroyed;
    // Test the actual slot factory and collision/limit after destruction.
-   const participants=[p,...g.bots],original=g.war.slots.length;
+   const original=g.war.slots.length,occupantEliminated=!p.alive,pose=FZ311War.slotPose(s);
    g.war.tick(0,[],g.spawnMilitarySlot,x=>FZ311War.canSpawn(g,x));
    const waiting=s.state==='waiting';
+   // A live participant in the designated bay must block respawn.
+   FZ311War.expireWrecks(g,g.war.time+FZ311War.config.respawnSeconds+.1);
+   const blocker=g.bots.find(b=>b.alive&&b!==v.driver);blocker.pos.set(pose.x,9,pose.z);
    g.war.tick(FZ311War.config.respawnSeconds+.1,[],g.spawnMilitarySlot,x=>FZ311War.canSpawn(g,x));
+   const blocked=s.state==='waiting';
+   // Free the area, including incidental test bots, and check the real factory.
+   for(const e of [p,...g.bots])if(Math.hypot(e.pos.x-pose.x,e.pos.z-pose.z)<15)e.pos.set(0,9,0);
+   g.war.tick(.1,[],g.spawnMilitarySlot,x=>FZ311War.canSpawn(g,x));
    const sameSlot=s.state==='active'&&s.vehicle!==v&&g.war.slots.length===original;
    const target=g.war.objectives[1-p.team];
    const winner=g.war.tick(FZ311War.config.captureSeconds+.1,[{alive:true,phase:'playing',vehicleId:-1,team:p.team,pos:{x:target.x,y:target.y,z:target.z}}],g.spawnMilitarySlot,x=>FZ311War.canSpawn(g,x));
-   return {entered,moved,destroyed,waiting,sameSlot,winner};
+   return {entered,moved,destroyed,occupantEliminated,waiting,blocked,sameSlot,winner};
   });
-  console.log('INTEGRATION WAR SYSTEMS',JSON.stringify(system));assert(system.entered&&system.moved&&system.destroyed&&system.waiting&&system.sameSlot);assert.equal(system.winner,0);
+  console.log('INTEGRATION WAR SYSTEMS',JSON.stringify(system));assert(system.entered&&system.moved&&system.destroyed&&system.occupantEliminated&&system.waiting&&system.blocked&&system.sameSlot);assert.equal(system.winner,0);
   notes.push(system);
-  await page.evaluate(()=>quitToMenu());
+  await page.evaluate(()=>{matchPreparing=false;quitToMenu();});
   await start({mode:'territorial',mapId:'territorial'});
-  assert(await page.evaluate(()=>game.worldColliders.filter(c=>c.warStructure).every(c=>!c.removed)));
-  await page.evaluate(()=>quitToMenu());
-  for(const mapId of modes.filter(x=>x!=='territorial')){
+  assert(await page.evaluate(()=>game.worldColliders.filter(c=>c.warStructure).every(c=>c.warStructure.hp===c.warStructure.maxHp&&!c.warStructure.spot?.gone&&!c.warStructure.spots?.some(s=>s.gone))));
+  await page.evaluate(()=>{matchPreparing=false;quitToMenu();});
+  }
+  for(const mapId of modes.filter(x=>x!=='territorial'&&(group==='all'||x===group))){
    await start({mode:'classico',mapId,customRules:{bots:10,storm:true,building:true}});
    assert(await page.evaluate(()=>!game.worldColliders.some(c=>c.warStructure)));
-   await page.evaluate(()=>quitToMenu());
+   await page.evaluate(()=>{matchPreparing=false;quitToMenu();});
   }
   assert.deepEqual(errors,[]);
   console.log('INTEGRATION PASSED');

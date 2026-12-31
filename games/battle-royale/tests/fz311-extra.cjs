@@ -26,7 +26,7 @@ const server=http.createServer((req,res)=>{
   const page=await browser.newPage({viewport:{width:800,height:500}});
   page.on('pageerror',e=>{console.error('PAGE ERROR',e.stack);errors.push(String(e.stack));});
   page.on('requestfailed',r=>console.log('REQUEST FAILED',r.url(),r.failure()?.errorText));
-  page.on('console',m=>{if(m.type()==='error'||m.type()==='warning')console.log('BROWSER '+m.type()+': '+m.text().slice(0,700));});
+  page.on('console',m=>{if(m.text().startsWith('FLIGHTTRACE'))console.log(m.text());if(m.type()==='error'||m.type()==='warning')console.log('BROWSER '+m.type()+': '+m.text().slice(0,700));});
   page.on('response',r=>{if(r.status()>=400&&r.url().startsWith('http://127.0.0.1'))console.error('HTTP '+r.status()+' '+r.url());});
   await page.addInitScript(()=>{localStorage.setItem('br3d_render_scale','0.5');localStorage.setItem('fz-settings-200',JSON.stringify({preset:'baixo',shadows:'off',post:'off',ao:'off',bloom:'off',rays:'off',vegetation:'low',envmap:'off',water:'low',distance:60,particles:'low'}));});
   await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'domcontentloaded',timeout:180000});
@@ -106,7 +106,8 @@ const server=http.createServer((req,res)=>{
     const y=v.group.position.y; p.aiDrive={throttle:true,up:true};
     for(let i=0;i<180&&!v.destroyed&&!(v.airborne&&v.group.position.y>y+8);i++)BattleVehicles.drive(p,.05);
     const tookOff=v.airborne&&!v.destroyed&&v.group.position.y>y+5;
-    p.aiDrive={down:true,brake:true};for(let i=0;i<400&&!v.destroyed&&(v.airborne||Math.abs(v.speed)>2);i++)BattleVehicles.drive(p,.05);
+    p.aiDrive={down:true,brake:true};let flightTrace=[];for(let i=0;i<400&&!v.destroyed&&(v.airborne||Math.abs(v.speed)>2);i++){BattleVehicles.drive(p,.05);if(i%12===0||v.destroyed)flightTrace.push({i,pos:v.group.position.toArray(),airborne:v.airborne,speed:v.speed,hp:v.harvest.hp,near:nearbyColliders(game.frameColliders,v.group.position.x,v.group.position.z,20).filter(c=>c!==v.collider&&!c.removed&&!c.supportOnly).map(c=>[c.minX,c.maxX,c.minZ,c.maxZ,c.bottom,c.top,c.vehicleId]).slice(0,8)});}
+    console.log('FLIGHTTRACE '+JSON.stringify(flightTrace));
     p.aiDrive=null;const landed=!v.airborne&&!v.destroyed,exited=BattleVehicles.leave(p,false);
     return {pickedHeal,pickedSmoke,pickedRpg,pickedAmmo,startedHeal,healed,equip,throwSmoke,smokeFlight,smoked,reload,loaded,rocket,hud,tookOff,landed,exited};
    });console.log('EQUIPMENT',JSON.stringify(result));notes.push(result);

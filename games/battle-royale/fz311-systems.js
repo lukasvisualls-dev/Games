@@ -1,7 +1,7 @@
 /* FORTZONE 3.0.11: pure geometry and match rules. No renderer dependencies. */
 const FZ311=(()=>{
  'use strict';
- const CONFIG=Object.freeze({roadCell:20,roadDepthBias:1,botNear:140,botFar:300,botLimit:110,respawnSeconds:25,captureSeconds:25,captureRadius:15});
+ const CONFIG=Object.freeze({roadCell:20,roadDepthBias:1,botNear:140,botFar:300,botLimit:110,hotDropFraction:.26,hotDropMin:65,hotDropMax:190,respawnSeconds:25,captureSeconds:25,captureRadius:15});
  const EPS=1e-7, clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), mix=(a,b,t)=>a+(b-a)*t;
  function uniqueRoads(roads){
   const seen=new Set();
@@ -70,6 +70,18 @@ const FZ311=(()=>{
   }
   return {position,uv,marking,index};
  }
+ // Farthest-point selection on one representative loot site per cell.
+ // Updating cached nearest distances is O(points * centers), not O(points * centers²).
+ function landingCenters(pool,count,first=0){
+  const cells=new Map();for(const p of pool){if(!Number.isFinite(p.x+p.z))continue;const k=Math.floor(p.x/64)+','+Math.floor(p.z/64);if(!cells.has(k))cells.set(k,p);}
+  const sites=[...cells.values()],result=[];if(!sites.length||count<1)return result;
+  const nearest=new Float64Array(sites.length);nearest.fill(Infinity);let chosen=Math.abs(Math.floor(first))%sites.length;
+  for(let i=0;i<count;i++){
+   const site=sites[chosen];result.push(site);let far=-1,next=chosen;
+   for(let j=0;j<sites.length;j++){const p=sites[j];nearest[j]=Math.min(nearest[j],(p.x-site.x)**2+(p.z-site.z)**2);if(nearest[j]>far){far=nearest[j];next=j;}}
+   chosen=far>0?next:(chosen+1)%sites.length;
+  }return result;
+ }
  function botCount(defaultCount,rules,training=false){
   if(training)return 8;if(Number.isFinite(rules?.bots))return rules.bots;
   return Math.min(CONFIG.botLimit,Math.max(defaultCount,Math.round(defaultCount*1.25)));
@@ -124,6 +136,6 @@ const FZ311=(()=>{
   }
   return {slots,objectives,tick,get winner(){return winner},get time(){return time}};
  }
- return {CONFIG,uniqueRoads,area,subtract,roadSurface,botCount,botInterval,furnish,territory};
+ return {CONFIG,uniqueRoads,area,subtract,roadSurface,landingCenters,botCount,botInterval,furnish,territory};
 })();
 if(typeof module!=='undefined')module.exports=FZ311;

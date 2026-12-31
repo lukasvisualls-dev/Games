@@ -18,10 +18,19 @@ const BATTLE_BOT_NAMES=Object.freeze(["Leon","Rafael","Gabriel","Matheus","Bruno
 function botLandingSites(world,n){
  const pool=[...world.lootSpots,...world.chestSpots].filter(s=>Number.isFinite(s.x)&&Number.isFinite(s.z)&&Math.abs(s.x)<HALF_WORLD-8&&Math.abs(s.z)<HALF_WORLD-8);
  if(!pool.length)return Array.from({length:n},(_,i)=>({x:Math.cos(i*2.4)*HALF_WORLD*.7,z:Math.sin(i*2.4)*HALF_WORLD*.7}));
- const centers=[],count=Math.ceil(n/3);
- let site=pool[Math.floor(Math.random()*pool.length)];
- for(let i=0;i<count;i++){centers.push(site);let best=-1,next=pool[0];for(const candidate of pool){const score=Math.min(...centers.map(c=>(c.x-candidate.x)**2+(c.z-candidate.z)**2));if(score>best){best=score;next=candidate;}}site=next;}
+ const centers=FZ311.landingCenters(pool,Math.ceil(n/3),Math.floor(Math.random()*pool.length));
  return Array.from({length:n},(_,i)=>{const c=centers[Math.floor(i/3)],a=(i%3)*Math.PI*2/3;return {x:clamp(c.x+Math.cos(a)*5,-HALF_WORLD+8,HALF_WORLD-8),z:clamp(c.z+Math.sin(a)*5,-HALF_WORLD+8,HALF_WORLD-8)};});
+}
+function focusLandingBots(g){
+ if(g.hotDropPlanned||g.training||g.fz2Mode?.arena||g.fz2Mode?.extract||g.fz2Mode?.openWorld||friendBattle||g.player.phase==='bus')return;
+ if((g.events?.time||0)<(g.hotDropTryAt||0))return;
+ g.hotDropTryAt=(g.events?.time||0)+1;const p=g.player.pos,cfg=FZ311.CONFIG;
+ const sites=[...g.world.lootSpots,...g.world.chestSpots].filter(s=>{const d=Math.hypot(s.x-p.x,s.z-p.z);return d>=cfg.hotDropMin&&d<=cfg.hotDropMax&&terrainHeight(s.x,s.z)>.65;});
+ if(!sites.length)return;
+ const from=g.bus.group.position,distance=b=>{const q=b.phase==='bus'?from:b.pos;return Math.hypot(q.x-p.x,q.z-p.z);},available=g.bots.filter(b=>!b.mate&&(b.phase==='bus'||(b.phase==='air'&&b.pos.y-terrainHeight(b.pos.x,b.pos.z)>65))&&distance(b)<cfg.hotDropMax*4).sort((a,b)=>distance(a)-distance(b));
+ const targets=FZ311.landingCenters(sites,Math.min(available.length,Math.ceil(g.bots.length*cfg.hotDropFraction)),Math.floor(Math.random()*sites.length));
+ if(!targets.length)return;g.hotDropPlanned=true;
+ for(let i=0;i<targets.length;i++){const b=available[i],s=targets[i];b.landSpot={x:s.x,z:s.z};if(b.phase==='bus')b.startAir(from);}
 }
 function botOutfit(index,seed=0){
  const i=(index*37+seed)%1200,shirt=window.FORTZONE_SKINS.shirt.filter(x=>!x.seasonReward),pants=window.FORTZONE_SKINS.pants,gloves=window.FORTZONE_SKINS.gloves.filter(x=>!x.seasonReward),boots=window.FORTZONE_SKINS.boots.filter(x=>!x.seasonReward);

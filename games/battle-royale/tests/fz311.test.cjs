@@ -88,3 +88,5 @@ test('pistas de decolagem e veículos iniciais têm posições simétricas sem d
  for(let i=0;i<6;i++){assert.equal(p[i].x,-p[i+6].x);assert.equal(p[i].z,p[i+6].z);}
  for(let i=0;i<12;i++)for(let j=i+1;j<12;j++)assert(Math.hypot(p[i].x-p[j].x,p[i].z-p[j].z)>=25);
 });
+
+test('distribuição por setores: centros distintos e próximos de pontos reais',()=>{const pool=Array.from({length:300},(_,i)=>({x:(i%20)*70,z:Math.floor(i/20)*70})),centers=F.landingCenters(pool,20,3);assert.equal(centers.length,20);assert.equal(new Set(centers.map(x=>x.x+','+x.z)).size,20);assert(centers.every(x=>pool.includes(x)));});

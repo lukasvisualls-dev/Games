@@ -68,7 +68,7 @@ const server=http.createServer((req,res)=>{
     const pixels=cx.getImageData(0,0,32,24).data;let lit=0;for(let i=0;i<pixels.length;i+=4)if(pixels[i]+pixels[i+1]+pixels[i+2]>12)lit++;
 
     const groups=game.scene.children.filter(o=>o.visible).map(o=>{let meshes=0;o.traverseVisible(v=>{if(v.isMesh)meshes++});return {name:o.name||o.type,meshes,pos:o.position.toArray()};}).sort((a,b)=>b.meshes-a.meshes).slice(0,12);
-    const diagnostic={pos:camera.position.toArray(),quat:camera.quaternion.toArray(),exposure:renderer.toneMappingExposure,phase:game.player.phase,playerPos:game.player.pos.toArray(),groups,contextLost:renderer.getContext().isContextLost(),sceneChildren:game.scene.children.length};
+    const diagnostic={weather:BattleEvents.weatherAt(game.events.time),terrainSectors:game.scene.children.filter(o=>o.name==='Terreno').length,pos:camera.position.toArray(),quat:camera.quaternion.toArray(),exposure:renderer.toneMappingExposure,phase:game.player.phase,playerPos:game.player.pos.toArray(),groups,contextLost:renderer.getContext().isContextLost(),sceneChildren:game.scene.children.length};
     return {info,ms:performance.now()-t,png,diagnostic,lit};
    });
    assert(rendered.info.calls>0);assert(rendered.png.length>2000);
@@ -76,7 +76,7 @@ const server=http.createServer((req,res)=>{
    console.log('RENDER',result.map,JSON.stringify({info:rendered.info,softwareFrameMs:rendered.ms,lit:rendered.lit,diagnostic:rendered.diagnostic}));
    if(rendered.lit===0){await page.screenshot({path:path.join(output,'viewport-'+result.map+'.png'),timeout:120000});console.log('BLACK CANVAS',result.map);}
    notes.push({map:result.map,render:rendered.info,softwareFrameMs:rendered.ms,lit:rendered.lit,diagnostic:rendered.diagnostic});
-   assert(result.bots>0);
+   assert(result.bots>0);assert(Number.isFinite(rendered.diagnostic.exposure),'Exposição atmosférica inválida');if(result.map!=='costa')assert(rendered.diagnostic.terrainSectors<=1156,'Setorização fora dos limites do mapa');
   };
   if(group==='all'||group==='war'){
   await start({mode:'territorial',mapId:'territorial'},true);
@@ -146,7 +146,8 @@ const server=http.createServer((req,res)=>{
   await page.evaluate(()=>{matchPreparing=false;quitToMenu();});
   }
   for(const mapId of modes.filter(x=>x!=='territorial'&&(group==='all'||x===group))){
-   await start({mode:'classico',mapId,customRules:{bots:10,storm:true,building:true}});
+   await start({mode:'classico',mapId});
+   assert(await page.evaluate(()=>game.bots.length===FZ311.botCount(ACTIVE_MAP.bots,null,false)),'Contagem padrão de bots');
    assert(await page.evaluate(()=>!game.worldColliders.some(c=>c.warStructure)));
    await page.evaluate(()=>{matchPreparing=false;quitToMenu();});
   }

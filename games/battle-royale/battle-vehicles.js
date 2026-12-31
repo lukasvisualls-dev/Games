@@ -197,7 +197,7 @@ const CostaBoats=(()=>{
 
 // Original JARVIS driving integration. Vehicle meshes: Kenney Car Kit (CC0).
 const BattleVehicles=(()=>{
- const roster=FleetArt.imports.map(([id,name])=>[id,name,5.3]);
+ const roster=[...FleetArt.imports.map(([id,name])=>[id,name,5.3]),['field-tank','Tanque de guerra',9],['field-jet','Jato de combate',15],['field-helicopter','Helicóptero de guerra',15],['field-airplane','Avião de transporte',15]];
  const templates=new Map();
  // Se um modelo do pacote nao carregar, entra outro que tenha carregado.
  const have=id=>templates.has(id)?id:templates.keys().next().value;
@@ -892,7 +892,7 @@ const BattleVehicles=(()=>{
  function paintModel(model,id){const changes=[],palette=BATTLE_COSMETIC_PALETTES[battleCosmeticId(id)];if(id==='original')return changes;model.traverse(o=>{if(!o.isMesh||o.userData.paint===false||/wheel|tire|tyre|glass|window|windshield/i.test(o.name))return;const old=o.material,shared=o.userData.sharedBattleMaterial;const lata=FleetArt.pinta(old,palette.vehicle);if(!lata)return;o.material=lata;o.userData.sharedBattleMaterial=true;changes.push({o,old,shared});});return changes;}
  function clearPaint(changes){for(const {o,old,shared} of changes){o.material=old;o.userData.sharedBattleMaterial=shared;}}
  function updatePaint(players){if(paintGame!==game){activePaint.clear();paintGame=game;}const wanted=new Map();for(const p of players){const v=p?.alive&&p.vehicleSeat===0?current(p):null,id=battleCosmeticId(p?.cosmetics?.vehicleSkin);if(v&&id!=='original')wanted.set(v,id);}for(const [v,entry] of activePaint)if(wanted.get(v)!==entry.id){clearPaint(entry.changes);activePaint.delete(v);}for(const [v,id] of wanted)if(!activePaint.has(v))activePaint.set(v,{id,changes:paintModel(v.model,id)});}
- async function previewVehicle(id,skin){await preload();const t=templates.get(id)||templates.get(have('sedan25')),model=t.model.clone(true);paintModel(model,skin);return model;}
+ async function previewVehicle(id,skin){await preload();const t=templates.get(id)||templates.get(have('sedan25'));const kind=id.startsWith('field-')?id.slice(6):null;const model=kind?(['helicopter','airplane'].includes(kind)?FZ311Assets.model(kind):FieldKit.model(kind)):t.model.clone(true);if(!model)throw Error('Modelo de veículo indisponível: '+id);paintModel(model,skin);return model;}
  return {advance,farol,setPose,enter,signal,damage,animate,command,hit,canFill,animateBoat,buildFuelStations,fuelStation,fuelAfter,roster,preload,paintModel,clearPaint,updatePaint,previewVehicle,spawnAll,current,nearby,drive,interact,prompt,leave,exitPoint,sync,state,receiveState,assign,fitTerrain,groundFit,footprint};
 })();
 

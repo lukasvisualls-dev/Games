@@ -49,7 +49,7 @@ const FZ2Modes=(()=>{
  function m0Parts(w){const cls=weaponClass(w),want=cls==='sniper'?['optic']:cls==='fuzil'||cls==='smg'||cls==='lmg'?['holo','grip']:[];return want.filter(id=>attachmentBit(id)&&validParts(w,(w.attachments||0)|attachmentBit(id)));}
  function plates(e,l){if(!l)return;for(const k of ['helmet','vest'])e.armor[k]=makeArmor(k,l);e.refreshArmor();}
  function place(e,s){
-  e.pos.copy(s);e.vy=0;e.onGround=true;e.phase='playing';e.hp=100;e.shield=0;e.alive=true;e.downed=false;e.flash=0;e.guardUntil=(game.events?.time||0)+2.2;
+  e.pos.copy(s);e.mesh.position.copy(s);e.mesh.updateMatrixWorld(true);e.vy=0;e.onGround=true;e.phase='playing';e.hp=100;e.shield=0;e.alive=true;e.downed=false;e.flash=0;e.guardUntil=(game.events?.time||0)+2.2;
   if(e===game.player){e.stamina=100;e.gliderCut=false;e.healing=null;e.mesh.visible=true;e.shadow.visible=true;const [cx,cz]=M().area||[0,0];game.camYaw=Math.atan2(cx-s.x,cz-s.z);game.camPitch=-.03;}
   else{e.lastSeen=e.lastNoise=e.footTrace=null;e.routeTTL=0;e.facing=e.yaw;e.target=null;e.threatTime=0;e.coverPoint=null;e.lootTarget=null;e.healing=null;e.wanderTarget=null;e.mesh.position.copy(s);e.prone=false;e.crouchTime=0;}
  }
@@ -71,7 +71,7 @@ const FZ2Modes=(()=>{
    if(m.teams){g.player.team=0;g.bots.forEach((b,i)=>{const allies=Math.floor((g.bots.length-1)/2);b.team=i<allies?0:1;b.mate=i<allies;});}
    if(m.waves){g.player.team=0;g.bots.forEach(b=>{b.team=1;b.alive=false;b.phase='playing';b.mesh.visible=false;b.shadow.visible=false;});m.wave=0;m.rest=6;}
    for(const e of [g.player,...g.bots]){e.score=0;e.deaths=0;e.gun=0;if(m.waves&&e!==g.player)continue;place(e,m.extract&&e!==g.player?extractSpot(m):spawnPoint(e));equip(e);}
-   if(m.territory)FZ311War.setup(g);
+   if(m.territory){if(g.bus){g.bus.done=true;g.bus.group.removeFromParent();}FZ311War.setup(g);}
    if(m.vehicles)for(const e of [g.player,...g.bots])mount(e);
   }
  }

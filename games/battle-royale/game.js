@@ -370,6 +370,7 @@ function updateBus(dt) {
   const dist = bus.speed * bus.t;
   bus.group.position.copy(bus.start).addScaledVector(bus.dir, dist);
 
+  focusLandingBots(game);
   // bots pulam nos seus momentos
   for (const b of game.bots) {
     if (b.phase === 'bus' && (b.mate?game.player.phase!=='bus':dist >= b.dropT * bus.len)) b.startAir(bus.group.position);
@@ -377,6 +378,7 @@ function updateBus(dt) {
   // fim da rota: quem não pulou é obrigado a pular
   if (dist >= bus.len) {
     if (game.player.phase === 'bus') game.player.startFreefall();
+    focusLandingBots(game);
     for (const b of game.bots) if (b.phase === 'bus') b.startAir(bus.group.position);
     bus.done = true;
     game.scene.remove(bus.group);
@@ -386,7 +388,7 @@ function updateBus(dt) {
 // ---------- início de partida ----------
 let matchPreparing=false;
 function expectedBots(training,rules){return friendBattle?(training?8:rules?.bots??ACTIVE_MAP.bots??BATTLE_BOTS):FZ311.botCount(ACTIVE_MAP.bots??BATTLE_BOTS,rules,training);}
-function normalizeCustomRules(value){if(!value||typeof value!=='object')return null;return {bots:[10,25,50,75].includes(Number(value.bots))?Number(value.bots):75,storm:value.storm!==false,building:value.building!==false};}
+function normalizeCustomRules(value){if(!value||typeof value!=='object')return null;return {bots:[10,25,50,75,100,110].includes(Number(value.bots))?Number(value.bots):75,storm:value.storm!==false,building:value.building!==false};}
 function replayBattleOptions(){if(game?.fz2Mode)return {mapId:game.mapId,characterId:game.player.characterId,mode:game.fz2Mode.id,ranked:!!game.ranked};return game?.customRules?{mapId:game.mapId,characterId:game.player.characterId,customRules:{...game.customRules}}:game?.training?{mapId:'costa',training:true}:{mapId:game?.mapId,characterId:game?.player?.characterId,ranked:!!game?.ranked};}
 function* buildMatchSteps(options={}) {
   if(friendBattle||!battleBridgeCompatible())return;
@@ -882,7 +884,6 @@ function updateParticles(dt) {
     p.vel.y -= 18 * dt;
     p.mesh.position.addScaledVector(p.vel, dt);
     p.life -= dt;
-    if(p.rocket){p.smokeClock=(p.smokeClock||0)+dt;if(p.smokeClock>.05){p.smokeClock=0;const q=p.mesh.position;if(q.distanceToSquared(game.player.pos)<16000)FZ2FX.smoke(q.x,q.y,q.z,.35);}}
     const frac = Math.max(0, p.life / p.maxLife);
     p.mesh.material.opacity = frac;
     if(p.case){p.mesh.rotateX(dt*21);p.mesh.rotateZ(dt*16);}
@@ -1037,6 +1038,7 @@ function attachmentArt(bit){
  return '<svg viewBox="0 0 48 48" aria-hidden="true" fill="currentColor" fill-opacity=".18" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">'+({1:'<path d="M5 17h10l4 5h10l5-7h8v20h-8l-5-7H19l-4 5H5z"/><ellipse cx="6" cy="25" rx="3" ry="8"/><path d="M20 28v9h12v-9M19 17v-4h9v7"/>',2:'<path d="M13 6h20v6H13zM15 12h16c-2 13 1 21 9 28l-13 5C17 35 13 25 15 12z"/><path d="M20 14c-1 12 3 21 10 28M25 14c-1 11 3 19 10 26"/>',4:'<path d="M9 7h30v9H9zM17 16h14v24q0 5-7 5t-7-5z"/><path d="M18 22h12M18 28h12M18 34h12M18 40h12"/>'}[bit])+'</svg>';}
 function itemArt(it){
  if(!it)return '—';if(it.kind==='resource')return '<span style="color:'+it.color+';font-size:25px">◆</span>';
+ if(game&&(it.id==='medkit'||it.typeId==='rpg'||it.kind==='grenade'&&it.id===0))return BattleInventoryArt.renderItem(it);
  if(invOpen&&['attachment','weapon','ammo','grenade','heal','helmet','vest','backpack'].includes(it.kind))return BattleInventoryArt.renderItem(it);
  if(it.kind==='ammo')return '<svg viewBox="0 0 64 48" aria-hidden="true"><path d="M6 17h52v26H6z" stroke="#dfbc72" fill="'+it.color+'"/><path d="M15 6v21m11-21v21M37 6v21M48 6v21" stroke="#f8d795" stroke-width="7"/><path d="M5 24h54v6H5z" fill="#765633"/></svg>';
  if(it.kind==='attachment')return attachmentArt(attachmentBit(it.id));
@@ -2190,7 +2192,7 @@ function updateBattleLOD(){
  BattleVehicles.animate(t,p);
  const scoped=sniperAiming(),rain=game.training?0:BattleEvents.weatherAt(t).rain;
  {
-  for(const chest of game.chests)if(chest.coastal&&chest.eventKind!=='drop')chest.group.visible=(p.x-chest.x)**2+(p.z-chest.z)**2<130*130,chest.group.matrixWorldAutoUpdate=chest.group.visible;
+  for(const chest of game.chests)if(chest.eventKind!=='drop')chest.group.visible=(p.x-chest.x)**2+(p.z-chest.z)**2<130*130,chest.group.matrixWorldAutoUpdate=chest.group.visible;
   const swell=rain,vehicleRenderRange=scoped?1280:960;
   for(const v of game.vehicles)if(!v.destroyed){
    const distance=(p.x-v.group.position.x)**2+(p.z-v.group.position.z)**2;v.group.visible=distance<vehicleRenderRange**2;

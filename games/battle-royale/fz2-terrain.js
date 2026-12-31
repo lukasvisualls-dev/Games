@@ -108,7 +108,10 @@ const FZ2Terrain=(()=>{
   for(const {list,box} of buckets.values()){
    const g=new THREE.BufferGeometry();for(const [k,v] of Object.entries(source.attributes))g.setAttribute(k,v);g.setIndex(list);
    g.boundingBox=box.expandByScalar(water?.5:.01);g.boundingSphere=box.getBoundingSphere(new THREE.Sphere());
-   const mesh=new THREE.Mesh(g,mat);if(!water)mesh.receiveShadow=true;mesh.name=name;scene.add(mesh);
+   const mesh=new THREE.Mesh(g,mat);
+   mesh.receiveShadow=!water;mesh.name=name;mesh.matrixAutoUpdate=false;
+   if(shared)shared(mesh);
+   (scene.localTiles??=[]).push(mesh);scene.add(mesh);
   }
  }
  const smooth=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v);};
@@ -130,13 +133,13 @@ const FZ2Terrain=(()=>{
  }
  ground.setAttribute('coastBiome',new THREE.BufferAttribute(biome,3));
  ground.setAttribute('splat',new THREE.BufferAttribute(splat,4));ground.setAttribute('color',new THREE.BufferAttribute(colors,3));
-  sectors(scene,ctx.shared,ground,material(ctx),'Terreno',false,W/32);
+  sectors(scene,null,ground,material(ctx),'Terreno',false,Math.min(512,W/32));
   const step=20,m=880,sea=new THREE.PlaneGeometry(m*step,m*step,m,m).rotateX(-Math.PI/2),p=sea.attributes.position,depth=new Float32Array(p.count);
   Costa32.warp(p,m);for(let i=0;i<p.count;i++)depth[i]=-arenaMeshHeight(p.getX(i),p.getZ(i));
   const show=new Float32Array(p.count);for(let i=0;i<p.count;i++){let v=depth[i];if(step<20&&v<-.3)for(const [a,b] of [[5,0],[-5,0],[0,5],[0,-5],[5,5],[-5,-5],[5,-5],[-5,5]])v=Math.max(v,-arenaMeshHeight(p.getX(i)+a,p.getZ(i)+b));show[i]=v;}
   sea.setAttribute('showM',new THREE.BufferAttribute(show,1));sea.setAttribute('depthM',new THREE.BufferAttribute(depth,1));sea.deleteAttribute('uv');
   const mat=waterMaterial(theme,W);
-  if(depth.some(d=>d>-.32))sectors(scene,ctx.shared,sea,mat,'Água',true,W/32);
+  if(depth.some(d=>d>-.32))sectors(scene,null,sea,mat,'Água',true,Math.min(512,W/32));
   if(!theme||theme.ocean){
    const edge=W/2,far=edge+7000,ring=new THREE.BufferGeometry(),v=[],ix=[];
    for(const [a,b,c,d] of [[-far,-far,far,-edge],[-far,edge,far,far],[-far,-edge,-edge,edge],[edge,-edge,far,edge]]){const k=v.length/3;v.push(a,0,b,c,0,b,c,0,d,a,0,d);ix.push(k,k+2,k+1,k,k+3,k+2);}
@@ -196,5 +199,5 @@ const FZ2Terrain=(()=>{
     }`});
  }
  function update(t,rain,dt){clock.value=t;storm.value=rain;const fov=typeof scopeOpticalFov==='function'&&typeof game!=='undefined'&&game?scopeOpticalFov():typeof camera!=='undefined'?camera.fov:75;scopeDetail.value=Math.min(4,Math.max(1,Math.tan(75*Math.PI/360)/Math.tan(Math.max(5,fov)*Math.PI/360)));const goal=rain>.25?1:0;wet.value+=(goal*Math.min(1,rain*1.3)-wet.value)*Math.min(1,dt*(goal?.14:.035));}
- return {landscape,surface,update,wet,smooth,scopeDetail};
+ return {landscape,surface,update,wet,smooth,scopeDetail,sectors};
 })();

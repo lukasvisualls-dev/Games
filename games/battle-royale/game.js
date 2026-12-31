@@ -398,6 +398,8 @@ function* buildMatchSteps(options={}) {
   el.overlay.classList.add('hidden');BattleResults.reset();
 
   const scene = new THREE.Scene();
+  // The identity root must not force matrix updates on every sleeping subtree.
+  scene.matrixAutoUpdate=false;
   scene.fog = new THREE.Fog(0x9fd6f2, activeMapId==='classic'?260:900, activeMapId==='classic'?780:4600);
   renderer.setClearColor(0x9fd6f2);
 
@@ -461,7 +463,8 @@ function* buildMatchSteps(options={}) {
     game.bots.push(new Bot(scene, i, 0.10 + i/botCount*.78 + Math.random()*.01,landingSites[i],outfitSeed));
   }
   game.botLOD=new THREE.InstancedMesh(buildDistantOperatorGeometry(),new THREE.MeshLambertMaterial({color:0xffffff,emissive:0x121212,emissiveIntensity:.38}),Math.max(1,botCount));game.botLOD.frustumCulled=false;
-  const empty=new THREE.Matrix4().makeScale(0,0,0);game.bots.forEach((b,i)=>{game.botLOD.setColorAt(i,new THREE.Color(b.colorHex).lerp(new THREE.Color(0xb0aaa0),.16));game.botLOD.setMatrixAt(i,empty);});game.botLOD.count=game.bots.length;scene.add(game.botLOD);
+  for(const b of game.bots)b.lodTint=new THREE.Color(b.colorHex).lerp(new THREE.Color(0xb0aaa0),.16);
+  game.botLOD.count=0;scene.add(game.botLOD);
 
   yield 'Distribuindo itens';
   let count=0;
@@ -2131,16 +2134,19 @@ function frame(now) {
   if (game && !matchPreparing) {
     update(dt, now / 1000, document.hidden||elapsed>2000?dt:Math.max(0,elapsed/1000));
     if(now-lastHud>=50){updateHUD();updateWorldProximity();lastHud=now;}
-    updateBattleLOD();
-    if(lastGraphicsScene!==game.scene||now-lastGraphics>10000){lastGraphics=now;lastGraphicsScene=game.scene;FortzoneSettings.applyScene(game.scene);}
-    const far=6500*FortzoneSettings.get('distance')/100,near=game.player.firstPerson?.10:.28;if(camera.far!==far||camera.near!==near){camera.far=far;camera.near=near;camera.updateProjectionMatrix();}
+    if(lastGraphicsScene!==game.scene){
+     lastGraphics=now;lastGraphicsScene=game.scene;FortzoneSettings.applyScene(game.scene);
+    }else if(now-lastGraphics>10000){
+     lastGraphics=now;FortzoneSettings.applyScene(game.scene,true);
+    }
     renderSniper(dt);FZ2Combat.camera2(camera,dt);updateFirstPersonView(dt);
     if(true&&camera.position.y<-.16&&game.scene.fog){
       game.scene.fog.color.setRGB(.022,.115,.14);game.scene.fog.near=.6;game.scene.fog.far=30;renderer.setClearColor(game.scene.fog.color);
     }
+    updateBattleLOD();
     camera.updateMatrixWorld();positionDriverPanel();const draw308=()=>{if(sniperAiming()&&game.fpView?.group.visible&&game.fpView.optical?.lens.visible)FZ2Render.scopedFrame(game.scene,camera,elapsed,scopeZoom,game.fpView);else FZ2Render.render(game.scene,camera,elapsed);};const sh310=renderer.shadowMap.enabled;
     try{
-     if(game.highShadow310)renderer.shadowMap.enabled=false;
+     if(game.highShadow310||FortzoneSettings.get('shadows')==='off')renderer.shadowMap.enabled=false;
      draw308();
     }finally{renderer.shadowMap.enabled=sh310}
   }
@@ -2183,20 +2189,32 @@ function botDetailRange(b){
  const preset=FortzoneSettings.get('preset'),view=FortzoneSettings.get('distance')/100;
  const base=(preset==='muitobaixo'||preset==='baixo'?85:preset==='medio'?115:preset==='ultra'?190:155)*Math.max(.78,view);
  const zoom=sniperAiming()?Math.min(1.8,Math.max(1,75/Math.max(12,scopeOpticalFov()))):1;
- return Math.min(300,base*zoom);
+ return zoom>1?Math.min(300,base*zoom):Math.min(100,base*.65);
+}
+// Only changes drawing. AI, ballistics, collision queries and the map keep the entire world.
+function localView(p,scoped){
+ const scale=FortzoneSettings.get('distance')/100;
+ const height=Math.max(0,camera.position.y-arenaMeshHeight(p.x,p.z));
+ const high=height>85;
+ const range=scoped?720:high?680:Math.round(480*scale);
+ const far=Math.ceil((high?Math.max(1120,height*1.7+450):scoped?960:range+175)/32)*32;
+ const near=game.player.firstPerson?.10:.28;
+ if(camera.far!==far||camera.near!==near){camera.far=far;camera.near=near;camera.updateProjectionMatrix();}
+ return range;
 }
 function updateBattleLOD(){
  if(!game?.botLOD)return;const matrix=botLODMatrix,p=game.events?.spectator&&game.events.target?.alive?game.events.target.pos:game.player.pos;
  const t=game.events?.time||0;
- game.world?.update?.(p,t,game.training,camera);
+ const scoped=sniperAiming(),range=localView(p,scoped);
+ game.world?.update?.(p,t,game.training,camera,range,scoped);
  BattleVehicles.animate(t,p);
- const scoped=sniperAiming(),rain=game.training?0:BattleEvents.weatherAt(t).rain;
+ const rain=game.training?0:BattleEvents.weatherAt(t).rain;
  {
-  for(const chest of game.chests)if(chest.eventKind!=='drop')chest.group.visible=(p.x-chest.x)**2+(p.z-chest.z)**2<130*130,chest.group.matrixWorldAutoUpdate=chest.group.visible;
-  const swell=rain,vehicleRenderRange=scoped?1280:960;
+  for(const chest of game.chests)if(chest.eventKind!=='drop')chest.group.visible=(p.x-chest.x)**2+(p.z-chest.z)**2<72*72,chest.group.matrixWorldAutoUpdate=chest.group.visible;
+  const swell=rain,vehicleRenderRange=range;
   for(const v of game.vehicles)if(!v.destroyed){
    const distance=(p.x-v.group.position.x)**2+(p.z-v.group.position.z)**2;v.group.visible=distance<vehicleRenderRange**2;
-   if(v.lodModel){const detail=distance<(scoped?420:185)**2||v.occupants.includes(game.player);v.model.visible=detail;v.lodModel.visible=!detail;v.model.matrixWorldAutoUpdate=detail;v.lodModel.matrixWorldAutoUpdate=!detail}
+   if(v.lodModel){const detail=distance<(scoped?230:92)**2||v.occupants.includes(game.player);v.model.visible=detail;v.lodModel.visible=!detail;v.model.matrixWorldAutoUpdate=detail;v.lodModel.matrixWorldAutoUpdate=!detail}
    // 2.5: carro escondido nao precisa recalcular as 17 pecas dele por quadro.
    v.group.matrixWorldAutoUpdate=v.group.visible;
    if(v.group.visible&&v.watercraft)BattleVehicles.animateBoat(v,t,swell);
@@ -2204,19 +2222,23 @@ function updateBattleLOD(){
  }
  for(const a of friendBattle?.humans||[game.player])a.char?.setWeather?.(characterRain(a,rain),a.running?1:0);
  game.fpView?.hands?.actor?.setWeather?.(characterRain(game.player,rain),game.player.running?1:0);
- for(let i=0;i<game.bots.length;i++){const b=game.bots[i],distance=b.pos.distanceToSquared(p),far=b.alive&&b.phase!=='bus'&&distance>botDetailRange(b)**2;
+ let distant=0;
+ const detail=botDetailRange(),limit2=(range-24)**2;
+ for(let i=0;i<game.bots.length;i++){const b=game.bots[i],distance=b.pos.distanceToSquared(p),far=b.alive&&b.phase!=='bus'&&distance>detail**2;
   // 2.4.8: o corpo caido tambem e visivel, senao a animacao de morte roda
   // num boneco escondido e do lado de fora ele some igual a antes.
   const corpo=!b.alive&&!!b.corpo;
   if((b.alive||corpo)&&b.phase!=='bus'&&!far){b.ensureAppearance();b.char?.setWeather?.(characterRain(b,rain),b.running?1:0);}
   b.mesh.visible=(b.alive||corpo)&&b.phase!=='bus'&&!far;b.mesh.matrixWorldAutoUpdate=b.mesh.visible;b.shadow.visible=b.mesh.visible&&!(true&&b.pos.y<-.87)&&b.phase==='playing'&&b.shadow.userData.contactVisible===true;b.tag.sprite.visible=game.training&&distance<45*45;
-  if(far&&!b.wild){
+  if(far&&!b.wild&&distance<limit2){
    const prone=!!b.prone,crouch=!prone&&b.crouchTime>0?.67:1;
    botLODPosition.set(b.pos.x,b.pos.y+(prone?.24:.98*crouch),b.pos.z);
    botLODScale.set(1,crouch,1);botLODRotation.setFromEuler(new THREE.Euler(prone?Math.PI/2:0,b.mesh.rotation.y,0,'YXZ'));matrix.compose(botLODPosition,botLODRotation,botLODScale);
-  }else matrix.makeScale(0,0,0);game.botLOD.setMatrixAt(i,matrix);
+   game.botLOD.setMatrixAt(distant,matrix);game.botLOD.setColorAt(distant,b.lodTint??(b.lodTint=new THREE.Color(b.colorHex)));distant++;
+  }
  }
- game.botLOD.instanceMatrix.needsUpdate=true;
+ game.botLOD.visible=distant>0;game.botLOD.count=distant;
+ if(distant){game.botLOD.instanceMatrix.needsUpdate=true;game.botLOD.instanceColor.needsUpdate=true;}
  if(game.mapId==='serra')for(const object of game.scene.children)if(object.userData.sceneryCenter){const c=object.userData.sceneryCenter;object.visible=Math.hypot(c.x-p.x,c.z-p.z)<500;}
 }
 
@@ -2369,7 +2391,8 @@ const FZ253=(()=>{
    p.pos.z+=z-l.z;p.pos.y+=y-l.y;
   }
   l.y=y;l.z=z;l.mesh.position.set(l.x,y,z);Object.assign(l.bound,{minZ:z-l.d,maxZ:z+l.d,top:y,bottom:y-.15});
-  l.mesh.visible=Math.hypot(l.x-g.player.pos.x,z-g.player.pos.z)<220;
+  const focus=g.events?.spectator&&g.events.target?.alive?g.events.target:g.player;
+  l.mesh.matrixWorldAutoUpdate=l.mesh.visible=(l.x-focus.pos.x)**2+(z-focus.pos.z)**2<115**2;
  }
  function tick(g){
   const t=g.events.time;

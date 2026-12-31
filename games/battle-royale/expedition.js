@@ -191,7 +191,11 @@ const Expedition=(()=>{
   prepareWorldCollisionIndex(g.worldColliders)
  }
  function step(g,dt){
-  if(now()>(g.propTick||0)){g.propTick=now()+.22;for(const o of g.props||[]){o.visible=!o.userData.dead&&o.position.distanceToSquared(g.player.pos)<(o.userData.range||150)**2;o.matrixWorldAutoUpdate=o.visible}for(const o of g.fieldHouses||[]){const d=o.position.distanceToSquared(g.player.pos);o.visible=d<150**2;o.matrixWorldAutoUpdate=o.visible;if(o.lodModel){o.lodModel.visible=d>=150**2&&d<750**2;o.lodModel.matrixWorldAutoUpdate=o.lodModel.visible}}}
+  const p=g.events?.spectator&&g.events.target?.alive?g.events.target.pos:g.player.pos;
+  const scoped=sniperAiming(),range=scoped?720:480*FortzoneSettings.get('distance')/100;
+  if(now()>(g.propTick||0)||range!==g.propRange||Math.abs(p.x-g.propX)+Math.abs(p.z-g.propZ)>12){
+   g.propTick=now()+.22;g.propRange=range;g.propX=p.x;g.propZ=p.z;
+   for(const o of g.props||[]){o.visible=!o.userData.dead&&o.position.distanceToSquared(p)<Math.min(range,o.userData.range||55)**2;o.matrixWorldAutoUpdate=o.visible}for(const o of g.fieldHouses||[]){const d=o.position.distanceToSquared(p);o.visible=d<90**2;o.matrixWorldAutoUpdate=o.visible;if(o.lodModel){o.lodModel.visible=d>=90**2&&d<range**2;o.lodModel.matrixWorldAutoUpdate=o.lodModel.visible}}}
   for(const door of g.extraDoors||[])if(door.angle!==+door.open)door.tick(dt);
 
  }

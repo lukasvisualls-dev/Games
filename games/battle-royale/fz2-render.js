@@ -192,6 +192,10 @@ const FZ2Render=(()=>{
   setHour(sky.start);flashTimer=6;
  }
  const gray=new C(),tint=new C();
+ function camLimit(){
+  const h=Math.max(0,camera.position.y-arenaMeshHeight(camera.position.x,camera.position.z));
+  return h>85?Math.max(1070,h*1.7+400):sniperAiming()?900:480*FortzoneSettings.get('distance')/100+130;
+ }
  function atmosphere(e,w,dt){
   const scene=game.scene;if(started!==scene)begin(scene);game.fz2Weather=w;
   setHour(game.survival?14+game.survival.seconds/30:game.training?10.6:sky.start+e.time*sky.rate);
@@ -217,6 +221,9 @@ const FZ2Render=(()=>{
    const a=w.fog,base=ACTIVE_MAP?.view??[900,4600];f.color.copy(skyUniforms.haze.value);
    if(sky.flash)f.color.addScalar(sky.flash*.12);
    f.near=base[0]*(1-a)+12*a;f.far=(base[1]*(1-a)+(150-60*(w.sand||0))*a)*(1-.38*sky.night);
+   // Ease into the horizon before the local camera clips the world.
+   const end=camLimit();
+   f.near=Math.min(f.near,end*.46);f.far=Math.min(f.far,end);
    renderer.setClearColor(f.color);
   }
   if(quality.env)refreshEnvironment(scene);else scene.environment=null;
@@ -227,22 +234,21 @@ const FZ2Render=(()=>{
  const texel=new V3(),sx=new V3(),sy=new V3();
  // Sombra acompanha o jogador em passos de um texel: sem tremor nas bordas.
  function placeSun(sun,p){
-  const local=game.mapId==='costa';
-  if(local){
+  {
    const h=p.y-arenaMeshHeight(p.x,p.z);
    const high=h>(game.highShadow310?65:80);
    if(high){game.highShadow310=true;sun.shadow.needsUpdate=false;return}
    if(game.highShadow310){game.highShadow310=false;sun.shadow.needsUpdate=true}
   }
-  const R=local?Math.min(42,quality.shadowRange*.62):quality.shadowRange,size=sun.shadow.mapSize.x,step=2*R/size,d=sky.light;
-  const cam=sun.shadow.camera;if(cam.right!==R){Object.assign(cam,{left:-R,right:R,top:R,bottom:-R,near:1,far:420});cam.updateProjectionMatrix();}
+  const R=Math.min(32,quality.shadowRange*.46),size=sun.shadow.mapSize.x,step=2*R/size,d=sky.light;
+  const cam=sun.shadow.camera;if(cam.right!==R){Object.assign(cam,{left:-R,right:R,top:R,bottom:-R,near:112,far:259});cam.updateProjectionMatrix();}
   sx.crossVectors(UP,d).normalize();sy.crossVectors(d,sx).normalize();
   const f=forwardVec(game.camYaw,0);texel.set(p.x+f.x*R*.42,arenaMeshHeight(p.x,p.z)*.5+p.y*.5,p.z+f.z*R*.42);
   const a=Math.round(texel.dot(sx)/step)*step,b=Math.round(texel.dot(sy)/step)*step,c=texel.dot(d);
   texel.set(0,0,0).addScaledVector(sx,a).addScaledVector(sy,b).addScaledVector(d,c);
   sun.target.position.copy(texel);sun.position.copy(texel).addScaledVector(d,190);sun.target.updateMatrixWorld();
   sun.shadow.bias=-.00018;sun.shadow.normalBias=.035;
-  if(++shadowTick%(local?Math.max(2,quality.shadowEvery):quality.shadowEvery)===0)sun.shadow.needsUpdate=true;
+  if(++shadowTick%Math.max(3,quality.shadowEvery)===0)sun.shadow.needsUpdate=true;
  }
  // ---------- qualidade ----------
  const PRESETS={
@@ -258,7 +264,7 @@ const FZ2Render=(()=>{
   quality.env=g('envmap')==='on';quality.ao=g('ao')==='on';quality.bloom=g('bloom')==='on';quality.rays=g('rays')==='on';quality.sharp=g('sharp')==='on';quality.blur=g('motionblur')==='on';
   const s=g('msaa')==='off'?0:Number(g('msaa'));if(s!==quality.samples){quality.samples=s;dropTargets();}
   quality.shadowRange={off:40,low:42,normal:62,ultra:85}[g('shadows')]||60;quality.shadowEvery={low:3,normal:1,ultra:1}[g('shadows')]||4;
-  const sun=game?.events?.sun;if(sun?.castShadow){const n={low:1024,normal:2048,ultra:4096}[g('shadows')];if(n&&sun.shadow.mapSize.x!==n){sun.shadow.mapSize.setScalar(n);sun.shadow.map?.dispose();sun.shadow.map=null;sun.shadow.needsUpdate=true;}}
+  const sun=game?.events?.sun;if(sun?.castShadow){const n={low:512,normal:1024,ultra:2048}[g('shadows')];if(n&&sun.shadow.mapSize.x!==n){sun.shadow.mapSize.setScalar(n);sun.shadow.map?.dispose();sun.shadow.map=null;sun.shadow.needsUpdate=true;}}
  }
  // ---------- cadeia de pós-processamento ----------
  const supported=renderer.capabilities.isWebGL2&&!!renderer.extensions.get('EXT_color_buffer_float');
@@ -333,12 +339,20 @@ const FZ2Render=(()=>{
  }
  function run(material,target){quad.material=material;renderer.setRenderTarget(target);renderer.render(quadScene,cam2);}
  // Escala dinâmica: reduz apenas a resolução 3D, o HUD continua nítido.
- const dyn={scale:1,ema:16,wait:0};
+ const dyn={scale:1,ema:16,wait:0,slow:0,stable:0};
  function dynamic(ms){
-  if(FortzoneSettings.get('dynres')!=='on'){if(dyn.scale!==1)dyn.scale=1;return;}
-  if(!(ms>0&&ms<400))return;dyn.ema+=(ms-dyn.ema)*.04;if(++dyn.wait<75)return;
-  const goal=1000/50;if(dyn.ema>goal*1.12&&dyn.scale>.56){dyn.scale=Math.max(.56,dyn.scale-.08);dyn.wait=0;}
-  else if(dyn.ema<goal*.82&&dyn.scale<1){dyn.scale=Math.min(1,dyn.scale+.06);dyn.wait=-120;}
+  if(FortzoneSettings.get('dynres')!=='on'){dyn.scale=1;dyn.slow=dyn.stable=dyn.wait=0;dyn.ema=16;return;}
+  if(!(ms>0&&ms<1500)||document.hidden)return;
+  const goal=1000/Math.min(50,Number(FortzoneSettings.get('fpslimit'))||50);
+  dyn.ema+=(Math.min(ms,125)-dyn.ema)*.12;
+  dyn.slow=ms>goal*1.15?dyn.slow+1:0;
+  dyn.stable=dyn.ema<goal*.87?dyn.stable+ms:0;
+  dyn.wait=Math.max(0,dyn.wait-ms);
+  if(!dyn.wait&&dyn.slow>=5&&dyn.ema>goal*1.16&&dyn.scale>.58){
+   dyn.scale=Math.max(.58,dyn.scale-(dyn.ema>goal*2?.16:.08));dyn.wait=900;dyn.slow=0;
+  }else if(!dyn.wait&&dyn.stable>3500&&dyn.scale<1){
+   dyn.scale=Math.min(1,dyn.scale+.06);dyn.wait=3000;dyn.stable=0;
+  }
  }
  const sunPos=new V3(),viewProj=new THREE.Matrix4(),lastVP=new THREE.Matrix4(),inv=new THREE.Matrix4();let hadLast=false;
  function render(scene,cam,ms=16){

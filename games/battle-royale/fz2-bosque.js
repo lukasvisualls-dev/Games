@@ -227,13 +227,13 @@ const FZ2Bosque=(()=>{
   // A cada poucos metros andados: quem pode aparecer inteiro e que quadras ver.
   function anda(p){
    const q=FortzoneSettings.get('vegetation')||'normal';
-   faixa.value.set(q==='low'?46:q==='high'?74:62,p.high?3000:q==='low'?800:q==='high'?1900:1450,q==='low'?155:q==='high'?330:250,q==='low'?24:34);
+   faixa.value.set(q==='low'?46:q==='high'?74:62,p.high?p.far-48:p.range+36,q==='low'?88:q==='high'?154:120,q==='low'?24:34);
    for(const b of quadras){const d=Math.hypot(b.c.center.x-p.x,b.c.center.z-p.z)-b.c.radius;b.o.visible=d<(b.arvores?faixa.value.y:faixa.value.z);}
    perto.length=0;if(p.high)return;
-   const R=faixa.value.x*zoomMax+14,r2=R*R;
+   const R=faixa.value.x*(p.scoped?zoomMax:1.6)+14,r2=R*R;
    for(let i=Math.floor((p.x-R)/CELA);i<=Math.floor((p.x+R)/CELA);i++)for(let j=Math.floor((p.z-R)/CELA);j<=Math.floor((p.z+R)/CELA);j++){
     const l=celas.get(i+4096*j);if(!l)continue;
-    for(const s of l){const d=(s.x-p.x)**2+(s.z-p.z)**2;if(!s.gone&&d<(s.moita?105*105:r2)){s.d=d;perto.push(s);}}
+    for(const s of l){const d=(s.x-p.x)**2+(s.z-p.z)**2;if(!s.gone&&d<(s.moita?Math.min(r2,105*105):r2)){s.d=d;perto.push(s);}}
    }
    perto.sort((a,b)=>a.d-b.d);
   }

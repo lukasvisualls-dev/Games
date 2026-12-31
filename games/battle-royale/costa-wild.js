@@ -305,20 +305,43 @@ function populateCoast(env,urban){
   `);
  };
  meadowMaterial.customProgramCacheKey=()=>'costa-close-camera-meadow';
- const grass=new THREE.InstancedMesh(plant(false),meadowMaterial,20250),flowers=new THREE.InstancedMesh(plant(true),meadowMaterial,1600),farGrass=new THREE.InstancedMesh(plant(false,8),shrub,22000);
+ const grass=new THREE.InstancedMesh(plant(false,18),meadowMaterial,20250),flowers=new THREE.InstancedMesh(plant(true),meadowMaterial,1600),farGrass=new THREE.InstancedMesh(plant(false,5),shrub,22000);
  for(const m of [grass,flowers,farGrass]){m.frustumCulled=false;m.receiveShadow=true;m.name='Costa · prado';scene.add(m);}
  farGrass.name='Costa · prado distante';
  const pigment=new THREE.Color(),dummy=new THREE.Object3D();
  const flowerColors=[0xf4e7b3,0xffc743,0xf37268,0xcc99fe];
  const brush=new Set(),brushCell=(x,z)=>Math.floor(x*1.5)+16384*Math.floor(z*1.5);
+ // Cache contiguous runs per meadow cell. Turning the camera only repacks
+ // runs that enter or leave the frustum, never resamples the terrain.
+ const fields=[grass,flowers,farGrass].map(m=>({m,runs:[],shown:[],matrices:new Float32Array(m.instanceMatrix.array.length),colors:new Float32Array(m.instanceMatrix.count*3)}));
  let lastX,lastZ;
+ visibility.push(f=>{
+  if(lastX==null)return;
+  for(const a of fields){
+   const m=a.m;let n=0,j=0,changed=false;
+   for(const r of a.runs){
+    if(f&&!f.intersectsBox(r.box))continue;
+    if(a.shown[j]!==r||r.at!==n){
+     a.shown[j]=r;r.at=n;changed=true;
+     m.instanceMatrix.array.set(a.matrices.subarray(r.start*16,r.end*16),n*16);
+     m.instanceColor.array.set(a.colors.subarray(r.start*3,r.end*3),n*3);
+    }
+    j++;n+=r.end-r.start;
+   }
+   a.shown.length=j;m.count=n;m.visible=n>0;
+   if(changed){m.instanceMatrix.updateRange.count=n*16;m.instanceColor.updateRange.count=n*3;m.instanceMatrix.needsUpdate=m.instanceColor.needsUpdate=true;}
+  }
+ });
  streams.push(p=>{
   const ix=Math.floor(p.x/12),iz=Math.floor(p.z/12);
-  if(p.high||!meadowStyle){grass.visible=flowers.visible=farGrass.visible=false;lastX=null;return;}
+  if(p.height>42||!meadowStyle){grass.visible=flowers.visible=farGrass.visible=false;lastX=null;return;}
   if(ix===lastX&&iz===lastZ)return;
+  for(const a of fields)a.runs.length=a.shown.length=0;
   brush.clear();grass.visible=flowers.visible=farGrass.visible=true;lastX=ix;lastZ=iz;grass.count=flowers.count=farGrass.count=0;
-  const quality=FortzoneSettings.get('vegetation'),farR=quality==='low'?82:quality==='high'?132:112,ring=Math.ceil(farR/12);
+  const quality=FortzoneSettings.get('vegetation'),farR=quality==='low'?57:quality==='high'?86:72,ring=Math.ceil(farR/12);
   for(let a=ix-ring;a<=ix+ring;a++)for(let b=iz-ring;b<=iz+ring;b++){
+   for(const field of fields)field.start=field.m.count;
+   let minY=Infinity,maxY=-Infinity;
    let seed=(Math.imul(a,49157)^Math.imul(b,73856093))>>>0;
    const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
    const max=(125+rand()*122)*(meadowStyle.density??1)*({low:.45,high:1.25}[FortzoneSettings.get('vegetation')]||1),base=.29+rand()*.53,bloom=rand()>.6,tone=flowerColors[Math.floor(rand()*4)];
@@ -339,12 +362,20 @@ function populateCoast(env,urban){
     const m=outer?farGrass:bloom&&k%7===0?flowers:grass;
     if(m.count>=m.instanceMatrix.count)continue;
     if(!outer&&h*fade*density>.41)brush.add(brushCell(X,Z));
+    if(y<minY)minY=y;if(y>maxY)maxY=y;
     dummy.position.set(X,y-.032,Z);dummy.rotation.y=k*2.1;dummy.scale.set(outer?1.45:.93,h*fade*density,outer?1.45:.93);dummy.updateMatrix();
     m.setMatrixAt(m.count,dummy.matrix);
     m.setColorAt(m.count++,pigment.setHex(m===flowers?tone:(k%2?meadowStyle.a??0x83ab5c:meadowStyle.b??0x9cb864)));
    }
+   if(minY<=maxY){
+    const box=new THREE.Box3(new THREE.Vector3(a*12-2,minY-1,b*12-2),new THREE.Vector3(a*12+14,maxY+3,b*12+14));
+    for(const field of fields)if(field.m.count>field.start)field.runs.push({box,start:field.start,end:field.m.count,at:-1});
+   }
   }
-  for(const m of [grass,flowers,farGrass]){m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;}
+  for(const a of fields){
+   const m=a.m;a.matrices.set(m.instanceMatrix.array.subarray(0,m.count*16));
+   if(m.count)a.colors.set(m.instanceColor.array.subarray(0,m.count*3));
+  }
  });
  // Rock shoulders soften the cut ends of each tunnel. Leave a clear
  // path along the entire axis, including both exits and the ore carts.
@@ -357,15 +388,16 @@ function populateCoast(env,urban){
  }
  details.solidRocks=boulders.length;
  for(const batch of groups){
-  const {cells,geo,material,range,count,shadow}=batch;
+  const {cells,geo,material,range:maxRange,count,shadow}=batch;
   if(!count)continue;
   const mesh=new THREE.InstancedMesh(geo,material,count);mesh.frustumCulled=false;
   mesh.name='Costa · '+(material===spray?'espuma':'rochas');
   mesh.castShadow=mesh.receiveShadow=shadow;scene.add(mesh);
-  let X,Z;
+  let X,Z,previous;
   streams.push(p=>{
+   const range=Math.min(p.range,maxRange,material===spray?80:Infinity);
    const a=Math.floor(p.x/20),b=Math.floor(p.z/20);
-   if(a===X&&b===Z)return;
+   if(a===X&&b===Z&&previous===range)return;previous=range;
    X=a;Z=b;mesh.count=0;
    for(let i=Math.floor((p.x-range)/80);i<=Math.floor((p.x+range)/80);i++)
    for(let j=Math.floor((p.z-range)/80);j<=Math.floor((p.z+range)/80);j++){

@@ -67,11 +67,12 @@ const FortzoneSettings=(()=>{
  function sync(){if(typeof document==='undefined')return;for(const e of document.querySelectorAll('[data-fz-setting]')){const k=e.dataset.fzSetting;e.value=state[k];const out=e.parentElement.querySelector('output');if(out)out.textContent=state[k]+(schema[k][6]||'');}}
  function apply(){if(typeof document==='undefined')return;if(typeof FZ2Render!=='undefined')FZ2Render.sync();const c=document.getElementById('game'),h=document.getElementById('crosshair');if(c)c.style.filter=state.brightness===100&&state.saturation===100?'none':'brightness('+state.brightness+'%) saturate('+state.saturation+'%)';if(h){h.style.opacity=state.crossOpacity/100;h.style.setProperty('--fz-cross-color',state.crossColor==='original'?'':state.crossColor);}if(typeof game!=='undefined'&&game?.scene)applyScene(game.scene);}
  let environment=null,textureCache=new WeakMap();
- function applyScene(scene){
+ function applyScene(scene,onlyVisible=false){
   if(typeof renderer==='undefined')return;
   const max=renderer.capabilities.getMaxAnisotropy(),anis=state.textures==='low'?1:state.textures==='high'?max:Math.min(max,8);
-  scene.traverse(o=>{if(o.userData.fzContactShadow)o.material.opacity=state.shadows==='off'?0:state.shadows==='low'?.18:.3;
-   for(const m of Array.isArray(o.material)?o.material:[o.material])if(m){for(const prop of ['map','normalMap','bumpMap','roughnessMap','metalnessMap']){const t=m[prop];if(t&&textureCache.get(t)!==anis){const nova=!textureCache.has(t);textureCache.set(t,anis);/* 2.5: textura que ja subiu nao sobe de novo so pela nitidez */if(nova&&renderer.properties.get(t).__webglInit)continue;t.anisotropy=anis;t.needsUpdate=true;}}if(m.isMeshStandardMaterial){if(m.userData.fzEnvIntensity==null)m.userData.fzEnvIntensity=m.envMapIntensity;m.envMapIntensity=m.userData.fzEnvIntensity*(state.reflections==='high'?1:state.reflections==='low'?.5:.12);}}});
+  const visited=new Set();
+  scene[onlyVisible?'traverseVisible':'traverse'](o=>{if(o.userData.fzContactShadow)o.material.opacity=state.shadows==='off'?0:state.shadows==='low'?.18:.3;
+   for(const m of Array.isArray(o.material)?o.material:[o.material])if(m&&!visited.has(m)){visited.add(m);for(const prop of ['map','normalMap','bumpMap','roughnessMap','metalnessMap']){const t=m[prop];if(t&&textureCache.get(t)!==anis){const nova=!textureCache.has(t);textureCache.set(t,anis);/* 2.5: textura que ja subiu nao sobe de novo so pela nitidez */if(nova&&renderer.properties.get(t).__webglInit)continue;t.anisotropy=anis;t.needsUpdate=true;}}if(m.isMeshStandardMaterial){if(m.userData.fzEnvIntensity==null)m.userData.fzEnvIntensity=m.envMapIntensity;m.envMapIntensity=m.userData.fzEnvIntensity*(state.reflections==='high'?1:state.reflections==='low'?.5:.12);}}});
   // O ambiente refletido vem do céu da partida (fz2-render.js).
  }
  function row(k){const s=schema[k],label=document.createElement('label'),span=document.createElement('span');span.textContent=s[0];label.className='fzSettingRow';label.append(span);let c;

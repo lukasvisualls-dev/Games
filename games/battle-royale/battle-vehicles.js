@@ -827,10 +827,10 @@ const BattleVehicles=(()=>{
   const now=performance.now();
   FleetArt.fly(game.bus.group,game.bus.t||t,true);
   for(const f of game.events?.flights||[])FleetArt.fly(f.plane,t,false);
-  const stationRenderRange=sniperAiming()?900:650;
+  const stationRenderRange=sniperAiming()?480:215;
   for(const s of game.fuelStations||[]){
    if(!s.art)continue;
-   s.art.visible=(s.x-p.x)**2+(s.z-p.z)**2<stationRenderRange**2;
+   s.art.matrixWorldAutoUpdate=s.art.visible=(s.x-p.x)**2+(s.z-p.z)**2<stationRenderRange**2;
    if(!s.art.visible)continue;
    for(const o of s.nozzles)o.rotation.z=0;
    for(const v of game.vehicles)if(v.filling&&Math.abs(v.group.position.x-s.x)<9&&Math.abs(v.group.position.z-s.z)<5){

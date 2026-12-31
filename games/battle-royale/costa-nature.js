@@ -71,8 +71,26 @@ const CostaNature=(()=>{
     return roof
    }});
   weather.group.visible=false;
-  let next=0,last=0;return {weather,animals,chunks,vents,update(p,t){const dt=Math.min(.1,Math.max(0,t-last));last=t;const altitude=p.y-ground(p.x,p.z),low=altitude<100,lowPlants=altitude<120;lava.uniforms.clock.value=t;if(t>=next){next=t+.3;for(const g of chunks)g.visible=lowPlants&&Math.hypot(g.position.x-p.x,g.position.z-p.z)<330;}
-   for(const a of animals){const {m,key}=a,range=fine.has(key)?30:180;
+  // Keep immutable plant transforms. Each refresh compacts only nearby plants.
+  for(const group of chunks){
+   group.matrixWorldAutoUpdate=false;
+   for(const m of group.children)m.localPlants=m.instanceMatrix.array.slice();
+  }
+  let next=0,last=0;return {weather,animals,chunks,vents,update(p,t){const dt=Math.min(.1,Math.max(0,t-last));last=t;const altitude=p.y-ground(p.x,p.z),low=altitude<100,lowPlants=altitude<120;lava.uniforms.clock.value=t;if(t>=next){next=t+.3;for(const g of chunks){
+    const dx=g.position.x-p.x,dz=g.position.z-p.z;
+    g.matrixWorldAutoUpdate=g.visible=lowPlants&&altitude<60&&dx*dx+dz*dz<225*225;
+    if(!g.visible)continue;
+    for(const m of g.children){
+     const a=m.localPlants;let n=0,changed=false;
+     for(let i=0;i<a.length;i+=16){
+      if((dx+a[i+12])**2+(dz+a[i+14])**2>65*65)continue;
+      const b=m.instanceMatrix.array,j=16*n++;
+      if(b[j+12]!==a[i+12]||b[j+14]!==a[i+14]){b.set(a.subarray(i,i+16),j);changed=true;}
+     }
+     m.count=n;m.visible=n>0;if(changed)m.instanceMatrix.needsUpdate=true;
+    }
+   }}
+   for(const a of animals){const {m,key}=a,range=fine.has(key)?24:90;
     const d2=(m.position.x-p.x)**2+(m.position.z-p.z)**2;
     m.matrixWorldAutoUpdate=m.visible=low&&d2<range*range;if(!m.visible)continue;
     const near=Math.sqrt(d2);

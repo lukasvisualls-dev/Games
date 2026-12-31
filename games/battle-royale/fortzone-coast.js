@@ -324,7 +324,7 @@ window.FortzoneCoast=(()=>{
   const shading=FortzoneSettings.get('shadows');
   if(sun&&shading!=='off'){
    renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-   sun.castShadow=true;sun.shadow.mapSize.setScalar({ultra:4096,normal:2048}[shading]||1024);
+   sun.castShadow=true;sun.shadow.mapSize.setScalar({ultra:2048,normal:1024}[shading]||512);
    const cam=sun.shadow.camera;
    Object.assign(cam,{left:-42,right:42,top:42,bottom:-42,near:1,far:235});
    cam.updateProjectionMatrix();sun.shadow.bias=-.00024;sun.shadow.normalBias=.019;
@@ -393,7 +393,7 @@ window.FortzoneCoast=(()=>{
     }
     batches.set(key,{mat:surface,geo:shape,spots:[]});
    }
-   const spot={x,z,range:Math.max(w,d,h)<2.76&&Math.min(w,d,h)<.10?175:1150,mat:mtx(x,y,z,w,h,d,rx,ry,rz)};batches.get(key).spots.push(spot);return spot;
+   const spot={x,z,range:Math.max(w,d,h)<1.1?64:Math.max(w,d,h)<2.76&&Math.min(w,d,h)<.10?96:1150,mat:mtx(x,y,z,w,h,d,rx,ry,rz)};batches.get(key).spots.push(spot);return spot;
   }
   // All imported props use the original sector-instancing system. Scale the
   // replacement to the original collision footprint so stairs and doors stay clear.
@@ -421,10 +421,27 @@ window.FortzoneCoast=(()=>{
    }
    return spot;
   }
+  // r149 uses one instance count for both the depth pass and the main pass.
+  // Pack local casters first. Restore the full count before the colour pass.
+  const shadowBatches=[];
+  const before=scene.onBeforeRender;
+  scene.onBeforeRender=function(...args){
+   before.apply(this,args);
+   if(sun?.castShadow&&sun.shadow.needsUpdate&&renderer.shadowMap.enabled)
+    for(const m of shadowBatches)if(m.visible&&m.castShadow)m.count=m.userData.casters;
+  };
+  function fullBatch(){this.count=this.userData.total;}
+  function finishBatch(m,n,casters,changed){
+   m.userData.total=m.count=n;m.visible=n>0;
+   m.userData.casters=casters;m.castShadow=casters>0;
+   if(changed&&n){m.instanceMatrix.updateRange.count=n*16;m.instanceMatrix.needsUpdate=true;}
+  }
   const spotCells=new WeakMap();
   function stream(geometry,material,spots,range,limit,transform,nearOnly=false,labId=""){
    const mesh=new THREE.InstancedMesh(geometry,material,Math.min(spots.length,limit));
-   mesh.count=0;mesh.castShadow=range>26;mesh.frustumCulled=false;mesh.receiveShadow=true;
+   mesh.matrixAutoUpdate=false;
+   mesh.onBeforeRender=fullBatch;shadowBatches.push(mesh);
+   mesh.count=0;mesh.castShadow=false;mesh.frustumCulled=false;mesh.receiveShadow=true;
    if(transform){mesh.userData.sharedBattleGeometry=true;shared(mesh);}
    if(mats.includes(material))shared(mesh);
    mesh.name='Costa · '+(transform?'modelo':'arquitetura');scene.add(mesh);
@@ -432,34 +449,35 @@ window.FortzoneCoast=(()=>{
    if(nearOnly){
     // Keep the complete surroundings in the simulation. Only upload the
     // instances inside the current camera frustum, nearest first.
+    const furniture=/^field:(chair|table|armchair|sideboard|nightstand|cabinet|wardrobe|sofa|counter)$|bed|chair|drawer|shelf|table|stove|sofa/i.test(labId);
+    const trim=/^field:(wood|window|frame)$/.test(labId);
     const candidates=[],shown=[];
     let cells=spotCells.get(spots);if(!cells){cells=new Map();for(const s of spots){const k=Math.floor(s.x/128)+1024*Math.floor(s.z/128);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(s)}spotCells.set(spots,cells)}
     streams.push(p=>{
      candidates.length=0;
-     if(!p.high)for(let i=Math.floor((p.x-range)/128);i<=Math.floor((p.x+range)/128);i++)for(let j=Math.floor((p.z-range)/128);j<=Math.floor((p.z+range)/128);j++)for(const s of cells.get(i+1024*j)||[]){
+     const radius=Math.min(range,furniture?42:trim?64:p.scoped?range:range>200?260:84);
+     if(!p.high&&(!furniture||p.height<36))for(let i=Math.floor((p.x-radius)/128);i<=Math.floor((p.x+radius)/128);i++)for(let j=Math.floor((p.z-radius)/128);j<=Math.floor((p.z+radius)/128);j++)for(const s of cells.get(i+1024*j)||[]){
       const d=(p.x-s.x)**2+(p.z-s.z)**2;
-      if(!s.gone&&d<=range*range){s.distance=d;candidates.push(s);}
+      if(!s.gone&&d+p.height*p.height<=Math.min(radius,s.range||radius)**2){s.distance=d;candidates.push(s);}
      }
      candidates.sort((a,b)=>a.distance-b.distance);
     });
     visibility.push(frustum=>{
-     let n=0,changed=false;
+     let n=0,changed=false,casters=0;
      for(const s of candidates){
       if(frustum&&!frustum.intersectsSphere(s.bounds))continue;
+      if(!trim&&s.distance<24*24)casters++;
       if(shown[n]!==s.mat){
        shown[n]=s.mat;changed=true;
        mesh.setMatrixAt(n,tmp.multiplyMatrices(s.mat,transform));
       }
       if(++n===limit)break;
      }
-     mesh.count=n;mesh.visible=n>0;
-     if(changed)mesh.instanceMatrix.needsUpdate=true;
+     finishBatch(mesh,n,casters,changed);
     });
     return;
    }
-   // Keep the original range and visibility for the sun shadow camera.
-   // Large instanced batches have no native per-instance frustum test.
-   const byArea=new Map(),active=[],shown=[];
+   const byArea=new Map(),active=[],shown=[],local=[];
    if(!geometry.boundingSphere)geometry.computeBoundingSphere();
    const sphere=new THREE.Sphere(),bounds=new THREE.Box3();
    for(const spot of spots){
@@ -469,33 +487,36 @@ window.FortzoneCoast=(()=>{
     cell.all.push(spot);
    }
    streams.push(p=>{
-    active.length=0;
-    for(let i=Math.floor((p.x-range)/80);i<=Math.floor((p.x+range)/80);i++)
-    for(let j=Math.floor((p.z-range)/80);j<=Math.floor((p.z+range)/80);j++){
+    active.length=local.length=0;
+    const radius=Math.min(range,p.range);
+    for(let i=Math.floor((p.x-radius)/80);i<=Math.floor((p.x+radius)/80);i++)
+    for(let j=Math.floor((p.z-radius)/80);j<=Math.floor((p.z+radius)/80);j++){
      const cell=byArea.get(i+2048*j);if(!cell)continue;
-     cell.near.length=0;cell.box.makeEmpty();cell.shadow=false;
+     cell.near.length=0;cell.box.makeEmpty();
      for(const spot of cell.all){
       const d=(p.x-spot.x)**2+(p.z-spot.z)**2;
-      if(spot.gone||d>Math.min(range,spot.range||range)**2)continue;
-      cell.near.push(spot);
+      if(spot.gone||d>radius*radius||d+Math.min(p.height,120)**2>spot.range**2)continue;
       sphere.copy(geometry.boundingSphere).applyMatrix4(spot.mat);
-      cell.box.union(sphere.getBoundingBox(bounds));
-      if(d<((game.mapId==="costa"?90:265)+sphere.radius)**2)cell.shadow=true;
+      if(p.height<60&&d<(42+sphere.radius)**2){local.push(spot);continue;}
+      cell.near.push(spot);cell.box.union(sphere.getBoundingBox(bounds));
      }
      if(cell.near.length)active.push(cell);
     }
    });
    visibility.push(frustum=>{
     let n=0,changed=false;
+    for(const spot of local){
+     if(shown[n]!==spot.mat){mesh.setMatrixAt(n,spot.mat);shown[n]=spot.mat;changed=true;}
+     n++;
+    }
     for(const cell of active){
-     if(!cell.shadow&&frustum&&!frustum.intersectsBox(cell.box))continue;
+     if(frustum&&!frustum.intersectsBox(cell.box))continue;
      for(const spot of cell.near){
       if(shown[n]!==spot.mat){mesh.setMatrixAt(n,spot.mat);shown[n]=spot.mat;changed=true;}
       n++;
      }
     }
-    mesh.count=n;mesh.visible=n>0;
-    if(changed)mesh.instanceMatrix.needsUpdate=true;
+    finishBatch(mesh,n,local.length,changed);
    });
   }
   // The asphalt shares the same sampled height and lane width as the driving surface.
@@ -564,7 +585,21 @@ window.FortzoneCoast=(()=>{
    `);
   };
   mats[6].polygonOffset=true;mats[6].polygonOffsetFactor=-1;mats[6].polygonOffsetUnits=-FZ311.CONFIG.roadDepthBias;
-  const road=shared(new THREE.Mesh(asphalt,mats[6]));road.receiveShadow=true;road.name='Costa · estradas';scene.add(road);
+  // Index-only chunks reuse the original surface attributes, including seams and UVs.
+  FZ2Terrain.sectors(scene,shared,asphalt,mats[6],'Costa · estradas',false,320);
+  const nearbyTiles=[];
+  streams.push(p=>{
+   for(const tile of nearbyTiles)tile.visible=false;
+   nearbyTiles.length=0;
+   for(const tile of scene.localTiles){
+    const b=tile.geometry.boundingBox;
+    const dx=Math.max(b.min.x-p.x,0,p.x-b.max.x),dz=Math.max(b.min.z-p.z,0,p.z-b.max.z);
+    const radius=tile.name==='Costa · estradas'?p.range+96:p.far+80;
+    if(dx*dx+dz*dz<=radius*radius)nearbyTiles.push(tile);
+    else tile.visible=false;
+   }
+  });
+  visibility.push(f=>{for(const tile of nearbyTiles)tile.visible=!f||f.intersectsBox(tile.geometry.boundingBox);});
   const wall=mats[3],tile=mats[4],oak=mats[5],trim=0xded7bb,slate=0x323f42;
   // Terrain has vertex tints. Pavers use the same photographed rock
   // surface without the terrain colour channel.
@@ -824,6 +859,7 @@ window.FortzoneCoast=(()=>{
     }});
     for(const p of plan){
      const spots=decorDims[p.kind]?decorate(p):[art(p.kind,p.x,p.y+.025,p.z,p.width,p.height,p.depth,p.yaw)];
+     for(const spot of spots)spot.range=42;
      if(p.kind==='rug')continue;const r=Math.abs(Math.sin(p.yaw))>.5,c=solid(p.x,p.y,p.z,r?p.depth:p.width,p.height,r?p.width:p.depth);insertFurniture(c);
      if(themeId==='territorial')c.warStructure={hp:45,maxHp:45,spots,colliders:[c],color:0x9b8e7a,invalidate:()=>{dirty=true;}};
     }
@@ -874,7 +910,8 @@ window.FortzoneCoast=(()=>{
    }
    for(const check of visibility)check(view?frustum:null);
   }
-  function update(p,t,training=false,view=null){for(const d of classicDoors)d.tick(dt2(t));
+  let lastRange=0,lastFar=0,lastBand=-1;
+  function update(p,t,training=false,view=null,range=480,scoped=false){for(const d of classicDoors)d.tick(dt2(t));
    if(t-lastSurf>1.14&&p.y<9){
     lastSurf=t;
     for(let r=2;r<=42;r+=8){
@@ -891,14 +928,11 @@ window.FortzoneCoast=(()=>{
    wild.update?.(p,t,rain);lighting.update(p);nature?.update(p,t);
    water.uniforms.clock.value=t;water.uniforms.storm.value=rain;
    mats[6].roughness=.98-rain*.80;mats[4].roughness=.93-rain*.6;FZ2Terrain.update(t,rain,dt2(t));
-   const ground=arenaMeshHeight(p.x,p.z),high=Number.isFinite(p.y)&&p.y>ground+85;
-   if(!dirty&&high===above&&(p.x-lx)**2+(p.z-lz)**2<(high?900:16))return cull(view);
-   above=high;
-   if(sun&&shading!=='off'){
-    const y=ground;
-    sun.shadow.needsUpdate=!game.highShadow310;
-   }
-   const eye={x:p.x,z:p.z,high};for(const fn of streams)fn(eye);
+   const ground=arenaMeshHeight(p.x,p.z),height=Number.isFinite(p.y)?Math.max(0,p.y-ground):0,high=height>85;
+   const far=view?.far||672,band=Math.floor(Math.min(height,130)/5);
+   if(!dirty&&high===above&&lastBand===band&&lastRange===range&&lastFar===far&&(p.x-lx)**2+(p.z-lz)**2<(high?900:16))return cull(view);
+   above=high;lastRange=range;lastFar=far;lastBand=band;
+   const eye={x:p.x,z:p.z,high,height,range,far,scoped};for(const fn of streams)fn(eye);
    lx=p.x;lz=p.z;dirty=false;cull(view);
   }
   if(theme?.lootCap&&lootSpots.length>theme.lootCap){const keep=lootSpots.filter((_,i)=>(i*0.61803398875)%1<theme.lootCap/lootSpots.length);lootSpots.splice(0,lootSpots.length,...keep);}

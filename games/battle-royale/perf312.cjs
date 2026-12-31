@@ -4,7 +4,7 @@ const root=__dirname,mime={'.html':'text/html','.js':'application/javascript','.
 const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURIComponent(new URL(req.url,'http://localhost').pathname));if(p===root)p=path.join(root,'index.html');if(!p.startsWith(root+path.sep)){res.writeHead(403).end();return}let stat;try{stat=fs.statSync(p)}catch{res.writeHead(404).end();return}if(!stat.isFile()){res.writeHead(404).end();return}res.setHeader('Content-Type',mime[path.extname(p)]||'application/octet-stream');fs.createReadStream(p).pipe(res)});
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;try{
  browser=await chromium.launch({headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader','--disable-dev-shm-usage']});
- const errors=[];const host=await browser.newPage({viewport:{width:800,height:550}});host.on('pageerror',e=>errors.push(String(e)));host.on('console',m=>{if(/THREE.WebGLProgram: Shader Error|VALIDATE_STATUS false|GL_INVALID_OPERATION/.test(m.text()))errors.push(m.text())});
+ const errors=[];const host=await browser.newPage({viewport:{width:800,height:550}});host.on('pageerror',e=>{console.error(e);errors.push(String(e))});host.on('console',m=>{if(/THREE.WebGLProgram: Shader Error|VALIDATE_STATUS false|GL_INVALID_OPERATION/.test(m.text()))errors.push(m.text())});
  await host.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'domcontentloaded',timeout:120000});await host.waitForFunction(()=>window.__jarvisGameReady===true,{}, {timeout:240000});
  host.on('console',m=>{if(m.text().startsWith('CHECK'))console.log(m.text())});
  const base=process.env.BASE==='1',training=process.env.TRAINING==='1';
@@ -34,16 +34,34 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
    const x=pivot.x+dx,z=pivot.z+dz,y=arenaMeshHeight(x,z)+h;
    p.pos.set(x,y-1.55,z);camera.position.set(x,y,z);camera.aspect=16/9;camera.fov=74;camera.rotation.set(pitch,yaw,0,'YXZ');camera.updateProjectionMatrix();camera.updateMatrixWorld();
    game.events.time=(game.events.time||0)+1;
+   p.phase=h>45?'air':'playing';
    Expedition.step(game,.016);
+   FZ2Render.atmosphere(game.events,{strength:0,fog:0,rain:0},1/60);
    updateBattleLOD();
    rows={};renderer.info.autoReset=false;renderer.info.reset();
    const sun=game.events.sun;if(sun?.castShadow)sun.shadow.needsUpdate=true;
-   renderer.render(game.scene,camera);
+   const shadow=renderer.shadowMap.enabled;
+   if(game.highShadow310)renderer.shadowMap.enabled=false;
+   renderer.render(game.scene,camera);renderer.shadowMap.enabled=shadow;
+   const roads=game.scene.children.filter(o=>o.name==='Costa · estradas');
+   if(!base){
+    if(!game.scene.localTiles.some(o=>o.visible&&o.name==='Terreno'))throw Error('missing ground '+id);
+    if(camera.far<heightForView(h)||camera.far>2100)throw Error('camera range '+camera.far);
+    if(roads.length<3||roads.every(o=>o.visible))throw Error('road culling');
+    for(const o of game.scene.children)if(o.isInstancedMesh&&o.visible&&o.userData.total!=null&&o.count!==o.userData.total)throw Error('stale count '+o.name);
+   }
+   function heightForView(h){return h+100;}
    const {calls,triangles}=renderer.info.render;
    stats.frames.push({id,calls,triangles});
    console.log('CHECK frame',id,calls,triangles);
    for(let i=0;i<2;i++)console.log('CHECK top',id,i,JSON.stringify(Object.entries(rows).sort((a,b)=>b[1][i]-a[1][i]).slice(0,10)));
    if(training)break;
+  }
+  if(!base){
+   p.phase='playing';camera.rotation.y+=Math.PI;camera.updateMatrixWorld();
+   updateBattleLOD();FZ2Render.render(game.scene,camera,16);
+   if(!renderer.getContext().isContextLost()&&game.scene.localTiles.some(o=>o.visible&&o.name==='Terreno'))console.log('CHECK turn OK',camera.far);
+   else throw Error('camera turn');
   }
   Math.random=rand;
   return stats;
@@ -55,6 +73,9 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
   const {frames:after,...current}=result;assert.deepEqual(current,old);
   for(let i=0;i<frames.length;i++){
    console.log('CHECK comparison',JSON.stringify({before:frames[i],after:after[i]}));
+   assert.equal(frames[i].id,after[i].id);assert(after[i].calls>0&&after[i].triangles>1000);
+   assert(after[i].triangles<frames[i].triangles*.85);
+   assert(after[i].calls<frames[i].calls);
   }
  }
  }finally{await browser?.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1});

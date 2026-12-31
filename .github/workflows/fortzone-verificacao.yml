@@ -1,0 +1,35 @@
+name: FORTZONE — validação de integração
+on:
+  push:
+    branches: ['fortzone/3.0.11-dev']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fortzone-validation-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Testes de regras e sintaxe
+        run: |
+          node --test games/battle-royale/tests/*.test.cjs
+          find games/battle-royale -maxdepth 1 -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Instalar navegador de testes
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+      - name: Executar jogo completo (WebGL)
+        run: node games/battle-royale/tests/fz311-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fortzone-integracao
+          path: fortzone-test-results/
+          if-no-files-found: ignore

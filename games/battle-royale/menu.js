@@ -232,20 +232,23 @@
       storm:document.getElementById('customStorm').checked,building:false});
     return null;
   };
-  Lab308.init(play);async function play(mode){
+  async function play(mode){
     if(current){cancel();return;}
     if(matchPreparing||friendBattle||!battleBridgeCompatible()||playBtn.disabled)return;
-    void AudioSys.unlock();AudioSys.stopLobbyMusic();window.fzMatchMode=mode==='lab308'?'normal':mode;
-    if(window.fzTeam==='duo'&&mode!=='training'&&mode!=='lab308'){waitRival();return;}
+    void AudioSys.unlock();AudioSys.stopLobbyMusic();window.fzMatchMode=mode;
+    const territorial=mode==='normal'&&FZ2Modes.selected==='territorial';
+    if(territorial&&window.fzTeam==='duo')document.querySelector('[data-lobby-mode=solo]').click();
+    if(window.fzTeam==='duo'&&mode!=='training'){waitRival();return;}
     const controller=new AbortController(),{signal}=controller;
     const job=begin('Preparando partida…',()=>controller.abort());
     const options={...battlePreferences(),ranked:mode==='ranked',customRules:fortzoneRules(mode),mode:mode==='normal'?FZ2Modes.selected:mode==='ranked'?'classico':undefined};
-    if(mode==='lab308')Object.assign(options,{lab308:true,mapId:'costa',mode:'classico',ranked:false,customRules:{bots:75,storm:true,building:false}});if(mode==='training')Object.assign(options,{training:true,mapId:'costa'});
+    if(territorial)options.mapId='territorial';
+    if(mode==='training')Object.assign(options,{training:true,mapId:'costa'});
     try{
       await startMatchResponsive(options,label=>MatchLoad.status(job,label),signal);
       signal.throwIfAborted();
       if(!game?.player||game.mapId!==options.mapId||game.bots.length!==expectedBots(game.training,game.customRules))throw Error('Partida incompleta');
-      menuEl.classList.add('hidden');end(job);if(game.lab){mouseCapturePreparing=false;Lab308.start(game);syncGameMouse()}else finishGameMouseCapture();
+      menuEl.classList.add('hidden');end(job);finishGameMouseCapture();
     }catch(error){
       if(game)window.quitToMenu();
       end(job);window.BattleMenu?.refreshPlay();AudioSys.startLobbyMusic();
@@ -259,4 +262,5 @@
     menuBtn.addEventListener('click', () => window.quitToMenu());
   }
 })();
+
 

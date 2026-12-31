@@ -112,9 +112,9 @@
       for (const src of scripts) await new Promise((resolve, reject) => {
         const script = document.createElement('script'); script.src = src; script.onload = resolve; script.onerror = reject; document.body.append(script);
       });
-      if(id==='battle-royale'){await BattleAssets.ready;await FieldKit.preload();await registerImportedWeapons();await BattleVehicles.preload();if(battlePreferences().mapId==='serra')await BattleAssets.prepareScenery();window.BattleMenu?.ready();}
+      if(id==='battle-royale'){await BattleAssets.ready;await FieldKit.preload();await FZ311Assets.preload();await registerImportedWeapons();await BattleVehicles.preload();if(battlePreferences().mapId==='serra')await BattleAssets.prepareScenery();window.BattleMenu?.ready();}
       window.__jarvisGameReady = true;
-    } catch { status('Não foi possível abrir o jogo. Volte ao catálogo e tente novamente.'); }
+    } catch (error) { window.__jarvisGameLoadError=String(error?.stack||error);console.error('Falha na inicialização do FORTZONE:',error);status('Não foi possível abrir o jogo. Volte ao catálogo e tente novamente.'); }
   }
   window.JarvisGameProgress = { ready, flush, load, registerCapture(fn) { capture = fn; } };
   addEventListener('pagehide', () => { void flush(); });

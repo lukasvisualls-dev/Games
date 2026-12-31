@@ -101,7 +101,7 @@ function stockCostaCamp(g){
   leg.position.y=-1.06;mesh.add(leg);g.scene.add(mesh);g.rangeTargets.push({mesh,center});
  }
  g.practiceMarks=[['range','ARSENAL SUL · '+g.rangeWeapons.length,16,CAMP_SOUTH+11],['garage','GARAGEM NORTE',-27,CAMP_NORTH-15],['alvos','ALVOS',15,CAMP_SOUTH],['pista','PISTA',-70,CAMP_NORTH]].map(([id,label,x,z])=>({id,label,x,z,y:terrainHeight(x,z)+3,color:'#ffcc63'}));
- if(g.fieldPractice){const p=g.fieldPractice;g.practiceMarks.push({id:'fieldkit',label:'EQUIPAMENTOS · F8',x:p.x,z:p.z,y:p.y+5,color:'#efc884'});for(const v of g.vehicles.filter(v=>v.jet||v.tank))g.practiceMarks.push({id:v.id,label:v.name.toUpperCase(),x:v.group.position.x,z:v.group.position.z,y:v.group.position.y+4,color:'#efc884'});}
+ if(g.fieldPractice){const p=g.fieldPractice;g.practiceMarks.push({id:'fieldkit',label:'EQUIPAMENTOS',x:p.x,z:p.z,y:p.y+5,color:'#efc884'});for(const v of g.vehicles.filter(v=>v.jet||v.tank))g.practiceMarks.push({id:v.id,label:v.name.toUpperCase(),x:v.group.position.x,z:v.group.position.z,y:v.group.position.y+4,color:'#efc884'});}
 }
 function costaInteriors({houses,scene,piece,slate,extraLights=[]},urban){
  const bulb=new THREE.SphereGeometry(1,8,6),lit=new THREE.MeshBasicMaterial({color:0xffedbc}),grid=new Map();

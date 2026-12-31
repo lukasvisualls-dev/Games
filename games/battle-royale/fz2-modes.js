@@ -8,6 +8,7 @@ const FZ2Modes=(()=>{
   esquadrao:{name:'Battle Royale · Esquadrão',short:'Esquadrão',group:'Battle Royale',size:4,text:'Equipes de quatro, com reanimação e apoio dos aliados.'},
   hardcore:{name:'Hardcore',short:'Hardcore',group:'Battle Royale',hardcore:true,damage:1.45,difficulty:'especialista',text:'HUD mínimo, dano maior e bots especialistas.'},
   noturno:{name:'Operação Noturna',short:'Noturno',group:'Battle Royale',night:true,hour:.6,timeRate:1/900,text:'Batalha à noite. L liga a lanterna, K a visão noturna.'},
+  territorial:{name:'Guerra Territorial — A vs. B',short:'Territorial',group:'Arena',arena:true,territory:true,bots:39,teams:2,loadout:['fuzil','rpg'],text:'Capture o posto adversário. Partida em mapa exclusivo.'},
   equipes:{name:'Mata-mata em Equipe',short:'Equipes',group:'Arena',arena:true,bots:11,teams:2,goal:40,time:600,loadout:['fuzil','pistola'],text:'Seis contra seis. Vence quem chegar a 40 eliminações.'},
   ffa:{name:'Todos contra Todos',short:'FFA',group:'Arena',arena:true,bots:11,goal:20,time:600,loadout:['akm','pistola'],text:'Renascimento rápido. O primeiro a 20 eliminações vence.'},
   armas:{name:'Corrida das Armas',short:'Corrida',group:'Arena',arena:true,bots:9,gun:true,goal:GUNS.length,time:900,text:'Cada eliminação troca sua arma. Termine com a faca.'},
@@ -33,6 +34,7 @@ const FZ2Modes=(()=>{
  }
  function spawnPoint(e){
   const m=M(),[cx,cz,R]=m.area;let best=null,score=-1;
+  if(m.territory){const x=e.team?177:-177;return clearSpot(x,0,19,(a,b)=>Math.abs(a)<189&&Math.abs(b)<19&&![game.player,...game.bots].some(p=>p!==e&&p.alive&&p.phase==='playing'&&Math.hypot(p.pos.x-a,p.pos.z-b)<1.6),250)||new THREE.Vector3(x,groundAt(x,0,15),0);}
   for(let i=0;i<9;i++){const s=clearSpot(cx,cz,R,m.teams?((x,z)=>(x-cx)*(e.team?1:-1)>R*.18):null,50);if(!s)continue;let d=200;for(const o of livingEntities())if(o!==e&&!FZ2Bots.same(o,e))d=Math.min(d,o.pos.distanceTo(s));if(d>score){score=d;best=s;}if(d>60)break;}
   return best||clearSpot(cx,cz,R*1.4,null,400)||new THREE.Vector3(cx,groundAt(cx,cz,99),cz);
  }
@@ -40,14 +42,14 @@ const FZ2Modes=(()=>{
  function arm(e,ids,tier=2,ammo=180){
   if(e===game.player){for(let i=0;i<e.slots.length;i++)e.slots[i]=null;
    e.backpackLevel=Math.max(1,e.backpackLevel);e.resizeInventory?.();
-   ids.forEach((id,i)=>{const w=makeWeapon(id,rarity(tier));w.attachments=0;for(const part of m0Parts(w))w.attachments|=attachmentBit(part);w.ammo=magazineSize(w);e.slots[i]=w;if(ARMORY.get(id)?.cap)e.slots[2+i]=makeAmmo(id,ammo);});
+   ids.forEach((id,i)=>{const w=makeWeapon(id,rarity(tier));w.attachments=0;for(const part of m0Parts(w))w.attachments|=attachmentBit(part);w.ammo=magazineSize(w);e.slots[i]=w;if(ARMORY.get(id)?.cap)e.slots[2+i]=makeAmmo(id,id==='rpg'?3:ammo);});
    e.slots[4]??=makeHeal('bandagem');if(e.slots.length>5)e.slots[5]??=makeHeal('escudo');e.activeSlot=0;e.fireCooldown=0;e.refreshHeld();e.refreshArmor?.();return;}
-  const id=ids[0]==='knife'?'pistola':ids[0];e.lootWeapon=makeWeapon(id,rarity(tier));e.lootWeapon.ammo=magazineSize(e.lootWeapon);e.weapon={...e.lootWeapon,damage:Math.max(2,Math.round(e.lootWeapon.damage*(.42+e.skill*.38)))};e.rounds=300;e.healItem=makeHeal('bandagem');e.refreshHeld();
+  const id=ids[0]==='knife'?'pistola':ids[0];e.lootWeapon=makeWeapon(id,rarity(tier));e.lootWeapon.ammo=magazineSize(e.lootWeapon);e.weapon={...e.lootWeapon,damage:Math.max(2,Math.round(e.lootWeapon.damage*(.42+e.skill*.38)))};e.rounds=id==='rpg'?3:300;e.healItem=makeHeal('bandagem');e.refreshHeld();
  }
  function m0Parts(w){const cls=weaponClass(w),want=cls==='sniper'?['optic']:cls==='fuzil'||cls==='smg'||cls==='lmg'?['holo','grip']:[];return want.filter(id=>attachmentBit(id)&&validParts(w,(w.attachments||0)|attachmentBit(id)));}
  function plates(e,l){if(!l)return;for(const k of ['helmet','vest'])e.armor[k]=makeArmor(k,l);e.refreshArmor();}
  function place(e,s){
-  e.pos.copy(s);e.vy=0;e.onGround=true;e.phase='playing';e.hp=100;e.shield=0;e.alive=true;e.downed=false;e.flash=0;e.guardUntil=(game.events?.time||0)+2.2;
+  e.pos.copy(s);e.mesh.position.copy(s);e.mesh.updateMatrixWorld(true);e.vy=0;e.onGround=true;e.phase='playing';e.hp=100;e.shield=0;e.alive=true;e.downed=false;e.flash=0;e.guardUntil=(game.events?.time||0)+2.2;
   if(e===game.player){e.stamina=100;e.gliderCut=false;e.healing=null;e.mesh.visible=true;e.shadow.visible=true;const [cx,cz]=M().area||[0,0];game.camYaw=Math.atan2(cx-s.x,cz-s.z);game.camPitch=-.03;}
   else{e.lastSeen=e.lastNoise=e.footTrace=null;e.routeTTL=0;e.facing=e.yaw;e.target=null;e.threatTime=0;e.coverPoint=null;e.lootTarget=null;e.healing=null;e.wanderTarget=null;e.mesh.position.copy(s);e.prone=false;e.crouchTime=0;}
  }
@@ -61,18 +63,19 @@ const FZ2Modes=(()=>{
   }
   if(m.arena||m.extract){
    g.bus.done=true;g.scene.remove(g.bus.group);
-   const base=(m.vehicles?CARS:ARENA)[g.mapId]||ARENA.costa;m.area=[base[0],base[1],Math.min(base[2]*(m.wide||1),HALF_WORLD-30)];
+   const base=m.territory?[0,0,280]:(m.vehicles?CARS:ARENA)[g.mapId]||ARENA.costa;m.area=[base[0],base[1],Math.min(base[2]*(m.wide||1),HALF_WORLD-30)];
    if(m.extract)setupExtract(g,m);
    Object.assign(g.zone,{x:m.area[0],z:m.area[1],radius:m.area[2],targetX:m.area[0],targetZ:m.area[1],targetRadius:m.area[2],state:'done'});g.zone.updateMeshes();
    if(m.only||m.gun||m.vehicles){for(const pk of [...g.pickups])if(['weapon','ammo','attachment'].includes(pk.item.kind)){pk.remove(g.scene);g.pickups.splice(g.pickups.indexOf(pk),1);}for(const c of g.chests){c.opened=true;c.group.visible=false;c.x=c.z=1e6;}}
    for(const f of g.events.flights||[]){f.scheduled=true;f.drops.forEach(c=>c.skipped=true);}
-   if(m.teams){g.player.team=0;g.bots.forEach((b,i)=>{b.team=i<5?0:1;b.mate=i<5;});}
+   if(m.teams){g.player.team=0;g.bots.forEach((b,i)=>{const allies=Math.floor((g.bots.length-1)/2);b.team=i<allies?0:1;b.mate=i<allies;});}
    if(m.waves){g.player.team=0;g.bots.forEach(b=>{b.team=1;b.alive=false;b.phase='playing';b.mesh.visible=false;b.shadow.visible=false;});m.wave=0;m.rest=6;}
    for(const e of [g.player,...g.bots]){e.score=0;e.deaths=0;e.gun=0;if(m.waves&&e!==g.player)continue;place(e,m.extract&&e!==g.player?extractSpot(m):spawnPoint(e));equip(e);}
+   if(m.territory){if(g.bus){g.bus.done=true;g.bus.group.removeFromParent();}FZ311War.setup(g);}
    if(m.vehicles)for(const e of [g.player,...g.bots])mount(e);
   }
  }
- function equip(e){const m=M();if(m.gun)arm(e,[GUNS[Math.min(GUNS.length-1,e.gun)]],1+(e.gun%3));else if(m.extract)e===game.player?arm(e,m.loadout,1,90):arm(e,[['fuzil','smg','akm','escopeta','mini14','ump'][e.index%5]||'smg'],e.index%3);else{let l=m.loadout;if(m.id==='sniper')l=[['m24','kar98','sniper','mosin'][Math.floor(Math.random()*4)],'pistola'];else if(e!==game.player&&!m.only)l=[['fuzil','akm','scar','smg','vector','escopeta','aug','m762'][Math.floor(Math.random()*8)]];else if(e!==game.player&&m.only==='pistola')l=[['pistola','p18','p1911','deagle','r45'][Math.floor(Math.random()*5)]];arm(e,l,2);}
+ function equip(e){const m=M();if(m.gun)arm(e,[GUNS[Math.min(GUNS.length-1,e.gun)]],1+(e.gun%3));else if(m.extract)e===game.player?arm(e,m.loadout,1,90):arm(e,[['fuzil','smg','akm','escopeta','mini14','ump'][e.index%5]||'smg'],e.index%3);else{let l=m.loadout;if(m.territory&&e!==game.player&&e.index%5===0)l=['rpg'];else if(m.id==='sniper')l=[['m24','kar98','sniper','mosin'][Math.floor(Math.random()*4)],'pistola'];else if(e!==game.player&&!m.only)l=[['fuzil','akm','scar','smg','vector','escopeta','aug','m762'][Math.floor(Math.random()*8)]];else if(e!==game.player&&m.only==='pistola')l=[['pistola','p18','p1911','deagle','r45'][Math.floor(Math.random()*5)]];arm(e,l,2);}
   if(!m.gun)plates(e,m.waves?(e===game.player?2:0):m.id==='extracao'?1:1);}
  // ---------- veículos da arena ----------
  function mount(e){
@@ -98,7 +101,7 @@ const FZ2Modes=(()=>{
  // Um veículo destruído explode e atinge quem está dentro e perto.
  function wreck(v){
   if(!game||v.fzBoom)return;v.fzBoom=true;const p=v.group.position.clone(),hit=v.fzHit&&game.events.time-v.fzHit.at<9?v.fzHit.by:null;const inside=v.occupants.filter(Boolean);FZ2FX.explosion(p.x,p.y+.6,p.z,8);
-  const m=M();for(const e of inside){BattleVehicles.leave(e,true);if(e.alive)damageEntity(e,m?.vehicles?999:95,hit||'explosao',true,'veiculo');}
+  const m=M();for(const e of inside){BattleVehicles.leave(e,true);if(e.alive){if(m?.territory)e.guardUntil=0;damageEntity(e,m?.vehicles||m?.territory?999:95,hit&&!FZ2Bots.same(hit,e)?hit:'explosao',true,'veiculo');}}
   for(const e of livingEntities()){if(inside.includes(e)||e.phase!=='playing')continue;const d=e.pos.distanceTo(p);if(d<7.5)damageEntity(e,70*(1-d/7.5),hit||'explosao',true,'frag',false,p);}
   if(m?.vehicles&&v.fzOwner){v.fzOwner.fzCar=null;v.fzOwner=null;}
  }
@@ -159,6 +162,7 @@ const FZ2Modes=(()=>{
  }
  // ---------- laço ----------
  function guide(b){const m=M();if(!m)return;
+  if(m.territory){if(!b.target?.alive&&b.decisionTimer<=0){const own=game.war?.objectives[b.team],defend=b.index%5===0||own?.attackers>0&&b.index%3===0;const p=FZ311War.bases[defend?b.team:1-b.team];b.wanderTarget={x:p.x+(Math.random()-.5)*13,z:p.z+(Math.random()-.5)*13};b.decisionTimer=2+Math.random()*2;b.hurry=true;b.roam=true;if(b.hp>65&&b.weapon?.ammo>0)b.lootTarget=null;}return;}
   // Arena: patrulha pontos quentes; não conhece a posição exata de ninguém.
   if(m.arena&&!m.waves&&!m.vehicles&&!b.target?.alive&&b.decisionTimer<=0){const [cx,cz,R]=m.area,a=Math.random()*6.283,r=R*(Math.random()<.6?.34:.75)*Math.sqrt(Math.random());b.wanderTarget={x:cx+Math.cos(a)*r,z:cz+Math.sin(a)*r};b.decisionTimer=5+Math.random()*4;b.lootTarget=null;b.hurry=true;b.roam=true;}
   if(b.roam&&!b.target?.alive){b.hurry=true;b.lootTarget=null;b.lootTimer=1;}if(m.waves&&!b.target?.alive&&b.decisionTimer<=0){const p=game.player.pos;b.wanderTarget={x:p.x+(Math.random()-.5)*34,z:p.z+(Math.random()-.5)*34};b.decisionTimer=3+Math.random()*2;b.hurry=true;}}
@@ -178,6 +182,7 @@ const FZ2Modes=(()=>{
   }
   if(m.arena){
    for(const e of [p,...game.bots]){if(e.alive||!(e.respawnAt<=T))continue;e.respawnAt=Infinity;place(e,spawnPoint(e));equip(e);if(e===p){game.fz2Respawn=false;game.playerPlacement=0;captureGameMouse();}if(m.vehicles)mount(e);}
+   if(m.territory){FZ311War.tick(game,dt);return;}
    if(m.waves){if(m.active){m.left=game.bots.filter(b=>b.alive).length;if(!m.left){m.active=false;m.rest=13;if(m.wave>=m.waves){end(true,p);return;}p.hp=Math.min(100,p.hp+45);supply();FZ2HUD.banner('ONDA '+m.wave+' VENCIDA','Suprimentos no chão · próxima em 13 s');}}else{m.rest-=dt;if(m.rest<=0)nextWave(m);}if(!p.alive){end(false);}return;}
    if(m.vehicles)for(const b of game.bots){const v=b.fzCar;if(!b.alive||!v)continue;v.fuel=100;const q=v.group.position;if(!b.parkP||b.parkP.distanceTo(q)>4){b.parkP=(b.parkP||new THREE.Vector3()).copy(q);b.parkT=T;}else if(T-b.parkT>9){BattleVehicles.leave(b,true);b.parkP=null;mount(b);}}
   }
@@ -189,6 +194,7 @@ const FZ2Modes=(()=>{
  // Texto do objetivo no topo do HUD.
  function status(){
   const m=M();if(m?.openWorld)return {text:"Terras do Exílio · exploração livre"};if(!m||simple(m)&&!m.size)return null;if(m.size)return null;const left=m.time?clock(m.time-(m.elapsed||0)):'';
+  if(m.territory)return FZ311War.status(game);
   if(m.teams)return {a:m.score[0],b:m.score[1],goal:m.goal,left};
   if(m.waves)return {text:m.active?'Onda '+m.wave+'/'+m.waves+' · '+m.left+' restantes':m.wave?'Próxima onda em '+Math.ceil(m.rest)+' s':'Prepare-se · '+Math.ceil(m.rest)+' s'};
   if(m.extract)return {text:m.carry>=3?'Vá até a extração':'Malotes '+m.carry+'/3',left};
@@ -201,6 +207,7 @@ const FZ2Modes=(()=>{
   if(m.size)return w?['VITÓRIA DA EQUIPE','Seu '+(m.size===2?'time':'esquadrão')+' foi o último de pé']:['EQUIPE ELIMINADA','Colocação #'+(game.playerPlacement||'—')];
   if(m.waves)return w?['ÁREA DEFENDIDA','Você resistiu às '+m.waves+' ondas']:['POSIÇÃO PERDIDA','Você chegou à onda '+m.wave];
   if(m.extract)return w?['EXTRAÇÃO CONCLUÍDA',m.carry+' malotes resgatados']:['EXTRAÇÃO FALHOU',game.player.alive?'O tempo acabou':'Você foi eliminado com '+m.carry+' malote(s)'];
+  if(m.territory)return [w?'EQUIPE A VENCEU':'EQUIPE B VENCEU','Posto inimigo capturado · '+m.score.join(' × ')+' eliminações'];
   if(m.teams)return [w?'EQUIPE AZUL VENCEU':'EQUIPE VERMELHA VENCEU',m.score.join(' × ')];
   if(m.arena)return w?['VITÓRIA',(game.player.score||0)+' eliminações']:['FIM DE PARTIDA',m.winner?m.winner+' venceu · você ficou em #'+game.playerPlacement:'Tempo esgotado'];
   return null;
@@ -208,9 +215,11 @@ const FZ2Modes=(()=>{
  function markers(){
   const m=M(),out=[];if(!game)return out;for(const b of mates())if(b.alive&&b.phase!=='bus')out.push({x:b.pos.x,y:b.pos.y+(b.downed?1:2.35),z:b.pos.z,kind:b.downed?'down':'mate',text:b.name.replace(/ \d+$/,'')});
   if(m?.extract){if(m.carry<3)for(const c of m.cases)if(!c.taken)out.push({x:c.x,y:c.y+1.2,z:c.z,kind:'case',text:'Malote'});if(m.carry>=3)for(const e of m.exits)out.push({x:e.x,y:e.y+2,z:e.z,kind:'exit',text:'Extração'});}
+  if(m?.territory)out.push(...FZ311War.markers(game));
   return out;
  }
  const shield=e=>(e.guardUntil||0)>(game.events?.time||0);
  return {MODES,GUNS,get selected(){return selected},select,begin,rules,setup,intercept,finish,revive,update,guide,mates,status,result,markers,wreck,crash,shield,clock,end,
   get owns(){const m=M();return !!(m&&(m.size||m.arena||m.extract||m.openWorld));},get mode(){return M();},damage:(s,e)=>(M()?.damage||1)*(s instanceof Bot&&e instanceof Bot?1.7:1)};
 })();
+

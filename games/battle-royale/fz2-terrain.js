@@ -1,5 +1,15 @@
 /* FORTZONE 2.0 · terreno em camadas e água. O mesmo relevo serve ao desenho,
  * à colisão, à navegação e ao minimapa. */
+// Only Costa uses its 32 km warped grid. Regional maps use the exact
+// world extent for both rendered vertices and the existing height sampler.
+// Keep 881 samples so arenaMeshHeight's shared cache/triangulation stays valid.
+const FZ2RegionalGrid=(()=>{
+ const original={coord:Costa32.coord,index:Costa32.index,warp:Costa32.warp};
+ const regional=()=>!!ACTIVE_MAP?.world;
+ Costa32.coord=i=>regional()?(i/880-.5)*WORLD_SIZE:original.coord(i);
+ Costa32.index=v=>regional()?(v/WORLD_SIZE+.5)*880:original.index(v);
+ Costa32.warp=(attr,n)=>{if(!regional())return original.warp(attr,n);for(let z=0;z<=n;z++)for(let x=0;x<=n;x++)attr.setXYZ(z*(n+1)+x,(x/n-.5)*WORLD_SIZE,0,(z/n-.5)*WORLD_SIZE);};
+})();
 const FZ2Terrain=(()=>{
  const wet={value:0},clock={value:0},storm={value:0},scopeDetail={value:1},made={};
  // Superfícies que não dependem de fotografia: neve, concreto e areia ondulada.
@@ -91,7 +101,7 @@ const FZ2Terrain=(()=>{
   const pos=source.attributes.position,depth=source.attributes.showM,ids=source.index.array,buckets=new Map();
   for(let i=0;i<ids.length;i+=3){
    const a=ids[i],b=ids[i+1],c=ids[i+2];if(water&&Math.max(depth.getX(a),depth.getX(b),depth.getX(c))<-.32)continue;
-   const x=Math.floor((pos.getX(a)+pos.getX(b)+pos.getX(c))/3/span),z=Math.floor((pos.getZ(a)+pos.getZ(b)+pos.getZ(c))/3/span),id=x+64*z;
+   const x=Math.floor((pos.getX(a)+pos.getX(b)+pos.getX(c))/3/span),z=Math.floor((pos.getZ(a)+pos.getZ(b)+pos.getZ(c))/3/span),id=x+','+z;
    let q=buckets.get(id);if(!q)buckets.set(id,q={list:[],box:new THREE.Box3()});q.list.push(a,b,c);
    for(const j of [a,b,c]){const X=pos.getX(j),Y=pos.getY(j),Z=pos.getZ(j),{min,max}=q.box;if(X<min.x)min.x=X;if(Y<min.y)min.y=Y;if(Z<min.z)min.z=Z;if(X>max.x)max.x=X;if(Y>max.y)max.y=Y;if(Z>max.z)max.z=Z;}
   }

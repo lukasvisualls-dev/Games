@@ -27,11 +27,24 @@ const FZ2Bots=(()=>{
  // ---------- direção ----------
  function endRide(b){b.aiDrive=null;b.ride=null;if(BattleVehicles.current(b))BattleVehicles.leave(b,true);b.phase='playing';b.mesh.rotation.x=0;b.rideWait=game.events.time+18+Math.random()*20;b.refreshHeld();}
  function driving(b,dt,v){
-  const goal=b.ride?.goal||(b.ride={}).goal,arena=game.fz2Mode?.vehicles;let g=goal;
+  const goal=b.ride?.goal||(b.ride={}).goal,arena=game.fz2Mode?.vehicles,war=game.fz2Mode?.territory;let g=goal;
+  if(war){
+   const q=FZ311War.bases[1-b.team];g=V(q.x,q.z);
+   if(game.events.time>(b.warScan||0)){b.warScan=game.events.time+.6+Math.random()*.4;let best=130;b.target=null;for(const e of livingEntities()){if(e===b||!e.alive||same(b,e)||e.phase!=='playing')continue;const d=e.pos.distanceTo(b.pos);if(d<best&&botLineClear(b.pos,e.pos,v.index)){best=d;b.target=e;}}}
+   if(b.target?.alive&&botLineClear(b.pos,b.target.pos,v.index))g=V(b.target.pos.x,b.target.pos.z);
+  }
   if(arena){const t=b.target?.alive?b.target:null;if(!t||game.events.time>(b.nextPrey||0)){b.nextPrey=game.events.time+3+Math.random()*3;let best=1e9;for(const e of livingEntities()){if(e===b||same(e,b)||e.phase!=='playing')continue;const d=e.pos.distanceTo(b.pos)*(.6+Math.random()*.8);if(d<best){best=d;b.target=e;}}}if(b.target)g=V(b.target.pos.x,b.target.pos.z);}
   if(!g){endRide(b);return;}
   const dx=g.x-b.pos.x,dz=g.z-b.pos.z,d=Math.hypot(dx,dz),want=Math.atan2(dx,dz);let diff=Math.atan2(Math.sin(want-v.yaw),Math.cos(want-v.yaw));
   const c=b.aiDrive={throttle:true,sensitivity:1};
+  if(v.jet||v.helicopter){
+   const altitude=v.group.position.y-terrainHeight(v.group.position.x,v.group.position.z),landing=!war&&d<45;
+   c.left=diff>.10;c.right=diff<-.10;c.up=!landing&&altitude<34;c.down=landing||altitude>52;
+   if(v.helicopter&&(d<18||landing)){c.throttle=false;if(landing&&altitude<.4&&Math.abs(v.speed)<2){endRide(b);return;}}
+   if(v.jet&&landing){c.throttle=false;c.brake=true;if(!v.airborne&&Math.abs(v.speed)<2){endRide(b);return;}}
+   if(v.jet&&!landing&&v.airborne&&Math.abs(diff)>1.1&&v.speed>28){c.throttle=false;c.brake=true;}
+   BattleVehicles.drive(b,dt);b.yaw=v.yaw;b.walking=false;return;
+  }
   // Sonda à frente: desvia de paredes, árvores e barrancos.
   b.probeT=(b.probeT||0)-dt;if(b.probeT<=0){b.probeT=.22;b.dodge=0;const look=Math.min(18,6+Math.abs(v.speed)*.8),clear=a=>{for(let s=3;s<look;s+=2.2){const x=v.group.position.x+Math.sin(v.yaw+a)*s,z=v.group.position.z+Math.cos(v.yaw+a)*s,y=v.group.position.y;if(arenaGroundBase(x,z)<-.2||nearbyColliders(game.frameColliders,x,z,1.1).some(k=>!k.removed&&!k.supportOnly&&k.vehicleId!==v.index&&k.top>y+.55&&(k.bottom??-1e9)<y+1.6))return s;}return look;};
    const f=clear(0);if(f<look){const l=clear(.5),r=clear(-.5);b.dodge=(l>=r?1:-1)*(1.2-f/look);if(f<5&&Math.abs(v.speed)<3)b.backT=1.1;}}
@@ -40,15 +53,16 @@ const FZ2Bots=(()=>{
   const turn=diff+(b.dodge||0)*1.4;
   if(b.backT>0){b.backT-=dt;c.throttle=false;c.reverse=true;c.left=turn<0;c.right=turn>0;}
   else{c.left=turn>.07;c.right=turn<-.07;const cap=Math.abs(turn)>.7?8:Math.abs(turn)>.32?14:arena?30:21;if(v.speed>cap)c.throttle=false;if(v.speed>cap+5)c.brake=true;if(arena&&d<30&&Math.abs(diff)<.2)c.boost=true;}
-  if(!arena&&(d<26||v.fuel<2||v.harvest.hp<70)){c.throttle=false;c.brake=true;if(Math.abs(v.speed)<2.4){endRide(b);return;}}
+  if(!arena&&!war&&(d<26||v.fuel<2||v.harvest.hp<70)){c.throttle=false;c.brake=true;if(Math.abs(v.speed)<2.4){endRide(b);return;}}
   BattleVehicles.drive(b,dt);b.yaw=v.yaw;b.walking=false;
  }
  function seekCar(b,dt){
-  if(b.mate||b.downed||game.events.time<(b.rideWait||0)||game.training)return false;
+  if(b.downed||game.events.time<(b.rideWait||0)||game.training)return false;
   b.carScan=(b.carScan||Math.random()*2)-dt;if(b.carScan>0)return !!b.car;b.carScan=2.4+Math.random();
   const z=game.zone,d=Math.hypot(b.pos.x-z.targetX,b.pos.z-z.targetZ)-z.targetRadius,storm=game.customRules?.storm!==false;b.car=null;
-  if(!storm||d<230||Math.random()>b.personality.drive+.25||b.target?.alive)return false;
-  let best=95;for(const v of game.vehicles){if(v.destroyed||v.watercraft||v.glider||v.fuel<12||v.harvest.hp<90||v.occupants.some(Boolean)||Math.abs(v.speed)>.5||v.aiClaim>game.events.time)continue;const q=v.group.position.distanceTo(b.pos);if(q<best){best=q;b.car=v;}}
+  const war=game.fz2Mode?.territory;const pilot=b.personality.name==='piloto'||b.personality.drive>.55;
+  if((!war&&!pilot&&(!storm||d<160))||Math.random()>b.personality.drive+.25||b.target?.alive)return false;
+  let best=95;for(const v of game.vehicles){if(v.destroyed||v.warTeam!=null&&v.warTeam!==b.team||v.watercraft||v.glider&&!war&&!pilot||v.fuel<12||v.harvest.hp<90||v.occupants.some(Boolean)||Math.abs(v.speed)>.5||v.aiClaim>game.events.time)continue;const q=v.group.position.distanceTo(b.pos);if(q<best){best=q;b.car=v;}}
   if(b.car)b.car.aiClaim=game.events.time+14;return !!b.car;
  }
  // ---------- equipe ----------
@@ -88,7 +102,9 @@ const FZ2Bots=(()=>{
  }
  // Próximo ponto do caminho: porta, pé ou topo da escada, ou o próprio destino.
  function waypoint(b,g){
-  const p=b.pos,gy=g.baseY??g.y??p.y,a=houseAt(p.x,p.z),h=houseAt(g.x,g.z),up=h=>h.storeys>1||h.roofAccess;
+  const p=b.pos,gy=g.baseY??g.y??p.y;
+  if(game.fz2Mode?.territory&&Math.abs(gy-p.y)<1.5&&botLineClear(p,{x:g.x,y:gy,z:g.z}))return g;
+  const a=houseAt(p.x,p.z),h=houseAt(g.x,g.z),up=h=>h.storeys>1||h.roofAccess;
   const inside=q=>q&&p.y>q.y-1.2&&p.y<q.y+(q.storeys||1)*3.2+1.5;
   const stairs=(q,rise)=>{const f=q.f||1,sx=q.x+(q.classic?4.95:q.width/2-1.05),foot={x:sx,z:q.z+f*3.45},head={x:sx,z:q.z-f*3.3},k=(p.y-q.y)/3.2,frac=k-Math.floor(k),on=Math.abs(p.x-sx)<1.05&&Math.abs(p.z-q.z)<3.2&&frac>.05&&frac<.95;if(rise)return on||Math.hypot(p.x-foot.x,p.z-foot.z)<.75?head:foot;return on||Math.hypot(p.x-head.x,p.z-head.z)<.75?foot:head;};
   const level=q=>Math.round((p.y-q.y)/3.2);
@@ -105,3 +121,4 @@ const FZ2Bots=(()=>{
  Bot.prototype.visualItem=function(){return this.weapon;};
  return {heading,audit,skipped,houseAt,waypoint,cadence,error,PROFILES,LEVELS,level,skill,tune,personality,before,sight,hearing,same,lead,track,hop,endRide,step};
 })();
+

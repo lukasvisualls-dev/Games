@@ -18,10 +18,19 @@ const BATTLE_BOT_NAMES=Object.freeze(["Leon","Rafael","Gabriel","Matheus","Bruno
 function botLandingSites(world,n){
  const pool=[...world.lootSpots,...world.chestSpots].filter(s=>Number.isFinite(s.x)&&Number.isFinite(s.z)&&Math.abs(s.x)<HALF_WORLD-8&&Math.abs(s.z)<HALF_WORLD-8);
  if(!pool.length)return Array.from({length:n},(_,i)=>({x:Math.cos(i*2.4)*HALF_WORLD*.7,z:Math.sin(i*2.4)*HALF_WORLD*.7}));
- const centers=[],count=Math.ceil(n/3);
- let site=pool[Math.floor(Math.random()*pool.length)];
- for(let i=0;i<count;i++){centers.push(site);let best=-1,next=pool[0];for(const candidate of pool){const score=Math.min(...centers.map(c=>(c.x-candidate.x)**2+(c.z-candidate.z)**2));if(score>best){best=score;next=candidate;}}site=next;}
+ const centers=FZ311.landingCenters(pool,Math.ceil(n/3),Math.floor(Math.random()*pool.length));
  return Array.from({length:n},(_,i)=>{const c=centers[Math.floor(i/3)],a=(i%3)*Math.PI*2/3;return {x:clamp(c.x+Math.cos(a)*5,-HALF_WORLD+8,HALF_WORLD-8),z:clamp(c.z+Math.sin(a)*5,-HALF_WORLD+8,HALF_WORLD-8)};});
+}
+function focusLandingBots(g){
+ if(g.hotDropPlanned||g.training||g.fz2Mode?.arena||g.fz2Mode?.extract||g.fz2Mode?.openWorld||friendBattle||g.player.phase==='bus')return;
+ if((g.events?.time||0)<(g.hotDropTryAt||0))return;
+ g.hotDropTryAt=(g.events?.time||0)+1;const p=g.player.pos,cfg=FZ311.CONFIG;
+ const sites=[...g.world.lootSpots,...g.world.chestSpots].filter(s=>{const d=Math.hypot(s.x-p.x,s.z-p.z);return d>=cfg.hotDropMin&&d<=cfg.hotDropMax&&terrainHeight(s.x,s.z)>.65;});
+ if(!sites.length)return;
+ const from=g.bus.group.position,distance=b=>{const q=b.phase==='bus'?from:b.pos;return Math.hypot(q.x-p.x,q.z-p.z);},available=g.bots.filter(b=>!b.mate&&(b.phase==='bus'||(b.phase==='air'&&b.pos.y-terrainHeight(b.pos.x,b.pos.z)>65))&&distance(b)<cfg.hotDropMax*4).sort((a,b)=>distance(a)-distance(b));
+ const targets=FZ311.landingCenters(sites,Math.min(available.length,Math.ceil(g.bots.length*cfg.hotDropFraction)),Math.floor(Math.random()*sites.length));
+ if(!targets.length)return;g.hotDropPlanned=true;
+ for(let i=0;i<targets.length;i++){const b=available[i],s=targets[i];b.landSpot={x:s.x,z:s.z};if(b.phase==='bus')b.startAir(from);}
 }
 function botOutfit(index,seed=0){
  const i=(index*37+seed)%1200,shirt=window.FORTZONE_SKINS.shirt.filter(x=>!x.seasonReward),pants=window.FORTZONE_SKINS.pants,gloves=window.FORTZONE_SKINS.gloves.filter(x=>!x.seasonReward),boots=window.FORTZONE_SKINS.boots.filter(x=>!x.seasonReward);
@@ -34,9 +43,9 @@ function botOutfit(index,seed=0){
 }
 // AI uses only locally visible entities and recent, imprecise sound cues.
 function botClear(x,z,y,r=.48,h=1.8){return !BattleAssets.blockedAt(x,z,y,r,h)&&!nearbyColliders(game.frameColliders||game.worldColliders,x,z,r).some(a=>!a.removed&&!a.supportOnly&&y<a.top-.1&&(!Number.isFinite(a.bottom)||y+h>a.bottom)&&circleRectOverlapXZ(x,z,r,a));}
-function botLineClear(from,to){const dx=to.x-from.x,dz=to.z-from.z,dy=to.y-from.y,d=Math.hypot(dx,dz);if(d<.1)return true;
+function botLineClear(from,to,ignoreVehicle=-1){const dx=to.x-from.x,dz=to.z-from.z,dy=to.y-from.y,d=Math.hypot(dx,dz);if(d<.1)return true;
  const candidates=nearbyColliders(game.frameColliders||game.worldColliders,(from.x+to.x)/2,(from.z+to.z)/2,d/2+1);
- for(const a of candidates){if(a.removed||a.supportOnly)continue;let lo=0,hi=1;for(const [o,v,min,max] of [[from.x,dx,a.minX,a.maxX],[from.z,dz,a.minZ,a.maxZ],[from.y+1.25,dy,a.bottom??-Infinity,a.top]]){if(Math.abs(v)<1e-6){if(o<min||o>max){lo=2;break;}}else{let e=(min-o)/v,f=(max-o)/v;if(e>f)[e,f]=[f,e];lo=Math.max(lo,e);hi=Math.min(hi,f);if(lo>hi)break;}}if(lo<=hi&&hi>.04&&lo<.98)return false;}
+ for(const a of candidates){if(a.removed||a.supportOnly||a.vehicleId===ignoreVehicle)continue;let lo=0,hi=1;for(const [o,v,min,max] of [[from.x,dx,a.minX,a.maxX],[from.z,dz,a.minZ,a.maxZ],[from.y+1.25,dy,a.bottom??-Infinity,a.top]]){if(Math.abs(v)<1e-6){if(o<min||o>max){lo=2;break;}}else{let e=(min-o)/v,f=(max-o)/v;if(e>f)[e,f]=[f,e];lo=Math.max(lo,e);hi=Math.min(hi,f);if(lo>hi)break;}}if(lo<=hi&&hi>.04&&lo<.98)return false;}
  if(activeMapId==='serra')for(let i=1,n=Math.ceil(d/1.5);i<n;i++){const t=i/n;if(BattleAssets.solidAt(from.x+dx*t,from.z+dz*t,from.y+1.25+dy*t,.12))return false;}return true;}
 const BOT_PERSONALITIES=[{name:'agressivo',approach:19,cover:.35,walk:1},{name:'defensivo',approach:33,cover:.85,walk:.75},{name:'equilibrado',approach:26,cover:.65,walk:.9},{name:'explorador',approach:38,cover:.75,walk:1.1}];
 /* 2.5: o clipe de nado deita o corpo na altura do quadril, e o quadril de quem
@@ -55,7 +64,7 @@ function boiar(p,nadando,moving,dt){
 }
 class Bot {
   constructor(scene, index, dropT, landSpot=null, outfitSeed=0) {
-    this.index=index;this.scene=scene;this.personality=FZ2Bots.personality(index);this.team=null;this.vehicleId=-1;this.vehicleSeat=-1;this.reaction=0;this.crouchTime=0;this.jumpCd=0;this.vy=0;this.onGround=true;this.name = `${BATTLE_BOT_NAMES[index<38?index:40+(index-38)%35]} ${index + 1}`; if(index>=38&&index>=73)this.name=['Lara','Elisa','Cecília','Estela'][index-73]+' '+(index+1);
+    this.index=index;this.scene=scene;this.personality=FZ2Bots.personality(index);this.team=null;this.vehicleId=-1;this.vehicleSeat=-1;this.reaction=0;this.crouchTime=0;this.jumpCd=0;this.vy=0;this.onGround=true;this.name = `${BATTLE_BOT_NAMES[index<38?index:40+(index-38)%35]} ${index + 1}`; if(index>=73)this.name=BATTLE_BOT_NAMES[index%BATTLE_BOT_NAMES.length]+' '+(index+1);
     this.colorHex = BOT_COLORS[index % BOT_COLORS.length];
     this.pos = new THREE.Vector3(0, 120, 0);
     this.radius = 0.5;
@@ -667,6 +676,7 @@ class Bot {
     if(game.survival){const id=this.wild==='deer'?'food':['food','water','axe','stone','jacket','boots'][this.index%6];const pk=spawnPickup(game,this.pos.x+.38,this.pos.z-.36,FZ22Survival.item(id),this.pos.y);pk.fromBot=true;}
   }
 }
+
 
 
 

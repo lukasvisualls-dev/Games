@@ -471,6 +471,9 @@
    tint:p=>[.84+.24*p,.84+.22*p,.84+.2*p],mapColor:(y,x,z)=>Math.max(Math.abs(x),Math.abs(z))>272?[88,92,66]:[136,130,118],relief:9,stepSound:(p)=>'stepRoad',
    plan(K){
     common(K);const {env}=K,{random,piece,solid,lootSpots,chestSpots,prop,mats}=env,C=K.concrete,brick=K.tinted(mats[3],[0x9d7b68,0x86685a])[0],tin=K.metal,Y=base;let n=0;tin.forEach((m,i)=>{m.color.setHex([0x7a3b2c,0x2f5561,0x5c6b45,0x9a7434,0x4b535c,0x34566e][i]);m.metalness=.22;m.roughness=.68;});
+    // Pista regional reservada, afastada dos galpões e do muro perimetral.
+    K.reserve(245,-130,22,125);piece(0x777a78,245,Y+.020,-130,29,.032,242);
+    for(let j=0;j<20;j++)piece(0xe9e5d6,245,Y+.042,-244+j*12,.18,.016,5.8);
     // Contêineres empilhados formando corredores.
     const box=(x,y,z,i,ns=true)=>{const m=tin[Math.abs(i)%6],W=ns?2.5:6.1,D=ns?6.1:2.5;piece(m,x,y+1.3,z,W,2.6,D);for(let j=0;j<18;j++)for(const s of S)ns?piece(m,x+s*1.28,y+1.3,z-2.8+j*.33,.07,2.3,.16):piece(m,x-2.8+j*.33,y+1.3,z+s*1.28,.16,2.3,.07);for(const s of S)for(const t of S)piece(K.trim,x+s*(W/2-.03),y+1.3,z+t*(D/2-.03),.14,2.64,.14);solid(x,y,z,W+.1,2.66,D+.1);K.containers.push({x,z,y,width:W,depth:D,f:1,leaves:[]});K.reserve(x,z,W/2+1.2,D/2+1.2);};
     for(let i=-5;i<=4;i++)for(let j=-5;j<=4;j++){const x=-164+i*9.6,z=-164+j*9.4;if(env.roadDistance(x,z)<9.5)continue;const q=random();if(q<.18){lootSpots.push({x,z,y:Y+.05});continue;}if(q>.86){K.cargo(x,z,Y,Math.abs(i*3+j),1);if(random()<.5)chestSpots.push({x,z:z-1.6,y:Y+.2});continue;}const h=q<.5?1:q<.76?2:3;for(let k=0;k<h;k++)box(x,Y+k*2.68,z,i+j*2+k,!((i+j)%3===0));if(h===1&&random()<.6)lootSpots.push({x,z,y:Y+2.78});lootSpots.push({x:x+4.8,z:z+(random()-.5)*3,y:Y+.05});if(h<3&&random()<.35){piece(env.prop&&K.trim,x+2.2,Y+.5,z,.01,.01,.01);prop('wooden_crate_01',x+2.4,Y,z+1,1.25,0);}}
@@ -509,8 +512,15 @@
   };
  })();
 
+ const territorial={...industrial,seed:0x31982,drawRange:600,
+  layout(){const towns=[{name:'Base A',x:-156,z:0,id:0,r:40,flat:1,fade:1,y:9,type:'military'},{name:'Base B',x:156,z:0,id:1,r:40,flat:1,fade:1,y:9,type:'military'},{name:'Centro',x:0,z:0,id:2,r:35,flat:1,fade:1,y:9,type:'town'}];
+   const roads=[{a:{x:-240,z:0},b:{x:240,z:0}},{a:{x:0,z:-230},b:{x:0,z:230}},{a:{x:-135,z:-125},b:{x:135,z:-125}},{a:{x:-135,z:125},b:{x:135,z:125}}];return {towns,roads,mountains:[]};},
+  terrain(x,z){return 9+6*sm((Math.max(Math.abs(x),Math.abs(z))-278)/32);},
+  plan(K){common(K);FZ311War.plan(K);},nature(){},meadow:{...industrial.meadow,density:.045}
+ };
  const W=(name,size,description,color,o)=>({name,size,description,theme:'fz2',color,...o});
  Object.assign(BATTLE_MAPS,{
+  territorial:W('Guerra Territorial',640,'Mapa simétrico de duas bases e combate territorial.','#827c66',{bots:39,world:territorial,bounce:[.2,.2,.17],hour:14,view:[300,1700],altitude:130,weather:[CLEAR]}),
   deserto:W('Deserto Vermelho',3200,'3,2 × 3,2 km · dunas, mesas, refinaria, bunkers e tempestades de areia.','#b8663c',{bots:59,world:desert,bounce:[.42,.22,.12],haze:[1.10,.93,.78],cloud:-.16,hour:15.2,sunPeak:64,view:[760,3300],altitude:260,
    weather:[CLEAR,{name:'Vento quente',strength:.2,sand:.16,fog:.06},{name:'Tempestade de areia',strength:.7,sand:1,fog:.72},{name:'Poeira no ar',strength:.25,sand:.2,fog:.2}]}),
   cidade:W('Cidade Zero',1600,'1,6 × 1,6 km · arranha-céus com todos os andares abertos, galeria e garagens.','#6b7f91',{bots:63,world:city,bounce:[.20,.20,.20],cloud:.08,hour:16.6,sunPeak:50,view:[520,2400],altitude:230,
@@ -524,3 +534,4 @@
  });
  window.FZ2Maps={noise,fbm,ridge,block};
 })();
+

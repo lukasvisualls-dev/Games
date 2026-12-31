@@ -295,10 +295,10 @@ const BattleEvents=(()=>{
   }
  }
  function weatherAt(seconds){
- const time=Math.max(0,seconds),phase=Math.floor(time/120)%4,blend=Math.min(1,time%120/12),prev=(phase+3)%4;
- const mix=a=>a[prev]+(a[phase]-a[prev])*blend;
- const plan=game?.fz2Mode?.weather||ACTIVE_MAP.weather;
- if(plan)return {name:plan[phase].name,strength:mix(plan.map(p=>p.strength||0)),rain:mix(plan.map(p=>p.rain||0)),snow:mix(plan.map(p=>p.snow||0)),sand:mix(plan.map(p=>p.sand||0)),fog:time<4?0:mix(plan.map(p=>p.fog||0))};
+ const time=Math.max(0,Number.isFinite(seconds)?seconds:0),plan=game?.fz2Mode?.weather||ACTIVE_MAP.weather;
+ const length=Array.isArray(plan)&&plan.length?plan.length:4,phase=Math.floor(time/120)%length,blend=Math.min(1,time%120/12),prev=(phase+length-1)%length;
+ const mix=a=>(Number(a[prev])||0)+((Number(a[phase])||0)-(Number(a[prev])||0))*blend;
+ if(Array.isArray(plan)&&plan.length)return {name:plan[phase].name,strength:mix(plan.map(p=>p.strength||0)),rain:mix(plan.map(p=>p.rain||0)),snow:mix(plan.map(p=>p.snow||0)),sand:mix(plan.map(p=>p.sand||0)),fog:time<4?0:mix(plan.map(p=>p.fog||0))};
  return {name:['Céu limpo','Nublado','Chuva','Neblina'][phase],strength:time<12?0:mix([0,.4,1,.75]),rain:mix([0,0,1,0]),fog:time<12?0:mix([0,.04,.28,.8])};
  }
  function weatherParticles(e,w,dt){FZ2Weather.particles(e,w,dt);}
@@ -412,7 +412,7 @@ const BattleEvents=(()=>{
   if(detail.textContent!==controls)detail.textContent=controls;
   pingStatus.dataset.marked=String(!!s.ping);
   const update=(id,value)=>{const node=ui(id);if(node.textContent!==value)node.textContent=value;};
-  for(let i=0;i<4;i++){const node=ui('throwableCount'+i),card=node.parentElement;update('throwableCount'+i,'×'+s.counts[i]);card.dataset.empty=String(!s.counts[i]);card.dataset.equipped=String(s.equipped&&s.grenade===i);}update('grenadeMode',s.equipped?'NA MÃO · direito mira · esquerdo lança':keyName(binds.grenade)+' equipa · '+keyName(binds.grenadeCycle)+' troca');
+  for(let i=0;i<4;i++){const node=ui('throwableCount'+i),card=node.parentElement;update('throwableCount'+i,'×'+s.counts[i]);if(i===0&&s.counts[i]&&!card.querySelector('img')){const svg=card.querySelector('svg');if(svg)svg.outerHTML=BattleInventoryArt.renderItem(makeGrenade(0));}card.dataset.empty=String(!s.counts[i]);card.dataset.equipped=String(s.equipped&&s.grenade===i);}update('grenadeMode',s.equipped?'NA MÃO · direito mira · esquerdo lança':keyName(binds.grenade)+' equipa · '+keyName(binds.grenadeCycle)+' troca');
   update('grenadeThrowKey',keyName(binds.grenade));update('grenadeCycleKey',keyName(binds.grenadeCycle));
   const list=markers().filter(m=>!m.drop||m.signal===signalOwner(p)||m.arrived&&Math.hypot(m.x-p.pos.x,m.z-p.pos.z)<=50);const ids=new Set(list.map(m=>m.id));
   for(const node of Array.from(root.children))if(!ids.has(node.dataset.marker))node.remove();
@@ -473,7 +473,7 @@ const BattleEvents=(()=>{
   root.dataset.state=training?'training':complete?'complete':started?'active':'available';
   set('contractState',training?'TREINO':complete?'CONCLUÍDO':started?'ATIVO':'DISPONÍVEL');
   set('contractTitle',training?'Campo de treinamento':m[0]);
-  set('contractDescription',training?'F6 · Garagem norte   F7 · Arsenal sul   F8 · Testes   F9 · Modo Desenvolvedor':complete?'Missão cumprida.':m[1]);
+  set('contractDescription',training?'Garagem norte · Arsenal sul · Pista e equipamentos':complete?'Missão cumprida.':m[1]);
   ui('contractProgress').max=m[2];ui('contractProgress').value=training?0:progress;ui('contractProgress').parentElement.hidden=!!training;
   set('contractCount',progress+'/'+m[2]);
   set('contractReward',training?'Sem recompensa competitiva':complete?'Recebido: chave de cofre + 100 madeira':'Recompensa: chave de cofre + 100 madeira');

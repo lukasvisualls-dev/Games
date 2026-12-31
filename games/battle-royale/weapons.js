@@ -9,6 +9,7 @@ const RARITIES = [
 ];
 
 const WEAPON_CLASSES = [
+  {id:'launcher',name:'Lançador',icon:'🚀',damage:80,fireRate:2.2,speed:35,spread:.008,len:1.1,life:5},
   { id: 'pistola',  name: 'Pistola',      icon: '🔫', damage: 16, fireRate: 0.3,  speed: 90,  spread: 0.02,  len: 0.45 },
   { id: 'smg',      name: 'SMG',          icon: '⚡', damage: 9,  fireRate: 0.09, speed: 90,  spread: 0.05,  len: 0.55 },
   { id: 'fuzil',    name: 'Fuzil',        icon: '🎯', damage: 22, fireRate: 0.18, speed: 110, spread: 0.02,  len: 0.8 },
@@ -21,6 +22,7 @@ const WEAPON_CLASSES = [
 // FORTZONE. IDs de classe já gravados continuam válidos. Os valores são de jogo.
 // id, nome, família, capacidade, dano base, intervalo, escala, acabamento, perfil
 const ARMORY_ROWS=[
+ ['rpg','RPG','launcher',1,80,2.2,1.1,0x687154,'launcher'],
  ['akm','AKM','fuzil',30,26,.2,1.04,0xaa512c,'curve'],
  ['scar','SCAR-L','fuzil',30,21,.165,1.02,0xd0ad71,'rail'],
  ['fuzil','M4','fuzil',30,22,.18,1,0x425e78,'rail'],
@@ -88,7 +90,7 @@ for(const [label,tint,models] of [
  ['9 mm',0xf1961b,'vss bizon mp5 pistola p18'],
  ['.45 ACP',0x3187c1,'smg vector win94 p1911 r45 deagle'],
  ['5,7 mm',0x924bab,'p90'],['12 Gauge',0xb43327,'s686 s1897 escopeta dbs sawed'],
- ['.300 Magnum',0x47543a,'sniper'],['Sinal',0xea4247,'flare']
+ ['.300 Magnum',0x47543a,'sniper'],['Sinal',0xea4247,'flare'],['Foguetes',0x60734e,'rpg']
 ]){
  const type={label,tint};
  for(const id of models.split(' '))supplyTypes.set(id,type);
@@ -96,7 +98,7 @@ for(const [label,tint,models] of [
 function compatibleAmmo(a,b){return supplyTypes.has(a)&&supplyTypes.get(a)===supplyTypes.get(b);}
 // spawnLoot cria munição nova. Descartes e réplicas preservam o saldo.
 const AMMO_PACK=60,AMMO_STACK=600;
-function makeAmmo(id,count=id==='flare'?1:AMMO_PACK){
+function makeAmmo(id,count=id==='flare'?1:id==='rpg'?3:AMMO_PACK){
  const t=ARMORY.get(id);
  if(!t?.cap||!Number.isInteger(count)||count<=0||count>AMMO_STACK)throw Error('Caixa inválida');
  return {kind:'ammo',id,usesLeft:count,name:supplyTypes.get(id).label+' ×'+count,
@@ -262,6 +264,7 @@ function validParts(w,bits){
  const t=ARMORY.get(w.typeId);
  if(!t||!Number.isInteger(bits)||bits<0||bits>=1<<partIDs.length)return false;
  if(!bits)return true;
+ if(t.id==='rpg')return false;
  const sights=bits&opticMask;
  if(sights&(sights-1)||t.baseId==='melee'||t.profile==='signal')return false;
  if(sights){
@@ -836,6 +839,7 @@ function meleeImportado(t,bits,detail){
  return root;
 }
 function armoryTemplate(t,bits,detail){
+ if(t.id==='rpg')return FZ311Assets.model('rpg')||(()=>{throw Error('Modelo RPG indisponível')})();
  const key=[t.id,bits,detail].join('/');
  if(armoryMeshes.has(key))return armoryMeshes.get(key);
  if(MELEE25.has(t.id)){const m=meleeImportado(t,bits,detail);armoryMeshes.set(key,m);return m;}
@@ -1200,6 +1204,7 @@ function armoryTemplate(t,bits,detail){
  return root;
 }
 function buildGunMesh(weapon,skin='original',detailed=true,paint=''){
+ if(weapon.typeId==='rpg')return armoryTemplate(ARMORY.get('rpg'),0,detailed);
  const t=ARMORY.get(weapon.typeId),bits=weapon.attachments||0;
  const root=armoryTemplate(t,bits,detailed),model=bits?root:root.clone(true);
  if(skin!=='original'||paint){
@@ -1238,6 +1243,7 @@ function buildGunMesh(weapon,skin='original',detailed=true,paint=''){
 
 
 function buildHealMesh(item,using=false){
+ if(item.id==='medkit'){const model=FZ311Assets.model('medkit');if(model)return model;}
  const g=new THREE.Group(),blue=item.id==='mini',kit=item.id==='medkit',gauze=item.id==='bandagem';
  function part(geo,color,x,y,z,metal=0){
   const m=new THREE.MeshStandardMaterial({color,roughness:metal?.32:.81,metalness:metal});
@@ -1275,6 +1281,7 @@ function buildHealMesh(item,using=false){
 function buildItemMesh(item) {
   if(item.kind==="resource")return FZ22Survival.mesh(item);
   if(item.kind==='grenade'){
+    if(item.id===0){const model=FZ311Assets.model('smoke');if(model)return model;}
     if(item.id===3){const model=FieldKit.model('frag');if(model)return model;}
     const g=new THREE.Group(),round=item.id===3,R=round?.096:.072;
     const body=new THREE.Mesh(round?new THREE.SphereGeometry(R,22,16):new THREE.CylinderGeometry(R,R,.228,24),new THREE.MeshStandardMaterial({color:item.colorHex,roughness:.71}));
@@ -1571,4 +1578,5 @@ class Chest {
     addMaterial('wood', 30);
   }
 }
+
 

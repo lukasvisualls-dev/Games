@@ -233,7 +233,6 @@ const FZ2Render=(()=>{
    const high=h>(game.highShadow310?65:80);
    if(high){game.highShadow310=true;sun.shadow.needsUpdate=false;return}
    if(game.highShadow310){game.highShadow310=false;sun.shadow.needsUpdate=true}
-   if(game.lab?.shadow===false){sun.shadow.needsUpdate=false;return}
   }
   const R=local?Math.min(42,quality.shadowRange*.62):quality.shadowRange,size=sun.shadow.mapSize.x,step=2*R/size,d=sky.light;
   const cam=sun.shadow.camera;if(cam.right!==R){Object.assign(cam,{left:-R,right:R,top:R,bottom:-R,near:1,far:420});cam.updateProjectionMatrix();}
@@ -442,3 +441,4 @@ const FZ2Render=(()=>{
  return api;
 })();
 window.FZ2Render=FZ2Render;
+

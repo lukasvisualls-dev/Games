@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       max-parallel: 7
       matrix:
-        map: [war, costa, deserto, cidade, glacial, ilhas, industrial]
+        map: [war, costa, deserto, cidade, glacial, ilhas, industrial, equipment, legacyA, legacyB, legacyC]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,7 +33,11 @@ jobs:
       - name: Executar jogo completo (WebGL)
         env:
           FZ_TEST_GROUP: ${{ matrix.map }}
-        run: node games/battle-royale/tests/fz311-browser.cjs
+        run: |
+          case "$FZ_TEST_GROUP" in
+            equipment|legacy*) node games/battle-royale/tests/fz311-extra.cjs ;;
+            *) node games/battle-royale/tests/fz311-browser.cjs ;;
+          esac
       - uses: actions/upload-artifact@v4
         if: always()
         with:

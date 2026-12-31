@@ -104,7 +104,7 @@ window.FortzoneCoast=(()=>{
  // Troca o conjunto de cidades, estradas e relevo sem recarregar os modelos.
  function use(id){
   const next=BATTLE_MAPS[id]?.world||null;if(id===themeId&&next===theme)return;
-  theme=next;themeId=id;
+  theme=next;themeId=id;prepared=null;
   if(theme){const l=theme.layout_??=theme.layout();({towns,roads,mountains}=l);}else ({towns,roads,mountains}=base);
   reindex();
  }

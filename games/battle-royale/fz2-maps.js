@@ -471,6 +471,9 @@
    tint:p=>[.84+.24*p,.84+.22*p,.84+.2*p],mapColor:(y,x,z)=>Math.max(Math.abs(x),Math.abs(z))>272?[88,92,66]:[136,130,118],relief:9,stepSound:(p)=>'stepRoad',
    plan(K){
     common(K);const {env}=K,{random,piece,solid,lootSpots,chestSpots,prop,mats}=env,C=K.concrete,brick=K.tinted(mats[3],[0x9d7b68,0x86685a])[0],tin=K.metal,Y=base;let n=0;tin.forEach((m,i)=>{m.color.setHex([0x7a3b2c,0x2f5561,0x5c6b45,0x9a7434,0x4b535c,0x34566e][i]);m.metalness=.22;m.roughness=.68;});
+    // Pista regional reservada, afastada dos galpões e do muro perimetral.
+    K.reserve(245,-160,18,90);piece(0x777a78,245,Y+.020,-160,29,.032,166);
+    for(let j=0;j<13;j++)piece(0xe9e5d6,245,Y+.042,-232+j*12,.18,.016,5.8);
     // Contêineres empilhados formando corredores.
     const box=(x,y,z,i,ns=true)=>{const m=tin[Math.abs(i)%6],W=ns?2.5:6.1,D=ns?6.1:2.5;piece(m,x,y+1.3,z,W,2.6,D);for(let j=0;j<18;j++)for(const s of S)ns?piece(m,x+s*1.28,y+1.3,z-2.8+j*.33,.07,2.3,.16):piece(m,x-2.8+j*.33,y+1.3,z+s*1.28,.16,2.3,.07);for(const s of S)for(const t of S)piece(K.trim,x+s*(W/2-.03),y+1.3,z+t*(D/2-.03),.14,2.64,.14);solid(x,y,z,W+.1,2.66,D+.1);K.containers.push({x,z,y,width:W,depth:D,f:1,leaves:[]});K.reserve(x,z,W/2+1.2,D/2+1.2);};
     for(let i=-5;i<=4;i++)for(let j=-5;j<=4;j++){const x=-164+i*9.6,z=-164+j*9.4;if(env.roadDistance(x,z)<9.5)continue;const q=random();if(q<.18){lootSpots.push({x,z,y:Y+.05});continue;}if(q>.86){K.cargo(x,z,Y,Math.abs(i*3+j),1);if(random()<.5)chestSpots.push({x,z:z-1.6,y:Y+.2});continue;}const h=q<.5?1:q<.76?2:3;for(let k=0;k<h;k++)box(x,Y+k*2.68,z,i+j*2+k,!((i+j)%3===0));if(h===1&&random()<.6)lootSpots.push({x,z,y:Y+2.78});lootSpots.push({x:x+4.8,z:z+(random()-.5)*3,y:Y+.05});if(h<3&&random()<.35){piece(env.prop&&K.trim,x+2.2,Y+.5,z,.01,.01,.01);prop('wooden_crate_01',x+2.4,Y,z+1,1.25,0);}}

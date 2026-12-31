@@ -149,6 +149,7 @@ const server=http.createServer((req,res)=>{
    await start({mode:'classico',mapId});
    assert(await page.evaluate(()=>game.bots.length===FZ311.botCount(ACTIVE_MAP.bots??BATTLE_BOTS,null,false)),'Contagem padrão de bots');
    assert(await page.evaluate(()=>!game.worldColliders.some(c=>c.warStructure)));
+   assert(await page.evaluate(()=>game.vehicles.some(v=>v.airplane&&!v.destroyed)),'Avião de transporte distribuído no mapa '+mapId);
    await page.evaluate(()=>{matchPreparing=false;quitToMenu();});
   }
   assert.deepEqual(errors,[]);assert(notes.filter(n=>n.render).every(n=>n.lit>0),'Rendered map cannot be entirely black');

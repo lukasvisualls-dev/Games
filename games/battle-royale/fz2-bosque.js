@@ -197,7 +197,7 @@ const FZ2Bosque=(()=>{
   }
   function fecha(){
    const grupos=new Map(),mat=materialLonge();
-   for(const s of todos){const k=Math.floor(s.x/QUADRA)+4096*Math.floor(s.z/QUADRA)+(game?.lab&&s.moita ? .5:0);if(!grupos.has(k))grupos.set(k,[]);grupos.get(k).push(s);}
+   for(const s of todos){const k=Math.floor(s.x/QUADRA)+4096*Math.floor(s.z/QUADRA);if(!grupos.has(k))grupos.set(k,[]);grupos.get(k).push(s);}
    const pos=new T.Float32BufferAttribute([-1,0,0,1,0,0,1,1,0,-1,1,0,-1,0,1,1,0,1,1,1,1,-1,1,1],3),nor=new T.Float32BufferAttribute(new Array(8).fill([0,1,0]).flat(),3);
    for(const lista of grupos.values()){
     const n=lista.length,g=new T.InstancedBufferGeometry();g.setIndex([0,1,2,0,2,3,4,5,6,4,6,7]);
@@ -211,7 +211,7 @@ const FZ2Bosque=(()=>{
     g.setAttribute('aLugar',lugar);g.setAttribute('aForma',forma);g.setAttribute('aTom',tom);g.instanceCount=n;
     g.boundingBox=caixa;g.boundingSphere=caixa.getBoundingSphere(new T.Sphere());
     const o=new T.Mesh(g,mat);o.name='Bosque · quadra';o.userData.sharedBattleMaterial=true;o.matrixAutoUpdate=false;o.visible=false;scene.add(o);
-    if(game?.lab)o.userData.lab308=arvores?'trees':'grass';quadras.push({o,arvores,c:g.boundingSphere});
+    quadras.push({o,arvores,c:g.boundingSphere});
    }
    const usadas=new Set(todos.map(s=>s.n));
    for(const n of usadas){
@@ -247,7 +247,7 @@ const FZ2Bosque=(()=>{
    const base=FortzoneSettings.get('vegetation')==='low'?46:FortzoneSettings.get('vegetation')==='high'?74:62;
    faixa.value.x=base*zoom;faixa.value.w=(FortzoneSettings.get('vegetation')==='low'?24:34)*Math.min(zoom,2.65);
    const lim=faixa.value.x**2,limM=faixa.value.w**2;
-   for(const s of perto){if(game?.lab?.g&&!(s.moita?game.lab.grass:game.lab.trees))continue;
+   for(const s of perto){
     if(s.gone)continue;
     const d=(s.x-cam.x)**2+(s.y-cam.y)**2+(s.z-cam.z)**2;
     if(d>(s.moita?limM:lim))continue;

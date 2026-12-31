@@ -224,34 +224,6 @@ window.addEventListener('keydown', (e) => {
   input.keys[e.code] = true;
   if(bindMatches('inventory',e.code)){e.preventDefault();if(!e.repeat)toggleInventory();return;}
   if(invOpen)return;
-  if(e.code==='F8'&&game.training&&!friendBattle&&!Object.values(binds).includes(e.code)&&game.player.phase==='playing'){
-    e.preventDefault();if(e.repeat)return;
-    if(game.soundTest){clearInterval(game.soundTest);game.soundTest=null;addKillfeed('Teste de áudio encerrado');return}
-    const session=game;let i=0;
-    const pulse=()=>{
-      if(game!==session||!session.player.alive||invOpen||bigMapOpen||!document.getElementById('matchOptionsPanel').hidden||i>=12){
-        clearInterval(session.soundTest);session.soundTest=null;return;
-      }
-      const a=i%4,b=Math.floor(i/4),right=[-1,1,0,0][a],back=[0,0,-1,1][a];
-      const m=camera.matrixWorld.elements,p=session.player.pos,d=b===1?4:b===0?13:19;
-      const pos={x:p.x+d*(right*m[0]-back*m[2]),y:p.y+(b===0?1.4:0),z:p.z+d*(right*m[2]+back*m[0])};
-      addKillfeed('Áudio '+(i+1)+'/12 · '+['Tiro','Passo','Explosão'][b]+' · '+['esquerda','direita','frente','atrás'][a]);
-      if(!b)AudioSys.shot('fuzil',pos);else AudioSys.play(b===1?'stepGrass':'blast',pos);
-      i++;
-    };
-    session.soundTest=setInterval(pulse,1750);pulse();return;
-  }
-  if(game.training&&!friendBattle&&['F6','F7','F8'].includes(e.code)&&!Object.values(binds).includes(e.code)){
-    e.preventDefault();
-    const p=game.player;
-    if(!e.repeat&&p.alive&&p.phase==='playing'&&p.onGround&&p.vehicleId<0&&!p.ledge){
-      const field=e.code==='F8'&&game.fieldPractice,x=field?field.x:0,z=field?field.z+9:e.code==='F6'?CAMP_NORTH:CAMP_SOUTH;
-      p.pos.set(x,terrainHeight(x,z),z);p.vy=0;
-      game.camYaw=z===CAMP_NORTH?0:Math.PI;
-      addKillfeed(field?'Campo de testes · equipamentos e veículos especiais':z===CAMP_NORTH?'Garagem Norte':'Arsenal Sul');
-    }
-    return;
-  }
   if(FZ2HUD.keys(e)){e.preventDefault();return;}
   if(BattleEvents.keys(e)){e.preventDefault();return;}
   if (!e.repeat) handleBindPress(e.code);
@@ -2206,9 +2178,10 @@ function characterRain(actor,rain){
  return actor.rainShelter?0:rain;
 }
 function botDetailRange(b){
- const base=b.detailedCharacter?240:215;
+ const preset=FortzoneSettings.get('preset'),view=FortzoneSettings.get('distance')/100;
+ const base=(preset==='muitobaixo'||preset==='baixo'?85:preset==='medio'?115:preset==='ultra'?190:155)*Math.max(.78,view);
  const zoom=sniperAiming()?Math.min(1.8,Math.max(1,75/Math.max(12,scopeOpticalFov()))):1;
- return Math.min(420,base*zoom);
+ return Math.min(300,base*zoom);
 }
 function updateBattleLOD(){
  if(!game?.botLOD)return;const matrix=botLODMatrix,p=game.events?.spectator&&game.events.target?.alive?game.events.target.pos:game.player.pos;

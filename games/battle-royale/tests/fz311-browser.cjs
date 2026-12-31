@@ -22,7 +22,7 @@ const server=http.createServer((req,res)=>{
  let browser;
  const errors=[],notes=[];
  try {
-  browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   const page=await browser.newPage({viewport:{width:800,height:500}});
   page.on('pageerror',e=>{console.error('PAGE ERROR',e.stack);errors.push(String(e.stack));});
   page.on('requestfailed',r=>console.log('REQUEST FAILED',r.url(),r.failure()?.errorText));
@@ -57,15 +57,25 @@ const server=http.createServer((req,res)=>{
    await page.waitForFunction(()=>game?.events?.time>0,{},{timeout:180000});
    const rendered=await page.evaluate(()=>{
     matchPreparing=true;
+    updateCamera(.05);camera.updateMatrixWorld();updateBattleLOD();
     const t=performance.now();renderer.info.reset();
     FZ2Render.render(game.scene,camera,16.7);
-    const info={...renderer.info.render},png=renderer.domElement.toDataURL('image/png');
-    return {info,ms:performance.now()-t,png};
+    const info={...renderer.info.render};
+    const gl=renderer.getContext();gl.finish();
+    const png=renderer.domElement.toDataURL('image/png');
+    const sample=document.createElement('canvas');sample.width=32;sample.height=24;
+    const cx=sample.getContext('2d');cx.drawImage(renderer.domElement,0,0,32,24);
+    const pixels=cx.getImageData(0,0,32,24).data;let lit=0;for(let i=0;i<pixels.length;i+=4)if(pixels[i]+pixels[i+1]+pixels[i+2]>12)lit++;
+
+    const groups=game.scene.children.filter(o=>o.visible).map(o=>{let meshes=0;o.traverseVisible(v=>{if(v.isMesh)meshes++});return {name:o.name||o.type,meshes,pos:o.position.toArray()};}).sort((a,b)=>b.meshes-a.meshes).slice(0,12);
+    const diagnostic={pos:camera.position.toArray(),quat:camera.quaternion.toArray(),exposure:renderer.toneMappingExposure,phase:game.player.phase,playerPos:game.player.pos.toArray(),groups,contextLost:renderer.getContext().isContextLost(),sceneChildren:game.scene.children.length};
+    return {info,ms:performance.now()-t,png,diagnostic,lit};
    });
    assert(rendered.info.calls>0);assert(rendered.png.length>2000);
    fs.writeFileSync(path.join(output,'map-'+result.map+'.png'),Buffer.from(rendered.png.split(',')[1],'base64'));
-   console.log('RENDER',result.map,JSON.stringify({info:rendered.info,softwareFrameMs:rendered.ms}));
-   notes.push({map:result.map,render:rendered.info,softwareFrameMs:rendered.ms});
+   console.log('RENDER',result.map,JSON.stringify({info:rendered.info,softwareFrameMs:rendered.ms,lit:rendered.lit,diagnostic:rendered.diagnostic}));
+   if(rendered.lit===0){await page.screenshot({path:path.join(output,'viewport-'+result.map+'.png'),timeout:120000});console.log('BLACK CANVAS',result.map);}
+   notes.push({map:result.map,render:rendered.info,softwareFrameMs:rendered.ms,lit:rendered.lit,diagnostic:rendered.diagnostic});
    assert(result.bots>0);
   };
   if(group==='all'||group==='war'){
@@ -123,13 +133,15 @@ const server=http.createServer((req,res)=>{
      const tookOff=v.airborne&&v.group.position.y>y+5;
      input.mouseDown=true;BattleVehicles.drive(p,.05);input.mouseDown=false;
      const fired=g.projectiles.length>old;
-     p.aiDrive=null;const exited=BattleVehicles.leave(p,true);
-     results[kind]={tookOff,fired,exited,altitude:v.group.position.y-y};
+     p.aiDrive=kind==='helicopter'?{down:true}:{down:true,brake:true};
+     for(let i=0;i<400&&!v.destroyed&&(v.airborne||Math.abs(v.speed)>2);i++)BattleVehicles.drive(p,.05);
+     const landed=!v.airborne&&!v.destroyed; p.aiDrive=null;const exited=BattleVehicles.leave(p,false);
+     results[kind]={tookOff,fired,landed,exited,altitude:v.group.position.y-y};
      if(!p.alive)throw Error('Piloto morreu durante teste');
     }return results;
   });
   console.log('AIRCRAFT',JSON.stringify(aircraft));notes.push(aircraft);
-  assert(Object.values(aircraft).every(a=>a.tookOff&&a.fired&&a.exited));
+  assert(Object.values(aircraft).every(a=>a.tookOff&&a.fired&&a.landed&&a.exited));
   assert(await page.evaluate(()=>game.worldColliders.filter(c=>c.warStructure).every(c=>c.warStructure.hp===c.warStructure.maxHp&&!c.warStructure.spot?.gone&&!c.warStructure.spots?.some(s=>s.gone))));
   await page.evaluate(()=>{matchPreparing=false;quitToMenu();});
   }
@@ -138,7 +150,7 @@ const server=http.createServer((req,res)=>{
    assert(await page.evaluate(()=>!game.worldColliders.some(c=>c.warStructure)));
    await page.evaluate(()=>{matchPreparing=false;quitToMenu();});
   }
-  assert.deepEqual(errors,[]);
+  assert.deepEqual(errors,[]);assert(notes.filter(n=>n.render).every(n=>n.lit>0),'Rendered map cannot be entirely black');
   console.log('INTEGRATION PASSED');
  }finally{
   fs.writeFileSync(path.join(output,'results.json'),JSON.stringify({errors,notes},null,2));

@@ -37,7 +37,7 @@ function field300(g){
   if(slow>1)limited=true;
   if(fast>8)limited=false;
   const near=p.pos.y-arenaMeshHeight(p.pos.x,p.pos.z)<32&&camera.position.distanceToSquared(p.pos)<56*56;
-  haze.visible=q>=1&&!limited&&near&&g.lab?.volume!==false;
+  haze.visible=q>=1&&!limited&&near;
   if(haze.visible){haze.position.copy(camera.position);haze.material.uniforms.time.value=t;haze.material.uniforms.steps.value=q===3?4:q===2?3:2}
   kick=Math.max(kick*Math.exp(-dt*13),hp>p.hp?.014:0,seq!==p.shotSeq?.006:0,!ground&&p.onGround?.004:0);
   hp=p.hp;seq=p.shotSeq;ground=p.onGround;

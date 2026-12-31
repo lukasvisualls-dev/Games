@@ -3,9 +3,9 @@
 ## Como executar
 Extraia a pasta inteira. No Windows, com Python 3 instalado, execute INICIAR-FORTZONE.bat. Ou, na pasta do jogo, use `python -m http.server 8765 --bind 127.0.0.1` e abra http://127.0.0.1:8765/ no Chrome ou Edge com WebGL. Mantenha o terminal aberto. O progresso da carteira e o transporte remoto do JARVIS dependem do aplicativo anfitrião, não do servidor HTTP estático.
 
-- Treinamento: F6 garagem, F7 arsenal, F8 equipamentos e veículos, F9 Modo Desenvolvedor, F10 voo livre com modo ativo. WASD, Espaço e Ctrl. Para testar mochilas inferiores, retire a mochila inicial de nível 3 no inventário.
+- Treinamento: visite a garagem, arsenal e equipamentos pelos pontos do mapa. WASD, Espaço e Ctrl. Para testar mochilas inferiores, retire a mochila inicial de nível 3 no inventário.
 - F entra/sai de veículos; G embarca no trem parado. No tanque, mouse aponta a torre, clique dispara. No jato, W acelera, A/D curva, setas controlam altitude, S reduz velocidade, F ejeta, salto abre paraquedas. O pouso requer terreno livre.
-- Multiplayer de dois jogadores: no navegador, selecione Dupla e abra a segunda janela pelo link local; no JARVIS, use o convite do aplicativo. O anfitrião é autoridade da simulação; ambos precisam da mesma versão (protocolo de conteúdo 36). O modo desenvolvedor permanece exclusivo do treinamento.
+- Multiplayer de dois jogadores: no navegador, selecione Dupla e abra a segunda janela pelo link local; no JARVIS, use o convite do aplicativo. O anfitrião é autoridade da simulação; ambos precisam da mesma versão (protocolo de conteúdo 36).
 
 ## Alterações
 - Equipamentos originais dos três níveis, montados em Head e spine_03, com orientação, altura e escala corrigidas, durabilidade 80/150/230 e 200/220/250, reduções 30/40/55%; mochila 170/220/270 representada pelo inventário atual de 17/22/27 espaços de carga e dois de armas.

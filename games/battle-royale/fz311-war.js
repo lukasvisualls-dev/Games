@@ -1,4 +1,4 @@
-/* Territorial (development) adapter to the existing simulation. */
+/* Territorial adapter to the existing simulation. */
 const FZ311War=(()=>{
  const bases=[{x:-156,y:9,z:0},{x:156,y:9,z:0}];
  const colors=[0x387fd1,0xcf5646];

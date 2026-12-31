@@ -473,7 +473,7 @@ const BattleEvents=(()=>{
   root.dataset.state=training?'training':complete?'complete':started?'active':'available';
   set('contractState',training?'TREINO':complete?'CONCLUÍDO':started?'ATIVO':'DISPONÍVEL');
   set('contractTitle',training?'Campo de treinamento':m[0]);
-  set('contractDescription',training?'F6 · Garagem norte   F7 · Arsenal sul   F8 · Testes   F9 · Modo Desenvolvedor':complete?'Missão cumprida.':m[1]);
+  set('contractDescription',training?'Garagem norte · Arsenal sul · Pista e equipamentos':complete?'Missão cumprida.':m[1]);
   ui('contractProgress').max=m[2];ui('contractProgress').value=training?0:progress;ui('contractProgress').parentElement.hidden=!!training;
   set('contractCount',progress+'/'+m[2]);
   set('contractReward',training?'Sem recompensa competitiva':complete?'Recebido: chave de cofre + 100 madeira':'Recompensa: chave de cofre + 100 madeira');

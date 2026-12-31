@@ -1,4 +1,4 @@
-/* FORTZONE 3.0.11-dev: pure geometry and match rules. No renderer dependencies. */
+/* FORTZONE 3.0.11: pure geometry and match rules. No renderer dependencies. */
 const FZ311=(()=>{
  'use strict';
  const CONFIG=Object.freeze({roadCell:20,roadDepthBias:1,botNear:140,botFar:300,botLimit:110,respawnSeconds:25,captureSeconds:25,captureRadius:15});

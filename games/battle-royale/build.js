@@ -4,7 +4,7 @@ function registerTreeCollider(list,a){
  let grid=treeColliderIndexes.get(list);if(!grid){grid=new Map();treeColliderIndexes.set(list,grid);}
  for(let x=Math.floor(a.minX/16);x<=Math.floor(a.maxX/16);x++)for(let z=Math.floor(a.minZ/16);z<=Math.floor(a.maxZ/16);z++){const key=x+','+z;let cell=grid.get(key);if(!cell)grid.set(key,cell=[]);cell.push(a);}
 }
-function nearbyColliders(list,x,z,r=0){const lab=game?.lab;if(lab?.collision===false)return [];
+function nearbyColliders(list,x,z,r=0){
  if(!list)return [];
  const grid=treeColliderIndexes.get(list);
  if(!grid)return list;
@@ -19,8 +19,7 @@ function nearbyColliders(list,x,z,r=0){const lab=game?.lab;if(lab?.collision===f
   if(!bucket)return;
   for(let i=0;i<bucket.length;i++){
    const a=bucket[i];
-   if(a.minX<=x1&&a.maxX>=x0&&a.minZ<=z1&&a.maxZ>=z0&&
-      !(lab?.homes===false&&a.labHome)&&!(lab?.cars===false&&a.vehicleId!=null)){
+   if(a.minX<=x1&&a.maxX>=x0&&a.minZ<=z1&&a.maxZ>=z0){
      if(seen){if(seen.has(a))continue;seen.add(a)}
      out.push(a);
    }
@@ -34,7 +33,7 @@ function nearbyColliders(list,x,z,r=0){const lab=game?.lab;if(lab?.collision===f
  for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){
   const cell=grid.get(i+','+j);if(!cell)continue;
   for(const a of cell){
-   if(a.removed||(lab?.homes===false&&a.labHome)||(lab?.cars===false&&a.vehicleId!=null))continue;
+   if(a.removed)continue;
    if(seen){if(seen.has(a))continue;seen.add(a)}
    out.push(a);
   }
@@ -42,8 +41,8 @@ function nearbyColliders(list,x,z,r=0){const lab=game?.lab;if(lab?.collision===f
  return out;
 }
 const frameSources309=new WeakMap();
-function prepareWorldCollisionIndex(list){if(!treeColliderIndexes.has(list))for(const a of list)if(a.tree||a.rock||a.coastStatic)registerTreeCollider(list,a);treeColliderNonTrees.set(list,list.filter(a=>!a.tree&&!a.rock&&!a.coastStatic));}
-function frameCollisionList(world){const source=treeColliderNonTrees.get(world)||world,list=source.slice();frameSources309.set(list,source);const grid=treeColliderIndexes.get(world);if(grid)treeColliderIndexes.set(list,grid);return list;}
+function prepareWorldCollisionIndex(list){if(!treeColliderIndexes.has(list)){treeColliderIndexes.set(list,new Map());for(const a of list)if(a.tree||a.rock||a.coastStatic)registerTreeCollider(list,a);}treeColliderNonTrees.set(list,list.filter(a=>!a.tree&&!a.rock&&!a.coastStatic));}
+function frameCollisionList(world){const source=treeColliderNonTrees.get(world)||world;const grid=treeColliderIndexes.get(world);if(grid)treeColliderIndexes.set(source,grid);return source;}
 // The ground support of a rock is its actual upper triangles, not the top
 // of its bounding box. Bake once at creation; no raycaster per actor/frame.
 function rockSurfaceCollider(geometry,matrix){
@@ -99,7 +98,6 @@ function supportHeight(list,x,z,curY,g){
  if(!list)return g;
  for(let i=0;i<list.length;i++){
   const a=list[i];
-  if((game.lab?.homes===false&&a.labHome)||(game.lab?.cars===false&&a.vehicleId!=null))continue;
   if(!(x>=a.minX&&x<=a.maxX&&z>=a.minZ&&z<=a.maxZ)||a.removed||a.bridgeDeck)continue;
   const top=typeof a.surfaceY==='function'?a.surfaceY(x,z):a.top;
   if(top<=curY+.6&&top>g)g=top;
@@ -111,7 +109,6 @@ function groundAt(x, z, curY) {
   // The swimming capsule is supported by the waterline. Bridges and
   // player-built platforms still take precedence over buoyancy.
   if(true)g=Math.max(g,-1.12);
-  if(game.lab?.collision===false)return g;
   const list=game.worldColliders;
   const grid=treeColliderIndexes.get(list);
   const extras=grid&&treeColliderNonTrees.get(list);
@@ -135,7 +132,7 @@ function circleRectOverlapXZ(x, z, r, aabb) {
 }
 
 // move uma entidade resolvendo colisão eixo a eixo (permite deslizar)
-function resolveMovement3D(ent, dx, dz, colliders) {if(game?.lab?.collision===false){const edge=HALF_WORLD-1;ent.pos.x=clamp(ent.pos.x+dx,-edge,edge);ent.pos.z=clamp(ent.pos.z+dz,-edge,edge);return}
+function resolveMovement3D(ent, dx, dz, colliders) {
   const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.24)),sx=dx/steps,sz=dz/steps;
   const edge=HALF_WORLD-1;
   // One conservative sweep per move instead of scanning for every axis of every substep.

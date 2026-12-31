@@ -1,0 +1,109 @@
+name: FORTZONE 3.0.11 — publicação única do pacote validado
+on:
+  push:
+    branches: ['fortzone/3.0.11-release']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: fortzone-release-3-0-11
+  cancel-in-progress: false
+jobs:
+  package:
+    if: github.repository == 'lukasvisualls-dev/Games'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Aguardar a validação integral do commit exato
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 120); do
+            gh api repos/lukasvisualls-dev/Games/actions/runs/52944299423 > run.json
+            test "$(jq -r .head_sha run.json)" = 5c91e381312b5cf3ad6d7dae0e45e55f083afde9
+            if [ "$(jq -r .status run.json)" = completed ]; then
+              test "$(jq -r .conclusion run.json)" = success
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
+      - uses: actions/checkout@v4
+        with:
+          ref: 5c91e381312b5cf3ad6d7dae0e45e55f083afde9
+          persist-credentials: false
+      - name: Gerar somente o pacote instalável do FORTZONE
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 5c91e381312b5cf3ad6d7dae0e45e55f083afde9
+          mkdir -p "$RUNNER_TEMP/fz311"
+          cd games/battle-royale
+          test ! -f lab308.js
+          grep -q '3.0.11' index.html
+          sed -n '/^## Modelos enviados/,/^## Segunda etapa/{ /^## Segunda etapa/d; p; }' RELATORIO-3.0.11-DEV.md > CREDITOS-3.0.11.md
+          test -s CREDITOS-3.0.11.md
+          zip -qr "$RUNNER_TEMP/fz311/battle-royale.zip" . -x 'tests/*' 'arm-test.cjs' 'markers-test.cjs' 'fix301.cjs' 'fix302.cjs' 'pair.cjs' 'patch.cjs' 'remove-pack.cjs' 'RELATORIO*' 'Relatorio*' 'LEIA-ME-TESTES.md' 'FIELD-KIT-2.9.0.md'
+          cd "$RUNNER_TEMP/fz311"
+          unzip -tq battle-royale.zip
+          unzip -Z1 battle-royale.zip > entries.txt
+          grep -Fx index.html entries.txt
+          for f in soviet_medical_kit.glb pubg_mobile_smoke_grenade.glb rpg-7.glb hind_attack_helicopter.glb; do
+            grep -Fx "assets/fortzone311/$f" entries.txt
+          done
+          grep -Fx assets/costa/fz25aviao.glb entries.txt
+          grep -Fx CREDITOS-3.0.11.md entries.txt
+          if grep -Eq '(^|/)(lab308.js|tests/|arm-test.cjs|markers-test.cjs|fix30[12].cjs|patch.cjs|remove-pack.cjs)' entries.txt; then exit 1; fi
+          sha256sum battle-royale.zip > SHA256SUMS.txt
+          stat -c '%s' battle-royale.zip
+          cat SHA256SUMS.txt
+          rm entries.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fortzone-3.0.11-validated
+          path: ${{ runner.temp }}/fz311/
+          retention-days: 14
+          if-no-files-found: error
+          compression-level: 0
+  publish:
+    needs: package
+    if: github.repository == 'lukasvisualls-dev/Games'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: fortzone-3.0.11-validated
+          path: package
+      - name: Criar apenas a release 3.0.11, sem alterar main ou promover latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd package
+          sha256sum -c SHA256SUMS.txt
+          test "$(gh api repos/lukasvisualls-dev/Games/releases/latest --jq .tag_name)" = fortzone-3.0.10
+          if gh release view fortzone-3.0.11 --repo lukasvisualls-dev/Games >/dev/null 2>&1; then
+            echo 'A release já existe; não substituir.' >&2
+            exit 1
+          fi
+          gh release create fortzone-3.0.11 battle-royale.zip SHA256SUMS.txt --repo lukasvisualls-dev/Games --target 5c91e381312b5cf3ad6d7dae0e45e55f083afde9 --draft --latest=false --title "FORTZONE 3.0.11 — Guerra Territorial A vs. B" --notes "Novo modo territorial, veículos militares, RPG, kit médico e Smoke, IA e terrenos otimizados. Remoção do modo desenvolvedor; avião existente preservado com autorização. Pacote validado no GitHub Actions. Promoção oficial separada pelo catálogo."
+          id=$(gh api --paginate 'repos/lukasvisualls-dev/Games/releases?per_page=100' --jq '.[] | select(.tag_name=="fortzone-3.0.11" and .draft) | .id')
+          test -n "$id"
+          gh api "repos/lukasvisualls-dev/Games/releases/$id" > uploaded.json
+          python3 - <<'PY'
+          import hashlib,json,pathlib
+          data=json.loads(pathlib.Path('uploaded.json').read_text())
+          assert data['tag_name']=='fortzone-3.0.11' and data['draft']
+          assert data['target_commitish']=='5c91e381312b5cf3ad6d7dae0e45e55f083afde9'
+          assert {a['name'] for a in data['assets']}=={'battle-royale.zip','SHA256SUMS.txt'}
+          for a in data['assets']:
+              p=pathlib.Path(a['name'])
+              assert a['state']=='uploaded' and a['size']==p.stat().st_size
+              assert a['digest']=='sha256:'+hashlib.file_digest(p.open('rb'),'sha256').hexdigest()
+          PY
+          gh api -X PATCH "repos/lukasvisualls-dev/Games/releases/$id" -F draft=false -F prerelease=false -f make_latest=false --jq '{tag_name,draft,prerelease,html_url}'
+          test "$(gh api repos/lukasvisualls-dev/Games/releases/latest --jq .tag_name)" = fortzone-3.0.10

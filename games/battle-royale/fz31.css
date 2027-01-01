@@ -1,0 +1,39 @@
+/* FORTZONE 3.1 · mira de veiculo militar e modo A contra B */
+#fz31Mira{position:fixed;inset:0;pointer-events:none;z-index:12;color:#fff;font:600 13px/1 "Barlow Condensed","Bahnschrift",system-ui,sans-serif}
+#fz31Mira[hidden]{display:none}
+#fz31Mira i{position:absolute;left:0;top:0;display:block}
+#fz31Mira i[hidden]{display:none}
+#fz31Mira .m{left:50%;top:50%;width:44px;height:44px;margin:-22px;border:1.5px solid rgba(255,255,255,.85);border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.35),inset 0 0 0 1px rgba(0,0,0,.25)}
+#fz31Mira .m:after{content:"";position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.5)}
+#fz31Mira .c:after{content:"";position:absolute;width:12px;height:12px;margin:-7px;border:1.5px solid #fff;transform:rotate(45deg);opacity:.8;box-shadow:0 0 0 1px rgba(0,0,0,.35)}
+#fz31Mira .t:after{content:"";position:absolute;width:34px;height:34px;margin:-18px;border:2px solid #f2b01e;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
+#fz31Mira b{position:absolute;left:50%;top:calc(50% + 40px);transform:translateX(-50%);white-space:pre;letter-spacing:.04em;text-shadow:0 1px 3px #000}
+#fz31Mira s{position:absolute;left:50%;top:calc(50% + 32px);width:70px;height:3px;margin-left:-35px;background:rgba(0,0,0,.45);text-decoration:none}
+#fz31Mira u{display:block;height:100%;background:#fff;transform-origin:0 50%}
+.fz31-blindado #crosshair,.fz31-blindado .crosshair{visibility:hidden!important}
+
+/* Placar do A contra B: uma linha so, no topo */
+#fz311WarHud{position:absolute;top:44px;left:50%;transform:translateX(-50%);display:grid;grid-template-columns:minmax(150px,210px) auto minmax(150px,210px);align-items:stretch;color:#fff;font:600 12px/1 "Barlow Condensed","Bahnschrift",system-ui,sans-serif;pointer-events:none;z-index:4;text-shadow:0 1px 2px #000a}
+#fz311WarHud[hidden]{display:none}
+#fz311WarHud .l{position:relative;display:flex;align-items:center;gap:9px;padding:7px 10px 10px;background:rgba(8,8,8,.72);white-space:nowrap}
+#fz311WarHud .b{flex-direction:row-reverse}
+#fz311WarHud .l b{font-size:24px;min-width:1.2em;text-align:center}
+#fz311WarHud .l span{color:#d6d6d6;font-size:13px}
+#fz311WarHud .l.meu span{color:#fff}
+#fz311WarHud .l u{position:absolute;left:0;right:0;bottom:0;height:4px;background:#ffffff26}
+#fz311WarHud .l i{display:block;height:100%;transform-origin:0 50%;background:#4f9be6}
+#fz311WarHud .b i{background:#e0604c;transform-origin:100% 50%}
+#fz311WarHud .alerta{background:rgba(120,30,18,.82)}
+#fz311WarHud .c{display:grid;place-content:center;justify-items:center;gap:3px;padding:4px 14px;background:rgba(8,8,8,.88)}
+#fz311WarHud .c b{font-size:18px}
+#fz311WarHud .c span{font-size:11px;color:#b8b8b8}
+#fz311WarHud p{grid-column:1/-1;margin:6px 0 0;text-align:center;font-size:12px;color:#e4e4e4;white-space:pre}
+#fz311WarHud p:empty{display:none}
+.so>span,.so>small{display:none!important}
+/* Tamanho dos times na tela inicial */
+#menu .cinematicLobby #abTamanho{display:grid;grid-template-columns:repeat(5,1fr);height:44px;background:var(--painel);border:1px solid var(--fio);border-radius:4px;overflow:hidden}
+#menu .cinematicLobby #abTamanho[hidden]{display:none}
+#menu .cinematicLobby #abTamanho button{background:none;border:0;border-radius:0;color:#b4b4b4;padding:0;font:600 clamp(14px,1.1vw,18px)/1 var(--cond)}
+#menu .cinematicLobby #abTamanho button:hover{color:#fff}
+#menu .cinematicLobby #abTamanho button[aria-pressed=true]{background:#fff;color:#0a0a0a}
+#menu.modoAB :is(#prevMap,#nextMap,#mapDots,#chooseArena){display:none!important}

@@ -3,8 +3,8 @@ const BattleTacticalMap=(()=>{
  const root=document.getElementById('bigMap'),cv=document.getElementById('bigMapCanvas'),ctx=cv.getContext('2d'),S=cv.width;
  let match=null,base=null,zoom=1,tx=0,ty=0,drag=null,waypoint=null,lastDraw=-Infinity;
  const byId=id=>document.getElementById(id),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
- const project=(x,z)=>({x:(x/HALF_WORLD*.5+.5)*S,y:(z/HALF_WORLD*.5+.5)*S});
- const unproject=(x,y)=>({x:(x/S-.5)*WORLD_SIZE,z:(y/S-.5)*WORLD_SIZE});
+ const project=(x,z)=>({x:((x-FZ31Regiao.x)/FZ31Regiao.meio*.5+.5)*S,y:((z-FZ31Regiao.z)/FZ31Regiao.meio*.5+.5)*S});
+ const unproject=(x,y)=>({x:FZ31Regiao.x+(x/S-.5)*FZ31Regiao.lado,z:FZ31Regiao.z+(y/S-.5)*FZ31Regiao.lado});
  const screen=(x,z)=>{const p=project(x,z);return {x:p.x*zoom+tx,y:p.y*zoom+ty};};
  const limit=()=>{tx=clamp(tx,S*(1-zoom),0);ty=clamp(ty,S*(1-zoom),0);};
  function reset(){match=null;base=null;zoom=1;tx=ty=0;waypoint=null;drag=null;lastDraw=-Infinity;}
@@ -15,7 +15,7 @@ const BattleTacticalMap=(()=>{
   for(let j=0;j<N;j++)for(let i=0;i<N;i++){const p=unproject((i+.5)*S/N,(j+.5)*S/N);heights[j*N+i]=height(p.x,p.z);}
   for(let j=0;j<N;j++)for(let i=0;i<N;i++){
    const k=j*N+i,h=heights[k],desert=activeMapId==='serra'&&i>N/2;
-   const wp=ACTIVE_MAP.world?unproject((i+.5)*S/N,(j+.5)*S/N):null,col=activeMapId==='costa'?Costa32.mapColor((i+.5)*32000/N-16000,(j+.5)*32000/N-16000,h):wp?ACTIVE_MAP.world.mapColor(h,wp.x,wp.z):h<0?[32,63,70]:h<3?[160,149,110]:h>70?[118,113,90]:desert?[159,143,105]:[84,96,63];
+   const wp=ACTIVE_MAP.world||activeMapId==='costa'?unproject((i+.5)*S/N,(j+.5)*S/N):null,col=activeMapId==='costa'?Costa32.mapColor(wp.x,wp.z,h):wp?ACTIVE_MAP.world.mapColor(h,wp.x,wp.z):h<0?[32,63,70]:h<3?[160,149,110]:h>70?[118,113,90]:desert?[159,143,105]:[84,96,63];
    const shade=h<0?0:clamp((heights[j*N+Math.max(0,i-1)]-h)*1.8,-23,23)+(Math.floor(h/8)%2?4:-4);
    img.data.set([col[0]+shade,col[1]+shade,col[2]+shade,255],k*4);
   }
@@ -30,25 +30,25 @@ const BattleTacticalMap=(()=>{
    const p=project(m.x,m.z);
    c.strokeStyle='#f3bf6f';c.lineWidth=2;c.beginPath();c.arc(p.x,p.y,4,Math.PI,2*Math.PI);c.stroke();
   }
-  for(const h of game.world.urban?.buildings||game.world.houses||[]){const p=project(h.x,h.z),w=Math.max(2,h.width*S/WORLD_SIZE),d=Math.max(2,h.depth*S/WORLD_SIZE);c.fillStyle='#b9c4b8';c.fillRect(p.x-w/2,p.y-d/2,w,d);}
-  if(activeMapId==='serra')for(const s of BattleAssets.scans){if(s.decorative)continue;const p=project(s.x,s.z),w=s.width*S/WORLD_SIZE,d=s.depth*S/WORLD_SIZE;c.fillStyle='#87928a66';c.fillRect(p.x-w/2,p.y-d/2,w,d);c.strokeStyle='#b7c9b58a';c.strokeRect(p.x-w/2,p.y-d/2,w,d);}
+  for(const h of game.world.urban?.buildings||game.world.houses||[]){const p=project(h.x,h.z),w=Math.max(2,h.width*S/FZ31Regiao.lado),d=Math.max(2,h.depth*S/FZ31Regiao.lado);c.fillStyle='#b9c4b8';c.fillRect(p.x-w/2,p.y-d/2,w,d);}
+  if(activeMapId==='serra')for(const s of BattleAssets.scans){if(s.decorative)continue;const p=project(s.x,s.z),w=s.width*S/FZ31Regiao.lado,d=s.depth*S/FZ31Regiao.lado;c.fillStyle='#87928a66';c.fillRect(p.x-w/2,p.y-d/2,w,d);c.strokeStyle='#b7c9b58a';c.strokeRect(p.x-w/2,p.y-d/2,w,d);}
   c.strokeStyle='#d2e5da27';c.lineWidth=1;for(let i=1;i<8;i++){const k=i*S/8;c.beginPath();c.moveTo(k,0);c.lineTo(k,S);c.moveTo(0,k);c.lineTo(S,k);c.stroke();}
   return b;
  }
  function label(t,x,y,color='#eff6f3',size=12){ctx.font='700 '+size+'px system-ui';ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle='#08171bdc';ctx.strokeText(t,x,y);ctx.fillStyle=color;ctx.fillText(t,x,y);}
  function dot(x,z,color,r=5){const p=screen(x,z);ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();ctx.strokeStyle='#08161e';ctx.lineWidth=1.5;ctx.stroke();return p;}
- function circle(x,z,r,color,dash=[]){const p=screen(x,z);ctx.beginPath();ctx.arc(p.x,p.y,Math.max(0,r*S/WORLD_SIZE*zoom),0,Math.PI*2);ctx.strokeStyle=color;ctx.lineWidth=2;ctx.setLineDash(dash);ctx.stroke();ctx.setLineDash([]);}
+ function circle(x,z,r,color,dash=[]){const p=screen(x,z);ctx.beginPath();ctx.arc(p.x,p.y,Math.max(0,r*S/FZ31Regiao.lado*zoom),0,Math.PI*2);ctx.strokeStyle=color;ctx.lineWidth=2;ctx.setLineDash(dash);ctx.stroke();ctx.setLineDash([]);}
  function draw(force=false){
   if(!game||!bigMapOpen)return;
   const now=performance.now();if(!force&&now-lastDraw<90)return;lastDraw=now;
   if(match!==game){reset();match=game;base=terrain();}
   ctx.fillStyle='#0c2634';ctx.fillRect(0,0,S,S);ctx.drawImage(base,tx,ty,S*zoom,S*zoom);
   const z=game.zone,p=game.player,position=p.phase==='bus'?game.bus.group.position:p.pos;
-  const zone=screen(z.x,z.z);ctx.beginPath();ctx.rect(0,0,S,S);ctx.arc(zone.x,zone.y,Math.max(0,z.radius*S/WORLD_SIZE*zoom),0,Math.PI*2,true);ctx.fillStyle='#7745b345';ctx.fill('evenodd');
+  const zone=screen(z.x,z.z);ctx.beginPath();ctx.rect(0,0,S,S);ctx.arc(zone.x,zone.y,Math.max(0,z.radius*S/FZ31Regiao.lado*zoom),0,Math.PI*2,true);ctx.fillStyle='#7745b345';ctx.fill('evenodd');
   circle(z.x,z.z,z.radius,'#b37bf9');if(z.state!=='done')circle(z.targetX,z.targetZ,z.targetRadius,'#effbf0',[7,5]);
   
   const labels=[];
-  for(const c of activeMapId==='costa'?[{name:'Ilha do Mel',x:0,z:0},...Costa32.landmarks.filter(c=>c.name==='Cachoeira do Mel'||c.metro||c.name.startsWith('Fazenda do Arroz')||zoom>=2.4&&(c.name.startsWith('Ferro-velho')||c.name.startsWith('Moinho '))),...CITIES,...(game.fieldDistricts||[]),...(zoom>=2.4?Costa32.hamlets:[])]:[...CITIES,...(game.fieldDistricts||[])]){
+  for(const c of activeMapId==='costa'?[{name:'Ilha do Mel',x:0,z:0},...Costa32.landmarks.filter(c=>c.name==='Cachoeira do Mel'||c.metro||c.name.startsWith('Fazenda do Arroz')||(FZ31Regiao.atual||zoom>=2.4)&&(c.name.startsWith('Ferro-velho')||c.name.startsWith('Moinho '))),...CITIES,...(game.fieldDistricts||[]),...((FZ31Regiao.atual||zoom>=2.4)?Costa32.hamlets:[])]:[...CITIES,...(game.fieldDistricts||[])]){
    const v=screen(c.x,c.z),w=c.name.length*(zoom>1.4?3.9:3.3);
    if(v.x<-w||v.y<0||v.x>S+w||v.y>S+20)continue;
    if(labels.some(l=>Math.abs(l.x-v.x)<l.w+w+8&&Math.abs(l.y-v.y)<17))continue;
@@ -72,9 +72,9 @@ const BattleTacticalMap=(()=>{
   if(waypoint){const w=screen(waypoint.x,waypoint.z);ctx.beginPath();ctx.moveTo(self.x,self.y);ctx.lineTo(w.x,w.y);ctx.setLineDash([6,5]);ctx.strokeStyle='#ffe17a';ctx.lineWidth=2;ctx.stroke();ctx.setLineDash([]);dot(waypoint.x,waypoint.z,'#ffe17a',8);label('DESTINO',w.x,w.y-13,'#ffe17a',11);}
   if(p.alive){ctx.save();ctx.translate(self.x,self.y);const yaw=p.phase==='bus'?game.bus.group.rotation.y:game.camYaw;ctx.rotate(Math.PI-yaw);ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-23,-46);ctx.lineTo(23,-46);ctx.closePath();ctx.fillStyle='#5ae6ff30';ctx.fill();ctx.beginPath();ctx.arc(0,0,13+8*(now%1600)/1600,0,Math.PI*2);ctx.strokeStyle='rgba(100,235,255,'+(1-(now%1600)/1600)+')';ctx.lineWidth=2;ctx.stroke();ctx.beginPath();ctx.moveTo(0,-13);ctx.lineTo(9,10);ctx.lineTo(0,5);ctx.lineTo(-9,10);ctx.closePath();ctx.fillStyle='#ffdc42';ctx.fill();ctx.strokeStyle='#09394b';ctx.stroke();ctx.restore();label('VOCÊ',self.x,self.y+28,'#ffdc42');}
   byId('tacMapName').textContent=ACTIVE_MAP.name;byId('tacAlive').textContent=livingEntities().length+' vivos';byId('tacZone').textContent=game.training||game.customRules?.storm===false?'Sem tempestade':z.statusText()+' · '+String(z.dps).replace('.',',')+' PV/s';
-  byId('tacGrid').textContent='Posição '+String.fromCharCode(65+clamp(Math.floor((position.x/HALF_WORLD*.5+.5)*8),0,7))+(1+clamp(Math.floor((position.z/HALF_WORLD*.5+.5)*8),0,7));
+  byId('tacGrid').textContent='Posição '+String.fromCharCode(65+clamp(Math.floor(((position.x-FZ31Regiao.x)/FZ31Regiao.meio*.5+.5)*8),0,7))+(1+clamp(Math.floor(((position.z-FZ31Regiao.z)/FZ31Regiao.meio*.5+.5)*8),0,7));
   byId('tacDestination').textContent=waypoint?'Destino · '+Math.round(Math.hypot(waypoint.x-position.x,waypoint.z-position.z)).toLocaleString('pt-BR')+' m':'Clique para marcar um destino';
-  byId('tacScale').textContent=Math.round(WORLD_SIZE/8)+' m por quadrícula';
+  byId('tacScale').textContent=Math.round(FZ31Regiao.lado/8)+' m por quadrícula';
  }
  function point(e){const r=cv.getBoundingClientRect();return {x:(e.clientX-r.left)*S/r.width,y:(e.clientY-r.top)*S/r.height};}
  function magnify(value,x=S/2,y=S/2){const next=clamp(value,1,16);tx=x-(x-tx)*next/zoom;ty=y-(y-ty)*next/zoom;zoom=next;limit();draw(true);}
@@ -95,7 +95,7 @@ const BattleTacticalMap=(()=>{
   const span=p.phase!=='playing'?1800:city?156:BattleVehicles.current(p)?430:275;
   const k=d/span,X=x=>M+(x-at.x)*k,Z=z=>M+(z-at.z)*k;
   c.save();c.fillStyle='#203f46';c.fillRect(0,0,d,d);
-  c.drawImage(game.mapCanvas,X(-HALF_WORLD),Z(-HALF_WORLD),WORLD_SIZE*k,WORLD_SIZE*k);
+  c.drawImage(game.mapCanvas,X(FZ31Regiao.x-FZ31Regiao.meio),Z(FZ31Regiao.z-FZ31Regiao.meio),FZ31Regiao.lado*k,FZ31Regiao.lado*k);
   const line=(x,z,u,v,w,color)=>{c.lineWidth=w;c.strokeStyle=color;c.beginPath();c.moveTo(X(x),Z(z));c.lineTo(X(u),Z(v));c.stroke();};
   for(const {a,b} of MAP_ROADS){if(Math.min(a.x,b.x)>at.x+span||Math.max(a.x,b.x)<at.x-span||Math.min(a.z,b.z)>at.z+span||Math.max(a.z,b.z)<at.z-span)continue;line(a.x,a.z,b.x,b.z,10*k,'#3e4137');line(a.x,a.z,b.x,b.z,7*k,'#cbc2a5');}
   for(const {a,b,z} of game.world.urban?.lanes||[])if(Math.abs(at.z-z)<span)line(a,z,b,z,5.5*k,'#b0a78d');

@@ -64,7 +64,7 @@ const BattleEvents=(()=>{
   e.day=new THREE.Color(0x9fd6f2);e.night=new THREE.Color(0x344b72);
   // Reuse proven chest positions; no extra random map geometry or collision costs.
   if(!g.training){
-   const pool=g.chests.filter(c=>Math.abs(c.x)<HALF_WORLD*.75&&Math.abs(c.z)<HALF_WORLD*.75);
+   const pool=g.chests.filter(c=>Math.abs(c.x)<HALF_WORLD*.98&&Math.abs(c.z)<HALF_WORLD*.98&&FZ31Regiao.dentro(c.x,c.z,200));
    const rotated=pool.slice(Math.floor(pool.length*.33)).concat(pool.slice(0,Math.floor(pool.length*.33)));
    const vaults=[...new Set([...rotated,...g.chests])].slice(0,3);
    vaults.forEach((c,i)=>{c.eventKind='vault';c.eventIndex=i;c.mat.color.setHex(0x8560b3);e.vaults.push(c);});
@@ -225,7 +225,7 @@ const BattleEvents=(()=>{
   const final=f.phase===4,center={x:z.targetX,z:z.targetZ},radius=final?Math.max(8,z.radius*.35):z.targetRadius;
   const previous=e.drops.filter(c=>c.site&&c.dropPhase<f.phase&&!c.skipped);
   const slots=f.slots,offsets=[-.72,0,.72], candidates=[];
-  const desired=[200,150,100,60,30][f.phase]*WORLD_SIZE/800;
+  const desired=[200,150,100,60,30][f.phase]*(FZ31Regiao.atual?2:WORLD_SIZE/800);
   for(let i=0;i<480;i++){
    const angle=Math.random()*Math.PI*2,dx=Math.cos(angle),dz=Math.sin(angle),off=final?0:(Math.random()-.5)*radius*.70;
    const cx=center.x-dz*off,cz=center.z+dx*off,span=Math.sqrt(Math.max(0,radius*radius-off*off))*.94;
@@ -487,7 +487,7 @@ const BattleEvents=(()=>{
   set('contractKeyReward',complete?(s.key?'Chaves: '+s.key+' · abra um cofre com ['+keyName('KeyF')+']':'Chave utilizada ou indisponível'):'');
  }
  function hud(){const e=state();if(!e)return;const p=game.player,s=playerState(p);
-  compassHud(e,p,s);
+  {const t=performance.now();if(t-(compassHud.t||0)>33||t<compassHud.t){compassHud.t=t;compassHud(e,p,s);}}
   contractHud(p,s);
   markerHud(e,p,s);
   ui('eventSpectate').hidden=p.alive||game.victory||game.training||!livingEntities().some(a=>a!==p);

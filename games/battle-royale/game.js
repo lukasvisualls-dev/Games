@@ -241,6 +241,7 @@ window.addEventListener('keyup', (e) => {
   if(game?.player?.stanceControl&&bindMatches('crouch',e.code))game.player.stanceControl.ignoreC=false;
 });
 window.addEventListener('blur', () => {
+  input.fogo2=false;
   input.pickupQueued=input.interactQueued=input.cutGliderQueued=false;
   releaseSniper();input.keys={};input.kickQueued=false;input.punchQueued=false;
   input.mouseDown = false;
@@ -251,7 +252,7 @@ canvas.addEventListener('mousedown', (e) => {
   canvas.focus();
   if (!game || invOpen || bigMapOpen || game.victory || !game.player.alive) return;
   if (document.pointerLockElement !== canvas) captureGameMouse();
-  if(BattleVehicles.current(game.player)?.tank&&e.button===0){e.preventDefault();input.mouseDown=true;return;}
+  if(FZ31Aviacao.armado(BattleVehicles.current(game.player))&&(e.button===0||e.button===2)){e.preventDefault();if(e.button)input.fogo2=true;else input.mouseDown=true;return;}
   if(game.player.canKick()&&[0,2].includes(e.button)){
     e.preventDefault();input.mouseDown=false;input.keys['Mouse'+e.button]=true;
     if(input.keys.Mouse0&&input.keys.Mouse2)input.kickQueued=true;
@@ -271,6 +272,7 @@ canvas.addEventListener('mousedown', (e) => {
   if (e.button === 3 || e.button === 4) e.preventDefault();
 });
 window.addEventListener('mouseup', (e) => {
+  if(e.button===2)input.fogo2=false;
   if(e.button===2){releaseSniper();BattleEvents.aim(false);input.punchQueued=false;if(game?.player){game.player.fistGuard=false;game.player.punchT=0;}}
   if(e.button===0){input.mouseDown=false;input.keys.Mouse0=false;}
   else input.keys['Mouse' + e.button] = false;
@@ -356,11 +358,12 @@ function makeBus(scene,modelOnly=false) {
   const dir = new THREE.Vector3(Math.cos(ang), 0, Math.sin(ang));
   const offset = (Math.random() - 0.5) * 160;
   const altitude=ACTIVE_MAP.altitude??300;
-  const start = new THREE.Vector3(-dir.x * (HALF_WORLD + 50) - dir.z * offset, altitude, -dir.z * (HALF_WORLD + 50) + dir.x * offset);
+  const G=FZ31Regiao,meia=G.atual?G.atual.r+250:HALF_WORLD+50,len=meia*2;
+  const start = new THREE.Vector3(G.x - dir.x * meia - dir.z * offset, altitude, G.z - dir.z * meia + dir.x * offset);
   group.position.copy(start);
   group.rotation.y = Math.atan2(dir.x, dir.z);
 
-  return { group, start, dir, speed: 185, t: 0, len: (HALF_WORLD + 50) * 2, done: false };
+  return { group, start, dir, speed: Math.min(185, Math.max(70, len/32)), t: 0, len, done: false };
 }
 
 function updateBus(dt) {
@@ -394,7 +397,7 @@ function* buildMatchSteps(options={}) {
   if(friendBattle||!battleBridgeCompatible())return;
   releaseSniper();camera.fov=75;camera.updateProjectionMatrix();
   if (game){window.dispatchEvent(new Event('jarvis-battle-coins-change'));disposeBattleScene(game);}
-  const preferences=battlePreferences();selectBattleMap(options.mode==='territorial'?'territorial':options.mapId==='territorial'?'industrial':options.mapId||preferences.mapId);
+  const preferences=battlePreferences();if(options.mode==='territorial')FZ311War.prepara();selectBattleMap(options.mode==='territorial'?'territorial':options.mapId==='territorial'?'industrial':options.mapId||preferences.mapId);
   el.overlay.classList.add('hidden');BattleResults.reset();
 
   const scene = new THREE.Scene();
@@ -436,6 +439,7 @@ function* buildMatchSteps(options={}) {
   yield 'Preparando terreno e colisões';
   options.rivalStage?.(1);
   arenaHeightCache=null;
+  FZ31Regiao.escolhe(activeMapId,game.fz2Mode,options);
   const world = buildWorld(scene);
   yield 'Preparando veículos e recursos';
   game.mapId=activeMapId;game.world=world;FZ253.setup(game);
@@ -699,11 +703,13 @@ function updateProjectiles(dt) {
     p.life -= dt;
     if(p.rocket){p.smokeClock=(p.smokeClock||0)+dt;if(p.smokeClock>.05){p.smokeClock=0;const q=p.mesh.position;if(q.distanceToSquared(game.player.pos)<16000)FZ2FX.smoke(q.x,q.y,q.z,.35);}}
     if(p.bomb)p.vel.y-=9.8*dt;
+    if(p.rocket&&p.vehicleShot)FZ31Aviacao.guia(p,dt);
     if(p.stats){p.vel.y-=9.8*p.stats.drop*dt;p.mesh.quaternion.setFromUnitVectors(FZ_FORWARD,p.vel.clone().normalize());}
     let dead = p.life <= 0;
 
     const steps = Math.max(1, Math.ceil((p.vel.length() * dt) / .25));
     const stepV = p.vel.clone().multiplyScalar(dt / steps);
+    const bicho=p.damage>0&&typeof CostaNature!=='undefined'?CostaNature.mira(p.mesh.position,p.vel,dt):null;
 
     for (let s = 0; s < steps && !dead; s++) {
       p.mesh.position.add(stepV);
@@ -712,6 +718,7 @@ function updateProjectiles(dt) {
       const pz = p.mesh.position.z;
 
       if(Expedition.hit(game,p,px,py,pz)){dead=true;break;}
+      if(bicho&&(s+1)/steps>=bicho.em){CostaNature.fere(bicho.alvo,p.damage);recordImpact('cloth',px,py,pz);dead=true;break;}
       if (Math.abs(px) > HALF_WORLD || Math.abs(pz) > HALF_WORLD || py <= (activeMapId==='serra'?arenaGroundBase(px,pz):terrainHeight(px, pz)) || BattleAssets.solidAt(px,pz,py)) {
         recordImpact('ground',px,py,pz);
         dead = true;
@@ -735,7 +742,7 @@ function updateProjectiles(dt) {
 
       for (const a of nearbyColliders(game.worldColliders,px,pz,.15)) {
         if (py <= a.top && (!(a.coastRock||a.mineRoof)||py<=a.surfaceY(px,pz)) && (!Number.isFinite(a.bottom)||py>=a.bottom) && circleRectOverlapXZ(px, pz, 0.15, a)) {
-          if(a.removed||p.vehicleShot&&a.vehicleId===p.owner.vehicleId)continue;
+          if(a.removed||(p.vehicleShot||p.canhao)&&a.vehicleId===p.owner.vehicleId)continue;
           if(a.warStructure&&(p.vehicleShot||p.rocket)){FZ311War.structureDamage(game,a,p.damage);dead=true;break;}
           if(p.arcadeSurfaces?.has(a))continue;
           if(a.door){
@@ -774,7 +781,7 @@ function updateProjectiles(dt) {
 
     if (dead) {
       if((p.vehicleShot||p.rocket)&&p.life>0){const q=p.mesh.position;FZ2FX.explosion(q.x,q.y,q.z,p.rocket?5:3);AudioSys.play("grenadeBlast",q);FZ311War.blast(game,q,p.rocket?100:125,p.rocket?5:7);
-       if(p.rocket||p.vehicleShot&&game.fz2Mode?.territory){for(const e of livingEntities()){const d=e.pos.distanceTo(q);if(d<5&&e!==p.directHit&&!FZ2Bots.same(p.owner,e))damageEntity(e,Math.max(0,60*(1-d/5)),p.owner,true,'rpg',false,q);}
+       if(p.rocket||p.vehicleShot){for(const e of livingEntities()){const d=e.pos.distanceTo(q);if(d<5&&e!==p.directHit&&!FZ2Bots.same(p.owner,e))damageEntity(e,Math.max(0,60*(1-d/5)),p.owner,true,'rpg',false,q);}
         for(const v of game.vehicles){if(v.destroyed)continue;const d=v.group.position.distanceTo(q);if(d<7&&v.index!==p.vehicleHit){v.fzHit={by:p.owner,at:game.events.time};BattleVehicles.damage(v,Math.max(0,95*(1-d/7)));}}}
       }
       game.scene.remove(p.mesh);
@@ -962,7 +969,9 @@ function updateInteraction() {
   }
   for (const pk of PickupGrid.near(game,p.pos.x,p.pos.z,3)) {
     if(input.interactQueued&&!input.pickupQueued||Math.abs(pk.baseY-p.pos.y)>2.2)continue;
-    const d = Math.hypot(pk.x - p.pos.x, pk.z - p.pos.z);
+    let d = Math.hypot(pk.x - p.pos.x, pk.z - p.pos.z);
+    // Mao vazia pega a arma antes da municao que caiu junto dela.
+    if(d<3&&pk.item?.kind==='weapon'&&(!p.slots[0]||!p.slots[1])&&p.gearKey?.(pk.item)<0)d=Math.max(0,d-1.4);
     if (d < bestD) {
       bestD = d;
       game.interactTarget = { kind: 'pickup', obj: pk };
@@ -985,6 +994,9 @@ function updateInteraction() {
       t.obj.remove(game.scene);
       game.pickups.splice(game.pickups.indexOf(t.obj), 1);
       AudioSys.play('pickup');
+    }else if(!p.slots.slice(2).some(s=>!s)&&!['helmet','vest','backpack','grenade'].includes(t.obj.item?.kind)){
+      let m=document.getElementById('bolsaCheia');if(!m){m=document.createElement('div');m.id='bolsaCheia';m.setAttribute('role','status');m.style.cssText='position:fixed;left:50%;top:62%;transform:translateX(-50%);padding:8px 16px;background:#000c;color:#fff;font:600 15px/1.2 inherit;border-radius:3px;pointer-events:none;z-index:40';document.body.append(m);}
+      m.textContent='Mochila cheia: solte algo no Tab';m.hidden=false;clearTimeout(m.timer);m.timer=setTimeout(()=>m.hidden=true,1800);
     }
     game.interactTarget = null;
   }
@@ -1628,6 +1640,7 @@ function updateCamera(dt=0) {
       eye.y+=.12;camera.position.copy(eye);camera.lookAt(eye.clone().addScaledVector(f,10));return;
     }
     p.char.firstPerson?.(false);p.mesh.visible=!(vehicle.tank||vehicle.jet||vehicle.helicopter);
+    if(FZ31Aviacao.armado(vehicle)){FZ31Aviacao.camera31(vehicle,target,f);return;}
     const dist=Math.max(5,(vehicle.length||4)*1.6);
     camera.position.copy(target).addScaledVector(f,-dist);
     camera.position.y=Math.max(camera.position.y+2,terrainHeight(camera.position.x,camera.position.z)+1.2);
@@ -1649,7 +1662,7 @@ function updateCamera(dt=0) {
     // Keep the shoulder camera inside the navigable space, shortening against walls.
     const anchor=new THREE.Vector3(p.pos.x,p.pos.y+(p.char.pilot?(swimming?1.22:p.prone?.39:p.crouching?.86:1.42):Math.max(.42,camH-.13)),p.pos.z);
     if(p.char.pilot&&foot)anchor.addScaledVector(right,-(p.lean||0)*(p.prone?.08:.2));
-    const desired=anchor.clone().addScaledVector(f,-3.2).addScaledVector(right,.48);desired.y+=.48;
+    const desired=anchor.clone().addScaledVector(f,p.crouching||p.prone?-2.35:-2.65).addScaledVector(right,.52);desired.y+=.36;
     const probe=anchor.clone();let best=anchor.clone();
     for(let i=1;i<=24;i++){
       probe.copy(anchor).lerp(desired,i/24);
@@ -2008,7 +2021,7 @@ function updateHUD() {
   const health=clamp(Math.ceil(vehicle.harvest.hp*100/(vehicle.maxHp||(vehicle.amphibious?650:250))),0,100);
   document.getElementById('carHp').value=health;
   put('carHpText',health+'%');
-  put('driverFuelText',fuel+'%');document.getElementById('driverFuelBar').value=fuel;driverPanel.style.setProperty('--speed-angle',Math.min(360,speed/(vehicle.heavy?76:115)*360)+'deg');const kind=/tractor/.test(vehicle.id)?'tractor':/ambulance/.test(vehicle.id)?'ambulance':/truck|delivery|van/.test(vehicle.id)?'truck':'car';driverPanel.dataset.vehicle=kind;driverPanel.querySelector('.topCar').style.width=clamp(vehicle.width/vehicle.length*61,21,39)+'px';put('driverStatus',vehicle.jet?(vehicle.airborne?'Em voo · F para saltar':'Solo · ↑ decolar'):vehicle.tank?'Canhão · clique esquerdo':vehicle.boost?'BOOST':vehicle.filling?'Abastecendo':vehicle.tyres?'Pneu furado':fuel===0?'Sem combustível':vehicle.occupants.filter(Boolean).length+'/'+vehicle.seats+' lugares');}
+  put('driverFuelText',fuel+'%');document.getElementById('driverFuelBar').value=fuel;driverPanel.style.setProperty('--speed-angle',Math.min(360,speed/(vehicle.heavy?76:115)*360)+'deg');const kind=/tractor/.test(vehicle.id)?'tractor':/ambulance/.test(vehicle.id)?'ambulance':/truck|delivery|van/.test(vehicle.id)?'truck':'car';driverPanel.dataset.vehicle=kind;driverPanel.querySelector('.topCar').style.width=clamp(vehicle.width/vehicle.length*61,21,39)+'px';put('driverStatus',vehicle.jet?(vehicle.airborne?'Em voo · F ejeta':'W decola · Espaço sobe'):vehicle.tank?'Canhão · clique esquerdo':vehicle.boost?'BOOST':vehicle.filling?'Abastecendo':vehicle.tyres?'Pneu furado':fuel===0?'Sem combustível':vehicle.occupants.filter(Boolean).length+'/'+vehicle.seats+' lugares');}
   document.getElementById('hudBag').style.visibility=vehicle?'hidden':'';
   const vehiclePrompt=p.phase==='playing'&&p.alive?BattleVehicles.prompt(p):null;
   el.interactPrompt.classList.toggle('fleetPrompt',!!vehiclePrompt&&!vehicle);
@@ -2106,7 +2119,7 @@ function drawMapOn(mm, S) {
 }
 
 function drawMinimap() {
-  BattleTacticalMap.local(minimapCtx);
+  {const t=performance.now();if(t-painelT>48){painelT=t;BattleTacticalMap.local(minimapCtx);}}
   if (bigMapOpen) BattleTacticalMap.draw();
 }
 
@@ -2128,7 +2141,9 @@ window.keyName = keyName;
 // ---------- loop principal ----------
 let last = performance.now(),lastHud=0,lastGraphics=0,lastGraphicsScene=null;
 function frame(now) {
-  const cap=Number(FortzoneSettings.get('fpslimit'));if(cap&&now-last<1000/cap-1.5){requestAnimationFrame(frame);return;}
+  // Agenda antes de tudo: um erro isolado custa um quadro, nao a partida.
+  requestAnimationFrame(frame);
+  const cap=Number(FortzoneSettings.get('fpslimit'));if(cap&&now-last<1000/cap-1.5)return;
   const elapsed=now-last,dt = Math.max(0,Math.min(0.05, elapsed / 1000));
   last = now;
   if (game && !matchPreparing) {
@@ -2144,14 +2159,16 @@ function frame(now) {
       game.scene.fog.color.setRGB(.022,.115,.14);game.scene.fog.near=.6;game.scene.fog.far=30;renderer.setClearColor(game.scene.fog.color);
     }
     updateBattleLOD();
-    camera.updateMatrixWorld();positionDriverPanel();const draw308=()=>{if(sniperAiming()&&game.fpView?.group.visible&&game.fpView.optical?.lens.visible)FZ2Render.scopedFrame(game.scene,camera,elapsed,scopeZoom,game.fpView);else FZ2Render.render(game.scene,camera,elapsed);};const sh310=renderer.shadowMap.enabled;
+    camera.updateMatrixWorld();positionDriverPanel();const draw308=()=>{if(sniperAiming()&&game.fpView?.group.visible&&game.fpView.optical?.lens.visible)FZ2Render.scopedFrame(game.scene,camera,elapsed,scopeZoom,game.fpView);else FZ2Render.render(game.scene,camera,elapsed);};const sh310=renderer.shadowMap.enabled,sol310=game.highShadow310&&game.events?.sun?.castShadow?game.events.sun:null,bias310=sol310?.shadow.bias;
     try{
-     if(game.highShadow310||FortzoneSettings.get('shadows')==='off')renderer.shadowMap.enabled=false;
+     if(FortzoneSettings.get('shadows')==='off')renderer.shadowMap.enabled=false;
+     // No alto a sombra some pelo bias: desligar o shadowMap trocava a chave de
+     // todos os materiais e remontava uns 70 shaders no meio da partida.
+     if(sol310)sol310.shadow.bias=2;
      draw308();
-    }finally{renderer.shadowMap.enabled=sh310}
+    }finally{renderer.shadowMap.enabled=sh310;if(sol310)sol310.shadow.bias=bias310;}
   }
   BattlePerformance.sample(now,elapsed,!!game&&!matchPreparing);
-  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
@@ -2202,8 +2219,9 @@ function localView(p,scoped){
  if(camera.far!==far||camera.near!==near){camera.far=far;camera.near=near;camera.updateProjectionMatrix();}
  return range;
 }
+let painelT=0;const botLODFrustum=new THREE.Frustum(),botLODSphere=new THREE.Sphere(new THREE.Vector3(),2.2),botLODProj=new THREE.Matrix4();
 function updateBattleLOD(){
- if(!game?.botLOD)return;const matrix=botLODMatrix,p=game.events?.spectator&&game.events.target?.alive?game.events.target.pos:game.player.pos;
+ if(!game?.botLOD)return;FZ31LOD.novoQuadro();camera.updateMatrixWorld();botLODFrustum.setFromProjectionMatrix(botLODProj.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse.copy(camera.matrixWorld).invert()));const matrix=botLODMatrix,p=game.events?.spectator&&game.events.target?.alive?game.events.target.pos:game.player.pos;
  const t=game.events?.time||0;
  const scoped=sniperAiming(),range=localView(p,scoped);
  game.world?.update?.(p,t,game.training,camera,range,scoped);
@@ -2220,6 +2238,7 @@ function updateBattleLOD(){
    if(v.group.visible&&v.watercraft)BattleVehicles.animateBoat(v,t,swell);
   }
  }
+ for(const a of friendBattle?.humans||[game.player])if(a.char?.pilot)FZ31LOD.nivel(a.char,0);
  for(const a of friendBattle?.humans||[game.player])a.char?.setWeather?.(characterRain(a,rain),a.running?1:0);
  game.fpView?.hands?.actor?.setWeather?.(characterRain(game.player,rain),game.player.running?1:0);
  let distant=0;
@@ -2229,7 +2248,16 @@ function updateBattleLOD(){
   // num boneco escondido e do lado de fora ele some igual a antes.
   const corpo=!b.alive&&!!b.corpo;
   if((b.alive||corpo)&&b.phase!=='bus'&&!far){b.ensureAppearance();b.char?.setWeather?.(characterRain(b,rain),b.running?1:0);}
-  b.mesh.visible=(b.alive||corpo)&&b.phase!=='bus'&&!far;b.mesh.matrixWorldAutoUpdate=b.mesh.visible;b.shadow.visible=b.mesh.visible&&!(true&&b.pos.y<-.87)&&b.phase==='playing'&&b.shadow.userData.contactVisible===true;b.tag.sprite.visible=game.training&&distance<45*45;
+  b.mesh.visible=(b.alive||corpo)&&b.phase!=='bus'&&!far;if(!b.mesh.visible)b.mesh.matrixWorldAutoUpdate=false;
+  else if(b.char?.pilot){
+   // Fora da visao (e longe o bastante para a sombra nao aparecer) nao desenha nem mexe os ossos.
+   const D=Math.sqrt(distance)/(scoped?3.2:1);botLODSphere.center.set(b.mesh.position.x,b.pos.y+.9,b.mesh.position.z);
+   b.foraDaVista=!botLODFrustum.intersectsSphere(botLODSphere);if(b.foraDaVista&&distance>22*22){b.mesh.visible=false;b.mesh.matrixWorldAutoUpdate=false;}
+   else{FZ31LOD.nivel(b.char,b.alive?(D<9?0:D<27?1:2):1);FZ31LOD.contornos(b.char);
+    if(!b.alive||b.vehicleId>=0||b.phase!=='playing'||b.wild)FZ31LOD.solta(b);else{FZ31LOD.congela(b,!!b.poseNova||!b.visto);b.poseNova=false;}}
+   b.visto=b.mesh.visible;
+  }else b.mesh.matrixWorldAutoUpdate=true;
+  b.shadow.visible=b.mesh.visible&&!(true&&b.pos.y<-.87)&&b.phase==='playing'&&b.shadow.userData.contactVisible===true;b.tag.sprite.visible=game.training&&distance<45*45;
   if(far&&!b.wild&&distance<limit2){
    const prone=!!b.prone,crouch=!prone&&b.crouchTime>0?.67:1;
    botLODPosition.set(b.pos.x,b.pos.y+(prone?.24:.98*crouch),b.pos.z);

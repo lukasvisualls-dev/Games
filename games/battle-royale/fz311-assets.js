@@ -24,6 +24,7 @@ const FZ311Assets=(()=>{
     const socket=(name,x,y,z)=>{const o=new THREE.Object3D();o.name=name;o.position.set(x,y,z);root.add(o);};
     socket('FZ_grip',0,-.105,-.05);socket('FZ_support',0,-.065,.22);socket('FZ_butt',0,.0,-.49);socket('FZ_muzzle',0,.02,.57);
    }
+   if(id==='airplane')FZ31Aviacao.pinta(root);
    sources.set(id,root);
   })).catch(e=>{promise=null;throw e;});
  }

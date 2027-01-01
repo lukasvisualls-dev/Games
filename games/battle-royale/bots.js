@@ -16,7 +16,7 @@ const BOT_COLORS = [0xff5e5e, 0xffa93d, 0xc66bff, 0x4dd0a6, 0xf06292, 0x7986cb, 
 const BATTLE_BOT_NAMES=Object.freeze(["Leon","Rafael","Gabriel","Matheus","Bruno","Gustavo","Felipe","Thiago","Pedro","Vinícius","Daniel","Leonardo","André","Eduardo","Marcelo","Diego","Rodrigo","Henrique","Samuel","Arthur","Miguel","Bernardo","Davi","Enzo","Caio","Vitor","Igor","Nicolas","João","Guilherme","Renan","Leandro","Otávio","Alex","Hugo","Murilo","Heitor","Fábio","Ricardo","César","Alice","Laura","Helena","Sofia","Isabela","Manuela","Júlia","Beatriz","Mariana","Camila","Larissa","Luana","Ana","Clara","Lívia","Valentina","Vitória","Letícia","Gabriela","Amanda","Natália","Fernanda","Carolina","Bianca","Renata","Paula","Aline","Bruna","Nicole","Melissa","Yasmin","Lara","Elisa","Cecília","Estela"]);
 // Spread landing destinations over real loot locations, not a single flight corridor.
 function botLandingSites(world,n){
- const pool=[...world.lootSpots,...world.chestSpots].filter(s=>Number.isFinite(s.x)&&Number.isFinite(s.z)&&Math.abs(s.x)<HALF_WORLD-8&&Math.abs(s.z)<HALF_WORLD-8);
+ const pool=[...world.lootSpots,...world.chestSpots].filter(s=>Number.isFinite(s.x)&&Number.isFinite(s.z)&&Math.abs(s.x)<HALF_WORLD-8&&Math.abs(s.z)<HALF_WORLD-8&&FZ31Regiao.dentro(s.x,s.z,120));
  if(!pool.length)return Array.from({length:n},(_,i)=>({x:Math.cos(i*2.4)*HALF_WORLD*.7,z:Math.sin(i*2.4)*HALF_WORLD*.7}));
  const centers=FZ311.landingCenters(pool,Math.ceil(n/3),Math.floor(Math.random()*pool.length));
  return Array.from({length:n},(_,i)=>{const c=centers[Math.floor(i/3)],a=(i%3)*Math.PI*2/3;return {x:clamp(c.x+Math.cos(a)*5,-HALF_WORLD+8,HALF_WORLD-8),z:clamp(c.z+Math.sin(a)*5,-HALF_WORLD+8,HALF_WORLD-8)};});
@@ -152,7 +152,7 @@ class Bot {
       this.mesh.rotation.z=.06*Math.sin(t*4+this.index);return;
     }
     this.mesh.position.copy(pos);this.mesh.rotation.y=a;
-    this.hooves24.forEach((leg,i)=>leg.rotation.x=Math.sin(t*(chase?15:4))*(i===1||i===2?-1:1)*(chase?.68:.2));
+    this.rig24.pose(chase?'run':speed?'walk':'feed',t+this.index);
   }
   // Criatura do Exilio. Feita de primitivas como o cervo, porque os modelos
   // CC0 de zumbi sao poses congeladas e deslizariam pelo chao sem esqueleto.
@@ -198,25 +198,9 @@ class Bot {
     }
     this.detailedCharacter=true;this.height=1.78*alt;
   }
+  // Cervo animado do jogo (o antigo era montado com bolas).
   makeDeer24(){
-    const fur=new THREE.MeshStandardMaterial({color:0x946443,roughness:.95}),cream=new THREE.MeshStandardMaterial({color:0xe2c79a}),dark=new THREE.MeshStandardMaterial({color:0x251a12});
-    const oval=(x,y,z,w,h,l,m=fur,parent=this.mesh)=>{
-     const part=new THREE.Mesh(new THREE.SphereGeometry(1,10,8),m);part.position.set(x,y,z);part.scale.set(w,h,l);parent.add(part);return part;
-    };
-    oval(0,.93,0,.26,.32,.63);oval(0,1.22,.47,.16,.41,.19).rotation.x=.43;
-    oval(0,1.58,.68,.165,.18,.245);oval(0,1.51,.86,.122,.103,.158,cream);oval(0,1.53,1,.09,.06,.06,dark);
-    oval(0,1.04,-.59,.082,.16,.075,cream).rotation.x=-.54;
-    this.hooves24=[];
-    for(const sign of [-1,1]){
-     oval(sign*.143,1.64,.75,.024,.024,.026,dark);
-     oval(sign*.16,1.77,.58,.065,.16,.053).rotation.z=-sign*.74;
-     oval(sign*.16,1.86,.52,.025,.32,.024,cream).rotation.z=-sign*.33;
-     oval(sign*.23,2,.58,.021,.16,.021,cream).rotation.x=.68;
-     for(const z of [-.36,.36]){
-      const leg=new THREE.Group();leg.position.set(sign*.14,.93,z);this.mesh.add(leg);this.hooves24.push(leg);
-      oval(0,-.2,0,.085,.27,.112,fur,leg);oval(0,-.625,0,.044,.3,.049,fur,leg);oval(0,-.88,.02,.054,.06,.085,dark,leg);
-     }
-    }
+    this.rig24=CostaNature.modelo('red-deer');this.rig24.mesh.rotation.y=-Math.PI/2;this.rig24.mesh.castShadow=true;this.mesh.add(this.rig24.mesh);
     this.detailedCharacter=true;this.height=1.45;
   }
   ensureAppearance(){
@@ -226,7 +210,7 @@ class Bot {
     if(!this.wild)orcamento.resta--;
     if(this.wild==='deer')return this.makeDeer24();
     if(this.wild==='infected')return this.makeMonster24();
-    const old=this.mesh,next=AnimePilot.create(this.index);next.setCosmetics(this.cosmetics);
+    const old=this.mesh,next=AnimePilot.create(this.index);next.setCosmetics(this.cosmetics);if(game.fz2Mode?.teams===2)next.setTeam?.(this.team);
     if(this.wild==='infected'){
       next.group.traverse(o=>{if(!o.isMesh||!o.material?.color)return;
        const m=o.material=o.material.clone();m.color.multiply(new THREE.Color(0x95b77a));m.roughness=.93;
@@ -472,7 +456,7 @@ class Bot {
         const muzzle = this.pos.clone().add(new THREE.Vector3(Math.sin(a) * 0.7, 1.4, Math.cos(a) * 0.7));
         const aimAt = FZ2Bots.lead(this,target,muzzle);
         const dir = aimAt.sub(muzzle).normalize();
-        applySpread(dir, FZ2Bots.error(this,target,best));
+        applySpread(dir, FZ2Bots.error(this,target,best));FZ2Bots.spray(this,dir);
         this.weapon.ammo--;if(this.lootWeapon)this.lootWeapon.ammo=this.weapon.ammo;fireWeapon(this, muzzle, dir, this.weapon);
         
       }
@@ -576,12 +560,12 @@ class Bot {
     this.degrau=this.onGround?(this.degrau||0)*Math.exp(-Math.max(0,dt)*11):0;this.mesh.position.y+=this.degrau;
     this.mesh.rotation.order='YXZ';const airTarget=this.phase==='air'?(this.glider?.10:1.48):0;this.mesh.rotation.x+=(airTarget-this.mesh.rotation.x)*(1-Math.exp(-Math.max(0,dt)*8));if(this.visualHeld!==(this.healing?.item||this.weapon))this.refreshHeld();this.char.gunMount.visible=this.phase==='playing'&&!!this.visualHeld;
     this.visualElapsed=(this.visualElapsed||0)+dt;
-    const distance=this.pos.distanceToSquared(game.events?.spectator&&game.events.target?.alive?game.events.target.pos:game.player.pos);const interval=distance>65*65?.10:distance>35*35?.05:0;
-    if(this.visualElapsed<interval)return;
-    dt=this.visualElapsed;this.visualElapsed=0;
+    const distance=this.pos.distanceToSquared(game.events?.spectator&&game.events.target?.alive?game.events.target.pos:game.player.pos);const interval=this.foraDaVista?.22:distance>55*55?.085:distance>30*30?.05:distance>16*16?.03:0;
+    if(this.visualElapsed<interval||this.char?.pilot&&this.visto&&!FZ31LOD.vez(this,distance))return;
+    dt=this.visualElapsed;this.visualElapsed=0;this.poseNova=true;
     const swimming=true&&this.phase==='playing'&&this.pos.y<-.87;
     if(true&&this.char.gunMount)this.char.gunMount.visible=!swimming&&this.phase==="playing"&&!!this.visualHeld;
-    this.char.animate?.({cast:this.healing,swimming,moving,prone:!!this.prone,lean:this.lean||0,running:moving&&this.running&&!this.target,aim:!!this.target&&!this.weapon?.reload,reload:this.weapon?.reload||0,recoil:Math.max(0,1-(performance.now()-(this.shotAt??-1000))/150),dt,crouch:this.crouchTime>0,grounded:this.onGround,vy:this.vy,phase:this.phase==='air'?(this.glider?'glider':'freefall'):this.phase,weapon:!!this.weapon&&!this.healing,heldKind:this.healing?'heal':this.weapon?'weapon':null,detail:distance<35*35,airMoving:true,pitch:this.target?Math.atan2(this.target.pos.y-this.pos.y,Math.max(1,this.target.pos.distanceTo(this.pos))):-.12});
+    this.char.animate?.({leve:distance>26*26,cast:this.healing,swimming,moving,prone:!!this.prone,lean:this.lean||0,running:moving&&this.running&&!this.target,aim:!!this.target&&!this.weapon?.reload,reload:this.weapon?.reload||0,recoil:Math.max(0,1-(performance.now()-(this.shotAt??-1000))/150),dt,crouch:this.crouchTime>0,grounded:this.onGround,vy:this.vy,phase:this.phase==='air'?(this.glider?'glider':'freefall'):this.phase,weapon:!!this.weapon&&!this.healing,heldKind:this.healing?'heal':this.weapon?'weapon':null,detail:distance<35*35,airMoving:true,pitch:this.target?Math.atan2(this.target.pos.y-this.pos.y,Math.max(1,this.target.pos.distanceTo(this.pos))):-.12});
     const antes=this.posAnt||(this.posAnt=this.pos.clone());
     this.velSolo=dt>0?Math.hypot(this.pos.x-antes.x,this.pos.z-antes.z)/dt:0;
     antes.copy(this.pos);

@@ -110,8 +110,8 @@ const FZ311=(()=>{
  }
  // Match rules are isolated so the game can integrate them without relying
  // on rendering, elapsed wall-clock time or generating duplicate vehicles.
- function territory({captureSeconds=CONFIG.captureSeconds,respawnSeconds=CONFIG.respawnSeconds,radius=CONFIG.captureRadius,bases=[{x:-150,z:0},{x:150,z:0}]}={}){
-  const slots=[0,1].flatMap(team=>['tank','tank','tank','jet','jet','helicopter'].map((kind,i)=>({id:team+':'+i,team,kind,state:'empty',due:0,vehicle:null})));
+ function territory({captureSeconds=CONFIG.captureSeconds,respawnSeconds=CONFIG.respawnSeconds,radius=CONFIG.captureRadius,bases=[{x:-150,z:0},{x:150,z:0}],frota=['tank','tank','tank','jet','jet','helicopter']}={}){
+  const slots=[0,1].flatMap(team=>frota.map((kind,i)=>({id:team+':'+i,team,kind,state:'empty',due:0,vehicle:null})));
   const objectives=bases.map((p,team)=>({...p,team,progress:0,contested:false,attackers:0,defenders:0}));
   let winner=null,time=0;
   function tick(dt,entities,spawn,clear){

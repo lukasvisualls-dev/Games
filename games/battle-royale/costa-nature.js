@@ -24,7 +24,7 @@ const CostaNature=(()=>{
 
  function install(env,urban){
   const {scene,roadDistance,colliders,solid}=env,ground=arenaMeshHeight,random=rng(65482),h=HALF_WORLD,root=new THREE.Group();root.name='Costa · biomas e fauna 2.6';scene.add(root);
-  const material=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}),cache={},animals=[],chunks=[],cells=new Map();
+  const material=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}),cache={},animals=[],chunks=[],cells=new Map();let tetos=null;
   const geo=(group,key)=>cache[group+key]??(cache[group+key]=decode(CostaAssets[group][key]));
   for(const b of colliders){if(b.removed)continue;for(let ix=Math.floor(b.minX/80);ix<=Math.floor(b.maxX/80);ix++)for(let iz=Math.floor(b.minZ/80);iz<=Math.floor(b.maxZ/80);iz++){let id=ix+1024*iz;if(!cells.has(id))cells.set(id,[]);cells.get(id).push(b)}}
   const clear=(x,z,r=.35)=>!urban.occupied(x,z)&&roadDistance(x,z)>9&&!(cells.get(Math.floor(x/80)+1024*Math.floor(z/80))||[]).some(b=>!b.removed&&x+r>b.minX&&x-r<b.maxX&&z+r>b.minZ&&z-r<b.maxZ);
@@ -67,7 +67,10 @@ const CostaNature=(()=>{
   const weather=BorealWeather({scene:root,quality:'medium',seed:290,groundAt:(x,z)=>Math.max(0,ground(x,z)),
    roofAt(x,z){
     let roof=null;
-    for(const b of (cells.get(Math.floor(x/80)+1024*Math.floor(z/80))||[]))if(!b.removed&&b.maxX-b.minX>2&&b.maxZ-b.minZ>2&&x>b.minX&&x<b.maxX&&z>b.minZ&&z<b.maxZ&&(roof===null||b.top>roof))roof=b.top;
+    // So coberturas, em casas de 10 m: a grade geral tem milhares de pecas por
+    // celula e cada floco varria todas (1 s de travada ao chegar numa vila).
+    if(!tetos){tetos=new Map();for(const b of colliders){if(b.removed||b.maxX-b.minX<=2||b.maxZ-b.minZ<=2||b.maxX-b.minX>300||b.maxZ-b.minZ>300)continue;for(let i=Math.floor(b.minX/10);i<=Math.floor(b.maxX/10);i++)for(let j=Math.floor(b.minZ/10);j<=Math.floor(b.maxZ/10);j++){const k=i+8192*j;if(!tetos.has(k))tetos.set(k,[]);tetos.get(k).push(b);}}}
+    for(const b of (tetos.get(Math.floor(x/10)+8192*Math.floor(z/10))||[]))if(!b.removed&&x>b.minX&&x<b.maxX&&z>b.minZ&&z<b.maxZ&&(roof===null||b.top>roof))roof=b.top;
     return roof
    }});
   weather.group.visible=false;
@@ -103,5 +106,43 @@ const CostaNature=(()=>{
    if(strength)weather.update(camera,{time:t,season:'winter',snow:strength,wind:.34,windX:1.1+.45*Math.sin(t*.22),windZ:.41*Math.cos(t*.16)},dt);
   }};
  }
- return {region,install,rig,decode};
+ // Bandos de bichos nos mapas regionais e em volta das vilas da costa.
+ const POR_MAPA={costa:['red-deer','sheep','horse','wild-boar','goat','cow','wild-rabbit','red-fox'],deserto:['goat','horse','red-fox','goat'],glacial:['red-deer','red-fox','wild-rabbit','red-deer'],ilhas:['pig','hen','goat','wild-boar'],cidade:['domestic-cat','border-collie'],industrial:['border-collie','domestic-cat']};
+ const VIDA={'red-deer':55,horse:80,cow:90,'wild-boar':60,sheep:35,goat:35,pig:45,'red-fox':25,'border-collie':30,'domestic-cat':14,'wild-rabbit':8,hen:8};
+ const PASSO={hen:.35,'wild-rabbit':.8,'domestic-cat':.8},CORRE={'red-deer':8.6,horse:9,'wild-boar':6.4,'red-fox':7,'wild-rabbit':6.5,hen:2.6,cow:4.6,pig:4.2,'domestic-cat':6};
+ let vivos=[];
+ function fauna(env,urban,mapa,total=54){
+  const keys=(POR_MAPA[mapa]||[]).filter(k=>CostaMotion[k]&&CostaAssets.animals[k]);vivos=[];if(!keys.length)return null;
+  const {scene,roadDistance,colliders}=env,random=rng(90417),g=arenaMeshHeight,root=new THREE.Group();root.name='Fauna';scene.add(root);
+  const material=new THREE.MeshLambertMaterial({vertexColors:true}),geos={},cells=new Map(),C=40,urbana=mapa==='cidade'||mapa==='industrial';
+  for(const b of colliders){if(b.removed||b.supportOnly)continue;for(let i=Math.floor(b.minX/C);i<=Math.floor(b.maxX/C);i++)for(let j=Math.floor(b.minZ/C);j<=Math.floor(b.maxZ/C);j++){const k=i+4096*j;(cells.get(k)||cells.set(k,[]).get(k)).push(b);}}
+  const livre=(x,z,r=.8)=>{const y=g(x,z);return Math.abs(x)<HALF_WORLD-40&&Math.abs(z)<HALF_WORLD-40&&y>1.6&&Math.abs(g(x+1.5,z)-y)<.8&&Math.abs(g(x,z+1.5)-y)<.8&&roadDistance(x,z)>5.5&&!(cells.get(Math.floor(x/C)+4096*Math.floor(z/C))||[]).some(b=>!b.removed&&x+r>b.minX&&x-r<b.maxX&&z+r>b.minZ&&z-r<b.maxZ&&!(b.bottom>y+2));};
+  const centros=[],G=FZ31Regiao.atual;if(G){total=84;for(let i=0;i<34;i++){const a=i*2.4,r=G.r*.88*Math.sqrt((i+.5)/34);centros.push([G.x+Math.cos(a)*r,G.z+Math.sin(a)*r,15]);}}else for(const t of env.towns)centros.push([t.x,t.z,(t.flat||90)]);if(!centros.length)centros.push([0,0,120]);
+  for(let n=0,tenta=0;n<total&&tenta<total*14;tenta++){
+   const [cx,cz,r]=centros[tenta%centros.length],a=random()*6.283,d=urbana?random()*r*3:r+20+random()*110,X=cx+Math.cos(a)*d,Z=cz+Math.sin(a)*d;if(!livre(X,Z,2))continue;
+   const key=keys[Math.floor(random()*keys.length)],qtd=urbana||key==='red-fox'?1:key==='horse'||key==='cow'?2:3;
+   for(let q=0;q<qtd;q++){const x=X+q*3.4+random(),z=Z+(q%2?2.6:-1)+random();if(!livre(x,z))continue;const R=rig(key,geos[key]??=decode(CostaAssets.animals[key]),material),m=R.mesh,s=.92+random()*.16;m.scale.setScalar(s);m.position.set(x,g(x,z),z);m.castShadow=true;m.visible=false;m.matrixWorldAutoUpdate=false;root.add(m);
+    vivos.push({key,R,m,x,z,yaw:random()*6.28,alvo:random()*6.28,fase:random()*35,clock:random()*3,modo:'idle',susto:0,hp:VIDA[key]||30,altura:Math.max(.35,m.geometry.boundingSphere.radius*s)});n++;}
+  }
+  let ultimo=0;
+  return {root,update(p,t){const dt=Math.min(.1,Math.max(0,t-ultimo));ultimo=t;const baixo=p.y-g(p.x,p.z)<90;
+   for(const a of vivos){const m=a.m,dx=m.position.x-p.x,dz=m.position.z-p.z,d2=dx*dx+dz*dz;m.matrixWorldAutoUpdate=m.visible=baixo&&d2<120*120&&!a.some;if(!m.visible)continue;
+    if(a.hp<=0){a.queda=Math.min(1,(a.queda||0)+dt*3.2);m.rotation.set(0,a.yaw,a.queda*1.5);m.position.y=g(m.position.x,m.position.z)+a.queda*.12;a.fim=(a.fim||0)+dt;if(a.fim>25)a.some=true;continue;}
+    const d=Math.sqrt(d2);if(d<13&&!p.quieto)a.susto=Math.max(a.susto,1.6);a.susto=Math.max(0,a.susto-dt);
+    const f=(t+a.fase)%35,modo=a.susto?'run':f<13?'walk':f<22?'feed':f<28?'idle':'rest',v=modo==='run'?(CORRE[a.key]||4.5):modo==='walk'?.9*(PASSO[a.key]||1):0;
+    if(v){if(a.susto&&d<40)a.alvo=Math.atan2(dz,dx);else if(Math.hypot(m.position.x-a.x,m.position.z-a.z)>40)a.alvo=Math.atan2(a.z-m.position.z,a.x-m.position.x);else a.alvo+=Math.sin(t*.35+a.fase)*dt*.5;
+     // Vira aos poucos: antes girava de uma vez, como peca de tabuleiro.
+     let k=a.alvo-a.yaw;k=Math.atan2(Math.sin(k),Math.cos(k));a.yaw+=Math.max(-1,Math.min(1,k))*dt*(modo==='run'?6:2);
+     const x=m.position.x+Math.cos(a.yaw)*v*dt,z=m.position.z+Math.sin(a.yaw)*v*dt;const junto=vivos.some(b=>b!==a&&b.m.visible&&b.hp>0&&(b.m.position.x-x)**2+(b.m.position.z-z)**2<(a.altura+b.altura)**2*.36&&(b.m.position.x-x)**2+(b.m.position.z-z)**2<(b.m.position.x-m.position.x)**2+(b.m.position.z-m.position.z)**2);if(!junto&&livre(x,z)){m.position.x=x;m.position.z=z;}else{a.yaw+=dt*4;a.alvo=a.yaw+1.2;}
+     m.position.y+=(g(m.position.x,m.position.z)-m.position.y)*Math.min(1,dt*12);m.rotation.set(0,-a.yaw,0);}
+    if(a.modo!==modo){a.modo=modo;a.clock=0;}a.clock+=dt;a.R.pose(modo,a.clock);}
+  }};
+ }
+ // Trecho do projetil contra os bichos visiveis; devolve o atingido.
+ function mira(p,v,dt){const len=v.length()*dt;if(!vivos.length||len<1e-4)return null;const {x,y,z}=p,k=dt/len,dx=v.x*k,dy=v.y*k,dz=v.z*k;let alvo=null,best=len;for(const a of vivos){if(a.hp<=0||!a.m.visible)continue;const h=a.altura*.6,X=a.m.position.x-x,Y=a.m.position.y+h-y,Z=a.m.position.z-z,t=X*dx+Y*dy+Z*dz;if(t<0||t>best)continue;const r=Math.max(.22,a.altura*.55);if((X-dx*t)**2+(Y-dy*t)**2+(Z-dz*t)**2<r*r){best=t;alvo=a;}}
+  return alvo&&{alvo,em:best/len};}
+ function fere(alvo,dano){
+  {alvo.hp-=dano;alvo.susto=6;for(const b of vivos)if(b!==alvo&&Math.hypot(b.m.position.x-alvo.m.position.x,b.m.position.z-alvo.m.position.z)<35)b.susto=5;if(alvo.hp<=0)alvo.yaw=alvo.m.rotation.y;}
+ }
+ return {region,install,rig,decode,fauna,mira,fere,modelo:(key,mat)=>rig(key,decode(CostaAssets.animals[key]),mat||new THREE.MeshLambertMaterial({vertexColors:true}))};
 })();

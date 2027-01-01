@@ -187,7 +187,7 @@ function buildCoastDistricts(env){
   const {x,z,f,kind,serial:i,city=0}=site;
   const y=site.y+.19,t=(i+city*7)%24,home=kind==='house'||kind==='cabin',barn=kind==='barn',
    hall=barn||['warehouse','factory','workshop'].includes(kind),church=['church','ruin'].includes(kind),
-   ruined=kind==='ruin',tower=kind==='apartments',school=kind==='school',clinic=kind==='clinic',
+   ruined=false,tower=kind==='apartments',school=kind==='school',clinic=kind==='clinic',
    roofAccess=tower||school||clinic,up=home?(t%6===4?3:t%6>=2?2:1):tower?2+i%3:school||clinic?2:1;
   const w=hall?7.6:roofAccess?7.2:church?5:home?5.5+(t%4)*.57:5.8,d=hall?7.3:roofAccess?6.55:church?6.6:5.1;
   const h=hall?5.6:church?5:3.2,H=up*h,front=z+f*d,style=(t+3*city)%6;
@@ -196,6 +196,8 @@ function buildCoastDistricts(env){
   const siteInfo={x,y,z,kind,city,model:t,storeys:up,width:2*w,depth:2*d,height:H+(roofAccess?1:2),f,porch:t%2?'varanda':'alpendre',roofAccess};
   buildings.push(siteInfo);if(home)houses.push(siteInfo);
   const doorPoint={x,y,z:front,f};
+  // Porta dos fundos: so onde o terreno de tras esta quase no nivel do piso.
+  const atras=y-arenaMeshHeight(x,z-f*(d+1.3)),fundos=!church&&atras>-.08&&atras<.78&&(!home||i%3!==1);
   function draw(m,X,Y,Z,W,B,D,rx=0,rz=0){return piece(m,x+X,y+Y,z+f*Z,W,B,D,f*rx,0,rz);}
   function panel(m,X,Y,Z,W,B,D,supportOnly=false){
    draw(m,X,Y+B/2,Z,W,B,D);
@@ -208,6 +210,14 @@ function buildCoastDistricts(env){
   if(hall){
    siteInfo.door=shutter(x,y,front,opening,entry,false);
   }else siteInfo.door=gate(x,y,front,f,opening,entry,frame);
+  if(fundos){
+   const pw=hall?1.5:opening,ph=2.42;
+   siteInfo.fundos=gate(x,y,z-f*d,-f,pw,ph,frame);
+   for(const s of S)draw(trim,s*(pw/2+.057),ph/2,-d,.112,ph,.35);
+   draw(frame,0,ph+.06,-d,pw+.32,.12,.38);
+   draw(roof,0,2.74,-d-.62,pw+1.1,.11,1.3,-.14);
+   if(atras>.26){draw(rock,0,-atras*.75,-d-.62,pw+.5,atras*.5,.9);solid(x,y-atras,z-f*(d+.62),pw+.5,atras*.5,.9,{supportOnly:true});}
+  }
   for(const side of S){
    draw(trim,side*(opening/2+.057),entry/2,d,.112,entry,.35);
    for(const sign of S)draw(frame,w*side,H/2,sign*d,.34,H+.1,.34);
@@ -249,8 +259,11 @@ function buildCoastDistricts(env){
    const b=k*h;
    for(const side of S){
     const Z=side*d,margin=opening/2,span=w-margin;
-    const entrance=side===1&&!k?entry:0;
-    panel(skin,0,b+entrance,Z,opening,h-entrance,.24);
+    const entrance=!k&&(side===1||fundos&&!hall)?entry:0;
+    if(hall&&fundos&&side<0){
+     for(const s of S)panel(skin,s*(1.5+opening)/4,b,Z,(opening-1.5)/2,h,.24);
+     panel(skin,0,b+2.42,Z,1.5,h-2.42,.24);
+    }else panel(skin,0,b+entrance,Z,opening,h-entrance,.24);
     for(const sign of S){
      const X=sign*(margin+span/2),win=church?1.25:2.12,sill=hall?3.86:1.01,top=church?3.93:hall?5:2.44;
      panel(skin,X,b,Z,span,sill,.24);panel(skin,X,b+top,Z,span,h-top,.24);
@@ -277,7 +290,7 @@ function buildCoastDistricts(env){
     const Y=b+h;
     panel(oak,-1,Y-.16,0,2*w-2,.16,2*d,true);
     for(const sign of S)panel(oak,w-1,Y-.16,sign*(d+2.56)/2,2,.16,d-2.56,true);
-    for(let j=0;j<16;j++)Object.assign(panel(oak,w-1,b+j*.2,2.4-j*.32,1.94,.2,.323),{stair:true});
+    for(let j=0;j<16;j++)env.degrau(panel(oak,w-1,b+j*.2,2.4-j*.32,1.94,.2,.323),f,.2,j===15);
     draw(slate,w-2,b+2.44,0,.075,.075,6.03,.559);
    }
    lootSpots.push({x:x+.24,z:z+f*2.28,y:y+b+.03});
@@ -404,7 +417,7 @@ function buildCoastDistricts(env){
    }
    if(barn||kind==='warehouse'){
     panel(oak,-w+1.25,3,-1.45,2.45,.2,2*d-3,true);
-    for(let j=0;j<16;j++)Object.assign(panel(oak,-w+3.38,j*.2,3.8-j*.32,1.7,.2,.323),{stair:true});
+    for(let j=0;j<16;j++)env.degrau(panel(oak,-w+3.38,j*.2,3.8-j*.32,1.7,.2,.323),f,.2,j===15);
     panel(oak,-w+3.38,3,-2.18,1.95,.2,1.68,true);
     lootSpots.push({x:x-w+1.3,z:z-f*2,y:y+3.23});
    }
@@ -425,8 +438,8 @@ function buildCoastDistricts(env){
  for(let i=0;i<166;i++)building({...rural(9,9,i%3===0),kind:'cabin',serial:i});
  for(const s of special)building(s);
  for(let i=0;i<46;i++)building({...rural(10,10,true),kind:'barn',serial:i});
- building({x:-2115,z:-1750,y:209,kind:'barn',serial:46,f:1});
- building({x:-2086,z:-1750,y:209,kind:'cabin',serial:167,f:1});
+ building({x:-2115,z:-1750,y:93,kind:'barn',serial:46,f:1});
+ building({x:-2086,z:-1750,y:93,kind:'cabin',serial:167,f:1});
  }
  const stationLight=new THREE.MeshBasicMaterial({color:0xffedca});
  const cap=new THREE.CylinderGeometry(.2,1,1,24);
@@ -437,7 +450,7 @@ function buildCoastDistricts(env){
   solid(x,y,z,8.12,1.1,.145,{fence:true});
  }
  const kit={env,S,flat,ground,buildings,houses,containers,stations,gardens,lanes,occupied,reserve,building,gate,shutter,fence,plaster,roofs,siding,rock,metal,trim,slate,cylinder,stack,spire,cap,stationLight,tinted,cargo,service,doors};
- if(!env.theme)fence(-2086,-1737);else env.theme.plan(kit);
+ if(!env.theme){fence(-2086,-1737);const L=FortzoneCoast.beira;FZ31Cena.beira(kit,L.terrenos,{inicio:5,troca:{posto:'loja'}});FZ31Cena.placas(kit,L.linhas,260);}else{env.theme.plan(kit);if(activeMapId!=='territorial')env.adensados=FZ31Cena.adensa(kit,activeMapId==='industrial'?{passo:52,raio:36,proibido:(x,z)=>x>190&&z>-290&&z<40}:{});}
  for(const b of env.theme?[]:buildings){
   if(b.kind==='cabin'&&b.model%3===0)fence(b.x,b.z-7);
   if(b.kind==='warehouse'||b.kind==='factory'){

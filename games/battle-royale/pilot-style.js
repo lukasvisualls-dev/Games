@@ -41,5 +41,33 @@ const PilotStyle=(()=>{
  for(const n of ['Coat','Coat outline']){const mesh=model.getObjectByName(n);if(mesh)mesh.visible=v.pilotCoat}
  };
  }
- return {clean,catalog,bind};
+ /* 3.1: fardas dos bots. Antes cada bot era pintado de uma cor so, do pescoco ao
+    pe. Agora sao pecas separadas, com camuflagem discreta no tecido, e nos modos de
+    equipe a camisa carrega o tom do time. Ordem: cabelo, camisa, calca, bota, luva. */
+ const FARDAS=[
+  [0x2b1d14,0x59603f,0x4a4b36,0x2a221b,0x24261f],[0x15161a,0x3b4148,0x2a2e34,0x17181a,0x1b1d20],
+  [0x6b4a2c,0x9a8460,0x7d6a4a,0x4a3826,0x3a3026],[0x3a2417,0x46586a,0x2f3843,0x201c1a,0x22272d],
+  [0x8c7346,0x6d7a55,0x8a7857,0x3b2c20,0x2c2c26],[0x101114,0x23262a,0x3a3d40,0x141414,0x2a2a2c],
+  [0x4f2f1c,0x7a4b3a,0x3c3f42,0x2a201a,0x26221f],[0x24190f,0x7e8488,0x565b60,0x2b2c2e,0x33363a],
+  [0xa58a5a,0x3e5548,0x5c5440,0x33281e,0x23271f],[0x1b1512,0x8a7a5c,0x4c5238,0x2e241a,0x2b2a22],
+  [0x5a3a22,0x545047,0x6a5d46,0x201d1a,0x1f1f1d],[0x2c2c30,0x5d6b72,0x7a7566,0x38302a,0x2d3235]];
+ const TIMES=[0x33608f,0x94433a];
+ function farda(model,index){
+  const cores=FARDAS[index%FARDAS.length].map(h=>new THREE.Color(h)),u={bCabelo:{value:cores[0]},bCamisa:{value:cores[1]},bCalca:{value:cores[2]},bBota:{value:cores[3]},bLuva:{value:cores[4]},bCamu:{value:index%3===1?0:.34}};
+  const camisa=cores[1].clone();
+  model.traverse(m=>{
+   if(/^Coat|^Pistol/.test(m.name))m.visible=false;
+   if(!['Hair','Torso','Legs'].includes(m.name))return;
+   const mat=m.material;Object.assign(mat.uniforms,u);
+   mat.vertexShader='varying vec3 bPos;\n'+mat.vertexShader.replace(/void main\(\)\s*\{/,s=>s+'bPos=position;');
+   const peca={Hair:'bCabelo',Torso:'mix(bCamisa,bLuva,step(.24,abs(bPos.x)))',Legs:'mix(bBota,bCalca,step(.39,bPos.y))'}[m.name];
+   mat.fragmentShader='uniform vec3 bCabelo,bCamisa,bCalca,bBota,bLuva;uniform float bCamu;varying vec3 bPos;\n'+mat.fragmentShader.replace('gl_FragColor = vec4(c, 1.0);',`
+    vec3 pano=${peca};float luzB=sqrt(max(0.,dot(c,vec3(.3,.59,.11))));
+    ${m.name==='Hair'?'':`vec3 bq=bPos*15.;float mancha=sin(bq.x*1.3+sin(bq.y*1.1)*1.7)+sin(bq.y*1.6+sin(bq.z*1.4+2.)*1.5)+sin(bq.z*1.2+bq.x*.7);
+    pano*=1.-bCamu*smoothstep(.35,.55,mancha)+bCamu*.45*smoothstep(.95,1.2,-mancha);`}
+    c=mix(c,pano*(.24+1.55*luzB),(1.-skin)*.92);gl_FragColor=vec4(c,1.);`);
+  });
+  return time=>{if(time===0||time===1)camisa.setHex(TIMES[time]).lerp(new THREE.Color(FARDAS[index%FARDAS.length][1]),.16);else camisa.setHex(FARDAS[index%FARDAS.length][1]);cores[1].copy(camisa);};
+ }
+ return {clean,catalog,bind,farda};
 })();

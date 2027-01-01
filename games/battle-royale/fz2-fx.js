@@ -42,7 +42,7 @@ const FZ2FX=(()=>{
  function flash(x,y,z,power,life){if(!light)return;light.position.set(x,y,z);light.intensity=lightMax=power;lightT=lightLife=life;}
  function explosion(x,y,z,r=7){
   ensure();const d=camera.position.distanceTo(new THREE.Vector3(x,y,z));FZ2Combat.shake(Math.max(0,1.5*(1-d/60)));flash(x,y+1,z,16,.42);if(far(x,z,420))return;const q=amount(),k=r/7;
-  for(let i=0;i<26*q;i++){const a=Math.random()*6.28,u=Math.random()*5*k;emit(glow,x+Math.cos(a)*u*.2,y+.5+Math.random()*k,z+Math.sin(a)*u*.2,Math.cos(a)*u*1.7,1.6+Math.random()*5*k,Math.sin(a)*u*1.7,.32+Math.random()*.42,[6+R(2),2.1+R(.8),.45],.95,1.1*k,3.9*k,1,3);}
+  for(let i=0;i<15*q;i++){const a=Math.random()*6.28,u=Math.random()*5*k;emit(glow,x+Math.cos(a)*u*.2,y+.5+Math.random()*k,z+Math.sin(a)*u*.2,Math.cos(a)*u*1.7,1.6+Math.random()*5*k,Math.sin(a)*u*1.7,.32+Math.random()*.42,[2.5+R(.8),.86+R(.3),.16],.8,.8*k,2.9*k,1,3);}
   for(let i=0;i<34*q;i++){const a=Math.random()*6.28,u=Math.random()*4*k,g=.10+Math.random()*.14;emit(soft,x+Math.cos(a)*u*.35,y+.4+Math.random()*1.4,z+Math.sin(a)*u*.35,Math.cos(a)*u*1.5,1.4+Math.random()*4.6*k,Math.sin(a)*u*1.5,1.8+Math.random()*2.6,[g*1.1,g,g*.92],.85,1.3*k,5.8*k,.25,1.6);}
   for(let i=0;i<20*q;i++){const a=i/20*6.28;emit(soft,x,y+.25,z,Math.cos(a)*13*k,.4,Math.sin(a)*13*k,.9+Math.random()*.5,[.50,.43,.34],.42,1,3.8*k,0,3.2);}
   for(let i=0;i<46*q;i++)emit(glow,x,y+.5,z,R(17)*k,4+Math.random()*16*k,R(17)*k,.5+Math.random()*.9,[7,3.2,.8],2,.07,.03,-19,.6);
@@ -54,7 +54,7 @@ const FZ2FX=(()=>{
   ensure();if(far(x,z,120))return;const q=amount(),N=n||[0,1,0];
   const C={stone:[.62,.59,.54],metal:[.35,.35,.36],wood:[.50,.36,.22],ground:[.50,.40,.29],cloth:[.42,.04,.03],shield:[.25,.6,1.2]}[kind]||[.6,.55,.5];
   if(kind==='metal'||kind==='shield')for(let i=0;i<9*q;i++)emit(glow,x,y,z,N[0]*4+R(4),N[1]*3+Math.random()*4,N[2]*4+R(4),.16+Math.random()*.3,kind==='shield'?[.7,2.2,5]:[6,3.2,1],2,.035,.02,-13,1);
-  if(kind!=='shield')for(let i=0;i<(kind==='cloth'?6:4)*q;i++)emit(soft,x,y,z,N[0]*1.7+R(.8),N[1]*1.5+Math.random()*1.1,N[2]*1.7+R(.8),.35+Math.random()*.6,C,kind==='cloth'?.85:.62,.10,kind==='cloth'?.42:.78,-1.2,2.4);
+  if(kind!=='shield')for(let i=0;i<(kind==='cloth'?5:4)*q;i++)emit(soft,x,y,z,N[0]*1.7+R(.8),N[1]*1.5+Math.random()*1.1,N[2]*1.7+R(.8),.35+Math.random()*.6,C,kind==='cloth'?.7:.62,kind==='cloth'?.05:.10,kind==='cloth'?.2:.78,-1.2,2.4);
   if(['stone','wood','ground'].includes(kind))for(let i=0;i<5*q;i++)emit(soft,x,y,z,N[0]*3+R(2.2),N[1]*2+Math.random()*3.4,N[2]*3+R(2.2),.4+Math.random()*.4,C.map(v=>v*.6),2,.05,.04,-15,.4);
  }
  function splash(x,z,k=1){ensure();if(far(x,z,140))return;for(let i=0;i<14*amount();i++)emit(soft,x+R(.15),.05,z+R(.15),R(1.3)*k,2+Math.random()*4.2*k,R(1.3)*k,.45+Math.random()*.35,[1,1.04,1.08],.72,.10*k,.42*k,-13,.6);AudioSys.play('splash',{x,y:0,z});}

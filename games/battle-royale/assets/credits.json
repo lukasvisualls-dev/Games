@@ -450,5 +450,37 @@
     "aiGenerated": true,
     "previewOnly": true,
     "title": "Grenade Launcher"
+  },
+  {
+    "file": "costa/fz31cena.glb",
+    "title": "Abandoned Soviet Garages Pack Game-Ready",
+    "author": "olegolegperepelica",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/abandoned-soviet-garages-pack-game-ready-fcf453872c2d4cfbad12197d072fbfc4",
+    "changes": "partes recortadas, reduzidas e recoloridas para o jogo"
+  },
+  {
+    "file": "costa/fz31cena.glb",
+    "title": "American Road Signs Pack",
+    "author": "CGMeller",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/american-road-signs-pack-1d9e706981d94beb82afd4c63dc986fc",
+    "changes": "partes recortadas, reduzidas e recoloridas para o jogo"
+  },
+  {
+    "file": "costa/fz31cena.glb",
+    "title": "Soviet Furniture Pack (LowPoly)",
+    "author": "damir CGI",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/soviet-furniture-pack-lowpoly-6888ffe47ea4447ebffc6745a2a8296f",
+    "changes": "partes recortadas, reduzidas e recoloridas para o jogo"
+  },
+  {
+    "file": "field-kit (house-open)",
+    "title": "Old Concrete Building Pack | Lowpoly",
+    "author": "Frid.blend",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "Sketchfab, Old Concrete Building Pack | Lowpoly",
+    "changes": "interior e texturas adaptados para o jogo"
   }
 ]

@@ -2,19 +2,12 @@
 
 class Zone {
   constructor(scene) {
-    this.x = 0;
-    this.z = 0;
-    this.radius = HALF_WORLD*Math.SQRT2+15;
+    this.x = FZ31Regiao.x;
+    this.z = FZ31Regiao.z;
+    this.radius = FZ31Regiao.raio();
 
-    // 5 safes: a primeira fecha bem devagar e cada uma seguinte fecha mais
-    // rápido; a última fecha POR COMPLETO (raio 0 = tempestade toma tudo)
-    this.phases = [
-      {wait:900,shrink:900,radius:10000,dps:.05},
-      {wait:720,shrink:720,radius:5600,dps:.15},
-      {wait:540,shrink:540,radius:2700,dps:.4},
-      {wait:360,shrink:360,radius:850,dps:1},
-      {wait:180,shrink:180,radius:0,dps:3}
-    ];
+    // 5 zonas seguras, proporcionais ao mapa; a ultima fecha por completo.
+    this.phases = FZ31Regiao.fases();
     this.phaseIndex = 0;
     this.state = 'waiting'; // 'waiting' | 'shrinking' | 'done'
     this.timer = this.phases[0].wait;

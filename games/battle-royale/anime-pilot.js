@@ -1968,18 +1968,8 @@ void main() {
         const motion=PilotMotion.bind(model,group,bone);
         const { face, meshes } = paintPilot(model), knees = new Knees(model);
         const applyLook=botIndex<0?PilotStyle.bind(model):null;
-        if(botIndex>=0){
-          const palette=[[0xffcf35,0x1f977c],[0xff73bc,0x842341],[0xfba94b,0x235399],[0xbb8aff,0x67478f]];
-          const colors=palette[botIndex%palette.length];
-          model.traverse(m=>{
-            if(/^Coat|^Pistol/.test(m.name))m.visible=false;
-            if(!['Hair','Torso','Legs'].includes(m.name))return;
-            const mat=m.material;
-            mat.uniforms.botTint={value:new THREE.Color(colors[m.name==='Hair'?0:1])};
-            mat.fragmentShader='uniform vec3 botTint;\n'+mat.fragmentShader.replace('gl_FragColor = vec4(c, 1.0);',
-              'c = mix(c,botTint * (0.28 + 1.45 * sqrt(max(0.,dot(c, vec3(.3,.59,.11))))), (1.-skin)*.89); gl_FragColor = vec4(c,1.);');
-          });
-        }
+        // Farda dos bots: camisa, calca, bota e luva em cores separadas (pilot-style.js).
+        const farda=botIndex>=0?PilotStyle.farda(model,botIndex):null;
         const springs = botIndex>=0 ? null : new Springs(model, [
           { chains: chains("coat"), stiff: 15, loose: 9, damping: 0.5, air: 1.15, inertia: 0.29, weight: 5, limit: 0.19, clear: 0.026, open: true, inside: [limb("thigh_l", "calf_l", 0.08, 0.062), limb("thigh_r", "calf_r", 0.08, 0.062), limb("calf_l", "foot_l", 0.066, 0.059), limb("calf_r", "foot_r", 0.066, 0.059)] },
 
@@ -2287,7 +2277,7 @@ void main() {
             ? Math.sin(2*Math.PI*actions.get(next).time/actions.get(next).getClip().duration)*Math.min(1,gaitSpeed/4)
             : 0;
           stride+=(step-stride)*(1-Math.exp(-dt*18));
-          raised = !!o.weapon && !seat && !o.preview && o.phase === "playing" && !o.swimming && !o.rollT && !o.ledge;
+          raised = !!o.weapon && !seat && (!o.preview || o.armado) && o.phase === "playing" && !o.swimming && !o.rollT && !o.ledge;
           const rifle=raised && gunMount.children[0]?.getObjectByName("FZ_butt");
           if (raised && !rifle) {
             shotTime = recoil && !wasRecoil ? 0.25 : shotTime >= 0.25 && shotTime < 0.43 ? shotTime + dt : 0.2;
@@ -2308,10 +2298,10 @@ void main() {
           motion.update(o,dt,raised,seat);
           motion.stance(o,dt,seat);
           if(!seat)motion.lean(o);
-          motion.ground(o,seat,dt);
+          if(!o.leve)motion.ground(o,seat,dt);
           motion.remember(o,seat);
           group.updateMatrixWorld(true);
-          knees.update();
+          if(!o.leve)knees.update();
           let contactOK=true;if(rifle)contactOK=twoHands(o,gunMount.children[0])!==false;
           else if(!raised && !seat && o.prone && !air && !o.heldKind && o.phase==="playing"){
             for(const [,elbow,hand,finger] of arms){
@@ -2321,7 +2311,7 @@ void main() {
             }
           }
           speed.set(0, 0, moving ? Math.max(0, Math.min(7, vel)) : 0);
-          springs?.update(bone("pelvis").getWorldPosition(feet), speed, BorealFX.gust.value, clock, dt);
+          if(!o.leve)springs?.update(bone("pelvis").getWorldPosition(feet), speed, BorealFX.gust.value, clock, dt);
           prev.copy(group.position);
           gunMount.visible = contactOK && !o.swimming && !!(raised || !seat && o.heldKind && o.heldKind !== "weapon" && !o.preview && o.phase === "playing");
         }
@@ -2352,7 +2342,8 @@ void main() {
           };
         });
         play("Idle_Loop");
-        return { group, model, rig: { head }, ...equipment, mats, gunMount, pilot: true, motion, get animationName(){return current;}, source: true, kiq: false, anatomical: true, animate, firstPerson, setCosmetics(p) {applyLook?.(p);
+        return { group, model, rig: { head }, ...equipment, mats, gunMount, pilot: true, motion, get animationName(){return current;}, source: true, kiq: false, anatomical: true, animate, firstPerson, setTeam(t) {farda?.(t);
+        }, setCosmetics(p) {applyLook?.(p);
         }, seatPose(steer = 0) {
           seat = true;
           animate({ steer, grounded: true, dt: 0.016 });

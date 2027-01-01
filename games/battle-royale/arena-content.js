@@ -908,6 +908,7 @@ const Costa32=(()=>{
   }
   const route={chain,len,sample,kind};routes.push(route);return route
  }
+ const feitas=[];
  function curve(a,b,kind='valley'){
   const L=dist(a,b),dx=(b.x-a.x)/L,dz=(b.z-a.z)/L;
   const n=Math.ceil(L/76),turn=(rnd()>.5?1:-1)*min(L*.16,520),phase=rnd()*tau,nodes=[];
@@ -915,14 +916,14 @@ const Costa32=(()=>{
    const f=j/n,u=f*L,w=turn*sin(Math.PI*f)**2*(.85*sin(f*6.4+phase)+.38*sin(f*13.3+phase)+.16*sin(f*22));
    nodes.push(at(a.x+u*dx-w*dz,a.z+u*dz+w*dx))
   }
-  return path(nodes,kind)
+  for(const P of FZ31Estradas.solda(nodes,feitas)){feitas.push(P);path(P,kind)}
  }
  for(const r of highways){
   const east=r.dx>0,phase=rnd()*tau,amp=310+rnd()*349,offset=s=>
    sm((s-(r.a.city?550:190))/820)*sm((6000-s-(r.b.city?550:190))/820)*amp*(sin(s*.00146+phase)+.38*sin(s*.0035)+.15*cos(s*.0057+phase));
   const nodes=[];
   for(let s=0;s<=6000;s+=60)nodes.push(point(r.a,east?s:offset(s),east?offset(s):s));
-  r.route=path(nodes,'arterial')
+  r.route=path(nodes,'arterial');feitas.push(nodes)
  }
 
  for(const [k,h] of network){
@@ -1017,8 +1018,8 @@ const Costa32=(()=>{
   const local=max(abs(dx),abs(dz)),city=abs(x-12000)<1000&&abs(z)<1000;
   const flat=min(plateau(x,z),distance(x,z)-115,local-(city?540:190),max(abs(dx+490),abs(dz-480))-95);
   const dune=desert(x,z);
-  const hills=14+24*(sin(.00147*x+.0012*z)*cos(.00153*z)+1)+
-   (z< -5500?210:94)*Math.pow(.5+.5*cos(x*.0011-z*.0016)*sin(z*.0022),4)+7*sin(.009*x)*cos(.007*z);
+  const hills=14+13*(sin(.00147*x+.0012*z)*cos(.00153*z)+1)+
+   (z< -5500?84:40)*Math.pow(.5+.5*cos(x*.0011-z*.0016)*sin(z*.0022),4)+7*sin(.009*x)*cos(.007*z);
   const sand=6+18*(.55+.45*sin(.01*x+.004*z+sin(z*.002)))**2;
   return carved(x,z,-7+sm((border+160)/355)*(21+sm(flat/410)*(hills*(1-dune)+sand*dune)))
  }
@@ -1167,13 +1168,18 @@ const Costa32=(()=>{
   const {reserve,occupied,cargo,buildings}=kit,g=arenaMeshHeight,random=seed(3712);
   const sides=[-1,1],ranches=env.ranches=[],yards=env.yards=[];
   Object.assign(e,{valleyHomes:0,largeHalls:0,estates:0,junkyards:0,wrecks:0,curbs:0,settlements:0});
-  const free=(x,z,w,d)=>{
-   if(max(abs(x),abs(z))<4150||basin(x,z)<135+max(w,d)||caves.some(c=>abs(x-c.x)<w+40&&abs(z-c.z)<d+60))return false;
+  // Regiao da partida: povoada tambem fora das vilas.
+  const G=FZ31Regiao.atual,ruas=G?MAP_ROADS.filter(r=>FZ31Regiao.dentro((r.a.x+r.b.x)/2,(r.a.z+r.b.z)/2,-250)):[];
+  const daRua=(x,z)=>{let m=1e9;for(const {a,b} of ruas){const u=b.x-a.x,v=b.z-a.z,t=max(0,min(1,((x-a.x)*u+(z-a.z)*v)/(u*u+v*v||1)));m=min(m,Math.hypot(x-a.x-u*t,z-a.z-v*t));}return m};
+  const free=(x,z,w,d,folga=.46)=>{
+   const aqui=G&&FZ31Regiao.dentro(x,z);
+   if(aqui&&daRua(x,z)<min(w,d)+6)return false;
+   if(!aqui&&max(abs(x),abs(z))<4150||basin(x,z)<135+max(w,d)||caves.some(c=>abs(x-c.x)<w+40&&abs(z-c.z)<d+60))return false;
    if(towns.some(t=>abs(x-t.x)<w+t.r&&abs(z-t.z)<d+t.r))return false;
-   const y=g(x,z);if(y<8||distance(x,z)<min(w,d)+7)return false;
+   const y=g(x,z);if(y<(aqui?3:8)||distance(x,z)<min(w,d)+7)return false;
    for(const i of [-1,0,1])for(const j of [-1,0,1]){
     const X=x+i*w,Z=z+j*d;
-    if(abs(g(X,Z)-y)>.32||occupied(X,Z)||distance(X,Z)<7)return false
+    if(abs(g(X,Z)-y)>(aqui?folga:.32)||occupied(X,Z)||distance(X,Z)<7)return false
    }
    return true
   };
@@ -1204,6 +1210,7 @@ const Costa32=(()=>{
     }
    }
    solid(x,y+6,z,18,1.45,62,{shedRoof:true});
+   if(kit.shutter)for(const s of sides)kit.shutter(x,y+.09,z+31*s,6,4.71,false);
    for(const j of [-21,-6,12,23])lootSpots.push({x:x+2,y:y+.16,z:z+j});
    reserve(x,z,11,33);e.largeHalls++
   }
@@ -1232,17 +1239,35 @@ const Costa32=(()=>{
    ranches.push({x,z,y,i});e.estates++
   }
   function cottage(x,z,f,serial){
-   if(!free(x,z,9,9))return false;
+   const w=4.5+serial%3*.83,d=4+serial%4*.56,H=3.3+serial%2*.38;
+   let y=g(x,z)+.14,baixo=0;
+   // Encosta: alicerce de pedra ate o chao e porta virada para o lado alto.
+   if(G&&FZ31Regiao.dentro(x,z)&&!free(x,z,9,9)){
+    if(!free(x,z,9,9,1.5))return false;
+    if(g(x,z-d-1)>g(x,z+d+1))f=-1;else f=1;
+    let alto=-1e9,menor=1e9;for(const i of [-1,0,1])for(const j of [-1,0,1]){const q=g(x+i*(w+.3),z+j*(d+.3));alto=max(alto,q);menor=min(menor,q);}
+    if(alto-g(x,z+f*(d+.8))>.36)return false;y=alto+.14;baixo=y-menor;
+   }else if(!free(x,z,9,9))return false;
+   // Na regiao da partida entram tambem predios e estacionamentos entre as casas.
+   if(G&&!baixo&&FZ31Regiao.dentro(x,z)&&free(x,z,10,10,.3)&&(serial%11===4||serial%17===9)){FZ31Cena[serial%11===4?'predio':'estacionamento'](kit,{x,z,f},serial);return true;}
    reserve(x,z,11,11);
-   const y=g(x,z)+.14,w=4.5+serial%3*.83,d=4+serial%4*.56,H=3.3+serial%2*.38;
-   const wall=[0xd3c197,0x8b5444,0xa3b4af,0xe5d1b4,0x9aadae,0x96a07b,0xcda87b][serial%7];
+   const F=env.fachadas,wall=F?F[(Math.imul(serial+Math.round(x),0x9E3779B1)>>>16)%F.length]:0x8b5444;
    const roof=[0x4c535c,0x843e2b,0x6a4133,0x37515a,0x745449][serial%5];
+   const roof0=roof;
    const panel=(u,v,a,h,b,Y=0,m=wall)=>{
     piece(m,x+u,y+Y+h/2,z+v*f,a,h,b);
     solid(x+u,y+Y,z+v*f,a,h,b,{vale:true,botDoor:{x,y,z:z+d*f,f}})
    };
+   if(baixo>.4){piece(slate,x,y-.1-baixo/2-.1,z,2*w+.3,baixo+.2,2*d+.3);solid(x,y-baixo-.3,z,2*w+.3,baixo+.26,2*d+.3);}
    piece(oak,x,y-.24,z,2*w,.48,2*d);solid(x,y-.48,z,2*w,.48,2*d,{supportOnly:true});
-   panel(0,-d,w*2,H,.21);
+   const queda=y-g(x,z-f*(d+1.2)),fundos=queda<.7&&queda>-.1;
+   if(!fundos)panel(0,-d,w*2,H,.21);
+   else{for(const s of sides)panel(s*(w+.8)/2,-d,w-.8,H,.21);panel(0,-d,1.6,H-2.38,.21,2.38);kit.gate(x,y,z-d*f,-f,1.6,2.38,oak);
+    piece(roof0,x,y+2.72,z-f*(d+.55),2.6,.11,1.2,f*.14);if(queda>.26){piece(slate,x,y-queda*.75,z-f*(d+.6),2,queda*.5,.9);solid(x,y-queda,z-f*(d+.6),2,queda*.5,.9,{supportOnly:true});}}
+   // Acabamento: cantoneiras, rodape, molduras e varanda na metade das casas.
+   for(const a of sides)for(const b of sides)piece(slate,x+a*w,y+H/2,z+b*d,.3,H,.3);
+   piece(oak,x,y+H-.06,z+f*(d+.13),2*w+.2,.18,.08);
+   if(serial%2){const v=Math.min(w-.3,3.4);piece(roof0,x,y+2.78,z+f*(d+1.15),2*v+.5,.13,2.5,f*.13);for(const a of sides){piece(oak,x+a*v,y+1.25,z+f*(d+2.1),.17,2.6,.17);solid(x+a*v,y-.2,z+f*(d+2.1),.18,2.9,.18);}}
    for(const s of sides){
     const center=s*(w+.95)/2,half=(w-.95)/2,win=1.48;
     panel(s*w,0,.21,1.05,d*2);panel(s*w,0,.21,H-2.4,d*2,2.4);
@@ -1314,6 +1339,29 @@ const Costa32=(()=>{
      if(delta||!occupied(p.x,p.z))cottage(p.x,p.z,f,Math.floor(s*.71))
     }
    }
+  }
+  if(G){
+   const antes=e.valleyHomes,lado=(x,z)=>daRua(x,z-10)<daRua(x,z+10)?-1:1;let n=0,grandes=0;
+   for(const r of ruas){
+    const L=Math.hypot(r.b.x-r.a.x,r.b.z-r.a.z)||1,u=(r.b.x-r.a.x)/L,v=(r.b.z-r.a.z)/L;
+    for(let s=random()*50;s<L;s+=34+random()*52)for(const q of sides){
+     if(random()<.3)continue;const o=q*(21+random()*13),x=r.a.x+u*s-v*o,z=r.a.z+v*s+u*o;cottage(x,z,lado(x,z),n++);
+    }
+   }
+   // Entre as estradas: sitios, galpoes, ferros-velhos e fazendas numa malha irregular.
+   for(let i=-11;i<=11;i++)for(let j=-11;j<=11;j++){
+    const tipo=(i*7+j*3+66)%8;
+    for(let k=0;k<14;k++){
+     const x=G.x+i*150+(random()-.5)*130,z=G.z+j*150+(random()-.5)*130;if(!FZ31Regiao.dentro(x,z,40))break;
+     if(tipo===0){if(!free(x,z,41,41))continue;yard(x,z,n++);grandes++;break}
+     if(tipo===4){if(!free(x,z,54,56))continue;farm(x,z,n++);grandes++;break}
+     if(tipo===2||tipo===6){if(!free(x,z,13,36))continue;hall(x,z,n++);grandes++;break}
+     if(!cottage(x,z,lado(x,z),n++))continue;
+     for(let c=1;c<5;c++){const a=c*1.4+random(),t=25+random()*14;cottage(x+cos(a)*t,z+sin(a)*t,random()<.5?-1:1,n++)}
+     break
+    }
+   }
+   e.regiao={casas:e.valleyHomes-antes,grandes};
   }
   landmarks.length=caves.length;
   landmarks.push({x:4700,z:-4559,name:'Cachoeira do Mel'},...ranches.map((p,i)=>({...p,name:'Fazenda do Arroz '+(i+1)})),...yards.map((p,i)=>({...p,name:'Ferro-velho '+(i+1)})),...hamlets);
@@ -1625,7 +1673,7 @@ const Costa32=(()=>{
 // Original game layouts, not extracted/copied from online model viewers.
 const BATTLE_BOTS=75;
 const BATTLE_MAPS={
- costa:{name:'Costa Boreal',size:32000,altitude:480,description:'32 × 32 km · Cidades, rios e fazendas · 90 min',theme:'costa',color:'#56857b'},
+ costa:{name:'Costa Boreal',size:32000,altitude:480,description:'Cidades, rios e fazendas · região nova a cada partida',theme:'costa',color:'#56857b'},
 };
 const BATTLE_CHARACTERS={'anime-pilot':{name:'Anime Pilot',description:'Personagem original de Andrew DiZenzo · movimentos próprios · MIT'}};
 const BATTLE_COSMETIC_PALETTES=Object.freeze({original:{name:'Original',body:0x2b2f36,detail:0x4a5058,cloth:0x6e4a26,canopy:0x3fa7ff,stripe:0xdcecff,vehicle:0xffffff},neon:{name:'Black Neon',body:0x152534,detail:0x22cdeb,cloth:0x263b50,canopy:0x172635,stripe:0x22d6ff,vehicle:0x449fca},sand:{name:'Deserto',body:0x998568,detail:0xd0b78a,cloth:0x5d5143,canopy:0xc4a77a,stripe:0x6b5844,vehicle:0xc9ab7b},arctic:{name:'Glacial',body:0xb5c8d1,detail:0x506e7d,cloth:0x283840,canopy:0xc7d9e6,stripe:0x486980,vehicle:0xb5c8d1},night:{name:'Eclipse',body:0x46566f,detail:0x202535,cloth:0x222b42,canopy:0x2b4268,stripe:0x55b4d6,vehicle:0x46566f},rust:{name:'Brasa',body:0xb96337,detail:0x532f29,cloth:0x713c31,canopy:0xb76432,stripe:0xe5ab64,vehicle:0xb96337},urban:{name:'Urbano',body:0x34363e,detail:0xc74943,cloth:0x454951,canopy:0x353942,stripe:0xd95144,vehicle:0xdc6059},...Object.fromEntries([['carbono','Fibra de Carbono',0x1c1f22,0x3a4046],['tatico','Preto Tático',0x191a1b,0x2c2e30],['artico','Branco Ártico',0xdfe4e8,0x8fa0ad],['tempestade','Tempestade do Deserto',0xb8935c,0x6c5232],['selva','Camuflagem de Selva',0x46552f,0x262f1d],['obsidiana','Obsidiana',0x120f1b,0x4b3a78],['carmesim','Aço Carmesim',0x6e1418,0x1b1b1d],['meianoite','Azul Meia-noite',0x122440,0x3f7fc4],['guerra','Guerra Urbana',0x55595d,0xc2551f],['ferrugem','Sobrevivente Enferrujado',0x7a4325,0x3a2a20],['fantasma','Fantasma',0x9fb3bd,0x30e0c8],['titanio','Titânio',0x8d9296,0xc9ced2],['ouro','Elite Dourada',0xc8962a,0x2a2015],['delta21','Delta • Musgo',0x364433,0xc4b987],['abismo21','Abismo • Petróleo',0x123342,0x65b7ad],['oxido21','Óxido • Cobre',0x753c29,0xe4ad79],['cinza21','Cinza • Concreto',0x626677,0xd4d6cf],['aurora','Aurora',0x2fb6a6,0xb04ad0],['expedicao22','Expedição',0x58684a,0xb29b6c],['ceramica22','Cerâmica Polar',0xb8c7ca,0x243746],['laton22','Latão Antigo',0x937343,0x362b27],['solar24','Sol de cobre',0xe65c27,0x23262d],['mar24','Maré alta',0x198c9e,0xfbe3b9],['violeta24','Ametista',0x7140aa,0xecd28d],['neve24','Geada',0xe5ecef,0x2c465b],['brasa23','Brasa',0x782627,0xffaf58],['marfim23','Marfim',0xede1c4,0x394550],['jade23','Jade',0x127463,0xd4bc79],['lilas23','Neblina',0x514574,0xc3bfef],['oceano22','Mar Profundo',0x183b48,0x73a9a8],['tigre25','Tigre',0xd8782c,0x17110d],['onca25','Onça-pintada',0xc6974c,0x1c130d],['colmeia25','Colmeia',0x1f2328,0xdfa428],['estilhaco25','Estilhaço',0xd6dadf,0x20293a],['magma25','Magma',0x1a1412,0x3b1a10],['circuito25','Circuito',0x0d1a21,0x2fe0c0],['marmore25','Mármore',0xe8e5df,0x63615f],['mata25','Mata digital',0x4d5b33,0x20271a]].map(([id,name,body,detail])=>[id,{name,body,detail,cloth:body,canopy:body,stripe:detail,vehicle:body}]))});

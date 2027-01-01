@@ -25,13 +25,15 @@ const FZ2Bots=(()=>{
  const same=(a,b)=>a&&b&&a!==b&&a.team!=null&&a.team===b.team;
  const V=(x,z)=>({x,z});
  // ---------- direção ----------
- function endRide(b){b.aiDrive=null;b.ride=null;if(BattleVehicles.current(b))BattleVehicles.leave(b,true);b.phase='playing';b.mesh.rotation.x=0;b.rideWait=game.events.time+18+Math.random()*20;b.refreshHeld();}
+ function endRide(b){b.aiDrive=null;b.ride=null;if(BattleVehicles.current(b))BattleVehicles.leave(b,true);if(b.phase!=='air')b.phase='playing';b.mesh.rotation.x=0;b.rideWait=game.events.time+18+Math.random()*20;b.refreshHeld();}
  function driving(b,dt,v){
   const goal=b.ride?.goal||(b.ride={}).goal,arena=game.fz2Mode?.vehicles,war=game.fz2Mode?.territory;let g=goal;
   if(war){
    const q=FZ311War.bases[1-b.team];g=V(q.x,q.z);
+   if(!v.jet&&!v.helicopter)g=FZ311War.rumo(game,b,1-b.team,true)||g;
    if(game.events.time>(b.warScan||0)){b.warScan=game.events.time+.6+Math.random()*.4;let best=130;b.target=null;for(const e of livingEntities()){if(e===b||!e.alive||same(b,e)||e.phase!=='playing')continue;const d=e.pos.distanceTo(b.pos);if(d<best&&botLineClear(b.pos,e.pos,v.index)){best=d;b.target=e;}}}
-   if(b.target?.alive&&botLineClear(b.pos,b.target.pos,v.index))g=V(b.target.pos.x,b.target.pos.z);
+   // Aeronave mergulha no alvo; tanque segue a estrada e deixa a torre mirar.
+   if((v.jet||v.helicopter)&&b.target?.alive&&botLineClear(b.pos,b.target.pos,v.index))g=V(b.target.pos.x,b.target.pos.z);
   }
   if(arena){const t=b.target?.alive?b.target:null;if(!t||game.events.time>(b.nextPrey||0)){b.nextPrey=game.events.time+3+Math.random()*3;let best=1e9;for(const e of livingEntities()){if(e===b||same(e,b)||e.phase!=='playing')continue;const d=e.pos.distanceTo(b.pos)*(.6+Math.random()*.8);if(d<best){best=d;b.target=e;}}}if(b.target)g=V(b.target.pos.x,b.target.pos.z);}
   if(!g){endRide(b);return;}
@@ -39,20 +41,22 @@ const FZ2Bots=(()=>{
   const c=b.aiDrive={throttle:true,sensitivity:1};
   if(v.jet||v.helicopter){
    const altitude=v.group.position.y-terrainHeight(v.group.position.x,v.group.position.z),landing=!war&&d<45;
-   c.left=diff>.10;c.right=diff<-.10;c.up=!landing&&altitude<34;c.down=landing||altitude>52;
+   c.left=diff>.10;c.right=diff<-.10;c.up=!landing&&altitude<(v.jet?58:34);c.down=landing||altitude>(v.jet?88:54);
    if(v.helicopter&&(d<18||landing)){c.throttle=false;if(landing&&altitude<.4&&Math.abs(v.speed)<2){endRide(b);return;}}
    if(v.jet&&landing){c.throttle=false;c.brake=true;if(!v.airborne&&Math.abs(v.speed)<2){endRide(b);return;}}
    if(v.jet&&!landing&&v.airborne&&Math.abs(diff)>1.1&&v.speed>28){c.throttle=false;c.brake=true;}
    BattleVehicles.drive(b,dt);b.yaw=v.yaw;b.walking=false;return;
   }
   // Sonda à frente: desvia de paredes, árvores e barrancos.
-  b.probeT=(b.probeT||0)-dt;if(b.probeT<=0){b.probeT=.22;b.dodge=0;const look=Math.min(18,6+Math.abs(v.speed)*.8),clear=a=>{for(let s=3;s<look;s+=2.2){const x=v.group.position.x+Math.sin(v.yaw+a)*s,z=v.group.position.z+Math.cos(v.yaw+a)*s,y=v.group.position.y;if(arenaGroundBase(x,z)<-.2||nearbyColliders(game.frameColliders,x,z,1.1).some(k=>!k.removed&&!k.supportOnly&&k.vehicleId!==v.index&&k.top>y+.55&&(k.bottom??-1e9)<y+1.6))return s;}return look;};
+  const guia=war&&v.tank;if(guia)b.dodge=0;
+  b.probeT=(b.probeT||0)-dt;if(!guia&&b.probeT<=0){b.probeT=.22;b.dodge=0;const look=Math.min(18,6+Math.abs(v.speed)*.8),clear=a=>{for(let s=3;s<look;s+=2.2){const x=v.group.position.x+Math.sin(v.yaw+a)*s,z=v.group.position.z+Math.cos(v.yaw+a)*s,y=v.group.position.y;if(arenaGroundBase(x,z)<-.2||nearbyColliders(game.frameColliders,x,z,1.1).some(k=>!k.removed&&!k.supportOnly&&k.vehicleId!==v.index&&k.top>y+.55&&(k.bottom??-1e9)<y+1.6))return s;}return look;};
    const f=clear(0);if(f<look){const l=clear(.5),r=clear(-.5);b.dodge=(l>=r?1:-1)*(1.2-f/look);if(f<5&&Math.abs(v.speed)<3)b.backT=1.1;}}
-  if(Math.abs(v.speed)<1.1)b.jam=(b.jam||0)+dt;else b.jam=Math.max(0,(b.jam||0)-dt*2);
-  if(b.jam>1.6){b.jam=0;b.backT=1.3;b.jams=(b.jams||0)+1;if(b.jams>4&&!arena){endRide(b);b.jams=0;return;}}
-  const turn=diff+(b.dodge||0)*1.4;
+  const girou=Math.abs(v.yaw-(b.yawAntes??v.yaw))>.001;b.yawAntes=v.yaw;
+  if(Math.abs(v.speed)<1.1&&!(guia&&girou))b.jam=(b.jam||0)+dt;else b.jam=Math.max(0,(b.jam||0)-dt*2);
+  if(b.jam>1.6){b.jam=0;b.backT=1.3;b.jams=(b.jams||0)+1;if(guia&&b.jams>2&&FZ311War.destrava(game,v,b)){b.jams=0;b.backT=0;return;}if(b.jams>(war?14:4)&&!arena){endRide(b);b.jams=0;return;}}
+  const turn=diff+(guia?0:b.dodge||0)*1.4;
   if(b.backT>0){b.backT-=dt;c.throttle=false;c.reverse=true;c.left=turn<0;c.right=turn>0;}
-  else{c.left=turn>.07;c.right=turn<-.07;const cap=Math.abs(turn)>.7?8:Math.abs(turn)>.32?14:arena?30:21;if(v.speed>cap)c.throttle=false;if(v.speed>cap+5)c.brake=true;if(arena&&d<30&&Math.abs(diff)<.2)c.boost=true;}
+  else{c.left=turn>.07;c.right=turn<-.07;const cap=Math.abs(turn)>.7?8:Math.abs(turn)>.32?14:arena?30:21;if(v.speed>cap)c.throttle=false;if(v.speed>cap+5)c.brake=true;if(guia){if(Math.abs(diff)>.5){c.throttle=false;c.brake=v.speed>1.8;}else if(b.target?.alive&&v.speed>5)c.throttle=false;}if(arena&&d<30&&Math.abs(diff)<.2)c.boost=true;}
   if(!arena&&!war&&(d<26||v.fuel<2||v.harvest.hp<70)){c.throttle=false;c.brake=true;if(Math.abs(v.speed)<2.4){endRide(b);return;}}
   BattleVehicles.drive(b,dt);b.yaw=v.yaw;b.walking=false;
  }
@@ -61,8 +65,10 @@ const FZ2Bots=(()=>{
   b.carScan=(b.carScan||Math.random()*2)-dt;if(b.carScan>0)return !!b.car;b.carScan=2.4+Math.random();
   const z=game.zone,d=Math.hypot(b.pos.x-z.targetX,b.pos.z-z.targetZ)-z.targetRadius,storm=game.customRules?.storm!==false;b.car=null;
   const war=game.fz2Mode?.territory;const pilot=b.personality.name==='piloto'||b.personality.drive>.55;
-  if((!war&&!pilot&&(!storm||d<160))||Math.random()>b.personality.drive+.25||b.target?.alive)return false;
-  let best=95;for(const v of game.vehicles){if(v.destroyed||v.warTeam!=null&&v.warTeam!==b.team||v.watercraft||v.glider&&!war&&!pilot||v.fuel<12||v.harvest.hp<90||v.occupants.some(Boolean)||Math.abs(v.speed)>.5||v.aiClaim>game.events.time)continue;const q=v.group.position.distanceTo(b.pos);if(q<best){best=q;b.car=v;}}
+  if((!war&&!pilot&&(!storm||d<160))||Math.random()>(war?.6:b.personality.drive+.25)||b.target?.alive)return false;
+  // As aeronaves do seu lado esperam um minuto por voce antes de um aliado levar.
+  const reservado=v=>war&&(v.jet||v.helicopter)&&b.team===game.player.team&&game.player.alive&&!BattleVehicles.current(game.player)&&(game.war?.time||0)<60;
+  let best=95;for(const v of game.vehicles){if(reservado(v)||v.destroyed||v.warTeam!=null&&v.warTeam!==b.team||v.watercraft||v.glider&&!war&&!pilot||v.fuel<12||v.harvest.hp<90||v.occupants.some(Boolean)||Math.abs(v.speed)>.5||v.aiClaim>game.events.time)continue;const q=v.group.position.distanceTo(b.pos);if(q<best){best=q;b.car=v;}}
   if(b.car)b.car.aiClaim=game.events.time+14;return !!b.car;
  }
  // ---------- equipe ----------
@@ -90,9 +96,15 @@ const FZ2Bots=(()=>{
  // Antecipa o alvo pelo tempo de voo do projétil.
  function lead(b,target,muzzle){const w=b.weapon,s=(w.speed||110)*FZ2Combat.VEL,d=target.pos.distanceTo(muzzle),t=d/s,k=.35+.65*b.skill;const lp=target.lastAim||target.pos,vx=(target.velX||0),vz=(target.velZ||0);const aim=target.pos.clone().add(new THREE.Vector3(vx*t*k,(target.prone?.35:target.crouching||target.crouchTime>0?.95:1.3)+.5*9.8*(w.fzDrop||1)*t*t*k,vz*t*k));return aim;}
  // Rajadas curtas de longe, contínuas de perto; semiautomáticas respeitam a cadência.
- function cadence(b,d){const w=b.weapon,auto=FZ2Combat.canAuto(w)&&w.fireRate<.25;if(!auto)return w.fireRate*(1.05+(1-b.skill)*1.1)+Math.random()*.35*(1.2-b.skill);b.burst=(b.burst||0)-1;if(b.burst>0)return w.fireRate*(1.02+(1-b.skill)*.35);b.burst=Math.round(clamp(3+b.skill*4+(26-d)*.18,2,11)+Math.random()*2);return .28+Math.random()*.55+(1-b.skill)*.7;}
+ function cadence(b,d){const w=b.weapon,auto=FZ2Combat.canAuto(w)&&w.fireRate<.25;if(!auto)return w.fireRate*(1.05+(1-b.skill)*1.1)+Math.random()*.35*(1.2-b.skill);b.burst=(b.burst||0)-1;if(b.burst>0)return w.fireRate*(1.02+(1-b.skill)*.35);b.burst=Math.round(clamp(3+b.skill*4+(26-d)*.18,2,11)+Math.random()*2);if(d>16&&b.skill>.45&&!b.prone&&Math.random()<.35)b.crouchTime=Math.max(b.crouchTime||0,1.1+Math.random()*.9);return .28+Math.random()*.55+(1-b.skill)*.7;}
  // Erro cresce com distância, movimento do alvo, rajada longa e fumaça.
- function error(b,t,d){const v=Math.hypot(t.velX||0,t.velZ||0),low=t.prone?1.5:t.crouching||t.crouchTime>0?1.2:1;return b.aimErr*(.55+Math.min(1,d/70)*.55)*(1+Math.min(.9,v*.075))*low*(b.crouchTime>0||b.prone?.75:1)*(b.walking?1.18:1);}
+ /* Spray: a cada tiro da rajada a arma sobe e abre; quem tem mais pontaria
+  * segura o recuo. Parar de atirar por um instante devolve a precisao. */
+ function esfria(b){const t=game.events?.time??0;b.calor=Math.max(0,(b.calor||0)-Math.max(0,t-(b.calorT??t))*4.2);b.calorT=t;return b.calor;}
+ function spray(b,dir){const c=esfria(b),w=b.weapon,auto=FZ2Combat.canAuto(w)&&w.fireRate<.25,segura=1-b.skill*.72;
+  if(auto){const n=Math.min(12,c);dir.y+=n*.0042*segura;const lado=Math.sin(c*.9+b.index)*n*.0024*segura,x=dir.x;dir.x+=dir.z*lado;dir.z-=x*lado;dir.normalize();}
+  b.calor=c+1;return dir;}
+ function error(b,t,d){const v=Math.hypot(t.velX||0,t.velZ||0),low=t.prone?1.5:t.crouching||t.crouchTime>0?1.2:1;return b.aimErr*(game.fz2Mode?.territory?(t===game.player?.88:.55):1)*(.55+Math.min(1,d/70)*.55)*(1+Math.min(.9,v*.075))*low*(b.crouchTime>0||b.prone?.75:1)*(b.walking?1.18:1)*(1+Math.min(12,b.calor||0)*.045*(1.15-b.skill));}
  function track(list,dt){for(const e of list){if(e.prevX!==undefined&&dt>0){const vx=(e.pos.x-e.prevX)/dt,vz=(e.pos.z-e.prevZ)/dt,k=Math.min(1,dt*8);if(Math.hypot(vx,vz)<45){e.velX=(e.velX||0)+(vx-(e.velX||0))*k;e.velZ=(e.velZ||0)+(vz-(e.velZ||0))*k;}}e.prevX=e.pos.x;e.prevZ=e.pos.z;}}
  // ---------- rotas por portas e escadas ----------
  let navWorld=null,navGrid=null;
@@ -103,6 +115,7 @@ const FZ2Bots=(()=>{
  // Próximo ponto do caminho: porta, pé ou topo da escada, ou o próprio destino.
  function waypoint(b,g){
   const p=b.pos,gy=g.baseY??g.y??p.y;
+  if(g.guerra!=null){const t=game.events.time;if(b.rotaAlvo!==g.guerra||!(b.rotaT>t)){b.rotaAlvo=g.guerra;b.rotaT=t+.22;b.rota=FZ311War.rumo(game,b,g.guerra);}if(b.rota)return b.rota;}
   if(game.fz2Mode?.territory&&Math.abs(gy-p.y)<1.5&&botLineClear(p,{x:g.x,y:gy,z:g.z}))return g;
   const a=houseAt(p.x,p.z),h=houseAt(g.x,g.z),up=h=>h.storeys>1||h.roofAccess;
   const inside=q=>q&&p.y>q.y-1.2&&p.y<q.y+(q.storeys||1)*3.2+1.5;
@@ -119,6 +132,6 @@ const FZ2Bots=(()=>{
  // Salta muretas em vez de contornar; o restante do desvio já existe no núcleo.
  function hop(b,a){if(!b.onGround||b.jumpCd>0)return;const x=b.pos.x+Math.sin(a)*.8,z=b.pos.z+Math.cos(a)*.8;const w=nearbyColliders(game.frameColliders,x,z,.3).find(k=>!k.removed&&!k.supportOnly&&k.top>b.pos.y+.5&&k.top<b.pos.y+1.35&&circleRectOverlapXZ(x,z,.3,k));if(w){b.vy=7.4;b.onGround=false;b.jumpCd=1.4;}}
  Bot.prototype.visualItem=function(){return this.weapon;};
- return {heading,audit,skipped,houseAt,waypoint,cadence,error,PROFILES,LEVELS,level,skill,tune,personality,before,sight,hearing,same,lead,track,hop,endRide,step};
+ return {heading,audit,skipped,houseAt,waypoint,cadence,error,spray,PROFILES,LEVELS,level,skill,tune,personality,before,sight,hearing,same,lead,track,hop,endRide,step};
 })();
 

@@ -1424,7 +1424,7 @@ class Pickup {
      s.rotation.set(deitar?deitar[0]:0,
                     (gun?Math.PI/2:0)+(this.angle||0),
                     gun?Math.PI/2:(deitar?deitar[1]+solto:0),'YXZ');
-     s.scale.setScalar(this.onDisplay?(gun?1.14:1.55):gun?1.12:['helmet','vest','backpack'].includes(this.item.kind)?1.05:1.3);
+     s.scale.setScalar(this.onDisplay?(gun?1.14:1.55):gun?1.05:['helmet','vest','backpack'].includes(this.item.kind)?.82:.95);
      this.group.updateWorldMatrix(true,true);
      const box=new THREE.Box3().setFromObject(s,true),mid=box.getCenter(new THREE.Vector3());
      s.position.x+=this.x-mid.x;s.position.y+=this.baseY-box.min.y+.006;s.position.z+=this.z-mid.z;

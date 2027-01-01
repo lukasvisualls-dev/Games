@@ -40,11 +40,11 @@ const Expedition=(()=>{
    for(const {node,k,base} of v.gear){node.visible=t<.999;node.position.copy(base);node.position.y+=.18*t;if(k==='LandingNose')node.rotation.set(-Math.PI*.52*t,0,0);else node.rotation.set(0,0,(k==='LandingLeft'?1:-1)*Math.PI*.48*t);}}
  }
  function engines(g,p){
+  FZ31Aviacao.motores(g,p);FZ31Aviacao.painel();
   for(const v of g.vehicles){
    if(v.destroyed||!(v.jet||v.tank||v.helicopter))continue;
    if(v.jet){const t=now(),dt=clamp(t-(v.gearClock||t),0,.1);v.gearClock=t;motion(v,dt)}
    if(!v.driver&&!v.airborne||p.distanceToSquared(v.group.position)>380000)continue;
-   if(now()>(v.noise||0)){v.noise=now()+(v.jet?.27:.17);AudioSys.play(v.jet||v.helicopter?'turbine':'tracks',v.group.position)}
    if(v.jet&&v.speed>9&&p.distanceToSquared(v.group.position)<40000){
     const q=v.group.localToWorld(new V(0,2,-7.45));FZ2FX.emit(FZ2FX.glow,q.x,q.y,q.z,-Math.sin(v.yaw)*6,0,-Math.cos(v.yaw)*6,.11,[.65,.76,1],.9,.47,.12)
    }
@@ -75,10 +75,7 @@ const Expedition=(()=>{
   }
  }
  function strip(g,a,b,width,color,route=[a,b]){
-  const points=[];for(let j=0;j<route.length-1;j++){const a=route[j],b=route[j+1],n=Math.max(1,Math.ceil(Math.hypot(a.x-b.x,a.z-b.z)/3));for(let i=0;i<n;i++)points.push({x:a.x+(b.x-a.x)*i/n,z:a.z+(b.z-a.z)*i/n})}points.push(route.at(-1));
-  const verts=[],idx=[];for(let i=0;i<points.length;i++){const p=points[i],a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)],yaw=Math.atan2(b.x-a.x,b.z-a.z);
-   for(const k of [-1,1]){const x=p.x+k*width/2*Math.cos(yaw),z=p.z-k*width/2*Math.sin(yaw);verts.push(x,terrainHeight(x,z)+.045,z)}const j=i*2;if(i)idx.push(j-2,j,j-1,j-1,j,j+1)}
-  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setIndex(idx);geo.computeVertexNormals();const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-1}));m.receiveShadow=true;g.scene.add(m);
+  FieldKit.faixa(g,route,width,color===0x494c50?'pista':'terra',g.world.roads.filter(r=>r.a&&r.b&&!r.fieldAccess));
   for(let i=0;i<route.length-1;i++){const a=route[i],b=route[i+1];g.world.roads.push({a,b,dx:b.x-a.x,dz:b.z-a.z,len:Math.hypot(b.x-a.x,b.z-a.z),kind:'dirt',fieldAccess:true})}
  }
  const span=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),cell=(x,z)=>x+','+z;
@@ -181,7 +178,7 @@ const Expedition=(()=>{
   }
   prepareWorldCollisionIndex(g.worldColliders);districtRoads(g);
   const localCities=CITIES.filter(c=>Math.abs(c.x)<HALF_WORLD-15&&Math.abs(c.z)<HALF_WORLD-15),industrial=localCities.filter(c=>/shipyard|industrial|military|factory/.test(c.type));g.industrialProps=[];
-  for(const [i,k] of ['factorywest','factorytower','factorymain','factoryeast'].entries()){const c=industrial[i%Math.max(1,industrial.length)]||localCities[i%Math.max(1,localCities.length)]||{x:0,z:0,r:60},r=Math.hypot(FieldKit.dims[k][0],FieldKit.dims[k][2])*.5+3,s=FieldKit.find(g,c.x+c.r+100,c.z+70*i,r,0,280);if(s){g.industrialProps.push(prop(g,k,s.x,s.y,s.z,true,i%2*Math.PI/2));prepareWorldCollisionIndex(g.worldColliders)}}
+  for(const [i,k] of [].entries()){const c=industrial[i%Math.max(1,industrial.length)]||localCities[i%Math.max(1,localCities.length)]||{x:0,z:0,r:60},r=Math.hypot(FieldKit.dims[k][0],FieldKit.dims[k][2])*.5+3,s=FieldKit.find(g,c.x+c.r+100,c.z+70*i,r,0,280);if(s){g.industrialProps.push(prop(g,k,s.x,s.y,s.z,true,i%2*Math.PI/2));prepareWorldCollisionIndex(g.worldColliders)}}
   if(g.training){
    strip(g,{x:106,z:CAMP_NORTH-37},{x:106,z:CAMP_NORTH+94},16,0x494c50);
 
@@ -195,7 +192,7 @@ const Expedition=(()=>{
   const scoped=sniperAiming(),range=scoped?720:480*FortzoneSettings.get('distance')/100;
   if(now()>(g.propTick||0)||range!==g.propRange||Math.abs(p.x-g.propX)+Math.abs(p.z-g.propZ)>12){
    g.propTick=now()+.22;g.propRange=range;g.propX=p.x;g.propZ=p.z;
-   for(const o of g.props||[]){o.visible=!o.userData.dead&&o.position.distanceToSquared(p)<Math.min(range,o.userData.range||55)**2;o.matrixWorldAutoUpdate=o.visible}for(const o of g.fieldHouses||[]){const d=o.position.distanceToSquared(p);o.visible=d<90**2;o.matrixWorldAutoUpdate=o.visible;if(o.lodModel){o.lodModel.visible=d>=90**2&&d<range**2;o.lodModel.matrixWorldAutoUpdate=o.lodModel.visible}}}
+   for(const o of g.props||[]){o.visible=!o.userData.dead&&o.position.distanceToSquared(p)<Math.min(range,o.userData.range||55)**2;o.matrixWorldAutoUpdate=o.visible}for(const o of g.fieldHouses||[]){const d=o.position.distanceToSquared(p);o.visible=d<90**2;o.matrixWorldAutoUpdate=o.visible;if(o.lodModel){o.lodModel.visible=d>=90**2&&d<range**2;o.lodModel.matrixWorldAutoUpdate=o.lodModel.visible}if(o.extra)o.extra.visible=o.extra.matrixWorldAutoUpdate=d<range**2}}
   for(const door of g.extraDoors||[])if(door.angle!==+door.open)door.tick(dt);
 
  }

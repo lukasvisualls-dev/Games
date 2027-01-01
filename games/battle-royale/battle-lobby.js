@@ -295,7 +295,7 @@
   for(const b of pilotPerspective.children)b.setAttribute('aria-pressed',String(b.dataset.perspective===AnimePilot.preference()));
   
 
-  document.querySelectorAll('[data-map-id]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mapId===pref.mapId)));document.querySelectorAll('[data-character-id]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.characterId===pref.characterId)));const map=BATTLE_MAPS[pref.mapId];document.getElementById('mapDots').replaceChildren(...mapIds.map(id=>{const dot=document.createElement('i');dot.classList.toggle('current',id===pref.mapId);return dot;}));const art=document.getElementById('lobbyMapArt');art.className='mapArt map-'+pref.mapId;art.style.setProperty('--map-color',map.color);art.innerHTML=mapThumbnail(art.className.split('map-').pop());document.getElementById('lobbyMapName').textContent=map.name;backdrop24();document.getElementById('lobbyMapSize').textContent=map.size>=1000?(map.size/1000)+' × '+(map.size/1000)+' km':map.size+' × '+map.size+' m';BattleProfile.applyBackground();};
+  document.querySelectorAll('[data-map-id]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mapId===pref.mapId)));document.querySelectorAll('[data-character-id]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.characterId===pref.characterId)));const ab=typeof FZ2Modes!=='undefined'&&FZ2Modes.selected==='territorial',mapa=ab?'territorial':pref.mapId,map=BATTLE_MAPS[mapa];document.getElementById('mapDots').replaceChildren(...mapIds.map(id=>{const dot=document.createElement('i');dot.classList.toggle('current',id===pref.mapId);return dot;}));const art=document.getElementById('lobbyMapArt');art.className='mapArt map-'+mapa;art.style.setProperty('--map-color',map.color);art.innerHTML=mapThumbnail(art.className.split('map-').pop());document.getElementById('lobbyMapName').textContent=map.name;backdrop24();document.getElementById('lobbyMapSize').textContent=map.size>=1000?(map.size/1000)+' × '+(map.size/1000)+' km':map.size+' × '+map.size+' m';BattleProfile.applyBackground();};
  for(const [id,map]of Object.entries(BATTLE_MAPS)){
   if(id==='territorial')continue;
   const b=document.createElement('button');b.type='button';b.className='mapCard';b.dataset.mapId=id;
@@ -349,14 +349,14 @@
    u.uKeyTint={value:new THREE.Color(1,.955,.90)};
    u.uAura={value:new THREE.Color(.075,.04,.018)};
   }
-  c.group.rotation.y=-.12;if(!c.pilot)c.gunMount.add(buildGunMesh(makeWeapon('fuzil',RARITIES[0]),pref.weaponSkin));preview.scene.add(c.group);
+  c.group.rotation.y=-.12;if(!c.pilot||tab==='home')c.gunMount.add(buildGunMesh(makeWeapon('fuzil',RARITIES[0]),pref.weaponSkin));preview.scene.add(c.group);
  }
  window.BattleMenu={home(){setTab('home');},refreshPlay,rivals(){setTab('friends');friends.hidden=false;message.textContent='Se você recebeu o convite, aceite o aviso do JARVIS.';},invite(){friends.querySelector('article button').click();},ready(){
   if(!battleBridgeCompatible()){play.disabled=true;status.textContent='Atualize o JARVIS para 2.1.276 para jogar com a nova carteira de moedas.';return;}
   for(const el of document.querySelectorAll('[data-character-id]'))el.disabled=!BattleAssets.realism[el.dataset.characterId];loaded=!!BattleAssets.realism[pref.characterId];menu.dataset.ready=String(loaded);wardrobe.setActive(tab==='characters'&&loaded);refreshPlay();if(!loaded){status.textContent='Modelos realistas indisponíveis. Reinstale somente o jogo pelo catálogo.';return;}status.textContent=BattleAssets.error||'Pronto · escolhas salvas neste aparelho';selected();
   if(preview)return;const cv=document.getElementById('characterPreview'),r=new THREE.WebGLRenderer({canvas:cv,alpha:true,antialias:true});r.outputEncoding=THREE.sRGBEncoding;r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.12;r.setPixelRatio(Math.min(devicePixelRatio,1.5));r.setSize(260,290,false);
   const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,260/290,.1,30);cam.position.set(2.6,1.65,4.9);cam.lookAt(0,1.09,0);const fill=new THREE.HemisphereLight(0xffe2c0,0x3c2f22,.62),light=new THREE.DirectionalLight(0xffd9b0,1.75),edge=new THREE.DirectionalLight(0xffa640,3.1);{const E=new THREE.Scene(),wall=(c,x,y,z,s)=>{const o=new THREE.Mesh(new THREE.SphereGeometry(s,12,8),new THREE.MeshBasicMaterial({color:new THREE.Color(...c)}));o.position.set(x,y,z);E.add(o);};E.background=new THREE.Color(.055,.045,.036);wall([9,5.4,2.4],5,4,-2,1);wall([5,3.6,2.2],-5,3,3,1.1);wall([.5,.36,.2],0,-6,0,4.6);const pm=new THREE.PMREMGenerator(r);scene.environment=pm.fromScene(E,.05).texture;pm.dispose();}light.position.set(4,4,2.8);edge.position.set(-4,3,-3);scene.add(fill,light,edge);preview={scene,cam,renderer:r,character:null};showCharacter();
-  let orbit=.12,personYaw=-.12,drag=null,previewZoom=1;
+  let orbit=.12,personYaw=-.62,drag=null,previewZoom=1;
   function rotateBy(angle){
    if(preview.asset)orbit+=angle;
    else personYaw=(personYaw+angle)%(Math.PI*2);
@@ -379,7 +379,7 @@
       A home e uma vitrine, nao um teste de animacao -- ali o boneco fica
       parado, armado, e as abas continuam mostrando o que o jogador marcou. */
    action=tab==='home'?'idle':selectedMotion.replace('armed-','');
-   if(preview.asset){preview.asset.rotation.y=orbit;if(!drag)orbit+=dt*.6;}if(preview.character){preview.character.group.rotation.y=personYaw;preview.character.group.position.y=action==='jump'?Math.abs(Math.sin(t/440))*.65:0;preview.character.gunMount.visible=armed&&!preview.character.pilot;}preview.character?.animate?.({preview:true,previewClip:preview.character?.pilot?(tab==='characters'?clipSelect.value:'Idle_Loop'):null,moving:['walk','run','crouch-walk','crawl'].includes(action),running:action==='run',crouch:action.startsWith('crouch'),grounded:action!=='jump',vy:action==='jump'?3*Math.cos((t/440)%Math.PI):0,dt,lobbyPose:tab==='home',cross:false,weapon:armed,aim:action==='aim',heldKind:armed?'weapon':null,prone:['prone','crawl','side','kick'].includes(action),lean:action==='lean'?1:action==='side'?-1:0,kickT:action==='kick'?Math.max(0,1.06-(t/1000)%2.2):0,kickSide:1,lookYaw:action==='free'?1.85*Math.sin(t/850):0,emote:null});const zoom=tab==='characters'&&(field24==='eyes'||field24==='hair'||editor.face())&&preview.character;
+   if(preview.asset){preview.asset.rotation.y=orbit;if(!drag)orbit+=dt*.6;}if(preview.character){preview.character.group.rotation.y=personYaw;preview.character.group.position.y=action==='jump'?Math.abs(Math.sin(t/440))*.65:0;preview.character.gunMount.visible=armed&&!preview.character.pilot;}preview.character?.animate?.({preview:true,armado:tab==='home',phase:'playing',previewClip:preview.character?.pilot?(tab==='characters'?clipSelect.value:'Idle_Loop'):null,moving:['walk','run','crouch-walk','crawl'].includes(action),running:action==='run',crouch:action.startsWith('crouch'),grounded:action!=='jump',vy:action==='jump'?3*Math.cos((t/440)%Math.PI):0,dt,lobbyPose:tab==='home',cross:false,weapon:armed,aim:action==='aim',heldKind:armed?'weapon':null,prone:['prone','crawl','side','kick'].includes(action),lean:action==='lean'?1:action==='side'?-1:0,kickT:action==='kick'?Math.max(0,1.06-(t/1000)%2.2):0,kickSide:1,lookYaw:action==='free'?1.85*Math.sin(t/850):0,emote:null});const zoom=tab==='characters'&&(field24==='eyes'||field24==='hair'||editor.face())&&preview.character;
   if(tab==='home'){cam.position.set(0,1.09,Math.max(3.54,2.12/cam.aspect));cam.lookAt(0,.968,0);}else if(zoom){
    const c=preview.character;c.group.updateMatrixWorld(true);
    const center=c.rig.head.getWorldPosition(new THREE.Vector3());center.y+=c.source?.093:.055;
@@ -393,7 +393,7 @@
  }};
 
  for(const [value,name] of [['armed-walk','Andar com arma'],['armed-run','Correr com arma'],['armed-idle','Arma em repouso'],['free','Visão livre'],['lean','Inclinar'],['prone','Deitar'],['crawl','Rastejar'],['side','De lado'],['kick','Chute deitado']])motionChoice.append(new Option(name,value));
- FortzoneSettings.initLobby();selected();FZ2Progress.paint();setTab('home');
+ window.FZLobbyMapa=selected;FortzoneSettings.initLobby();selected();FZ2Progress.paint();setTab('home');
  fetch('assets/credits.json').then(r=>r.json()).then(credits=>{const box=document.getElementById('assetCreditsText');for(const c of credits){const p=document.createElement('p');p.textContent=c.title+' — '+c.author+' · '+c.license+' · '+(c.source||'Original JARVIS')+' · Posicionado/redimensionado; malhas agrupadas e texturas reduzidas em memória.';box.append(p);}}).catch(()=>{});
 })();
 

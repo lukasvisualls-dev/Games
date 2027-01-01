@@ -6,15 +6,18 @@ const FZ2HUD=(()=>{
  const vit=$('div','fzVitals','<div id="fzHp"><u></u><i></i><s></s><b></b></div><div id="fzSh"><i></i></div><div id="fzSt"><i></i></div><div id="fzGear"><div data-k="helmet"></div><div data-k="vest"></div><div data-k="backpack"></div></div><div id="fzStance"></div>');
  const guns=$('div','fzGuns'),items=$('div','fzItems'),hint=$('div','fzHint'),board=$('div','fzScore');board.hidden=true;
  hud.append(marks,top,goal,team,vit,guns,items,breath,act,toastBox,bannerBox,hint,board);
- const warPanel=$('section','fz311WarHud','<header></header><div class="fz311Capture"></div><div class="fz311Vehicles"></div>');warPanel.hidden=true;hud.append(warPanel);
- const style=document.createElement('style');style.textContent='#fz311WarHud{position:absolute;top:100px;left:20px;width:min(300px,44vw);background:rgba(14,24,34,.82);border-left:3px solid #65aaff;color:white;padding:10px 12px;font:600 12px system-ui;pointer-events:none;z-index:4}#fz311WarHud header{font-size:14px;margin-bottom:6px}#fz311WarHud progress{display:block;width:100%;height:7px;accent-color:#65aaff;margin:3px 0 6px}#fz311WarHud .fz311Vehicles{display:grid;grid-template-columns:1fr 1fr;gap:3px 7px;font-size:11px}#fz311WarHud[hidden]{display:none}';document.head.append(style);
+ const warPanel=$('section','fz311WarHud','<div class="l a"><b></b><span></span><u><i></i></u></div><div class="c"><b></b><span></span></div><div class="l b"><b></b><span></span><u><i></i></u></div><p></p>');warPanel.hidden=true;hud.append(warPanel);
  function warHUD(p,show){
   const w=game.war;warPanel.hidden=!w||!show;if(warPanel.hidden)return;
-  const clock=FZ2Modes.clock(w.time),a=game.fz2Mode.score;
-  txt(q(warPanel,'header'),'Equipe '+(p.team?'B':'A')+' · '+a[0]+' × '+a[1]+' · '+clock);
-  const capture=w.objectives.map(o=>'<span>Posto '+(o.team?'B':'A')+' · '+(o.contested?'CONTESTADO':o.attackers?'SOB ATAQUE':'DEFENDIDO')+' · '+Math.round(o.progress*100)+'%</span><progress max="100" value="'+Math.round(o.progress*100)+'"></progress>').join('');
-  const v=w.slots.filter(s=>s.team===p.team).map(s=>{const n=s.kind==='tank'?'Tanque':s.kind==='jet'?'Jato':'Heli',o=s.vehicle;return '<span>'+n+' '+(Number(s.id.split(':')[1])+1)+' · '+(s.state==='waiting'||o?.destroyed?'Respawn '+Math.ceil(Math.max(0,s.due-w.time))+'s':o?Math.round(100*o.harvest.hp/o.maxHp)+'% '+(o.driver?'em uso':'livre'):'preparando')+'</span>'}).join('');
-  for(const [node,value] of [[q(warPanel,'.fz311Capture'),capture],[q(warPanel,'.fz311Vehicles'),v]])if(node.dataset.value!==value){node.dataset.value=value;node.innerHTML=value;}
+  const placar=game.fz2Mode.score,vivos=t=>[game.player,...game.bots].filter(e=>e.alive&&e.team===t).length;
+  // Placar unico: eliminacoes, vivos e o posto de cada lado na mesma linha.
+  for(const t of [0,1]){const o=w.objectives[t],d=q(warPanel,t?'.b':'.a'),n=Math.round(o.progress*100);txt(q(d,'b'),placar[t]);txt(q(d,'span'),(t?'B':'A')+' · '+vivos(t)+' vivos · posto '+(o.contested?'contestado':o.attackers?'sob ataque '+n+'%':n?n+'%':'seguro'));q(d,'i').style.transform='scaleX('+(1-o.progress).toFixed(3)+')';d.classList.toggle('meu',t===p.team);d.classList.toggle('alerta',!!o.attackers);}
+  txt(q(warPanel,'.c b'),FZ2Modes.clock(w.time));txt(q(warPanel,'.c span'),'até '+(w.limite||'—'));
+  // Frota resumida: quantos de cada tipo estao livres para voce entrar agora.
+  const nome={tank:['tanque','tanques'],jet:['jato','jatos'],helicopter:['helicóptero','helicópteros']},frota={};
+  if(!(p.vehicleId>=0))for(const s of w.slots)if(s.team===p.team){const f=frota[s.kind]??={n:0,volta:1e9},o=s.vehicle;if(s.state==='waiting'||o?.destroyed)f.volta=Math.min(f.volta,Math.max(0,s.due-w.time));else if(!o?.driver)f.n++;}
+  const v=Object.entries(frota).map(([k,f])=>f.n?f.n+' '+nome[k][f.n>1?1:0]+(f.n>1?' livres':' livre'):nome[k][0]+(f.volta<1e9?' volta em '+Math.ceil(f.volta)+' s':' em uso')).join('   ·   ');
+  txt(q(warPanel,'p'),v);
  }
 
  const q=(r,s)=>r.querySelector(s),set=(e,p,v)=>{if(e.style.getPropertyValue(p)!==v)e.style.setProperty(p,v);},txt=(e,v)=>{v=String(v);if(e.textContent!==v)e.textContent=v;};
@@ -48,7 +51,7 @@ const FZ2HUD=(()=>{
  function markers(p){
   const list=[...FZ2Modes.markers(),...BattleEvents.markers().map(m=>({x:m.x,y:(m.y??groundAt(m.x,m.z,p.pos.y+30))+1.6,z:m.z,kind:'ping',text:m.label.charAt(0)+m.label.slice(1).toLowerCase(),color:m.color}))];
   const occupied=[];while(marks.children.length<list.length)marks.append($('div'));const W=innerWidth,H=innerHeight;
-  [...marks.children].forEach((e,i)=>{const m=list[i];if(!m||bigMapOpen||invOpen){e.style.display='none';return;}V.set(m.x,m.y,m.z).project(camera);const back=V.z>1;let x=(V.x*.5+.5)*W,y=(-V.y*.5+.5)*H;if(m.kind==='drop'&&(back||x<0||x>W||y<0)){e.style.display='none';return;}if(back){x=W-x;y=H*.8;}x=clamp(x,72,W-72);y=clamp(y,80,H-150);
+  [...marks.children].forEach((e,i)=>{const m=list[i];if(!m||bigMapOpen||invOpen){e.style.display='none';return;}V.set(m.x,m.y,m.z).project(camera);const back=V.z>1;let x=(V.x*.5+.5)*W,y=(-V.y*.5+.5)*H;const longe=Math.hypot(m.x-p.pos.x,m.z-p.pos.z);if((m.kind==='drop'||m.kind==='mate'&&game.war)&&(back||x<0||x>W||y<0||m.kind==='mate'&&longe>(game.bots.length>45?38:60))){e.style.display='none';return;}if(back){x=W-x;y=H*.8;}x=clamp(x,72,W-72);y=clamp(y,80,H-150);
    const desired=y;let placed=false;
    for(let k=0;k<1+2*Math.ceil(H/54);k++){
     y=desired+(k%2?1:-1)*Math.ceil(k/2)*54;
@@ -57,7 +60,7 @@ const FZ2HUD=(()=>{
    }
    if(!placed){e.style.display='none';return;}
    const c={mate:'#58d97c',down:'#ff4b3c',case:'#ffb52e',exit:'#3dff8a'}[m.kind]||m.color||'#fff',d=Math.round(Math.hypot(m.x-p.pos.x,m.z-p.pos.z));
-   const shape=m.kind==='mate'?'<path d="M2 3h12L8 12z" fill="'+c+'"/>':m.kind==='down'?'<path d="M6 1h4v5h5v4h-5v5H6v-5H1V6h5z" fill="'+c+'"/>':'<path d="M8 1l7 7-7 7-7-7z" fill="'+c+'"/>',k=m.kind+c+m.text;if(e.dataset.k!==k){e.dataset.k=k;e.innerHTML='<svg viewBox="0 0 16 16">'+shape+'</svg><span></span><small></small>';txt(q(e,'span'),m.text||'');}
+   const shape=m.kind==='mate'?'<path d="M2 3h12L8 12z" fill="'+c+'"/>':m.kind==='down'?'<path d="M6 1h4v5h5v4h-5v5H6v-5H1V6h5z" fill="'+c+'"/>':'<path d="M8 1l7 7-7 7-7-7z" fill="'+c+'"/>',k=m.kind+c+m.text;if(e.dataset.k!==k){e.dataset.k=k;e.innerHTML='<svg viewBox="0 0 16 16">'+shape+'</svg><span></span><small></small>';txt(q(e,'span'),m.text||'');}e.classList.toggle('so',m.kind==='mate'&&!!game.war&&longe>16);
    txt(q(e,'small'),d+' m');e.style.display='';e.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px)';e.style.opacity=m.kind==='mate'&&d<8?0:1;});
  }
  function teamPanel(p){
@@ -66,7 +69,7 @@ const FZ2HUD=(()=>{
  }
  function score(toggle){
   if(toggle===true)board.hidden=!board.hidden;if(toggle===false)board.hidden=true;if(board.hidden||!game?.fz2Mode)return;const m=game.fz2Mode,all=[game.player,...game.bots].filter(e=>!m.size||e.team===0),val=e=>m.gun?(e.gun||0)+1:m.size?e.matchStats?.kills||0:e.score||0;all.sort((a,b)=>val(b)-val(a));
-  board.innerHTML='<header></header>'+all.slice(0,m.territory?40:14).map((e,i)=>'<div class="'+(e===game.player?'me ':'')+(m.teams?'t'+e.team:'')+'"><span>'+(i+1)+'</span><span class="n"></span><b>'+val(e)+'</b><span>'+(e.deaths||0)+'</span></div>').join('');q(board,'header').textContent=m.name;board.querySelectorAll('.n').forEach((n,i)=>n.textContent=all[i].name.replace(/ \d+$/,''));
+  board.innerHTML='<header></header>'+all.slice(0,m.territory?30:14).map((e,i)=>'<div class="'+(e===game.player?'me ':'')+(m.teams?'t'+e.team:'')+'"><span>'+(i+1)+'</span><span class="n"></span><b>'+val(e)+'</b><span>'+(e.deaths||0)+'</span></div>').join('');q(board,'header').textContent=m.name;board.querySelectorAll('.n').forEach((n,i)=>n.textContent=all[i].name.replace(/ \d+$/,''));
  }
  let light=null,lightScene=null;
  // 2.5: a lanterna ja nasce em cena, apagada: criar a luz ao apertar L
@@ -139,7 +142,9 @@ const FZ2Touch=(()=>{
 (()=>{
  const menu=document.getElementById('menu'),card=document.createElement('button');card.type='button';card.id='modeCard';document.getElementById('arenaCard').after(card);
  const pop=document.createElement('section');pop.id='fzModes';pop.hidden=true;pop.setAttribute('aria-label','Modos de jogo');menu.append(pop);
- const paint=()=>{const m=FZ2Modes.MODES[FZ2Modes.selected];card.innerHTML='<span></span><i>❯</i><small></small>';card.querySelector('span').textContent=m.name;card.querySelector('small').textContent=m.text;};
+ const tam=document.createElement('div');tam.id='abTamanho';tam.hidden=true;tam.setAttribute('role','group');tam.setAttribute('aria-label','Tamanho dos times');card.after(tam);
+ for(const id of Object.keys(FZ311War.TAMANHOS)){const b=document.createElement('button');b.type='button';b.dataset.ab=id;b.textContent=id.replace('x','×');b.onclick=()=>{FZ311War.escolhe(id);paint();};tam.append(b);}
+ const paint=()=>{const m=FZ2Modes.MODES[FZ2Modes.selected],ab=FZ2Modes.selected==='territorial';tam.hidden=!ab;menu.classList.toggle('modoAB',ab);for(const b of tam.children)b.setAttribute('aria-pressed',String(b.dataset.ab===FZ311War.escolhido));if(ab!==(paint.ab??false)){paint.ab=ab;window.FZLobbyMapa?.();}card.innerHTML='<span></span><i>❯</i><small></small>';card.querySelector('span').textContent=m.name;card.querySelector('small').textContent=m.text;};
  function open(){
   const groups=[...new Set(Object.values(FZ2Modes.MODES).map(m=>m.group))];pop.innerHTML='<header><h2>Modos de jogo</h2><button type="button" data-x>Fechar</button></header><div class="body"></div><footer><span>Dificuldade dos bots</span></footer>';const body=pop.querySelector('.body');
   for(const g of groups){const h=document.createElement('h3');h.textContent=g;const grid=document.createElement('div');grid.className='grid';for(const [id,m] of Object.entries(FZ2Modes.MODES))if(m.group===g){const b=document.createElement('button');b.type='button';b.dataset.mode2=id;b.innerHTML='<b></b><span></span>';b.querySelector('b').textContent=m.name.replace('Battle Royale · ','');b.querySelector('span').textContent=m.text;b.setAttribute('aria-pressed',String(id===FZ2Modes.selected));b.onclick=()=>{FZ2Modes.select(id);if(id==='territorial')document.querySelector('[data-lobby-mode=solo]')?.click();window.fzMatchMode='normal';document.querySelector('#gameModes [data-mode=normal]')?.click();paint();pop.hidden=true;};grid.append(b);}body.append(h,grid);}

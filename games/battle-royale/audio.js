@@ -118,7 +118,7 @@ const AudioSys = (() => {
   }
   let pisada=0;
 
-  const ranges={pistola:350,revolver:350,smg:450,fuzil:700,lmg:700,escopeta:450,sniper:1000,grenadeBlast:1200,grenadeBang:350,grenadeSmoke:100,vehicle:180,turbine:620,tracks:210,wildCall:90,foxCall:95,boarCall:85,bearCall:120,tankShot:1100,ambientNature:70,steps:35,jump:35,glider:60,airplane:1500,build:60,break:80,chest:35};
+  const ranges={pistola:350,revolver:350,smg:450,fuzil:700,lmg:700,escopeta:450,sniper:1000,grenadeBlast:1200,grenadeBang:350,grenadeSmoke:100,vehicle:180,turbine:620,tracks:210,wildCall:90,foxCall:95,boarCall:85,bearCall:120,tankShot:1100,canhao:900,missil:700,ambientNature:70,steps:35,jump:35,glider:60,airplane:1500,build:60,break:80,chest:35};
   function spatial(type,origin,listener=null,right=null){
    if(!origin)return {gain:1,pan:0,lowpass:18000};
    const p=listener||(typeof game!=='undefined'?(game?.events?.spectator&&game.events.target?.alive?game.events.target.pos:(typeof friendBattle!=='undefined'&&friendBattle?.role==='host'?friendBattle.humans[0].pos:game?.player?.pos)):null);

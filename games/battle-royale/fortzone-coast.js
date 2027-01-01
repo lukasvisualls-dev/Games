@@ -80,7 +80,7 @@ window.FortzoneCoast=(()=>{
  const routes=[[1,2,3,4,5,6,7,8,9,10,11,12,25,1],[1,13,14,2],[13,0,24,17,6],
   [3,15,14,0,19,10,21,22,23,8],[15,16,4],[5,17,18,19,20,11],[16,24,18,9],[20,13,25],[7,17],[10,22]];
  let roads=routes.flatMap(ids=>ids.slice(1).map((id,i)=>({a:towns[ids[i]],b:towns[id]})));
- let mountains=[[-2100,-1750,740,192],[590,-1960,790,258],[1750,400,685,145],[-1240,720,670,126],[820,2750,470,94]].map(([x,z,r,h])=>({x,z,r,h}));
+ let mountains=[[-2100,-1750,740,76],[590,-1960,790,92],[1750,400,685,58],[-1240,720,670,52],[820,2750,470,42]].map(([x,z,r,h])=>({x,z,r,h}));
  const sat=v=>Math.max(0,Math.min(1,v)),smooth=v=>{v=sat(v);return v*v*(3-2*v);};
  const bucket=(x,z)=>Math.floor(x/400)+1024*Math.floor(z/400);
  const district=new Map(),roadIndex=new Map();
@@ -100,10 +100,19 @@ window.FortzoneCoast=(()=>{
  }
  }
  let prepared;
+ /* 3.1: a malha antiga era de retas de vila a vila, que se atravessavam e
+    subiam o morro de frente. O tracado novo sai de fz31-estradas.js. */
+ let assentar=null,linhas=[],terrenos=[];
+ {const agua=(a,b)=>{let n=0;for(let i=1;i<20;i++)if(terrain(a.x+(b.x-a.x)*i/20,a.z+(b.z-a.z)*i/20)<1.4)n++;return n/19;};
+  roads=[];reindex();
+  const m=FZ31Estradas.malha(towns,{seed:31,max:1750,desvia:mountains.map(m=>({x:m.x,z:m.z,r:m.r*.5})),pode:(a,b)=>agua(a,b)<.34});roads=m.roads;linhas=m.linhas;reindex();
+  terrenos=FZ31Estradas.lotes(linhas,{passo:120,seed:19,vilas:towns.map(t=>({x:t.x,z:t.z,flat:140})),raio:15,recuo:25,max:230,serve:(x,z)=>terrain(x,z)>4&&Math.max(Math.abs(x),Math.abs(z))<3300&&Costa32.distance(x,z)>40&&[-14,14].every(d=>Math.abs(terrain(x+d,z)-terrain(x,z))<4&&Math.abs(terrain(x,z+d)-terrain(x,z))<4)});
+  for(const l of terrenos)l.y=Math.round(terrain(l.x,l.z)*10)/10;assentar=FZ31Estradas.assenta(terrenos,24);prepared=null;
+ }
  Object.assign(base,{towns,roads,mountains});reindex();
  // Troca o conjunto de cidades, estradas e relevo sem recarregar os modelos.
  function use(id){
-  const next=BATTLE_MAPS[id]?.world||null;if(id===themeId&&next===theme)return;
+  const next=BATTLE_MAPS[id]?.world||null;if(id===themeId&&next===theme&&(!theme||theme.layout_))return;
   theme=next;themeId=id;prepared=null;
   if(theme){const l=theme.layout_??=theme.layout();({towns,roads,mountains}=l);}else ({towns,roads,mountains}=base);
   reindex();
@@ -137,7 +146,7 @@ window.FortzoneCoast=(()=>{
    const d=Math.hypot(t.x-x,t.z-z);
    if(d<285)y=7+(y-7)*smooth((d-142)/143);
   }
-  return y;
+  return assentar?assentar(x,z,y):y;
  }
  // Carve a drivable grade into the terrain grid beneath roads. Two passes
  // limit neighbour differences without moving building pads or bridge beds.
@@ -160,11 +169,18 @@ window.FortzoneCoast=(()=>{
     return Costa32.interior(x,z,island(x,z))
    }
    function island(x,z){
+  const y=rampado(x,z),L=theme?theme.layout_:null,lotes=theme?theme.grade&&L?.lotes:terrenos;
+  if(!lotes?.length)return y;
+  const n=theme?(L.nivela??=FZ31Estradas.nivela(lotes,rampado)):(nivelaBase??=FZ31Estradas.nivela(lotes,rampado));
+  return n(x,z,y);
+ }
+ let nivelaBase=null;
+ function rampado(x,z){
   let y=terrain(x,z);
   if(theme&&!theme.grade)return y;
   if(!theme&&x<-2000&&x>-2200&&z<-1650&&z>-1850){
    const fade=smooth((Math.max(Math.abs(x+2100),Math.abs(z+1750))-45)/55);
-   y=209+(y-209)*fade;
+   y=93+(y-93)*fade;
   }
   const pond=Math.hypot((x+1300)/97,(z+300)/68);
   if(!theme&&pond<1.9)y=-4.6+(y+4.6)*smooth((pond-.56)/1.34);
@@ -194,7 +210,7 @@ window.FortzoneCoast=(()=>{
   use(prior);
   return thumbs[id]=cv.toDataURL();
  }
- const files=['sofa_02','wooden_crate_01','modern_arm_chair_01','WoodenTable_01','WoodenChair_01','GothicBed_01','Shelf_01','drawer_cabinet','electric_stove','Barrel_02','grass_medium_01','fz22boards','fz22cache'];
+ const files=['sofa_02','wooden_crate_01','modern_arm_chair_01','WoodenTable_01','WoodenChair_01','GothicBed_01','Shelf_01','drawer_cabinet','electric_stove','Barrel_02','grass_medium_01','fz22boards','fz22cache'];const cena31='fz31cena';
  const surfaces=['grass_path_3','coast_sand_01','rocky_terrain','brick_wall_001','roof_tiles_14','wood_floor_worn','asphalt_02','mossy_rock','aerial_rocks_02','rough_plaster_brick'];
  const models={},mats=[];
  let ready;
@@ -254,6 +270,10 @@ window.FortzoneCoast=(()=>{
    }});
    models[id]={size,parts};
   }),async()=>{
+   if(models.fz31garagem1)return;
+   const raiz=(await loader.loadAsync(path+cena31+'.glb')).scene;raiz.updateMatrixWorld(true);
+   for(const no of [...raiz.children]){const box=new THREE.Box3().setFromObject(no),size=box.getSize(new THREE.Vector3()),parts=[];no.traverse(o=>{if(o.isMesh)parts.push({geometry:o.geometry,material:o.material,transform:o.matrixWorld.clone(),name:o.name});});models[no.name]={size,parts};}
+  },async()=>{
    /* 2.4.9: as arvores do mapa eram quatro modelos de 100 kB mais duas
       variacoes de tree.glb, e sete em cada dez eram essas duas. Dai a
       floresta de recorte repetido que o jogador reclamou. Entram 27 arvores
@@ -343,6 +363,8 @@ window.FortzoneCoast=(()=>{
    if(!paint.has(hex)){
     const plaster=rebocos.includes(hex);
     const surface=new THREE.MeshStandardMaterial({color:hex,roughness:.86,side:THREE.DoubleSide});
+    // Sem isto a tinta saia lavada, quase branca, sob a luz do dia.
+    for(const k of 'rgb')surface.color[k]=Math.pow(surface.color[k],1.6);
     if(plaster){
      surface.normalMap=mats[2].normalMap;surface.normalScale.set(.15,.15);
      surface.roughnessMap=mats[2].roughnessMap;
@@ -367,6 +389,15 @@ window.FortzoneCoast=(()=>{
   function solid(x,y,z,w,h,d,extra){
    const bound={minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,bottom:y,top:y+h,coastStatic:true,...extra};colliders.push(bound);return bound;
   }
+  // Degrau: quem pisa sobe em rampa continua (sem tranco de 20 cm); bala e
+  // lateral continuam batendo na caixa de verdade. `dir` aponta para o pe da escada.
+  function degrau(a,dir=1,alto=.2,ultimo=false){
+   a.stair=true;const teto=a.top;
+   a.surfaceY=(_,Z)=>{const t=Math.max(0,Math.min(1,(dir>0?a.maxZ-Z:Z-a.minZ)/(a.maxZ-a.minZ))),h=teto+alto*(t-.5);return ultimo?Math.min(teto,h):h;};
+   return a;
+  }
+  // Vidraca que aparece de longe: a janela detalhada so e desenhada perto.
+  const vidro=new THREE.MeshStandardMaterial({color:0x182a36,roughness:.16,metalness:.25,transparent:true,opacity:.5,depthWrite:false});
   const unit=new THREE.BoxGeometry(),wedge=new THREE.BufferGeometry();
   wedge.setAttribute('position',new THREE.Float32BufferAttribute([-.5,0,0,.5,0,0,0,1,0],3));
   wedge.setAttribute('uv',new THREE.Float32BufferAttribute([0,0,4,0,2,1],2));wedge.computeVertexNormals();
@@ -400,17 +431,19 @@ window.FortzoneCoast=(()=>{
   const furniture={sofa_02:['sofa','armchair'],modern_arm_chair_01:['armchair'],WoodenChair_01:['chair'],WoodenTable_01:['table'],drawer_cabinet:['cabinet','nightstand','sideboard'],Shelf_01:['wardrobe','sideboard'],electric_stove:['counter'],Barrel_02:['barrel']};
   const pick=(x,z,n)=>((Math.imul(Math.floor(x*19),73856093)^Math.imul(Math.floor(z*19),19349663))>>>0)%n;
   function art(k,x,y,z,w,h,d,yaw=0){
-   const id='field:'+k;
+   const id=k.startsWith('fz31')?k:'field:'+k;
    const {size}=models[id]??=FieldKit.parts(k);
    const spot={x,z,bounds:new THREE.Sphere(new THREE.Vector3(x,y+h/2,z),Math.hypot(w,h,d)*.65+.5),mat:mtx(x,y,z,w/size.x,h/size.y,d/size.z,0,yaw)};
    if(!assets.has(id))assets.set(id,[]);assets.get(id).push(spot);return spot;
   }
   function windowArt(x,y,z,w,h,yaw=0){
+   const lado=Math.abs(Math.sin(yaw))>.5;piece(vidro,x,y+h/2,z,lado?.11:w,h,lado?w:.11);
    art(['wood','window','frame'][pick(x,z,3)],x,y,z,w,h,.15,yaw);
   }
   function doorArt(x,y,z,w,h,yaw=0){const k=pick(x,z,2)?'door':'steel';const spot=art(k,x,y,z,w,h,.12,yaw);return {spot,move(X,Z,a){const size=FieldKit.dims[k];spot.mat=mtx(X,y,Z,w/size[0],h/size[1],.12/size[2],0,a);dirty=true}}}
   function prop(id,x,y,z,h,yaw=0,collision=true){
-   const source=models[id];if(!source)return null;const size=source.size,s=h/size.y,W=size.x*s,D=size.z*s;
+   if(id==='wooden_crate_01'&&h>.64)h=.62; // caixote de municao: 1,5 m de comprido, nao 3 m
+   const source=models[id]??=id.startsWith('field:')?FieldKit.parts(id.slice(6)):undefined;if(!source)return null;const size=source.size,s=h/size.y,W=size.x*s,D=size.z*s;
    const choices=furniture[id],variant=choices&&((pick(x,z,5)!==0)||id==='Barrel_02')?choices[pick(x,z,choices.length)]:null;
    const spot=variant?art(variant,x,y,z,W,h,D,yaw):{x,z,bounds:new THREE.Sphere(new THREE.Vector3(x,y+h/2,z),.5*s*size.length()+.3),mat:mtx(x,y,z,s,s,s,0,yaw)};
    if(!variant){if(!assets.has(id))assets.set(id,[]);assets.get(id).push(spot);}
@@ -766,7 +799,7 @@ window.FortzoneCoast=(()=>{
     // alcanca o piso de cima. A largura tambem acompanha a planta: fixa em
     // 1,88 ela passava da parede nas casas estreitas.
     const largEscada=1.78*fx;
-    for(let j=0;j<16;j++)panel(oak,4.95*fx,0,(2.64-j*.32)*fz,largEscada,S/16*(j+1),.32*fz,{stair:true});
+    for(let j=0;j<16;j++)degrau(panel(oak,4.95*fx,0,(2.64-j*.32)*fz,largEscada,S/16*(j+1),.32*fz,{stair:true}),1,S/16,j===15);
     piece(slate,x+4*fx,y+S-.63,z+.2*fz,.08,.09,6.05*fz,Math.atan(S/(5.12*fz)));
     prop('GothicBed_01',x-3.55*fx,y+S,z-2*fz,1.42);
     prop('drawer_cabinet',x+2*fx,y+S,z-4*fz,.92);
@@ -817,7 +850,7 @@ window.FortzoneCoast=(()=>{
   }
   const bosque=FZ2Bosque.cria({scene,models,renderer});
   if(theme?.arvores?.neve)bosque.nevar(theme.arvores.neve);
-  const env={art,doorArt,windowArt,mato,scene,bosque,towns,mountains,roads,random,roadDistance,piece,solid,prop,cottage,tree,wall,oak,tile,trim,slate,
+  const env={art,degrau,vidro,doorArt,windowArt,mato,scene,bosque,towns,mountains,roads,random,roadDistance,piece,solid,prop,cottage,tree,wall,oak,tile,trim,slate,
    mats,wedge,mtx,doors,houses,details,lootSpots,chestSpots,streams,assets,models,water,visibility,colliders,harvestables,color,fachadas,casa,theme,invalidate:()=>{dirty=true;}};
   const urban=buildCoastDistricts(env),wild=populateCoast(env,urban);
   const lighting=costaInteriors(env,urban);
@@ -846,14 +879,15 @@ window.FortzoneCoast=(()=>{
    }
    return parts;
   }
-  const choices=['nightstand','chair','cabinet','sideboard','armchair','table','wardrobe','fridge','tv','toilet','sink','lamp','stove','bed','rug'];
+  const choices=['nightstand','chair','cabinet','sideboard','armchair','table','wardrobe','fridge','tv','toilet','sink','lamp','stove','bed','rug','fz31movel0','fz31movel1','fz31movel3','fz31movel4','fz31movel5'];
+  const medida=k=>FieldKit.dims[k]||decorDims[k]||(models[k]?.size?models[k].size.toArray():null);
   for(const home of homes){
    if(!home.width||!home.depth||home.fieldKit)continue;
    const w=home.width/2,d=home.depth/2,h=3.2;
    for(let floor=0;floor<Math.min(home.storeys||1,3);floor++){
     const y=home.y+floor*h,seed=Math.abs(Math.imul(Math.round(home.x),73856093)^Math.imul(Math.round(home.z),19349663)^floor*71),specific=floor===0?['fridge','stove','sink','tv','lamp','toilet']:['bed','lamp','wardrobe','nightstand','rug','tv'];
     const rest=choices.filter(k=>!specific.includes(k));const shift=seed%rest.length;const rotation=seed%specific.length;const ids=[...specific.slice(rotation),...specific.slice(0,rotation),...rest.slice(shift),...rest.slice(0,shift)];
-    const items=ids.slice(0,Math.max(3,Math.min(6,Math.floor(w*d/5)))).map(k=>{const dim=FieldKit.dims[k]||decorDims[k];return dim&&{kind:k,width:dim[0],height:dim[1],depth:dim[2]};}).filter(Boolean);
+    const items=ids.slice(0,Math.max(4,Math.min(8,Math.floor(w*d/4)))).map(k=>{const dim=medida(k);return dim&&{kind:k,width:dim[0],height:dim[1],depth:dim[2]};}).filter(Boolean);
     const plan=FZ311.furnish({x:home.x,z:home.z,y,w,d,f:home.f||1,seed:home.model||0,floor,items,blocked(a,Y,H){
      return furnitureCells(a).some(k=>(furnitureGrid.get(k)||[]).some(c=>!c.removed&&!c.supportOnly&&c.top>Y+.12&&(c.bottom??-Infinity)<Y+H+.12&&a.minX<c.maxX&&a.maxX>c.minX&&a.minZ<c.maxZ&&a.maxZ>c.minZ));
     }});
@@ -887,7 +921,7 @@ window.FortzoneCoast=(()=>{
   for(const [id,spots] of assets){
    // 2.4.5: o mato existia mas quase nao aparecia -- 4 arbustos e 33 tufos
    // visiveis de cada vez, a 43 e 35 m. Agora o sub-bosque cobre o chao.
-   const [range,limit]=id.startsWith('tuft')?[92,390]:id.startsWith('carcaca')?[380,40]:id.startsWith('field:')?[id.includes('factory')?350:155,id.includes('factory')?12:160]:[95,28];
+   const [range,limit]=id.startsWith('tuft')?[92,390]:id.startsWith('carcaca')?[380,40]:id.startsWith('fz31garagem')?[420,46]:id.startsWith('fz31placa')?[210,40]:id.startsWith('fz31movel')?[42,60]:id.startsWith('field:')?[155,160]:[95,28];
    for(const part of models[id].parts)stream(part.geometry,part.material,spots,range,limit,part.transform,true,id);
   }
   bosque.fecha();streams.push(bosque.anda);visibility.push(bosque.olha);
@@ -925,7 +959,7 @@ window.FortzoneCoast=(()=>{
    }
    Costa32.update(env,p,t);const rain=training?0:BattleEvents.weatherAt(t).rain;
    urban.animate(Math.max(0,Math.min(.08,t-lastTick)));lastTick=t;
-   wild.update?.(p,t,rain);lighting.update(p);nature?.update(p,t);
+   wild.update?.(p,t,rain);lighting.update(p);nature?.update(p,t);fauna?.update(p,t);
    water.uniforms.clock.value=t;water.uniforms.storm.value=rain;
    mats[6].roughness=.98-rain*.80;mats[4].roughness=.93-rain*.6;FZ2Terrain.update(t,rain,dt2(t));
    const ground=arenaMeshHeight(p.x,p.z),height=Number.isFinite(p.y)?Math.max(0,p.y-ground):0,high=height>85;
@@ -938,8 +972,9 @@ window.FortzoneCoast=(()=>{
   if(theme?.lootCap&&lootSpots.length>theme.lootCap){const keep=lootSpots.filter((_,i)=>(i*0.61803398875)%1<theme.lootCap/lootSpots.length);lootSpots.splice(0,lootSpots.length,...keep);}
   if(theme?.finish)theme.finish(env,urban,wild);
   const nature=themeId==='costa'&&!game?.training?CostaNature.install(env,urban):null;
+  const fauna=game?.training?null:CostaNature.fauna({...env,towns},urban,themeId);
   update(towns[0],0);
-  return {urban,wild,nature,lighting,stepSound,dispose(){if(sun?.castShadow){sun.shadow.dispose();renderer.shadowMap.enabled=false;}},houses,doors,colliders,harvestables,chestSpots,lootSpots,roads:FZ311.uniqueRoads(roads.concat(theme?[]:Costa32.roads)),details,update,models,mats};
+  return {urban,wild,nature,fauna,lighting,stepSound,dispose(){if(sun?.castShadow){sun.shadow.dispose();renderer.shadowMap.enabled=false;}},houses,doors,colliders,harvestables,chestSpots,lootSpots,roads:FZ311.uniqueRoads(roads.concat(theme?[]:Costa32.roads)),details,update,models,mats};
  }
  // The original hinged Poly Haven crate replaces the bright placeholder
  // for local chests. Keep the game's opening state and interaction bounds.
@@ -963,6 +998,6 @@ window.FortzoneCoast=(()=>{
   seal.position.set(.25,.61*asset.size.y*scale,asset.size.z*scale*.5);chest.group.add(seal);
   chest.lid=lid;chest.coastal=true;
  }
- return {get iced(){return theme?.iced||null},get modelos(){return models},crate,height,roadDistance,build,load,thumbnail,use,plantas:PLANTAS,get theme(){return theme},layout:()=>({towns,roads,mountains})};
+ return {get iced(){return theme?.iced||null},get modelos(){return models},get materiais(){return mats},crate,height,roadDistance,build,load,thumbnail,use,plantas:PLANTAS,get theme(){return theme},layout:()=>({towns,roads,mountains}),get beira(){return {linhas,terrenos}}};
 })();
 

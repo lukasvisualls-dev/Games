@@ -173,7 +173,7 @@ function populateCoast(env,urban){
  };
  for(let i=0;i<(T?0:15800);i++){
   const high=i<800,big=i<5800;
-  const {x,y,z}=point((x,y,z)=>y>(high?48:3.2)&&free(x,z,high?8:big?3.5:1.6));
+  const {x,y,z}=point((x,y,z)=>y>(high?34:3.2)&&free(x,z,high?8:big?3.5:1.6));
   const w=high?3.8+random()*4:big?1.28+random()*1.8:.44+random()*.7;
   const h=high?w*.82:big?.98+random()*1.78:.28+random()*.64;
   rock(x,z,w,h,w*(.74+random()*.32),i%9,y-.06);reserve(x,z,w+1,w+1);
@@ -351,7 +351,7 @@ function populateCoast(env,urban){
     if(edge>=farR||outer&&k%4!==0)continue;
     const y=g(X,Z);
     const fade=outer?THREE.MathUtils.smoothstep(edge,44,60)*(1-THREE.MathUtils.smoothstep(edge,farR*.82,farR)):1-THREE.MathUtils.smoothstep(edge,35,53);
-    if(!fade||y<(meadowStyle.minY??2.6)||roadDistance(X,Z)<5.46||meadowStyle.skip?.(X,Z,y))continue;
+    if(!fade||y<(meadowStyle.minY??2.6)||roadDistance(X,Z)<5.7||FieldKit.trilhaEm(X,Z)||meadowStyle.skip?.(X,Z,y))continue;
     let density=1;
     if(game?.training){
       const dx=Math.abs(X),dz=Math.min(Math.abs(Z-CAMP_NORTH),Math.abs(Z-CAMP_SOUTH));

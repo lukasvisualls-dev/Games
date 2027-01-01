@@ -154,4 +154,4 @@
 #overlay h1,#overlay .resultIcon,#overlay .resultIcon svg{color:#fff!important;stroke:#fff!important}
 #overlay #resultTabs button[aria-pressed=true]{border-color:#fff!important;color:#fff!important}
 
-#menu #animePilotPerspective:not([hidden]){min-height:52px;align-items:stretch;background:#0b0d0fee;border:1px solid #ffffff35;padding:4px;gap:4px}#menu #animePilotPerspective button{font-size:clamp(12px,1vw,17px);padding:9px 3px}#menu #animePilotPerspective button[aria-pressed=true]{background:#f4b733;color:#141414}
+#menu #animePilotPerspective:not([hidden]){min-height:52px;align-items:stretch;background:#0b0d0fee;border:1px solid #ffffff35;padding:4px;gap:4px}#menu #animePilotPerspective button{font-size:clamp(12px,1vw,17px);padding:9px 3px}#menu #animePilotPerspective button[aria-pressed=true]{background:#fff;color:#0a0a0a}

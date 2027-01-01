@@ -9,6 +9,20 @@
  const ridge=(x,z,s,o=4)=>{let f=0,a=.5,k=0;for(let i=0;i<o;i++){const n=1-Math.abs(2*noise(x,z,s+i*13)-1);f+=a*n*n;k+=a;a*=.5;x=x*2.07+3.1;z=z*2.07+9.2;}return f/k;};
  const rng=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
  const link=(t,pairs)=>pairs.map(([a,b])=>({a:t[a],b:t[b]}));
+ /* 3.1: vilas novas nos vazios, pistas ligadas sem atravessar umas as outras e
+    lotes planos na beira. `solo` e o relevo cru com as vilas ja assentadas. */
+ const nomes=['Vila do Poente','Ponte Seca','Vale Fundo','Serra Baixa','Barro Preto','Curva Longa','Recanto','Vila Oeste','Quatro Ventos','Pouso Alto','Passo Fundo','Vila Leste','Morada Nova','Encruzilhada','Vila Franca','Boa Vista'];
+ function povoa(N,o){
+  const novas=FZ31Estradas.espalha(o.novas,{metade:o.metade,seed:o.seed,livre:o.livre,vilas:N.map(([,x,z])=>({x,z})).concat(o.longe||[]),serve:o.serve});
+  return N.concat(novas.map((p,i)=>[(o.nomes||nomes)[i%nomes.length],p.x,p.z,o.tipos[i%o.tipos.length],o.flat||74]));
+ }
+ function liga(L,o){
+  const pads=(x,z,y)=>{for(const t of L.towns){const d=Math.hypot(t.x-x,t.z-z),a=t.flat,f=t.fade;if(d<a+f)y=t.y+(y-t.y)*sm((d-a)/f);}return y;},solo=(x,z)=>pads(x,z,o.raw(x,z));
+  const m=FZ31Estradas.malha(L.towns,{seed:o.seed,max:o.max,desvia:o.desvia||[],pode:o.pode,curva:o.curva});L.roads=m.roads;L.linhas=m.linhas;
+  L.lotes=FZ31Estradas.lotes(m.linhas,{passo:o.passo||92,seed:o.seed+5,vilas:L.towns,raio:15,recuo:25,max:o.max_lotes||240,serve:(x,z)=>{const y=solo(x,z);return y>(o.min??4)&&(!o.serve||o.serve(x,z))&&[-16,16].every(d=>Math.abs(solo(x+d,z)-y)<6&&Math.abs(solo(x,z+d)-y)<6);}});
+  FZ31Estradas.interior(L.lotes,{linhas:m.linhas,vilas:L.towns,metade:o.interior||Math.min(HALF_WORLD*.9,1180),seed:o.seed+9,serve:(x,z)=>{const y=solo(x,z);return y>(o.min??4)&&(!o.serve||o.serve(x,z))&&[-15,15].every(d=>Math.abs(solo(x+d,z)-y)<6.5&&Math.abs(solo(x,z+d)-y)<6.5);}});
+  for(const l of L.lotes)l.y=Math.round(solo(l.x,l.z)*10)/10;L.assenta=FZ31Estradas.assenta(L.lotes,24);return L;
+ }
 
  // ================= construtor geral de edifícios com andares =================
  function block(K,o){
@@ -19,6 +33,9 @@
   const panel=(m,X,Y,Z,W,B,D,support=false,extra)=>{if(W<.05||D<.05||B<.05)return;draw(m,X,Y+B/2,Z,W,B,D);return solid(x+X,y+Y,z+f*Z,W,B,D,{supportOnly:support,botDoor,...extra});};
   const info={x,y,z,kind,city:o.city||0,model:o.serial||0,storeys:up,width:2*w,depth:2*d,height:H+1,f,roofAccess:true,door:null};buildings.push(info);K.reserve(x,z,w+2.4,d+2.4);
   panel(o.base||skin,0,-.9,0,w*2+.5,.9,d*2+.5,true);draw(floor,0,.012,0,w*2,.024,d*2);
+  // Predio baixo ganha janela com moldura e porta de verdade; torre fica com a vidraca.
+  const janelas=!o.vazado&&up<=(o.andaresJanela??6),lados=[1];
+  const atras=y-arenaMeshHeight(x,z-f*(d+1.3));if(!open&&o.fundos!==false&&atras>-.1&&atras<.8)lados.push(-1);
   function wall(k,alongX,at,half,gap){
    const b=k*h,L=2*half,n=Math.max(1,Math.round(L/(o.bay||3.3))),step=L/n,sill=tallWindows?(o.sill??.72):1.02,top=tallWindows?(o.top??2.72):2.35,T=.24;
    const p=(m,c,Y,len,B,t=T,sup=false)=>alongX?panel(m,c,Y,at,len,B,t,sup):panel(m,at,Y,c,t,B,len,sup);
@@ -26,11 +43,11 @@
    if(gap){for(const s of S)p(skin,s*(gap/2+(half-gap/2)/2),b,half-gap/2,sill);}else p(skin,0,b,L,sill);
    p(skin,0,b+top,L,h-top);
    const ombreira=gap?gap/2+.28:0;
-   for(let i=0;i<=n;i++){const c=-half+i*step;const m=i===0||i===n?.5:(o.pier??.46);
+   for(let i=0;i<=n;i++){const c=-half+i*step;const m=i===0||i===n?Math.max(.5,(o.pier||0)/2+.02):(o.pier??.46);
     if(gap&&Math.abs(c)<ombreira+m/2)continue;
     p(skin,Math.max(-half+m/2,Math.min(half-m/2,c)),b+sill,m,top-sill);}
    if(gap)for(const s of S)p(skin,s*(gap/2+.14),b,.28,top);
-   for(let i=0;i<n;i++){let c=-half+(i+.5)*step,m=step-.46;
+   for(let i=0;i<n;i++){let c=-half+(i+.5)*step,m=step-(o.pier??.46);
     if(gap){const e0=c-m/2,e1=c+m/2;
      if(e0<ombreira&&e1>-ombreira){
       if(e0>=-ombreira&&e1<=ombreira)continue;        // cabe todo no vao: fora
@@ -38,15 +55,21 @@
       else{m=e1-ombreira;c=e1-m/2;}                   // sobra o pedaco da direita
       if(m<.3)continue;
      }}
-    v(trim,c,b+sill-.05,m+.16,.1,.36);}
+    v(trim,c,b+sill-.05,m+.16,.1,.36);
+    if(o.vazado){for(const e of [.3,.62])v(frame,c,b+sill+(top-sill)*e,m,.07,.08);continue;}
+    const face=Math.sign(at)||1;
+    if(janelas&&m>.7)env.windowArt(alongX?x+c:x+at,y+b+sill,alongX?z+f*at:z+f*c,m,top-sill,alongX?(face*f<0?Math.PI:0):face*Math.PI/2);
+    else v(env.vidro,c,b+sill,m,top-sill,.11);}
    if(gap)v(frame,0,b+top-.06,gap+.3,.12,.34);
   }
-  if(!open)for(let k=0;k<up;k++){wall(k,true,d,w,k?0:doorW);wall(k,true,-d,w,0);wall(k,false,w,d,0);wall(k,false,-w,d,0);}
+  if(!open)for(let k=0;k<up;k++){wall(k,true,d,w,k?0:doorW);wall(k,true,-d,w,k||lados.length<2?0:Math.min(doorW,1.9));wall(k,false,w,d,0);wall(k,false,-w,d,0);}
   else for(let k=0;k<up;k++)for(const a of S)for(const b of [-1,0,1])panel(skin,a*(w-.3),k*h,b*(d-.3),.5,h,.5);
+  if(!open&&K.gate&&doorW<=3)for(const s of lados){const pw=s<0?Math.min(doorW,1.9):doorW,top=tallWindows?(o.top??2.72):2.35;K.gate(x,y,z+f*s*d,f*s,pw,top,frame);}
+  if(lados.length>1&&atras>.26){draw(o.base||skin,0,-atras*.75,-d-.7,2.4,atras*.5,.9);solid(x,y-atras,z-f*(d+.7),2.4,atras*.5,.9,{supportOnly:true});}
   for(let k=1;k<=up;k++){
    const Y=k*h;panel(o.slab||skin,-1.05,Y-.17,0,2*w-2.1,.17,2*d,true);draw(floor,-1.05,Y+.008,0,2*w-2.3,.018,2*d-.3);
    for(const s of S)panel(o.slab||skin,w-1.05,Y-.17,s*(d+2.62)/2,2.1,.17,d-2.62,true);
-   for(let j=0;j<16;j++)Object.assign(panel(o.stair||0x6d6f6c,w-1.12,Y-h+j*.2,2.4-j*.32,1.72,.2,.325),{stair:true});
+   for(let j=0;j<16;j++)env.degrau(panel(o.stair||0x6d6f6c,w-1.12,Y-h+j*.2,2.4-j*.32,1.72,.2,.325),f,.2,j===15);
    draw(frame,w-2.06,Y-h+2.5,0,.05,.05,6.0,.559);
    if(trim)for(const s of S){draw(trim,0,Y-.04,s*(d+.05),2*w+.3,.24,.2);draw(trim,s*(w+.05),Y-.04,0,.2,.24,2*d+.3);}
   }
@@ -54,7 +77,7 @@
   // Divisórias, mobília e itens por andar.
   if(!open)for(let k=0;k<up;k++){
    const b=k*h,e=(o.serial||0)+k;
-   if(w>6){panel(o.inner||skin,-w*.46,b,-.6,w*.86,h-.2,.14);if(d>6)panel(o.inner||skin,-w*.12,b,-d*.62,.14,h-.2,d*.7);}
+   if(w>6){panel(o.inner||skin,-w*.46,b,-.6,w*.86,h-.2,.14);if(d>6)panel(o.inner||skin,-w*.12-.55,b,-d*.62,.14,h-.2,d*.7);}
    if(up<6||k%2===0){const y1=y+b+.02;
     prop(e%3===0?'WoodenTable_01':e%3===1?'sofa_02':'Shelf_01',x-w*.55,y1,z+f*1.3,e%3===0?.82:e%3===1?1.0:1.9,f<0?Math.PI:0);
     prop(e%2?'drawer_cabinet':'WoodenChair_01',x-w*.72,y1,z-f*(d-1.1),.95,e);
@@ -116,7 +139,9 @@
   K.sack=std({color:0x8c7c5c,roughness:1});
   let sucatas=0;
   K.wreck=(x,z,ry)=>{const y=arenaMeshHeight(x,z),id='carcaca'+(sucatas++%4),c=env.models[id];ry+=((sucatas*7)%5-2)*.07;if(c)env.prop(id,x,y-.05,z,c.size.y,ry,false);const l=Math.abs(Math.sin(ry))>.5;solid(x,y,z,l?4.4:1.9,1.35,l?1.9:4.4);K.reserve(x,z,3,3);};
-  K.crates=(x,z,n,random)=>{for(let i=0;i<n;i++){const X=x+(i%2)*1.25-.6,Z=z+Math.floor(i/2)*1.25,y=arenaMeshHeight(X,Z);env.prop('wooden_crate_01',X,y,Z,1.05,random()*.3);}};
+  // Caixotes cubicos de madeira, com cantoneiras; servem de cobertura.
+  K.caixote=(x,y,z,s=1)=>{piece(env.oak,x,y+s/2,z,s*.95,s*.95,s*.95);const m=mats[5];for(const a of S){for(const b of S)piece(m,x+a*s*.46,y+s/2,z+b*s*.46,s*.11,s,s*.11);for(const h of [.05,.95]){piece(m,x+a*s*.46,y+s*h,z,s*.1,s*.1,s*.84);piece(m,x,y+s*h,z+a*s*.46,s*.84,s*.1,s*.1);}}solid(x,y,z,s,s,s);};
+  K.crates=(x,z,n,random)=>{for(let i=0;i<n;i++){const X=x+(i%2)*1.12-.56,Z=z+Math.floor(i/2)*1.12,y=arenaMeshHeight(X,Z),s=.92+random()*.14;if(i%4===3)env.prop('wooden_crate_01',X,y,Z,.6,random()*.3);else K.caixote(X,y,Z,s);if(i===0&&n>2)K.caixote(X+.06,y+s,Z+.04,.8);}};
   K.chance=(p)=>env.random()<p;
   K.spots=(c,rows,cols,dx,dz,w,d)=>{const out=[];for(let i=-rows;i<=rows;i++)for(let j=-cols;j<=cols;j++){const x=c.x+j*dx+(env.random()-.5)*4,z=c.z+i*dz+(env.random()-.5)*4;if(env.roadDistance(x,z)<w+8||Math.hypot(x-c.x,z-c.z)>(c.flat??90)-4||K.occupied(x,z)||[-w,w].some(a=>[-d,d].some(b=>K.occupied(x+a,z+b)))||!K.flat(x,z,w,d))continue;out.push({x,z,y:arenaMeshHeight(x,z),f:i<0?1:-1,city:c.id,r:Math.hypot(x-c.x,z-c.z)*.006+env.random()});}return out.sort((a,b)=>a.r-b.r);};
   K.fuel=(c)=>{for(let r=26;r<150;r+=6)for(let i=0;i<20;i++){const a=i*TAU/20,x=c.x+Math.cos(a)*r,z=c.z+Math.sin(a)*r;if(env.roadDistance(x,z)<15||!K.flat(x,z,8,10)||[-9,0,9].some(u=>[-10,0,10].some(v=>K.occupied(x+u,z+v))))continue;const s={x,z,y:arenaMeshHeight(x,z),f:1,row:0,city:c.id};K.stations.push(s);K.reserve(x,z,10,11);K.service(K.stations.length-1,s);return s;}};
@@ -159,10 +184,10 @@
  const desert=(()=>{
   const step=8,H=1600;let L;
   const pits=[{x:-960,z:-640,a:16,b:24,depth:4.8,ramps:[1,-1]},{x:808,z:-912,a:16,b:24,depth:4.8,ramps:[1]},{x:256,z:1000,a:16,b:24,depth:4.8,ramps:[1,-1]}].map(p=>({...p,step}));
-  const mesas=[[-420,-980,330,96],[520,-330,250,74],[-1130,300,280,88],[1080,560,300,104],[-120,520,190,58],[1180,-1080,260,82]].map(([x,z,r,h])=>({x,z,r,h}));
+  const mesas=[[-420,-980,330,96],[520,-330,250,74],[-1130,300,280,88],[1080,560,300,104],[-120,520,190,58],[1180,-1080,260,82]].map(([x,z,r,h])=>({x,z,r:r*.86,h:h*.5}));
   function raw(x,z){
    const m=.35+.9*sm(fbm(x*.0016,z*.0016,5)*1.8-.45),u=(x*.62+z*.78)*.0165+3.2*fbm(x*.0032,z*.0032,9,3),s=u-Math.floor(u),wave=s<.68?sm(s/.68):sm((1-s)/.32);
-   let y=13+15*fbm(x*.0021,z*.0021,3)+13*m*wave*wave+1.1*fbm(x*.03,z*.03,2,2);
+   let y=13+9*fbm(x*.0021,z*.0021,3)+4.2*m*wave*wave+.7*fbm(x*.03,z*.03,2,2);
    for(const q of mesas){const d=Math.hypot(x-q.x,z-q.z)+58*(fbm(x*.011,z*.011,21,3)-.5)*2;if(d<q.r){const e=(q.r-d)/q.r,t=sm(e*2.5);const cut=.44*sm(e/.14)+.33*sm((e-.24)/.07)+.23*sm((e-.42)/.06);y+=q.h*mix(t*.3,cut,.88)+3*ridge(x*.02,z*.02,8,3)*t;}}
    const c=Math.abs(x-190*Math.sin(z*.0031)-90*Math.sin(z*.0083)-60)-34;if(z>-1500&&z<430){const k=sm((26-c)/44)*sm((430-z)/90)*sm((z+1500)/80);y=mix(y,7.5+2*fbm(x*.02,z*.02,4),k);}
    const o=Math.hypot(x+560,(z-770)*1.25);if(o<150)y=mix(y,-3.6,sm((112-o)/58)),y=o<150?Math.min(y,mix(y,6,sm((150-o)/50))):y;
@@ -170,27 +195,28 @@
    return y;
   }
   const N=[['Vila Areal',-620,-120,'village',96],['Forte Poeira',900,-760,'military',120],['Poço Rubro',420,240,'factory',120],['Refinaria Sol',-880,-460,'factory',120],['Miragem',-650,940,'village',90],['Cruzeiro',120,1080,'town',104],['Mina Escarlate',860,1000,'mill',90],['Pista Morta',-140,-560,'military',118],['Último Oásis',1240,100,'village',86]];
-  function layout(){if(L)return L;const towns=N.map(([name,x,z,type,flat],id)=>({name,x,z,type,id,r:100,flat,fade:95,y:Math.max(9,Math.round(raw(x,z)*.6+6))}));
+  const seco=(x,z)=>Math.hypot(x+560,(z-770)*1.25)>190&&!mesas.some(q=>Math.hypot(x-q.x,z-q.z)<q.r+95);
+  function layout(){if(L)return L;const towns=povoa(N,{novas:11,metade:1290,seed:41,livre:350,longe:pits,tipos:['village','town','mill','village','factory','village'],flat:78,serve:seco}).map(([name,x,z,type,flat],id)=>({name,x,z,type,id,r:100,flat,fade:95,y:Math.max(9,Math.round(raw(x,z)*.6+6))}));
    for(const p of pits){const t={name:'Bunker',x:p.x,z:p.z,hidden:true,flat:62,fade:70,y:Math.max(10,Math.round(raw(p.x,p.z)*.7+4))};p.y=t.y;p.pad=t;}
-   L={towns,mountains:mesas,roads:link(towns,[[0,3],[0,7],[7,1],[7,2],[2,8],[8,1],[2,5],[5,4],[4,0],[5,6],[6,8]])};return L;}
+   L={towns,mountains:mesas};liga(L,{raw,seed:17,max:980,desvia:[...mesas.map(q=>({x:q.x,z:q.z,r:q.r+34})),...pits.map(p=>({x:p.x,z:p.z,r:74})),{x:-560,z:770,r:150}],serve:(x,z)=>seco(x,z)&&!pits.some(p=>Math.hypot(p.x-x,p.z-z)<96)});return L;}
   return {
    arvores:{alta:'seca',media:'seca',baixa:'moitaSeca',serra:'seca',moita:'moitaSeca'},
    seed:0x51fa3b,layout,grade:true,minBuild:5,rimHeight:52,rimColor:[.52,.27,.15],drawRange:760,
-   terrain(x,z,{pads}){let y=pads(x,z,raw(x,z));for(const p of pits){const d=Math.hypot(p.x-x,p.z-z);if(d<132)y=p.y+(y-p.y)*sm((d-62)/70);}return digs(pits,x,z,y);},
-   ground:{base:['dunas',7.5,[.86,.43,.24]],loose:['brita',7,[.72,.43,.29]],rock:['rocha',24,[.78,.40,.25]],special:[[.2,.2,.2],.6],bump:[1.15,.9,1.35]},
+   terrain(x,z,{pads}){let y=L.assenta(x,z,pads(x,z,raw(x,z)));for(const p of pits){const d=Math.hypot(p.x-x,p.z-z);if(d<132)y=p.y+(y-p.y)*sm((d-62)/70);}return digs(pits,x,z,y);},
+   ground:{base:['dunas',7.5,[.86,.43,.24]],loose:['brita',7,[.72,.43,.29]],rock:['rocha',24,[.78,.40,.25]],special:[[.2,.2,.2],.6],bump:[.42,.8,1.2]},
    splat(x,z,y,s,sm){const r=sm((s-.17)/.2),c=Math.abs(x-190*Math.sin(z*.0031)-90*Math.sin(z*.0083)-60)<40&&z<430?1:0;let g=c;for(const t of L.towns){const d=Math.hypot(t.x-x,t.z-z);if(d<t.flat+40)g=Math.max(g,sm((t.flat+40-d)/50));}return [(1-r)*(1-g*.9),(1-r)*g*.9,r,0];},
    tint:(p)=>[.94+.12*p,.92+.10*p,.90+.10*p],water:{deep:[.01,.06,.06],shallow:[.07,.2,.15]},
    mapColor:(y,x,z)=>y<0?[54,112,112]:y>78?[128,68,44]:y>46?[158,86,54]:[196,128,82],relief:3.4,
    stepSound:()=>'stepSand',
    plan(K){
-    common(K);const {env}=K,{random,piece,solid,lootSpots,chestSpots,prop}=env,adobe=K.clay([0xd49a68,0xbf8052,0xe0b384,0xb5734a,0xdba676]),wood=env.oak;
+    common(K);const {env}=K,{random,piece,solid,lootSpots,chestSpots,prop}=env,adobe=K.clay([0xc98a58,0xe6d6b8,0xb4583a,0xdcae66,0x9c6a48].map(c=>new THREE.Color(c).convertSRGBToLinear().getHex())),wood=env.oak;
     K.metal.forEach((m,i)=>m.color.setHex([0x8a5a3c,0xa07a52,0x6d6a52,0xb08a4a,0x7a6b5c,0x8c4a34][i]));
-    const house=(s,i)=>{const up=i%3===0?2:1,w=5.2+(i%3)*.8,d=4.6+(i%2)*.7,b=block(K,{...s,w,d,up,skin:adobe[i%5],trim:wood,floor:env.mats[5],stair:adobe[(i+1)%5],serial:i,kind:'adobe',level:s.y,chest:.35});
+    const house=(s,i)=>{const up=i%3===0?2:1,w=5.2+(i%3)*.8,d=4.6+(i%2)*.7,b=block(K,{...s,w,d,up,skin:adobe[i%5],trim:wood,floor:env.mats[5],stair:adobe[(i+1)%5],serial:i,kind:'adobe',level:s.y,chest:.35,pier:1.75,frame:[0x3f6a6c,0x6b3b24,0x2f5570,0x7a4a1f][i%4]});
      for(let k=1;k<=up;k++)for(let j=-3;j<=3;j++)piece(wood,s.x+j*(w/3.6),s.y+k*3.2-.12,s.z,.09,2*d+1.3,.09,Math.PI/2,0,0,K.tube);
      if(i%2){for(const a of S)K.pole(s.x+a*2.6,s.y,s.z+s.f*(d+2.6),2.5,.07,wood);piece([0xa03c2a,0xc7a25c,0x3f6a6c][i%3],s.x,s.y+2.6,s.z+s.f*(d+1.35),6,.06,2.9,s.f*.09);}return b;};
     let n=0;for(const c of env.towns){
-     const list=K.spots(c,3,4,19,19,7.5,7.5);const kinds={village:['a'],town:['a','a','shop','a','clinic'],military:['warehouse','apartments','workshop','warehouse'],factory:['factory','warehouse','workshop','a'],mill:['warehouse','a','workshop']}[c.type];
-     for(const s of list.slice(0,c.type==='military'?16:22)){const k=kinds[n%kinds.length];if(k==='a')house(s,n);else{K.reserve(s.x,s.z,9,9.8);K.building({...s,kind:k,serial:n});if(random()<.7)chestSpots.push({x:s.x-2,z:s.z-1,y:s.y+.22});}n++;}
+     const list=K.spots(c,3,4,19,19,7.5,7.5);const kinds={village:['a'],town:['a','predio','shop','a','estacionamento','a','clinic','predio'],military:['warehouse','apartments','workshop','warehouse'],factory:['factory','warehouse','workshop','a'],mill:['warehouse','a','workshop']}[c.type];
+     for(const s of list.slice(0,c.type==='military'?18:30)){const k=kinds[n%kinds.length];if(k==='a')house(s,n);else if(k==='predio'||k==='estacionamento')FZ31Cena[k](K,s,n);else{K.reserve(s.x,s.z,9,9.8);K.building({...s,kind:k,serial:n});if(random()<.7)chestSpots.push({x:s.x-2,z:s.z-1,y:s.y+.22});}n++;}
      if(['town','military','factory'].includes(c.type))K.fuel(c);
      for(let i=0;i<6;i++){const a=i*TAU/6+.4,x=c.x+Math.cos(a)*(c.flat-12),z=c.z+Math.sin(a)*(c.flat-12);if(!K.occupied(x,z)&&env.roadDistance(x,z)>7)i%2?K.sandbags(x,z,i):K.wreck(x,z,a);}
      for(let i=0;i<5;i++){const x=c.x+(i-2)*30,z=c.z+8;if(!K.occupied(x,z)&&env.roadDistance(x,z)>6)K.lamp(x,z,Math.PI/2);}
@@ -198,6 +224,7 @@
      if(c.type==='military'){for(let i=-6;i<=6;i++)for(const s of S){const x=c.x+i*15,z=c.z+s*(c.flat-3);if(Math.abs(i)<2||env.roadDistance(x,z)<9||!K.flat(x,z,7,1))continue;piece(K.concrete[0],x,arenaMeshHeight(x,z)+1.3,z,15,2.6,.4);solid(x,arenaMeshHeight(x,z),z,15,2.6,.4);}
       for(const s of S)tower(c.x+s*(c.flat-16),c.z+(c.flat-18));}
     }
+    FZ31Cena.beira(K,L.lotes,{casa:house,troca:{ferrovelho:'garagens'}});FZ31Cena.placas(K,L.linhas);
     function pump(x,z,a){const y=arenaMeshHeight(x,z),B=K.beam,m=K.rust,c=Math.cos(a),q=Math.sin(a),P=(u,h,v=0)=>[x+c*u-q*v,y+h,z+q*u+c*v];
      piece(K.concrete[1],x,y+.1,z,5,.5,5);solid(x,y-.2,z,5,.55,5,{supportOnly:true});for(const s of S){B(m,P(-1.1,.3,s*.7),P(0,4.6,0),.2);B(m,P(1.1,.3,s*.7),P(0,4.6,0),.2);}B(m,P(-3.1,4.1),P(3.4,5.1),.34);piece(m,...P(3.5,4.6),.5,1.7,.5,0,-a);B(K.steel,P(3.5,.3),P(3.5,4),.05);piece(m,...P(-3,2.5),.5,1.8,1.3,0,-a);B(m,P(-3,3),P(-3.05,4.1),.12);solid(x,y,z,2.2,4.4,2.2);K.reserve(x,z,5,5);}
     function tower(x,z){if(K.occupied(x,z)||!K.flat(x,z,2,2))return;const y=arenaMeshHeight(x,z);for(const a of S)for(const b of S){K.beam(wood,[x+a*1.9,y,z+b*1.9],[x+a*1.4,y+6,z+b*1.4],.2);solid(x+a*1.65,y,z+b*1.65,.3,6,.3);}
@@ -236,15 +263,19 @@
  // ============================================================ CIDADE ZERO
  const city=(()=>{
   const step=4,P=110,G=4,base=12,pits=[{x:-220-55,z:-55,a:28,b:28,depth:4.6,y:base,step,ramps:[1,-1],name:'Garagem Central'},{x:55,z:0,a:12,b:88,depth:5.4,y:base,step,ramps:[1,-1],name:'Galeria Central'},{x:275,z:165,a:24,b:28,depth:4.6,y:base,step,ramps:[1],name:'Garagem Leste'}];
+  // Quadras residenciais: casas com gramado no lugar de predio repetido.
+  const CASAS=[[-4,-4],[-4,-3],[-3,-4],[0,-4],[1,2],[1,3],[-2,3],[-4,2],[3,1]];
   let L;const N=[['Centro',0,-110,'town'],['Financeiro',-220,-110,'town'],['Hospital Aurora',220,-220,'town'],['Distrito Policial',220,110,'military'],['Shopping Zênite',-220,220,'town'],['Bairro Norte',0,-330,'village'],['Parque Memorial',0,220,'village'],['Docas',-440,0,'harbor'],['Zona Fabril',440,330,'factory'],['Vila Alta',440,-330,'village'],['Terminal Sul',-330,440,'factory'],['Ruínas',330,0,'town']];
-  function layout(){if(L)return L;const towns=N.map(([name,x,z,type],id)=>({name,x,z,type,id,r:70,flat:1,fade:1,y:base,sign:40}));const roads=[];for(let i=-G;i<=G;i++){roads.push({a:{x:i*P,z:-G*P-150},b:{x:i*P,z:G*P+150}},{a:{x:-G*P-60,z:i*P},b:{x:G*P+150,z:i*P}});}
-   L={towns,roads,mountains:[{x:620,z:-620,r:150,h:40},{x:620,z:600,r:140,h:34}]};return L;}
+  function layout(){if(L)return L;const towns=N.map(([name,x,z,type],id)=>({name,x,z,type,id,r:70,flat:1,fade:1,y:base,sign:40}));const roads=[];for(let i=-G;i<=G;i++){roads.push({a:{x:i*P,z:-G*P-150},b:{x:i*P,z:G*P+150}},{a:{x:-G*P,z:i*P},b:{x:G*P+150,z:i*P}});}
+   // Avenida de contorno: toda rua termina nela, nenhuma acaba no nada.
+   const A={x:-G*P,z:-G*P-150},B={x:G*P+150,z:-G*P-150},D={x:G*P+150,z:G*P+150},E={x:-G*P,z:G*P+150};roads.push({a:A,b:B},{a:B,b:D},{a:D,b:E});L={linhas:[[A,B],[B,D],[D,E]]};const linhas=L.linhas;
+   L={towns,roads,linhas,mountains:[{x:620,z:-620,r:150,h:40},{x:620,z:600,r:140,h:34}]};return L;}
   return {
    seed:0x3c17a9,layout,grade:false,minBuild:4,ocean:false,rimHeight:7,rimColor:[.17,.18,.17],drawRange:1100,lootCap:1150,
    terrain(x,z){const e=Math.max(Math.abs(x),Math.abs(z));let y=base;if(x<-540)y=mix(base,-7,sm((-540-x)/46));if(e>600&&x>-520){y+=26*fbm(x*.006,z*.006,4)*sm((e-600)/140);}
     return digs(pits,x,z,y);},
    ground:{base:['concreto',8,[.50,.50,.49]],loose:['grama',5.2,[.38,.48,.25]],rock:['reboco',7,[.62,.60,.56]],special:[[.1,.1,.1],.5],bump:[.8,1,1]},
-   splat(x,z,y,s,sm){const e=Math.max(Math.abs(x),Math.abs(z)),park=x>0&&x<110&&z>110&&z<330||x>-110&&x<0&&z>220&&z<330||x>330&&z<-330,g=e>545?1:park?1:0,r=sm((s-.2)/.3);return [(1-g)*(1-r),g*(1-r),r,0];},
+   splat(x,z,y,s,sm){const e=Math.max(Math.abs(x),Math.abs(z)),park=x>0&&x<110&&z>110&&z<330||x>-110&&x<0&&z>220&&z<330||x>330&&z<-330||CASAS.some(([i,j])=>x>i*P&&x<i*P+P&&z>j*P&&z<j*P+P),g=e>447?1:park?1:0,r=sm((s-.2)/.3);return [(1-g)*(1-r),g*(1-r),r,0];},
    tint:p=>[.88+.18*p,.88+.18*p,.88+.16*p],water:{deep:[.008,.03,.04],shallow:[.04,.09,.09]},
    mapColor:(y,x,z)=>y<0?[36,66,82]:Math.max(Math.abs(x),Math.abs(z))>560?[84,96,70]:[112,114,116],relief:5,stepSound:(p,road)=>'stepRoad',
    plan(K){
@@ -278,7 +309,7 @@
      poe(jardineira,X+lado*41.6,Z+38,false);poe(jardineira,X-38,Z-lado*41.6,true);};
     const vagas=(X,Z)=>{for(const s of S){if(pitAt(X+s*25,Z))continue;for(let v=-33;v<=33;v+=3.1)piece(0xd9d8d0,X+s*25,base+.075,Z+v,5.2,.012,.13);piece(0xd9d8d0,X+s*22.4,base+.075,Z,.13,.012,66);}};
     const plan={};const at=(i,j,k)=>plan[i+','+j]=k;
-    at(-1,-2,'torre');at(-2,-2,'torre');at(-3,-2,'torre');at(-2,-1,'torre');at(0,-2,'torre');at(-1,-3,'torre');at(-3,-1,'garagem');at(0,-1,'galeria');at(0,0,'galeria');at(1,-3,'hospital');at(2,-3,'predio');at(1,0,'policia');at(-3,1,'shopping');at(-2,1,'shopping2');at(0,1,'parque');at(0,2,'parque');at(-1,2,'praca');at(2,1,'garagem2');at(3,3,'fabrica');at(3,2,'fabrica');at(2,3,'fabrica');at(-3,3,'fabrica');at(-4,3,'fabrica');at(-4,0,'docas');at(-4,-1,'docas');at(-4,1,'docas');at(2,-1,'ruina');at(3,-1,'ruina');at(3,0,'ruina');at(2,0,'obra');at(3,-4,'casas');at(3,-3,'casas');at(2,-4,'casas');at(-1,-1,'torre2');at(-1,0,'torre2');at(1,-1,'torre2');at(1,-2,'torre');
+    at(-1,-2,'torre');at(-2,-2,'torre');at(-3,-2,'torre');at(-2,-1,'torre');at(0,-2,'torre');at(-1,-3,'torre');at(-3,-1,'garagem');at(0,-1,'galeria');at(0,0,'galeria');at(1,-3,'hospital');at(2,-3,'predio');at(1,0,'policia');at(-3,1,'shopping');at(-2,1,'shopping2');at(0,1,'parque');at(0,2,'parque');at(-1,2,'praca');at(2,1,'garagem2');at(3,3,'fabrica');at(3,2,'fabrica');at(2,3,'fabrica');at(-3,3,'fabrica');at(-4,3,'fabrica');at(-4,0,'docas');at(-4,-1,'docas');at(-4,1,'docas');at(2,-1,'ruina');at(3,-1,'ruina');at(3,0,'ruina');at(2,0,'obra');at(3,-4,'casas');at(3,-3,'casas');at(2,-4,'casas');for(const [i,j] of CASAS)at(i,j,'casas');at(-1,-1,'torre2');at(-1,0,'torre2');at(1,-1,'torre2');at(1,-2,'torre');
     for(let i=-G;i<G;i++)for(let j=-G;j<G;j++){
      const X=mid(i),Z=mid(j),k=plan[i+','+j]||'predio';n++;
      if(!['garagem','garagem2','galeria','parque','casas'].includes(k))sidewalk(X,Z);
@@ -299,8 +330,8 @@
      else if(k==='docas'){for(let a=-2;a<=2;a++)for(let b=-3;b<=3;b++){if(random()<.28)continue;const x=X+a*17+(b%2)*3,z=Z+b*12.5,h=random()<.4?2:1;for(let q=0;q<h;q++)cargoBox(x,base+.14+q*2.72,z,n+a*3+b+q);if(h===1&&random()<.5)lootSpots.push({x,z,y:base+2.95});lootSpots.push({x:x+5,z,y:level+.03});}crane(X-32,Z);}
      else if(k==='ruina'){for(const a of S)for(const b of S){const x=X+a*22,z=Z+b*21;if((a+b+n)%3===0){for(let q=0;q<34;q++){const w=.8+random()*2.6,u=x+(random()-.5)*20,v=z+(random()-.5)*18;piece(C[q%4],u,base+w*.25+random()*1.4*(1-Math.hypot(u-x,v-z)/14),v,w,w*.55,w*.8,random()*.7,random()*3,random()*.7);}solid(x,base,z,11,1.9,9);solid(x,base,z,17,.9,14);for(let q=0;q<4;q++)piece(C[1],x-8+q*5,base+3+q,z-8,.7,6+q*2,.7,random()*.2,0,random()*.25);lootSpots.push({x,z,y:base+2});chestSpots.push({x:x+10.5,z:z+8.5,y:level+.05});}
        else block(K,{x,z,w:15,d:14,up:4+(n+a)%4,f:b,level,skin:C[1+(n+b+1)%3],trim:0x6a6a66,floor:C[3],inner:C[1],serial:n+a,kind:'ruína',chest:.7});}for(let q=0;q<3;q++)K.wreck(X-46,Z-30+q*26,0);}
-     else if(k==='obra'){block(K,{x:X-12,z:Z,w:18,d:16,up:7,level,skin:C[1],trim:null,floor:C[1],open:true,serial:2,kind:'obra',chest:1});for(let q=1;q<=7;q++)for(let u=0;u<3;u++)lootSpots.push({x:X-22+u*8,z:Z-8+u*6,y:base+.31+q*3.2});tcrane(X+28,Z+4);K.crates(X+26,Z-26,8,random);for(let q=0;q<5;q++){piece(K.rust,X+16+q*.6,base+.5,Z+34,.3,.3,12);}solid(X+17,base,Z+34,3,.7,12);}
-     else if(k==='casas'){for(const a of [-1.5,-.5,.5,1.5])for(const b of S){const s={x:X+a*23,z:Z+b*24,y:base,f:-b,city:9,kind:'house',serial:n*7+Math.round(a*2)+b};if(!K.flat(s.x,s.z,7,7))continue;K.reserve(s.x,s.z,8,9);K.building(s);if(random()<.4)chestSpots.push({x:s.x-2,z:s.z,y:base+.23});env.tree(s.x+11,s.z+4,true);}}
+     else if(k==='obra'){block(K,{x:X-12,z:Z,w:18,d:16,up:7,level,skin:brick[1],trim:0xc9c2b2,floor:C[1],serial:2,kind:'prédio',chest:1});for(let q=1;q<=7;q++)for(let u=0;u<3;u++)lootSpots.push({x:X-22+u*8,z:Z-8+u*6,y:base+.31+q*3.2});tcrane(X+28,Z+4);K.crates(X+26,Z-26,8,random);for(let q=0;q<5;q++){piece(K.rust,X+16+q*.6,base+.5,Z+34,.3,.3,12);}solid(X+17,base,Z+34,3,.7,12);}
+     else if(k==='casas'){for(const a of [-1.5,-.5,.5,1.5])for(const b of S){const s={x:X+a*23,z:Z+b*24,y:base,f:-b,city:9,kind:['house','house','cabin','house','shop'][(n+Math.round(a*2)+b+9)%5],serial:n*7+Math.round(a*2)+b};if(!K.flat(s.x,s.z,7,7))continue;K.reserve(s.x,s.z,8,9);K.building(s);if(random()<.4)chestSpots.push({x:s.x-2,z:s.z,y:base+.23});env.tree(s.x+11,s.z+4,true);}}
     }
     for(const p of pits){underground(K,p,C[1]);addBattleLocationLabel(env.scene,p.name,p.x,p.z,8);const low=p.y-p.depth;
      for(let i=0;i<(p.a-3)/3;i++)piece(0xd8c25c,p.x-p.a+4+i*6,low+.075,p.z,.12,.012,2*p.b-8);}
@@ -313,30 +344,36 @@
      if(random()<.42){const r=random()<.5;K.wreck(x+(r?2.4:22+random()*50),z+(r?22+random()*50:-2.4),r?0:Math.PI/2);}
      if(random()<.2)for(let q=0;q<3;q++){const a=x+30+q*2.4,b=z-3+q*2.6;piece(C[0],a,base+.5,b,.6,.95,2.2,0,.2);solid(a,base,b,.9,.95,2.2);}}
     for(const c of [env.towns[3],env.towns[8],env.towns[10],env.towns[7]]){for(const [dx,dz] of [[30,-70],[-75,30],[75,60],[-70,-70],[82,-26],[-26,82]]){const x=c.x+dx,z=c.z+dz;if([-9,0,9].some(u=>[-11,0,11].some(v=>K.occupied(x+u,z+v)))||env.roadDistance(x,z)<15||pitAt(x,z)||Math.max(Math.abs(x),Math.abs(z))>560)continue;const s={x,z,y:base+.08,f:1,row:0,city:c.id};K.stations.push(s);K.reserve(x,z,10,11);K.service(K.stations.length-1,s);break;}}
+    // Cinturao residencial entre as quadras e a avenida de contorno.
+    FZ31Cena.preenche(K,{x0:-412,x1:564,z0:-566,z1:-462,passo:26,max:34,kinds:['house','predio','estacionamento','cabin','house','garagem','predio','shop','house','workshop'],f:(x,z)=>z<-515?-1:1});
+    FZ31Cena.preenche(K,{x0:-412,x1:564,z0:464,z1:568,passo:26,max:34,kinds:['house','predio','workshop','estacionamento','house','cabin','predio','house','warehouse','shop'],f:(x,z)=>z<515?-1:1});
+    FZ31Cena.preenche(K,{x0:466,x1:566,z0:-412,z1:412,passo:27,max:34,kinds:['house','predio','shop','estacionamento','house','predio','house','clinic','house']});
+    FZ31Cena.placas(K,env.theme.layout_.linhas,150);
     for(let i=0;i<9;i++){const z=-440+i*110;piece(C[1],-536,base-1.2,z,5,3.2,110);K.pole(-535,base,z,1,.18,0x222222);}
    },
    nature(N){const {env,bush,free,g}=N,{random}=env;for(let i=0;i<900;i++){const p=spotAt(env,free,g,(x,y,z)=>y>2&&Math.max(Math.abs(x),Math.abs(z))>560&&x>-520&&free(x,z,2),780,20);if(p)i%3?env.tree(p.x,p.z):bush(p.x,p.y-.1,p.z,1.4,1.1,1.4,i,0x8b9c62);}
     for(let i=0;i<260;i++){const p=spotAt(env,free,g,(x,y,z)=>x>4&&x<106&&z>114&&z<326&&free(x,z,1),330,40);if(p)bush(p.x,p.y-.1,p.z,1.1,.9,1.1,i,0x7f9d58);}rocks(N,40,10,760,(x,y,z)=>Math.max(Math.abs(x),Math.abs(z))>600);},
-   meadow:{minY:3,skip:(x,z)=>Math.max(Math.abs(x),Math.abs(z))<548&&!(x>4&&x<106&&z>114&&z<326)&&!(x>334&&z<-334),density:1.1}
+   meadow:{minY:3,skip:(x,z)=>Math.max(Math.abs(x),Math.abs(z))<452&&!(x>4&&x<106&&z>114&&z<326)&&!(x>334&&z<-334),density:1.1}
   };
  })();
 
  // ============================================================ FRONTEIRA GLACIAL
  const glacial=(()=>{
   let L;const step=8,lake={x:80,z:60,r:330},pits=[{x:-608,z:-712,a:16,b:24,depth:4.8,step,ramps:[1,-1]}];
-  const peaks=[[-720,-1080,420,250],[260,-1190,480,310],[1080,-820,430,270],[-1250,-240,360,210],[1240,260,340,170],[-880,820,300,130]].map(([x,z,r,h])=>({x,z,r,h}));
-  function raw(x,z){let y=12+26*fbm(x*.0028,z*.0028,31)+5*fbm(x*.012,z*.012,7,3);
+  const peaks=[[-720,-1080,420,250],[260,-1190,480,310],[1080,-820,430,270],[-1250,-240,360,210],[1240,260,340,170],[-880,820,300,130]].map(([x,z,r,h])=>({x,z,r:r*.9,h:h*.42}));
+  function raw(x,z){let y=12+13*fbm(x*.0028,z*.0028,31)+2.4*fbm(x*.012,z*.012,7,3);
    for(const p of peaks){const d=Math.hypot(x-p.x,z-p.z)/p.r;if(d<1.5){const k=Math.max(0,1-d/1.5);y+=p.h*(k*k*(.62+.75*ridge(x*.0055,z*.0055,3)));}}
    const l=Math.hypot(x-lake.x,(z-lake.z)*1.22)+70*(fbm(x*.008,z*.008,13,3)-.5);if(l<lake.r+150)y=mix(5,y,sm((l-lake.r)/150));
    const f=z-1130-90*Math.sin(x*.004)-50*fbm(x*.01,1,4);y=mix(y,-8,sm(f/95));const e=Math.max(Math.abs(x),-z);if(e>1440)y+=90*sm((e-1440)/150);return y;}
   const N=[['Porto Gelado',-160,980,'harbor',100],['Vila Neve',-620,300,'village',96],['Estação Polar',640,-420,'observatory',120],['Base Ártica',-520,-560,'military',124],['Pinhal',900,560,'mill',92],['Alto Frio',120,-700,'village',84],['Lagoa Branca',520,340,'town',90],['Cabana do Norte',-1060,-560,'village',74],['Mina Azul',1090,-120,'factory',90]];
-  function layout(){if(L)return L;const towns=N.map(([name,x,z,type,flat],id)=>({name,x,z,type,id,r:96,flat,fade:110,y:Math.max(7,Math.round(raw(x,z)*.75+3))}));const p=pits[0];p.y=towns[3].y;
-   L={towns,mountains:peaks,roads:link(towns,[[0,1],[1,3],[3,7],[3,5],[5,2],[2,8],[8,4],[4,6],[6,0]])};return L;}
+  const lago=(x,z)=>Math.hypot(x-lake.x,(z-lake.z)*1.22)<lake.r+120;
+  function layout(){if(L)return L;const towns=povoa(N,{novas:11,metade:1270,seed:57,livre:350,longe:pits,tipos:['village','town','village','mill','harbor','village'],nomes:['Vila Cristal','Geada','Pico Branco','Vila Aurora','Refúgio','Pinheiral','Vila Gelo','Clareira','Monte Claro','Vila Inverno','Degelo'],flat:78,serve:(x,z)=>z<960&&!lago(x,z)&&!peaks.some(p=>Math.hypot(x-p.x,z-p.z)<p.r*.95)}).map(([name,x,z,type,flat],id)=>({name,x,z,type,id,r:96,flat,fade:110,y:Math.max(7,Math.round(raw(x,z)*.75+3))}));const p=pits[0];p.y=towns[3].y;
+   L={towns,mountains:peaks};liga(L,{raw,seed:23,max:980,desvia:[...peaks.map(p=>({x:p.x,z:p.z,r:p.r*.8})),{x:lake.x,z:lake.z,r:lake.r+46},{x:p.x,z:p.z,r:74}],serve:(x,z)=>!lago(x,z)&&z<1020&&Math.hypot(x-p.x,z-p.z)>96});return L;}
   const iced=(x,z)=>Math.hypot(x-lake.x,(z-lake.z)*1.22)+70*(fbm(x*.008,z*.008,13,3)-.5)<lake.r+8;
   return {
    arvores:{alta:'neve',media:'neve',baixa:'neve',serra:'neve',neve:.9},
    seed:0x77e01d,layout,grade:true,minBuild:5,rimHeight:88,rimColor:[.72,.77,.84],iced,gardens:false,
-   terrain(x,z,{pads}){let y=pads(x,z,raw(x,z));return digs(pits,x,z,y);},
+   terrain(x,z,{pads}){const y=L.assenta(x,z,pads(x,z,raw(x,z)));return digs(pits,x,z,y);},
    ground:{base:['neve',6,[.80,.83,.88]],loose:['brita',7,[.55,.56,.58]],rock:['rocha',26,[.50,.52,.56]],special:[[.40,.58,.70],.10],ice:true,bump:[.75,.7,1.3]},
    splat(x,z,y,s,sm){const r=sm((s-.24)/.22)*(1-.35*sm((y-120)/120));if(iced(x,z)&&s<.02)return [0,0,0,1];let g=y<3?sm((3-y)/2)*.8:0;return [(1-r)*(1-g),(1-r)*g,r,0];},
    tint:p=>[.95+.05*p,.96+.05*p,.98+.03*p],water:{deep:[.008,.038,.06],shallow:[.05,.15,.18]},
@@ -353,12 +390,13 @@
     for(const c of env.towns){
      if(c.type==='observatory'){dome(c.x-46,c.z-40,13,0);dome(c.x+44,c.z-44,10,1);dome(c.x+52,c.z+42,9,2);dome(c.x-50,c.z+44,9,1);
       const x=c.x,z=c.z-78,y=arenaMeshHeight(x,z);if(!K.occupied(x,z)){K.pole(x,y,z,9,.9,mats[1]);piece(mats[0],x,y+13,z,8,2.4,8,.9,0,0,K.half);K.beam(K.steel,[x,y+12,z],[x,y+17,z+5],.2);piece(K.redLamp,x,y+17,z+5,.25,.25,.25);K.reserve(x,z,5,5);}}
-     const kinds={village:['cabin','house','cabin','cabin'],town:['house','shop','house','clinic','apartments'],military:['warehouse','apartments','warehouse','workshop'],harbor:['warehouse','house','shop','workshop'],factory:['factory','workshop','warehouse'],mill:['barn','cabin','warehouse'],observatory:['workshop','apartments']}[c.type];
-     for(const s of K.spots(c,3,4,20,21,8.2,8.6).slice(0,24)){const k=kinds[n%kinds.length];K.reserve(s.x,s.z,9,10);K.building({...s,kind:k,serial:n});n++;if(random()<.55)chestSpots.push({x:s.x-2,z:s.z-(s.f)*1.9,y:s.y+.23});}
+     const kinds={village:['cabin','house','cabin','cabin'],town:['house','predio','shop','house','estacionamento','clinic','apartments','predio'],military:['warehouse','apartments','warehouse','workshop'],harbor:['warehouse','house','shop','workshop'],factory:['factory','workshop','warehouse'],mill:['barn','cabin','warehouse'],observatory:['workshop','apartments']}[c.type];
+     for(const s of K.spots(c,3,4,20,21,8.2,8.6).slice(0,32)){const k=kinds[n%kinds.length];if(k==='predio'||k==='estacionamento')FZ31Cena[k](K,s,n);else{K.reserve(s.x,s.z,9,10);K.building({...s,kind:k,serial:n});}n++;if(random()<.55)chestSpots.push({x:s.x-2,z:s.z-(s.f)*1.9,y:s.y+.23});}
      if(['town','military','harbor','mill'].includes(c.type))K.fuel(c);
      for(let i=0;i<7;i++){const x=c.x+(i-3)*26,z=c.z+8;if(!K.occupied(x,z)&&env.roadDistance(x,z)>6)K.lamp(x,z,Math.PI/2);}
      for(let i=0;i<7;i++){const a=i*TAU/7,x=c.x+Math.cos(a)*(c.flat-10),z=c.z+Math.sin(a)*(c.flat-10);if(!K.occupied(x,z)&&env.roadDistance(x,z)>7)i%2?K.sandbags(x,z,i):K.crates(x,z,3,random);}
     }
+    FZ31Cena.beira(K,L.lotes,{inicio:3});FZ31Cena.placas(K,L.linhas);
     underground(K,pits[0],K.concrete[0]);addBattleLocationLabel(env.scene,'Laboratório Subterrâneo',pits[0].x,pits[0].z,9);
     // Cais e barcos presos no gelo.
     const c=env.towns[0];for(let i=0;i<26;i++){const z=c.z+110+i*3,x=c.x+30;if(arenaMeshHeight(x,z)>1.5)continue;piece(env.oak,x,1.35,z,4,.2,3);solid(x,1.05,z,4,.4,3.05,{supportOnly:true});if(i%3===0)for(const s of S)piece(env.oak,x+s*1.8,-1.6,z,.3,6.4,.3);}
@@ -378,7 +416,7 @@
 
  // ============================================================ ILHAS PERDIDAS
  const isles=(()=>{
-  let L;const I=[[0,-60,520,150,1],[-860,-620,330,42,0],[830,-700,360,60,0],[-980,430,340,46,0],[900,520,380,54,0],[-180,1010,330,34,0],[300,-1180,240,30,0],[-1260,-60,150,16,0],[1330,-140,160,18,0],[430,1230,170,20,0]].map(([x,z,r,h,main])=>({x,z,r,h,main}));
+  let L;const I=[[0,-60,520,84,1],[-860,-620,330,20,0],[830,-700,360,28,0],[-980,430,340,22,0],[900,520,380,26,0],[-180,1010,330,17,0],[300,-1180,240,30,0],[-1260,-60,150,16,0],[1330,-140,160,18,0],[430,1230,170,20,0]].map(([x,z,r,h,main])=>({x,z,r,h,main}));
   const riverX=z=>40+60*Math.sin(z*.012)+26*Math.sin(z*.031);
   function raw(x,z){let y=-9;for(const q of I){const a=Math.atan2(z-q.z,x-q.x),R=q.r*(1+.15*Math.sin(a*3+q.x)+.09*Math.sin(a*5+q.z)+.12*(fbm(x*.006,z*.006,17,3)-.5)),d=Math.hypot(x-q.x,z-q.z)/R;if(d>1.35)continue;
     let k=mix(-9,2.6,sm((1.24-d)/.30));if(d<1)k+=sm((1-d)/.5)*(4+q.h*.35*fbm(x*.006,z*.006,q.r|0));
@@ -390,13 +428,15 @@
    if(z<-14&&z>-120&&Math.abs(x-58)<70)y+=34*sm((-z-14)/12)*sm((70-Math.abs(x-58))/30)*sm((120+z)/60);
    if(z>0&&z<560&&Math.abs(x)<420){const c=Math.abs(x-riverX(z)-18*(1-sm(z/60)));y=mix(y,-2.2,sm((20-c)/15));y=c<60?Math.min(y,mix(y,5,sm((60-c)/40)*.7)):y;}
    return y;}
-  const N=[['Vila do Farol',-300,150,'village',70],['Templo Perdido',-190,-430,'mill',74],['Porto Coral',240,270,'harbor',72],['Ilha do Norte',-860,-560,'village',78],['Recife Alto',800,-620,'military',84],['Ilha das Palmas',-980,470,'village',78],['Enseada Oculta',900,560,'dockyard',86],['Ilha Sul',-200,1000,'village',80],['Ilhota das Aves',300,-1170,'observatory',56]];
-  function layout(){if(L)return L;const towns=N.map(([name,x,z,type,flat],id)=>({name,x,z,type,id,r:82,flat,fade:60,y:id===1?15:id===4?12:5.4,berth:null}));L={towns,mountains:[{x:-130,z:-180,r:230,h:150},{x:260,z:-200,r:150,h:46},{x:-780,z:-690,r:130,h:42},{x:930,z:-770,r:150,h:60},{x:-900,z:360,r:130,h:46},{x:990,z:440,r:150,h:54}],roads:link(towns,[[0,1]])};return L;}
+  const N=[['Vila do Farol',-300,150,'village',70],['Templo Perdido',-190,-430,'mill',74],['Porto Coral',240,270,'harbor',72],['Ilha do Norte',-860,-560,'village',78],['Recife Alto',800,-620,'military',84],['Ilha das Palmas',-980,470,'village',78],['Enseada Oculta',900,560,'dockyard',86],['Ilha Sul',-200,1000,'village',80],['Ilhota das Aves',300,-1170,'observatory',56],['Vila Coqueiral',330,-60,'village',60],['Praia Norte',60,-420,'village',56],['Baía Mansa',-1030,-760,'harbor',58],['Ponta Oeste',-700,-440,'village',54],['Mirante Leste',960,-560,'village',56],['Praia Rasa',660,-800,'harbor',56],['Vila Maré',-840,560,'dockyard',56],['Costa Verde',-1130,370,'village',54],['Porto Velho',760,660,'harbor',58],['Vila Atol',1060,600,'village',56],['Recanto Sul',-60,1110,'village',56],['Areia Branca',-330,900,'harbor',56]];
+  function layout(){if(L)return L;const towns=N.map(([name,x,z,type,flat],id)=>({name,x,z,type,id,r:82,flat,fade:id>8?44:60,y:id===1?15:id===4?12:5.4,berth:null}));L={towns,mountains:[{x:-130,z:-180,r:230,h:84},{x:260,z:-200,r:150,h:46},{x:-780,z:-690,r:130,h:42},{x:930,z:-770,r:150,h:60},{x:-900,z:360,r:130,h:46},{x:990,z:440,r:150,h:54}],roads:[]};
+   const seca=(a,b)=>{let n=0;for(let i=1;i<16;i++)if(raw(a.x+(b.x-a.x)*i/16,a.z+(b.z-a.z)*i/16)<1.5)n++;return n/15;};
+   liga(L,{raw,seed:29,max:900,passo:74,min:4.2,curva:.05,pode:(a,b,d)=>d<980&&seca(a,b)<.62,desvia:[{x:-130,z:-180,r:205},{x:58,z:-40,r:96},...L.mountains.slice(2).map(m=>({x:m.x,z:m.z,r:m.r*.62}))],serve:(x,z)=>Math.hypot(x-58,z-8)>110&&Math.abs(x-riverX(z))>34});return L;}
   const bridges=[[-330,300,-300,500,0]];
   return {
    arvores:{alta:'tropical',media:'tropical'},
    seed:0x19c4e7,layout,grade:true,minBuild:4,ocean:true,drawRange:760,
-   terrain(x,z,{pads}){return pads(x,z,raw(x,z));},
+   terrain(x,z,{pads}){return L.assenta(x,z,pads(x,z,raw(x,z)));},
    ground:{base:['grama',5.2,[.34,.47,.22]],loose:['areia',6.5,[1.0,.93,.80]],rock:['musgo',9,[.66,.68,.60]],special:[[.1,.1,.1],.5]},
    splat(x,z,y,s,sm){const r=sm((s-.24)/.22),b=sm((4.6-y)/2.2)*(1-r);return [Math.max(0,1-r-b),b,r,0];},
    tint:p=>[.82+.3*p,.92+.16*p,.76+.26*p],water:{deep:[.004,.075,.115],shallow:[.055,.36,.34]},
@@ -407,9 +447,12 @@
     function hut(s,i){const {x,z,f}=s,y=s.y+1.25,w=4.2+(i%2)*.7,d=3.7,h=2.9,D=(m,X,Y,Z,W,B,T,rx=0,rz=0)=>piece(m,x+X,y+Y,z+f*Z,W,B,T,f*rx,0,rz),P=(m,X,Y,Z,W,B,T,o)=>{D(m,X,Y+B/2,Z,W,B,T);return solid(x+X,y+Y,z+f*Z,W,B,T,o);};
      K.reserve(x,z,w+2,d+4.5);for(const a of [-1,0,1])for(const b of S){piece(wood[1],x+a*w*.9,y-1.3,z+b*d*.86,.13,2.9,.13,0,0,0,K.tube);}
      P(wood[0],0,-.2,.9,2*w+.4,.2,2*d+1.8,{supportOnly:true});
-     for(const a of S){P(wood[i%2],a*w,0,0,.16,1.0,2*d);P(wood[i%2],a*w,2.2,0,.16,.7,2*d);for(const b of S)P(wood[1],a*w,0,b*d,.22,h,.22);P(wood[i%2],a*(w+.9)/2,0,d,w-.9,h,.16);}P(wood[i%2],0,0,-d,2*w,h,.16);
+     for(const a of S){P(wood[i%2],a*w,0,0,.16,1.0,2*d);P(wood[i%2],a*w,2.2,0,.16,.7,2*d);for(const b of S)P(wood[1],a*w,0,b*d,.22,h,.22);P(wood[i%2],a*(w+.9)/2,0,d,w-.9,h,.16);}{const pf=.9;for(const a of S)P(wood[i%2],a*(w+pf)/2,0,-d,w-pf,h,.16);P(wood[i%2],0,2.36,-d,1.8,h-2.36,.16);P(wood[i%2],0,2.36,d,1.8,h-2.36,.16);
+     K.gate(x,y,z+f*d,f,1.8,2.36,wood[1]);K.gate(x,y,z-f*d,-f,1.8,2.36,wood[1]);P(wood[0],0,-.2,-d-.75,2.6,.2,1.5,{supportOnly:true});
+     for(let j=0;j<7;j++){const Y=y-.2-j*.2,Z=z-f*(d+1.65+j*.3);piece(wood[0],x,Y,Z,1.8,.12,.34);env.degrau(solid(x,Y-.5,Z,1.8,.56,.34),f,.2);}
+     for(const a of S){for(const q of [-1,0,1]){env.windowArt(x+a*w,y+1,z+q*d*.62,d*.5,1.2,a*Math.PI/2);}for(const q of [-.31,.31])P(wood[1],a*w,1,q*d,.18,1.2,d*.13);for(const q of S)P(wood[1],a*w,1,q*d*.935,.18,1.2,d*.13);}}
      for(const a of S){D(thatch[i%3],0,h+1.1,a*(d+.9)/2,2*w+1.8,.26,(d+1.2)/Math.cos(.6),a*.6);const c=solid(x,y+h-.2,z+a*(d+.8)/2,2*w+1.6,2.7,d+.8,{supportOnly:true});c.surfaceY=(_,Z)=>y+h+2.45-Math.abs(Z-z)*Math.tan(.6);}
-     for(let j=0;j<7;j++){const Y=y-.2-j*.2,Z=z+f*(d+1.95+j*.3);piece(wood[0],x,Y,Z,1.8,.12,.34);solid(x,Y-.5,Z,1.8,.56,.34,{stair:true});}
+     for(let j=0;j<7;j++){const Y=y-.2-j*.2,Z=z+f*(d+1.95+j*.3);piece(wood[0],x,Y,Z,1.8,.12,.34);env.degrau(solid(x,Y-.5,Z,1.8,.56,.34),-f,.2);}
      prop('WoodenTable_01',x-w*.5,y+.02,z-f*1.4,.7);prop('wooden_crate_01',x+w*.6,y+.02,z-f*2.2,.8,.3);lootSpots.push({x:x+.8,z:z+f*.6,y:y+.04},{x:x-w*.4,z:z+f*1.6,y:y+.04});if(random()<.45)chestSpots.push({x:x+w*.3,z:z-f*2,y:y+.04});K.buildings.push({x,z,y,width:2*w,depth:2*d+1.6,kind:'palafita',height:h+2,storeys:1,f});}
     function temple(c){const x=c.x,z=c.z,y=arenaMeshHeight(x,z);K.reserve(x,z,26,26);const lv=6,R=19;for(let i=0;i<lv;i++){const r=R-i*2.7,Y=y+i*1.9;piece(stone[i%3],x,Y+.95,z,2*r,1.9,2*r);solid(x,Y-(i?0:1),z,2*r,1.9+(i?0:1),2*r);piece(stone[(i+1)%3],x,Y+1.86,z,2*r+.5,.16,2*r+.5);}
      // 2.4.8: a escada do templo nao dava para subir -- parava na metade.
@@ -426,13 +469,14 @@
     for(const c of env.towns){
      if(c.id===1){temple(c);continue;}
      const m=c.type==='military'?['apartments','warehouse','workshop']:c.type==='harbor'||c.type==='dockyard'?['hut','warehouse','hut','shop']:['hut'];
-     for(const s of K.spots(c,3,3,17,19,6.5,7.5).slice(0,20)){const k=m[n%m.length];if(k==='hut')hut(s,n);else{K.reserve(s.x,s.z,9,9.8);K.building({...s,kind:k,serial:n});if(random()<.7)chestSpots.push({x:s.x-2,z:s.z-1,y:s.y+.23});}n++;}
+     for(const s of K.spots(c,3,3,17,19,6.5,7.5).slice(0,26)){const k=m[n%m.length];if(k==='hut')hut(s,n);else{K.reserve(s.x,s.z,9,9.8);K.building({...s,kind:k,serial:n});if(random()<.7)chestSpots.push({x:s.x-2,z:s.z-1,y:s.y+.23});}n++;}
      if(['harbor','military','dockyard'].includes(c.type)||c.id===7)K.fuel(c);
      // Píer na direção do mar mais próximo.
      let best=null;for(let a=0;a<32;a++){const q=a*TAU/32;for(let r=40;r<330;r+=6){const x=c.x+Math.cos(q)*r,z=c.z+Math.sin(q)*r;if(arenaMeshHeight(x,z)<-.6){if(!best||r<best.r)best={r,q};break;}}}
      if(best&&c.id!==8){const q=Math.round(best.q/(Math.PI/2))*Math.PI/2;let r=20;while(r<420&&arenaMeshHeight(c.x+Math.cos(q)*r,c.z+Math.sin(q)*r)>1)r+=2;if(r<420){const cx=Math.round(Math.cos(q)),cz=Math.round(Math.sin(q)),hx=Math.abs(cx),deck=1.15;for(let i=-3;i<16;i++){const x=c.x+cx*(r+i*3),z=c.z+cz*(r+i*3);if(arenaMeshHeight(x,z)>deck+.3)continue;piece(wood[0],x,deck,z,hx?3.02:3.6,.18,hx?3.6:3.02);solid(x,deck-.32,z,hx?3.05:3.6,.42,hx?3.6:3.05,{supportOnly:true});if(i%2===0)for(const s of S)piece(wood[1],x+(hx?0:s*1.7),-1.4,z+(hx?s*1.7:0),.14,6.2,.14,0,0,0,K.tube);}
        lootSpots.push({x:c.x+cx*(r+40),z:c.z+cz*(r+40),y:deck+.12});c.berth=[c.x+cx*(r+38)+(hx?0:6),c.z+cz*(r+38)+(hx?6:0),q+Math.PI/2];}}
     }
+    FZ31Cena.beira(K,L.lotes,{inicio:1,troca:{casa:'casa',galpao:'sobrado',ferrovelho:'loja'},casa:(s,i)=>i%2?hut(s,i):(K.reserve(s.x,s.z,9,10),K.building({...s,kind:'house',serial:i,city:i%7}))});FZ31Cena.placas(K,L.linhas);
     // Pontes de madeira sobre o rio.
     for(const z of [90,190,330]){const X=riverX(z)+18*(1-sm(z/60)),y=4.1;for(let i=-13;i<=13;i++){const x=X+i*1.9,Y=y-1.1*(1-(i/13)**2);if(arenaMeshHeight(x,z)>Y+.35)continue;piece(wood[i&1],x,Y,z,1.75,.13,3);solid(x,Y-.35,z,1.92,.41,3,{supportOnly:true});for(const s of S){if(i%3===0){piece(wood[1],x,Y+.6,z+s*1.45,.1,1.2,.1);}if(i<13)K.beam(K.sack,[x,Y+1.05,z+s*1.45],[x+1.9,y-1.1*(1-((i+1)/13)**2)+1.05,z+s*1.45],.06);solid(x,Y,z+s*1.5,1.92,1,.12);}}}
     // Naufrágio na Enseada Oculta.
@@ -462,7 +506,8 @@
  const industrial=(()=>{
   let L;const base=9,H=320,step=1.6,pits=[{x:0,z:96,a:9.6,b:32,depth:4.4,y:base,step,ramps:[1,-1]}];
   const N=[['Pátio de Contêineres',-150,-120,'harbor'],['Fundição',110,-140,'factory'],['Canteiro de Obras',150,110,'mill'],['Armazéns',-150,130,'factory'],['Pátio Central',0,-10,'dockyard']];
-  function layout(){if(L)return L;const towns=N.map(([name,x,z,type],id)=>({name,x,z,type,id,r:46,flat:1,fade:1,y:base,sign:22}));L={towns,mountains:[],roads:[{a:{x:-262,z:40},b:{x:262,z:40}},{a:{x:-60,z:-262},b:{x:-60,z:262}},{a:{x:60,z:-262},b:{x:60,z:262}},{a:{x:-262,z:-62},b:{x:262,z:-62}}]};return L;}
+  function layout(){if(L)return L;const towns=N.map(([name,x,z,type],id)=>({name,x,z,type,id,r:46,flat:1,fade:1,y:base,sign:22}));L={towns,mountains:[],// Anel em volta do complexo; a pista de voo ganha uma so rua de acesso.
+   roads:[[-252,40,252,40],[-60,-252,-60,252],[60,-252,60,252],[-252,-62,60,-62],[-252,-252,60,-252],[-252,-252,-252,252],[-252,252,252,252],[252,40,252,252],[245,40,245,-8]].map(([a,b,c,d])=>({a:{x:a,z:b},b:{x:c,z:d}}))};return L;}
   return {
    seed:0x6a2f31,layout,grade:false,minBuild:3,rimHeight:16,rimColor:[.17,.17,.14],drawRange:700,
    terrain(x,z){const e=Math.max(Math.abs(x),Math.abs(z));let y=base+.5*fbm(x*.03,z*.03,3)*0;if(e>268)y+=15*sm((e-268)/40)+4*fbm(x*.05,z*.05,8)*sm((e-268)/40);return digs(pits,x,z,y);},
@@ -494,7 +539,7 @@
     for(const [x,z] of [[92,-92],[104,-92],[116,-92],[204,-150],[204,-166]])K.tank(x,z,4.6,11,C[0]);for(let i=0;i<3;i++){const x=150+i*7,z=-206;piece(brick,x,Y+13,z,1.5,26,1.5,0,0,0,K.stack);solid(x,Y,z,2.8,26,2.8);piece(K.redLamp,x,Y+26.2,z,.2,.2,.2);}
     for(let i=0;i<9;i++){K.beam(K.rust,[86+i*10,Y+5.6,-100],[96+i*10,Y+5.6,-100],.5);K.beam(K.steel,[86+i*10,Y+6.4,-101],[96+i*10,Y+6.4,-101],.3);if(i%2===0)K.pole(86+i*10,Y,-100.5,6.2,.14);}
     // Canteiro de obras com esqueleto, guindaste e andaimes.
-    block(K,{x:164,z:112,w:19,d:17,up:6,level:Y,skin:C[1],trim:null,floor:C[1],open:true,serial:4,kind:'obra',chest:1});for(let q=1;q<=6;q++)for(let u=0;u<3;u++)lootSpots.push({x:152+u*9,z:102+u*8,y:Y+.2+q*3.2});
+    block(K,{x:164,z:112,w:19,d:17,up:6,level:Y,skin:brick,trim:0xb8b2a4,floor:C[1],serial:4,kind:'prédio',chest:1});for(let q=1;q<=6;q++)for(let u=0;u<3;u++)lootSpots.push({x:152+u*9,z:102+u*8,y:Y+.2+q*3.2});
     block(K,{x:120,z:172,w:12,d:10,up:4,level:Y,skin:C[3],trim:0x6e6e6a,floor:C[1],serial:7,kind:'escritório',tallWindows:true,chest:1});block(K,{x:214,z:206,w:11,d:10,up:3,level:Y,skin:brick,trim:0xa89c86,floor:C[1],serial:8,kind:'escritório',tallWindows:true,chest:1});block(K,{x:-214,z:-8,w:11,d:9,up:3,level:Y,skin:C[2],trim:0x4b5b62,floor:C[1],serial:9,kind:'escritório',tallWindows:true,chest:1});
     tcrane(196,122);for(let i=0;i<12;i++){const x=100+i%4*12,z=84+Math.floor(i/4)*17;if(K.occupied(x,z)||env.roadDistance(x,z)<8)continue;i%2?K.crates(x,z,4,random):(piece(C[0],x,Y+.6,z,2.4,1.1,.8),solid(x,Y,z,2.4,1.15,.8));}
     underground(K,pits[0],C[1]);addBattleLocationLabel(env.scene,'Galeria Técnica',0,96,7);
@@ -503,6 +548,7 @@
     // Muro perimetral, iluminação e cobertura baixa.
     for(let i=-17;i<17;i++)for(const s of S){const u=(i+.5)*15.6;for(const [x,z,w,d] of [[u,s*266,15.6,.4],[s*266,u,.4,15.6]]){piece(C[(i+20)%2],x,Y+1.7,z,w,3.4,d);solid(x,Y,z,w,3.4,d);}}
     for(let i=0;i<9;i++)for(const [x,z] of [[-240+i*60,48],[-240+i*60,-70],[68,-240+i*60],[-68,-240+i*60]])if(!K.occupied(x,z)&&env.roadDistance(x,z)>5.5&&i%2===0)K.lamp(x,z,Math.PI/2);
+    FZ31Cena.preenche(K,{x0:-228,x1:228,z0:-230,z1:230,passo:19,max:20,kinds:['shop','predio','estacionamento','house','garagem','predio','warehouse','cabin'],f:(x,z)=>z>40||z<-150&&z>-250?1:-1,serve:(x,z)=>Math.abs(x+18)>13&&Math.abs(x-12)>13});
     for(let i=0;i<230;i++){const x=(random()*2-1)*250,z=(random()*2-1)*250;if([-2,2].some(a=>[-2,2].some(b=>K.occupied(x+a,z+b)))||env.roadDistance(x,z)<7||Math.abs(x+18)<4||Math.abs(x-12)<4)continue;const q=i%5;if(q===0)K.sandbags(x,z,i%2);else if(q===1)K.crates(x,z,2+i%3,random);else if(q===2)K.wreck(x,z,i%2?0:Math.PI/2);else if(q===3){piece(C[0],x,Y+.55,z,2.6,1.1,.7);solid(x,Y,z,2.6,1.1,.7);}else{prop('Barrel_02',x,Y,z,1.1);prop('Barrel_02',x+.9,Y,z+.3,1.1);}K.reserve(x,z,2.4,2.4);if(i%3===0)lootSpots.push({x:x+2.6,z,y:Y+.05});}
     for(const [x,z] of [[90,-24],[-96,-24]]){if(K.occupied(x,z))continue;const s={x,z,y:Y,f:1,row:0,city:4};K.stations.push(s);K.reserve(x,z,10,11);K.service(K.stations.length-1,s);}
    },
@@ -513,17 +559,23 @@
  })();
 
  const territorial={...industrial,seed:0x31982,drawRange:600,
-  layout(){const towns=[{name:'Base A',x:-156,z:0,id:0,r:40,flat:1,fade:1,y:9,type:'military'},{name:'Base B',x:156,z:0,id:1,r:40,flat:1,fade:1,y:9,type:'military'},{name:'Centro',x:0,z:0,id:2,r:35,flat:1,fade:1,y:9,type:'town'}];
-   const roads=[{a:{x:-240,z:0},b:{x:240,z:0}},{a:{x:0,z:-230},b:{x:0,z:230}},{a:{x:-135,z:-125},b:{x:135,z:-125}},{a:{x:-135,z:125},b:{x:135,z:125}}];return {towns,roads,mountains:[]};},
-  terrain(x,z){return 9+6*sm((Math.max(Math.abs(x),Math.abs(z))-278)/32);},
-  plan(K){common(K);FZ311War.plan(K);},nature(){},meadow:{...industrial.meadow,density:.045}
+  layout(){const T=FZ311War.tamanho(),F=FZ311War.fundo()-4,towns=[{name:'Base A',x:-156,z:0,id:0,r:40,flat:1,fade:1,y:9,type:'military'},{name:'Base B',x:156,z:0,id:1,r:40,flat:1,fade:1,y:9,type:'military'},{name:'Centro',x:0,z:0,id:2,r:35,flat:1,fade:1,y:9,type:'town'}];
+   towns[0].x=-T.meio;towns[1].x=T.meio;const roads=[{a:{x:-F,z:0},b:{x:F,z:0}}];return {towns,roads,mountains:[]};},
+  // Barranco com mata atras dos muros: nada de horizonte vazio.
+  terrain(x,z){const T=FZ311War.tamanho(),e=Math.max(Math.abs(z)-T.lado-5,Math.abs(x)-FZ311War.fundo()-3);return 9+(e>0?11*sm(e/34)+5*fbm(x*.025,z*.025,5)*sm(e/50):0);},
+  ground:{base:['barro',4.2,[.50,.43,.33]],loose:['grama',5.2,[.36,.43,.24]],rock:['musgo',8,[.5,.52,.4]],special:[[.1,.09,.07],.4],bump:[.9,.9,1]},
+  splat(x,z,y,s,sm){const T=FZ311War.tamanho();if(Math.max(Math.abs(z)-T.lado-3,Math.abs(x)-FZ311War.fundo())>0)return [.1,.9,0,0];const c=sm((fbm(x*.03,z*.03,5)-.40)/.16);return [1-c,c,0,0];},
+  tint:p=>[.86+.22*p,.86+.22*p,.86+.2*p],mapColor:(y,x,z)=>{const T=FZ311War.tamanho();return Math.abs(z)>T.lado+3||Math.abs(x)>FZ311War.fundo()?[52,68,44]:[112,104,82];},stepSound:(p,road)=>road?'stepRoad':'stepGrass',
+  plan(K){common(K);FZ311War.plan(K);},
+  nature(N){const {env,bush,g}=N,{random}=env,T=FZ311War.tamanho(),F=FZ311War.fundo();for(let i=0;i<430;i++){const lado=i%2?1:-1,x=(random()*2-1)*Math.min(300,F+34),z=lado*(T.lado+9+random()*random()*64);i%3?env.tree(x,z,true):bush(x,g(x,z)-.1,z,1.5,1.2,1.5,i,0x7f8d52);}for(let i=0;i<60;i++){const s=i%2?1:-1,x=s*(F+8+random()*36),z=(random()*2-1)*T.lado;if(Math.abs(x)<312)env.tree(x,z,true);}},
+  meadow:{...industrial.meadow,density:.32,a:0x6f7a3e,b:0x8c8f50,skip:(x,z)=>fbm(x*.03,z*.03,5)<.44}
  };
  const W=(name,size,description,color,o)=>({name,size,description,theme:'fz2',color,...o});
  Object.assign(BATTLE_MAPS,{
-  territorial:W('Guerra Territorial',640,'Mapa simétrico de duas bases e combate territorial.','#827c66',{bots:39,world:territorial,bounce:[.2,.2,.17],hour:14,view:[300,1700],altitude:130,weather:[CLEAR]}),
+  territorial:W('Campo A contra B',640,'Corredor reto e murado: lado A contra lado B.','#827c66',{bots:39,world:territorial,bounce:[.2,.2,.17],hour:14,view:[300,1700],altitude:130,weather:[CLEAR]}),
   deserto:W('Deserto Vermelho',3200,'3,2 × 3,2 km · dunas, mesas, refinaria, bunkers e tempestades de areia.','#b8663c',{bots:59,world:desert,bounce:[.42,.22,.12],haze:[1.10,.93,.78],cloud:-.16,hour:15.2,sunPeak:64,view:[760,3300],altitude:260,
    weather:[CLEAR,{name:'Vento quente',strength:.2,sand:.16,fog:.06},{name:'Tempestade de areia',strength:.7,sand:1,fog:.72},{name:'Poeira no ar',strength:.25,sand:.2,fog:.2}]}),
-  cidade:W('Cidade Zero',1600,'1,6 × 1,6 km · arranha-céus com todos os andares abertos, galeria e garagens.','#6b7f91',{bots:63,world:city,bounce:[.20,.20,.20],cloud:.08,hour:16.6,sunPeak:50,view:[520,2400],altitude:230,
+  cidade:W('Cidade Zero',1600,'1,6 × 1,6 km · arranha-céus com todos os andares abertos, galeria e garagens.','#6b7f91',{bots:63,world:city,bounce:[.20,.20,.20],haze:[.80,.90,1.02],cloud:.08,hour:16.6,sunPeak:50,view:[760,3300],altitude:230,
    weather:[{name:'Parcialmente nublado',strength:.15},{name:'Nublado',strength:.5,fog:.05},{name:'Tempestade',strength:1,rain:1,fog:.16},{name:'Neblina',strength:.6,fog:.45}]}),
   glacial:W('Fronteira Glacial',3200,'3,2 × 3,2 km · lago congelado, estação polar, pinhais e nevascas.','#a9c2d4',{bots:59,world:glacial,bounce:[.56,.62,.70],cloud:.10,hour:9.2,sunPeak:32,view:[620,3000],altitude:330,exposure:.80,
    weather:[{name:'Neve leve',strength:.1,snow:.22},{name:'Nublado',strength:.5,snow:.42,fog:.08},{name:'Nevasca',strength:.9,snow:1,fog:.62},{name:'Céu aberto',strength:.05}]}),

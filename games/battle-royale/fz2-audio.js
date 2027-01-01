@@ -104,6 +104,9 @@ const FZ2Audio=(()=>{
     P=T('ambientNature',.15*ch('ambient'),.04);if(P)for(let i=0;i<5;i++)noise(t+i*.16,.045,'bandpass',5100,4500,.30,P.in,12);return true;
    }
    case 'blast':P=T('grenadeBlast',1.25*ch('impacts'),.7);if(P){const q=t+P.delay;sample("blast24",P.in,q,1,.88);noise(q,.05,'highpass',2600,900,1,P.in);noise(q,.95,'lowpass',2400,70,2.1,P.in,.4);osc(q,.8,'sine',96,24,1.9,P.in);noise(q+.12,1.7,'lowpass',620,90,.65,P.in);for(let i=0;i<8;i++)noise(q+.4+Math.random()*1.1,.06,'bandpass',700+Math.random()*1600,500,.12,P.in,2);}return true;
+   case 'canhao':P=T('canhao',.62*ch('shots'),.3);if(P){const q=t+P.delay;sample('lmg',P.in,q,.7,.62);noise(q,.055,'highpass',1900,900,.7,P.in);noise(q,.15,'lowpass',900,110,1.1,P.in);osc(q,.13,'square',108,42,.38,P.in);}return true;
+   case 'missil':P=T('missil',.8*ch('shots'),.4);if(P){const q=t+P.delay;noise(q,.16,'lowpass',1500,260,1.5,P.in);noise(q+.03,1.15,'bandpass',1150,300,1.25,P.in,.7);noise(q+.03,.9,'highpass',3200,1500,.3,P.in);osc(q,.35,'sine',110,38,.7,P.in);}return true;
+   case 'tankShot':P=T('tankShot',1.35*ch('shots'),.85);if(P){const q=t+P.delay;sample('blast24',P.in,q,1.18,.8);noise(q,.03,'highpass',2400,1200,1.5,P.in);noise(q,.5,'lowpass',1900,60,2.5,P.in,.5);osc(q,.55,'sine',88,24,2.1,P.in);noise(q+.1,1.3,'lowpass',430,70,.8,P.in);if(P.d<30){noise(q+.62,.05,'bandpass',2100,1500,.35,P.in,7);noise(q+.8,.09,'bandpass',900,600,.4,P.in,5);}}return true;
    case 'blastFar':P=T('grenadeBlast',1.1*ch('impacts'),1);if(P){const q=t+P.delay;noise(q,1.6,'lowpass',420,50,1.7,P.in,.3);osc(q,1.1,'sine',62,24,1.2,P.in);}return true;
    case 'splash':P=T('steps',.55*ch('impacts'),.1);if(P){noise(t,.26,'bandpass',1500,500,.8,P.in);noise(t+.05,.3,'highpass',3200,2400,.3,P.in);}return true;
    case 'slide':P=T('steps',.55*ch('steps'),.1);if(P)noise(t,.52,'bandpass',1250,420,.9,P.in,.6);return true;
